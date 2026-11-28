@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { parseAst } from "vite";
 import { CANDIDATE_IDS, validateElderhallPack } from "./elderhall-pack.mjs";
 import { validateElderhallPortraits } from "./elderhall-portraits.mjs";
 
@@ -23,22 +24,52 @@ export function selectElderhallWorld(release, env) {
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-function bundleGeometryLiteral(geometry) {
-  // The readable object and minified output use the same data, but
-  // minification removes quotes from identifier keys and leading zeroes.
-  return JSON.stringify(geometry)
-    .replace(/"([A-Za-z_$][\w$]*)":/g, "$1:")
-    .replace(/(?<![\w.])0\.(?=\d)/g, ".");
+function propertyKey(node) {
+  return node?.type === "Identifier" ? node.name : node?.value;
 }
 
-function assertBundledWorldRevision(bundle, revision) {
-  // Find the actual value serialized by GameEngine.currentSave in minified JS.
-  // The compiler may rename the revision binding, so resolve its local name
-  // from the object property instead of depending on a source identifier.
-  const save = bundle.match(/currentSave\(\)\{return\{version:\d+,worldRevision:([\w$]+)\b/)?.[1];
-  assert.ok(save, "Bundled save revision is missing");
-  assert.ok(new RegExp(`\\b${save}\\s*=\\s*${revision}\\b`).test(bundle),
-    `Bundled Elderhall save revision is not ${revision}`);
+function literalGeometry(node) {
+  if (node?.type === "Literal") return node.value;
+  if (node?.type === "ArrayExpression") return node.elements.map(literalGeometry);
+  if (node?.type === "UnaryExpression" && node.operator === "-") return -literalGeometry(node.argument);
+  assert.equal(node?.type, "ObjectExpression", "Expected a geometry data literal in the bundle");
+  return Object.fromEntries(node.properties.map((property) => {
+    assert.ok(property.type === "Property" && !property.computed && !property.method);
+    return [propertyKey(property.key), literalGeometry(property.value)];
+  }));
+}
+
+function assertBundledWorldRevision(program, revision) {
+  const declarations = program.body.flatMap((node) => node.type === "VariableDeclaration" ? node.declarations : []);
+  const classes = [...program.body, ...declarations.map(({ init }) => init)].filter(
+    (node) => node?.type === "ClassExpression" || node?.type === "ClassDeclaration",
+  );
+  const save = classes.flatMap((node) => node.body.body).find(
+    (method) => method.type === "MethodDefinition" && propertyKey(method.key) === "currentSave",
+  );
+  const record = save?.value.body.body.find((statement) => statement.type === "ReturnStatement")?.argument;
+  assert.equal(record?.type, "ObjectExpression", "Bundled save record is missing");
+  const value = record.properties.find(({ key }) => propertyKey(key) === "worldRevision")?.value;
+  const binding = value?.type === "Identifier" ? declarations.find(({ id }) => id.name === value.name)?.init : value;
+  assert.equal(binding?.value, revision, "Bundled Elderhall save revision mismatch");
+}
+
+function assertBundledGeometry(program, expected) {
+  // Locate the metadata lookup by its missing-ID guard, then check the
+  // data feeding the returned binding. Compiler-selected names are immaterial.
+  const helper = program.body.find((node) => node.type === "FunctionDeclaration" && node.body.body.some((statement) => {
+    if (statement.type !== "IfStatement" || statement.consequent.type !== "ThrowStatement") return false;
+    const message = statement.consequent.argument.arguments?.[0];
+    const prefix = message?.value ?? message?.quasis?.[0]?.value.cooked ?? message?.left?.value;
+    return typeof prefix === "string" && prefix.startsWith("Missing Elderhall candidate metadata:");
+  }));
+  const statements = helper?.body.body ?? [];
+  const returned = statements.find((statement) => statement.type === "ReturnStatement")?.argument;
+  const lookup = statements.flatMap((statement) => statement.type === "VariableDeclaration" ? statement.declarations : [])
+    .find(({ id }) => returned?.type === "Identifier" && returned.name === id.name)?.init;
+  assert.ok(lookup?.type === "MemberExpression" && lookup.computed &&
+    lookup.property.name === helper?.params[0]?.name, "Missing bundled Elderhall geometry lookup");
+  assert.deepEqual(literalGeometry(lookup.object), expected, "Bundled Elderhall visual geometry differs from the pack");
 }
 
 /** Bind the exact served bytes, including the shell, service worker and images. */
@@ -106,7 +137,8 @@ export function assertElderhallArtifact(staticDir, revision, sourcePack) {
       readFileSync(join(projectRoot, "src/game", file), "utf8").replace(/\r\n/g, "\n"),
       `The emitted Elderhall artifact does not match its qualified source: ${file}`);
   }
-  assertBundledWorldRevision(bundle, revision);
+  const program = parseAst(bundle);
+  assertBundledWorldRevision(program, revision);
 
   const pack = join(staticDir, "game/elderhall");
   const worker = readFileSync(join(staticDir, "sw.js"), "utf8");
@@ -120,9 +152,7 @@ export function assertElderhallArtifact(staticDir, revision, sourcePack) {
   const source = JSON.parse(readFileSync(join(sourcePack, "manifest.json"), "utf8"));
   // Verify the emitted literal too: a correct source map alone cannot prove
   // that Vite injected the approved replacement geometry into the JS bundle.
-  const geometry = elderhallVisualGeometry(source);
-  assert.ok(bundle.includes(bundleGeometryLiteral(geometry)),
-    "Bundled Elderhall visual geometry differs from the pack");
+  assertBundledGeometry(program, elderhallVisualGeometry(source));
   const selected = source.assets.filter((asset) => CANDIDATE_IDS.includes(asset.id.slice("elderhall.".length)));
   assert.deepEqual(manifest, { ...source, assets: selected }, "Bundled Elderhall manifest differs from the selected pack");
   const urls = new Set([...worker.matchAll(/url"?\s*:\s*"\/?([^"]+)"/g)].map((match) => match[1]));

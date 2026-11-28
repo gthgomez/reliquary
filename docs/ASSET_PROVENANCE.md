@@ -144,11 +144,9 @@ The six runtime files total 1,845,670 bytes versus 4,489,467 source-JPEG bytes
 inputs to the deterministic derivation script. Production deploys use the
 WebP files; the JPEG masters are not part of the runtime public artifact.
 
-`public/game/ui/panel.png` is an unused 1203 × 662 legacy asset. Its sole
-remaining code reference is the optional preload entry in `src/game/assets.ts`;
-there is no renderer or UI consumer. It is retained as a source asset for
-provenance, excluded from the production artifact, and has no runtime
-derivative.
+`public/game/ui/panel.png` is an unused 1203 × 662 legacy asset. The old loader
+preloaded it even though the renderer and UI had no consumer. The production
+build omits the panel and the repository retains the source for provenance.
 
 ## Legacy art inventory
 

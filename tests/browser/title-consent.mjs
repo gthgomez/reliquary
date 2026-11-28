@@ -53,14 +53,14 @@ const waitForTitleActionEnabled = async (page, label) => {
   }, label, { timeout: 20_000 });
 };
 
-const holdEssentialWorldAsset = async (page) => {
+const holdSceneAsset = async (page, path) => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   const requested = page.waitForRequest(
-    (request) => new URL(request.url()).pathname === "/game/tiles/grass.png",
+    (request) => new URL(request.url()).pathname === path,
     { timeout: 20_000 },
   );
-  await page.route("**/game/tiles/grass.png", async (route) => {
+  await page.route(`**${path}`, async (route) => {
     await gate;
     await route.continue();
   });
@@ -321,7 +321,7 @@ try {
       "the player can move into the cottage after the opening dialogue");
   });
   await withBrowser(async (page) => {
-    const { requested: essentialAssetRequested, release: releaseEssentialAsset } = await holdEssentialWorldAsset(page);
+    const { requested: essentialAssetRequested, release: releaseEssentialAsset } = await holdSceneAsset(page, "/game/sprites/npc/elder.png");
     await page.addInitScript(({ key, value }) => {
       if (!localStorage.getItem(key)) localStorage.setItem(key, value);
     }, { key: SAVE_KEY, value: JSON.stringify(oldRun) });
@@ -335,19 +335,19 @@ try {
       await newGameButton.waitFor({ state: "visible" });
       assert.equal(await continueButton.isEnabled(), false,
         "Continue stays disabled while essential world art is pending");
-      assert.equal(await newGameButton.isEnabled(), false,
-        "New Game stays disabled while essential world art is pending");
+      assert.equal(await newGameButton.isEnabled(), true,
+        "New Game remains independent of the saved location’s art");
       assert.deepEqual(await slotsOf(page), { primary: JSON.stringify(oldRun), backup: null },
         "pending world art leaves saved bytes unchanged");
       await page.keyboard.press("Tab");
       assert.notEqual(await page.evaluate(() => document.activeElement?.textContent?.trim()), "Continue",
         "Tab cannot focus Continue while essential world art is pending");
-      assert.notEqual(await page.evaluate(() => document.activeElement?.textContent?.trim()), "New Game",
-        "Tab cannot focus New Game while essential world art is pending");
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "New Game",
+        "New Game remains keyboard-accessible while the saved location loads");
 
       releaseEssentialAsset();
       await waitForTitleActionEnabled(page, "Continue");
-      await page.keyboard.press("Tab");
+      await page.keyboard.press("Shift+Tab");
       assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "Continue",
         "keyboard focus reaches the safe Continue action after essential art loads");
       assert.deepEqual(await slotsOf(page), { primary: JSON.stringify(oldRun), backup: null },
@@ -357,7 +357,7 @@ try {
     }
   });
   await withBrowser(async (page) => {
-    const { requested: essentialAssetRequested, release: releaseEssentialAsset } = await holdEssentialWorldAsset(page);
+    const { requested: essentialAssetRequested, release: releaseEssentialAsset } = await holdSceneAsset(page, "/game/props/bed.png");
     try {
       await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
       await waitForGameBoot(page);

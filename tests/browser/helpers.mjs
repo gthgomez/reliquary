@@ -40,7 +40,11 @@ export function startStaticServer(port = 0, options = {}) {
     if (options.beforeResponse) await options.beforeResponse(path, res);
     if (res.writableEnded || res.destroyed) return;
     const body = readFileSync(filePath);
-    res.writeHead(200, { "content-type": MIME[extname(filePath)] ?? "application/octet-stream" });
+    const cacheControl = options.cacheControl?.(path);
+    res.writeHead(200, {
+      "content-type": MIME[extname(filePath)] ?? "application/octet-stream",
+      ...(cacheControl ? { "cache-control": cacheControl } : {}),
+    });
     res.end(body);
   });
   const close = server.close.bind(server);

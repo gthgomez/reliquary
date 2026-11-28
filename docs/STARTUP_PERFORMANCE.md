@@ -90,3 +90,20 @@ evidence. The CI mode asserts correctness and dependency boundaries on Linux
 and Windows without enforcing a shared-runner timing threshold.
 
 [Artwork size, source digests and visual comparison](ASSET_PROVENANCE.md#compact-runtime-battle-and-title-backgrounds)
+
+## Update qualification
+
+To replay the preceding production revision 5 build on the same origin, set
+`RELIQUARY_PREVIOUS_STATIC_ROOT` to its preserved static directory and run:
+
+```sh
+RELIQUARY_PREVIOUS_STATIC_ROOT=/path/to/preceding/static node tests/browser/startup-release-update.mjs
+```
+
+In a 390 × 844 touch-enabled Chromium context, the local preceding production
+worker switched to the new shell in 1.41 seconds. The next offline reload and
+Continue reached the saved cottage in 225 milliseconds. The saved map, tile,
+gold, inventory and world revision matched the preceding production save.
+Those single-run update timings include the controlled local network and
+browser input. The separate release-transition check covers revision 2
+migration, rollback, byte-exact export and roll-forward.

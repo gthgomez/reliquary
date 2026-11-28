@@ -44,7 +44,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
     game.prepareContinue();
   };
   useOverlayFocusTrap(confirmationRef, confirmingReplace);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (confirmingReplace) {
       confirmationWasShown.current = true;
       if (titleScreenRef.current) titleScreenRef.current.scrollTop = 0;
@@ -61,6 +61,13 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
         if (!confirmingReplace || confirmationRef.current?.contains(event.target as Node)) return;
         event.preventDefault();
         keepSaveRef.current?.focus({ preventScroll: true });
+      }}
+      onClickCapture={(event) => {
+        // A second tap on the dialog text can otherwise leave focus on the
+        // document after the opener has disappeared.
+        if (confirmingReplace && event.target instanceof Element && !event.target.closest("button, summary")) {
+          keepSaveRef.current?.focus({ preventScroll: true });
+        }
       }}
     >
       <img src={titleSource} alt="" className="title-bg" fetchPriority="high" onError={(event) => {
@@ -103,7 +110,6 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
               A new game uses the one save slot. Your current journey stays safe until the new game
               first saves; after that, it is replaced.
             </p>
-            <SceneArtProgress art={art} label="Preparing Rowan’s cottage…" onRetry={() => void game.retryWorldAssets()} />
             <div className="title-actions">
               <button
                 type="button"
@@ -132,6 +138,9 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
                 Begin new game
               </button>
             </div>
+            {!newReady ? (
+              <SceneArtProgress art={art} label="Preparing Rowan’s cottage…" onRetry={() => void game.retryWorldAssets()} />
+            ) : null}
           </div>
         ) : (
           <div className="title-actions">

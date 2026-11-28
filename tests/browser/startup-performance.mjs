@@ -10,11 +10,14 @@
  * RELIQUARY_PERF_OUT (default /workspace/shared/downloads/reliquary/startup-performance.json).
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { startStaticServer, launchQaChrome, waitForGameBoot } from "./helpers.mjs";
 
 const targetUrl = process.env.RELIQUARY_PERF_URL;
+const staticRoot = targetUrl ? null : resolve(process.env.RELIQUARY_STATIC_ROOT ?? ".vercel/output/static");
 const ciMode = process.env.RELIQUARY_PERF_CI === "1";
 const repeats = Number(process.env.RELIQUARY_PERF_REPEATS ?? 1);
 const outputPath = resolve(process.env.RELIQUARY_PERF_OUT ?? "/workspace/shared/downloads/reliquary/startup-performance.json");
@@ -35,8 +38,36 @@ const seededSave = {
   box: [], inventory: { tonic: 1 }, flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
 };
 const results = [];
-const { server, baseUrl } = targetUrl ? { server: null, baseUrl: targetUrl } : await startStaticServer(0);
+const { server, baseUrl } = targetUrl ? { server: null, baseUrl: targetUrl } : await startStaticServer(0, {
+  cacheControl(path) {
+    if (/^\/(?:assets|game|icons)\//.test(path)) return "public, max-age=600";
+    if (path === "/" || path.endsWith(".html")) return "no-cache";
+    return undefined;
+  },
+});
 const browser = await launchQaChrome();
+
+function identifyStaticBuild(root) {
+  if (!root) return null;
+  const rows = [];
+  let bytes = 0;
+  const visit = (directory, prefix = "") => {
+    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const path = join(directory, entry.name);
+      const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) visit(path, relativePath);
+      else {
+        const content = readFileSync(path);
+        bytes += content.length;
+        rows.push(`${relativePath}\0${createHash("sha256").update(content).digest("hex")}`);
+      }
+    }
+  };
+  visit(root);
+  return { root, fileCount: rows.length, bytes, treeSha256: createHash("sha256").update(rows.join("\n")).digest("hex") };
+}
+
+const buildIdentity = identifyStaticBuild(staticRoot);
 
 function summarizeRequests(requests) {
   const total = requests.reduce((n, r) => n + (r.encodedBytes ?? r.responseEncodedBytes ?? 0), 0);
@@ -109,6 +140,10 @@ async function run(profileName, profile, iteration, mode = "cold") {
     const r = requests.get(e.requestId);
     if (r) { r.priority = e.newPriority; (r.priorityChanges ??= []).push({ priority: e.newPriority, timestamp: e.timestamp }); }
   });
+  session.on("Network.requestServedFromCache", (e) => {
+    const r = requests.get(e.requestId);
+    if (r) r.servedFromCache = true;
+  });
   session.on("Network.loadingFinished", (e) => { const r = requests.get(e.requestId); if (r) { r.finished = true; r.encodedBytes = e.encodedDataLength; r.durationMs = (e.timestamp - r.start) * 1000; completed.push(r); } });
   session.on("Network.loadingFailed", (e) => { const r = requests.get(e.requestId); if (r) Object.assign(r, { failed: e.errorText, canceled: e.canceled }); });
   page.on("pageerror", (error) => exceptions.push(String(error)));
@@ -178,7 +213,6 @@ async function run(profileName, profile, iteration, mode = "cold") {
         report.coldRuntime = await page.evaluate(() => ({ longTasks: window.__startupPerf.longTasks, inputs: window.__startupPerf.inputs }));
         report.coldResources = await browserResources(page);
         report.coldBrowserMetrics = await browserMetrics(session);
-        const warmStart = Date.now();
         await session.send("Network.setCacheDisabled", { cacheDisabled: false });
         await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
         await page.getByRole("button", { name: "Continue", exact: true }).waitFor({ state: "visible", timeout: 20_000 });
@@ -186,20 +220,32 @@ async function run(profileName, profile, iteration, mode = "cold") {
           const button = [...document.querySelectorAll("button")].find((candidate) => candidate.textContent?.trim() === "Continue");
           return Boolean(button && !button.disabled);
         }, null, { timeout: 20_000 });
-        const warmTitleMs = Date.now() - warmStart;
+        const warmSeedRequests = summarizeRequests(completed.filter((r) => r.epoch === 2));
+        const timedWarmStart = Date.now();
+        await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
+        await page.getByRole("button", { name: "Continue", exact: true }).waitFor({ state: "visible", timeout: 20_000 });
+        await page.waitForFunction(() => {
+          const button = [...document.querySelectorAll("button")].find((candidate) => candidate.textContent?.trim() === "Continue");
+          return Boolean(button && !button.disabled);
+        }, null, { timeout: 20_000 });
+        const warmTitleMs = Date.now() - timedWarmStart;
         const warmContinueStart = Date.now();
         await page.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 15_000 });
         await page.locator(".hud-place").waitFor({ timeout: 20_000 });
         report.warm = {
           titleMs: warmTitleMs, continueToWorldMs: Date.now() - warmContinueStart,
           cacheMode: "http-cache-enabled-sw-blocked",
+          unmeasuredCacheSeed: warmSeedRequests,
+          httpCacheHits: completed.filter((r) => r.epoch === 3 && (r.servedFromCache || r.fromDiskCache)).length,
+          httpDiskCacheHits: completed.filter((r) => r.epoch === 3 && r.fromDiskCache).length,
           successful: true, realClickVerified: true,
           serviceWorkerControlled: await page.evaluate(() => !!navigator.serviceWorker?.controller),
-          requests: summarizeRequests(completed.filter((r) => r.epoch === 2)),
+          requests: summarizeRequests(completed.filter((r) => r.epoch === 3)),
           browserMetrics: await browserMetrics(session),
           resources: await browserResources(page),
           runtime: await page.evaluate(() => ({ longTasks: window.__startupPerf.longTasks, inputs: window.__startupPerf.inputs })),
         };
+        if (ciMode && !targetUrl) assert.ok(report.warm.httpCacheHits > 0, "timed warm reload did not hit the browser HTTP cache");
       }
     }
     if (mode !== "offline") report.network = summarizeRequests(completed.filter((r) => r.epoch === 1));
@@ -378,6 +424,7 @@ try {
     runnerMode: ciMode ? "ci-deterministic-seeded-save" : "manual",
     recordedAt: new Date().toISOString(),
     revision: process.env.RELIQUARY_PERF_REVISION ?? null,
+    buildIdentity,
     browser: await browser.version(),
     networkThroughputUnits: "bytes/second",
     selectedProfiles,
