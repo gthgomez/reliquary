@@ -74,6 +74,13 @@ moving to a preview at a different address.
 
 ## Development
 
+For project intent or handoff context, look up `reliquary` in the Engineering
+Knowledge System Project Registry and open its Start Here record when you have
+owner-authorized access, or use owner-provided portable context. Continue with
+repository guidance when neither is available. Verify current status against
+source and verification evidence.
+Return material findings and their evidence as a proposed handoff.
+
 Requires Node.js 24 and npm 11 (see [.nvmrc](.nvmrc)).
 
 ```bash
