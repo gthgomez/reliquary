@@ -264,7 +264,7 @@ try {
           fontSize: parseFloat(getComputedStyle(node).fontSize) };
       });
     });
-    assert.equal(meters.length, 12, "compact party rows expose HP, MP, EXP and skill labels");
+    assert.equal(meters.length, oldRun.party.length * 4, "compact party rows expose HP, MP, EXP and skill labels");
     for (const meter of meters) assert.ok(meter.ratio >= 4.5, `${meter.text} contrast ${meter.ratio}`);
     assert.ok(meters
       .every((meter) => meter.fontSize >= 12), "meter descriptions are at least 12 CSS pixels");

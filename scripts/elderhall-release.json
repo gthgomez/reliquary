@@ -2,10 +2,10 @@
   "revision": 5,
   "approval": {
     "evidence": "docs/ELDERHALL_CANDIDATE.md#battle-progression-release-record",
-    "candidateCommit": "c459934a9f742ed273363dbb133ab0a471f9a691",
+    "candidateCommit": "f79494d4418b7b36d18eecee0bb77d452a0e0ed5",
     "manifestSha256": "6de93fbd0e7edec4b5cd693e0b72d9b9439e312b0ffd20d1380ae4ea50d0a7a1",
     "worldSha256": "f39656ee6193d8b2068b451048f6c35c2e0aeae9618b36563ac198828c346a67",
     "portraitsSha256": "80368674398522b64c9b079bbe0dac7e83455b920b307c20cbd8b547fa0c0dbe",
-    "artifactSha256": "41b912487751b1bd49da420002aa0dfa1c92c0e8cd039532a8262f6ae5e7448b"
+    "artifactSha256": "a53b5e37bcb8e85a0b9fd99898ff3ff6458e7570e5a5947105dcac797100e795"
   }
 }
