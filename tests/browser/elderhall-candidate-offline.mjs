@@ -56,7 +56,9 @@ try {
   ({ server, baseUrl } = await startStaticServer(0));
   browser = await launchQaChrome("chrome");
   report.browser = browser.version();
-  context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "allow" });
+  context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "allow",
+  });
   await context.tracing.start({ screenshots: true, snapshots: true });
   page = await context.newPage();
   page.on("pageerror", (error) => report.errors.push(String(error?.stack ?? error)));

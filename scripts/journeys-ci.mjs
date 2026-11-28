@@ -74,6 +74,7 @@ async function main() {
     process.exit(1);
   }
 
+  const worldFlag = existsSync(join(staticDir, "game/elderhall/manifest.json")) ? "1" : "0";
   const server = createServer((req, res) => {
     const path = (req.url ?? "/").split("?", 1)[0] ?? "/";
     const rel = path === "/" ? "index.html" : path.replace(/^\//, "");
@@ -114,7 +115,7 @@ async function main() {
     const ok = await run(
       process.execPath,
       [join(root, "scripts", file), url, evidence],
-      { RELIQUARY_QA_CHANNEL: channel },
+      { RELIQUARY_QA_CHANNEL: channel, VITE_ELDERHALL_CANDIDATE: worldFlag },
       timeoutMs,
     );
     if (ok) {

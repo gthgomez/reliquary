@@ -1,3 +1,11 @@
 {
-  "revision": 2
+  "revision": 5,
+  "approval": {
+    "evidence": "docs/ELDERHALL_CANDIDATE.md#revision-5-release-record",
+    "candidateCommit": "6cd1ac10ab9f0e1384c28f0f11872d0073b34065",
+    "manifestSha256": "6de93fbd0e7edec4b5cd693e0b72d9b9439e312b0ffd20d1380ae4ea50d0a7a1",
+    "worldSha256": "f39656ee6193d8b2068b451048f6c35c2e0aeae9618b36563ac198828c346a67",
+    "portraitsSha256": "80368674398522b64c9b079bbe0dac7e83455b920b307c20cbd8b547fa0c0dbe",
+    "artifactSha256": "6f135de33d7796095e56955124865a662651799c22ff47683697374d0c6e88e6"
+  }
 }

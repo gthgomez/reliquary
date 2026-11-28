@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
+import { isElderhallCandidateBuild } from "../../src/game/build-flags.ts";
+import { MAPS } from "../../src/game/maps.ts";
+import { walkTo } from "../../scripts/natural-journey-controls.mjs";
 import { startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
 
 const { server, baseUrl } = await startStaticServer(0);
+const singleDialogueControls = isElderhallCandidateBuild();
 
 try {
   await withBrowser(async (page) => {
+    const advance = (name = "Next") => singleDialogueControls
+      ? page.locator(".dialog").getByRole("button", { name, exact: true })
+      : page.getByRole("button", { name: `A — ${name}`, exact: true });
+    const back = (name = "Back") => singleDialogueControls
+      ? page.locator(".dialog").getByRole("button", { name, exact: true })
+      : page.getByRole("button", { name: `B — ${name}`, exact: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
     await waitForGameBoot(page);
@@ -17,29 +27,29 @@ try {
       ab: document.querySelector(".touch .ab") != null,
     }));
     assert.equal(dialogChrome.explore, false, "no walk pad during dialogue");
-    assert.equal(dialogChrome.dialogTouch, true, "compact dialog touch row");
+    assert.equal(dialogChrome.dialogTouch, !singleDialogueControls, "dialogue uses the active world’s control layout");
     assert.equal(dialogChrome.dpad, false, "N/W/E/S hidden while Next is shown");
-    assert.equal(dialogChrome.ab, true, "A and the reserved B position remain in the dialogue row");
-    assert.equal(await page.getByRole("button", { name: "A — Next", exact: true }).count(), 1);
+    assert.equal(dialogChrome.ab, !singleDialogueControls, "only the legacy layout adds a dialogue touch row");
+    assert.equal(await advance().count(), 1);
     const firstPage = await page.locator(".dialog-text").innerText();
-    const firstABox = await page.getByRole("button", { name: "A — Next", exact: true }).boundingBox();
-    assert.ok(firstABox, "A is reachable on the first page");
+    const firstNextBox = await advance().boundingBox();
+    assert.ok(firstNextBox, "Next is reachable on the first page");
     assert.equal(await page.getByRole("button", { name: /^B —/ }).count(), 0,
       "unavailable first-page Back is absent from the touch controls");
     assert.equal(await page.locator(".dialog-back").count(), 0,
       "unavailable first-page Back is absent from the panel");
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".dialog-text").innerText(), firstPage);
-    await page.getByRole("button", { name: "A — Next", exact: true }).tap();
-    assert.notEqual(await page.locator(".dialog-text").innerText(), firstPage, "A advances one page");
-    const secondABox = await page.getByRole("button", { name: "A — Next", exact: true }).boundingBox();
-    assert.ok(secondABox, "A remains reachable after advancing");
+    await advance().tap();
+    assert.notEqual(await page.locator(".dialog-text").innerText(), firstPage, "Next advances one page");
+    const secondNextBox = await advance().boundingBox();
+    assert.ok(secondNextBox, "Next remains reachable after advancing");
     for (const key of ["x", "y", "width", "height"])
-      assert.ok(Math.abs(firstABox[key] - secondABox[key]) <= 1,
-        `A keeps its touch position across pages (${key})`);
-    assert.equal(await page.getByRole("button", { name: "B — Back", exact: true }).count(), 1,
+      assert.ok(Math.abs(firstNextBox[key] - secondNextBox[key]) <= 1,
+        `Next keeps its touch position across pages (${key})`);
+    assert.equal(await back().count(), 1,
       "Back appears when a prior page exists");
-    await page.getByRole("button", { name: "B — Back", exact: true }).tap();
+    await back().tap();
     assert.equal(await page.locator(".dialog-text").innerText(), firstPage);
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".dialog-text").innerText(), firstPage,
@@ -84,18 +94,18 @@ try {
     await page.keyboard.up("ArrowUp");
     await page.keyboard.press("z");
     await page.waitForSelector(".dialog");
-    assert.equal(await page.getByRole("button", { name: "A — Next", exact: true }).count(), 1);
-    assert.equal(await page.getByRole("button", { name: "B — Cancel", exact: true }).count(), 1,
+    assert.equal(await advance().count(), 1);
+    assert.equal(await back("Cancel").count(), 1,
       "starter inspection keeps its real Cancel action");
-    await page.getByRole("button", { name: "A — Next", exact: true }).tap();
-    assert.equal(await page.getByRole("button", { name: "B — Back", exact: true }).count(), 1,
+    await advance().tap();
+    assert.equal(await back().count(), 1,
       "starter confirmation exposes Back after advancing");
-    await page.getByRole("button", { name: "B — Back", exact: true }).tap();
-    await page.getByRole("button", { name: "A — Next", exact: true }).tap();
-    await page.getByRole("button", { name: "A — Next", exact: true }).tap();
-    assert.equal(await page.getByRole("button", { name: "A — Bind Emberkit", exact: true }).count(), 1,
+    await back().tap();
+    await advance().tap();
+    await advance().tap();
+    assert.equal(await advance("Bind Emberkit").count(), 1,
       "final starter confirmation remains reachable");
-    await page.getByRole("button", { name: "B — Cancel", exact: true }).tap();
+    await back("Cancel").tap();
     await page.waitForSelector(".dialog", { state: "detached" });
     assert.equal((await page.evaluate(() => window.__controlsTest.getPos())).mode, "world",
       "later-page B Cancel declines the starter without opening naming");
@@ -198,20 +208,9 @@ try {
     await page.waitForFunction(() => window.__controlsTest?.getPos?.().map === "elderhall", null, { timeout: 20_000 });
     await page.mouse.up();
     await page.waitForTimeout(250);
-    // Line up on x=10. The guard occupies x=11 north of us, so letting the
-    // simulated hold cross another tile before releasing invalidates this setup.
-    await page.evaluate(() => window.__controlsTest.setKeys(["KeyD"]));
-    try {
-      await page.waitForFunction(() => {
-        const controls = window.__controlsTest;
-        if (controls.getPos().x < 10) return false;
-        controls.setKeys([]);
-        return true;
-      }, null, { timeout: 20_000 });
-    } finally {
-      await page.evaluate(() => window.__controlsTest.setKeys([]));
-    }
-    assert.equal(await page.evaluate(() => window.__controlsTest.getPos().x), 10, "aligned with the unoccupied gate approach");
+    // The route to the gate differs between the two world revisions.
+    const approach = await walkTo(page, MAPS.elderhall, { x: 10, y: 7 });
+    assert.deepEqual([approach.x, approach.y], [10, 7], "aligned with the unoccupied gate approach");
     const north = page.locator(".touch .d.up");
     const box = await north.boundingBox();
     assert.ok(box, "north pad present");

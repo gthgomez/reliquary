@@ -45,12 +45,11 @@ gate uses two separate solid post rectangles and an open center, while the
 well and buildings retain their existing footprint sizes. The preview moves the
 well, Maren, the green tree and a villager to recompose the village. Its gate
 posts are at (9, 6) and (12, 6), the guard is at (13, 7), and the sign is at
-(14, 4); the normal map retains its coordinates. The preview uses world
-revision 5 while production remains at revision 2. It relocates older saves,
+(14, 4); the revision 2 map retains its coordinates. World
+revision 5 relocates older saves,
 including revision 4, only when a new solid footprint makes their position
-invalid; valid positions and the rest of the save are preserved. Preview saves
-use a newer revision than production, so they are not silently treated as
-compatible with the production world.
+invalid; valid positions and the rest of the save are preserved. The revision 2
+rollback build recognizes revision 5 saves and offers to export them.
 
 The exploration camera can use more portrait height while leaving a separate
 touch-control band. It keeps the authored tile scale and caps the visible
@@ -133,3 +132,29 @@ RELIQUARY_LEGACY_STATIC_ROOT=/path/to/revision-2/.vercel/output/static \
   RELIQUARY_ROLLBACK_STATIC_ROOT=/path/to/current-revision-2/.vercel/output/static \
   RELIQUARY_QA_CHANNEL=chrome node tests/browser/elderhall-release-transition.mjs
 ```
+
+## Revision 5 release record
+
+The repository owner confirmed mobile testing and directed the merge on
+November 28, 2026, and authorized a mobile-web or emulator playthrough as the
+substitute for unavailable handset access. The handset test is owner-reported.
+
+Delegated visual acceptance covers the six original Elderhall landmarks, the
+Quiet Lantern inn, the terrain and well paving, and the shipped portraits for
+candidate `6cd1ac10ab9f0e1384c28f0f11872d0073b34065`. The gate and player
+cue were readable at the crossing, along with the well and door thresholds in
+the reviewed frames. At 844×390 the HUD covers the gate early on approach and
+the gate becomes visible closer to the arch. The candidate uses the original
+replacement landmarks and the portrait and inn sources listed in the
+[art provenance record](ASSET_PROVENANCE.md).
+
+All four local digests matched [candidate CI evidence][r5-ci]. The production
+build passed runtime isolation. A 390×844 mobile Chromium context with touch
+enabled resumed a save offline, visited Maren and Binding Grove, saved again,
+reloaded at the same tile and returned to Elderhall. All 25 candidate images
+decoded offline.
+CI exercised same-origin upgrade, rollback, and recovery. The current
+[revision 2 deployment][r2-deployment] is the rollback point.
+
+[r5-ci]: https://github.com/gthgomez/reliquary/actions/runs/46127360813
+[r2-deployment]: https://vercel.com/jonathan-gomez-aguilars-projects/reliquary/MVLozq4A4PnNbJM6LqS9FAwBdrw3
