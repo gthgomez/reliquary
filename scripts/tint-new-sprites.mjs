@@ -1,6 +1,6 @@
 import { PNG } from "pngjs";
 import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { basename, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -11,6 +11,12 @@ const RECIPES = [
   ["blighted_gravepup.png", "gravepup.png", [0.75, 1.05, 0.8]],
   ["ashforged_ironnewt.png", "ironnewt.png", [1.15, 0.9, 0.75]],
 ];
+
+const originals = JSON.parse(readFileSync(join(root, "assets/sprites/reliquary-creatures/manifest.json"), "utf8"));
+const protectedFiles = new Set(Object.values(originals.assets).map(({ path }) => basename(path)));
+for (const [destination] of RECIPES) {
+  if (protectedFiles.has(destination)) throw new Error(`Tint recipe would overwrite original creature art: ${destination}`);
+}
 
 function tintPixels(source, mult) {
   const out = new PNG({ width: source.width, height: source.height });

@@ -100,3 +100,9 @@ The art source, generation procedure and runtime hashes are recorded in
 preceding and candidate revision-5 artifacts. It creates a v4 save from
 normal inputs, upgrades it to v5, verifies the exact export and archive
 during rollback, and imports the preserved v5 record after roll-forward.
+
+The probe-free starter journeys in `tests/browser/natural-starter-progression.mjs`
+begin with fresh saves, use the visible pact and movement controls, then verify
+a real wild victory and save/reload. The first encounter draw is pinned for
+repeatability. Emberkit and Mirewhelp fought Gutterrat and earned 33 EXP each.
+Briarling fought Dewslime and earned 20 EXP.

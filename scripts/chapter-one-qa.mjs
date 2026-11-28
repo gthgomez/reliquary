@@ -458,6 +458,7 @@ try {
 
   await press("KeyM");
   await page.getByRole("button", { name: "Party", exact: true }).click();
+  await page.getByRole("button", { name: /Inspect Keepdrake/ }).click();
   await page.getByRole("button", { name: "Make Keepdrake lead", exact: true }).click();
   await press("Escape");
   await press("Escape");

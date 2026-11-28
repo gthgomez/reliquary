@@ -51,6 +51,7 @@ export function BattleStatusCard({ side, beast, stats, imageSource, showMana = t
   const low = stats.hp > 0 && beast.hp / stats.hp <= 0.25;
   const nextExp = expToNext(beast.level);
   const ownership = side === "player" ? "Your companion" : trainerName ? `${trainerName}’s companion` : "Wild enemy";
+  const shortOwnership = side === "player" ? "Your" : trainerName ? "Foe" : "Wild";
   const label = [
     ownership,
     `${displayName}, level ${beast.level}`,
@@ -83,20 +84,23 @@ export function BattleStatusCard({ side, beast, stats, imageSource, showMana = t
           <h2 className="battle-status-name" title={displayName}>{displayName}</h2>
           <span className="battle-status-level">Lv {beast.level}</span>
         </header>
-        <span className="battle-status-elements">{ownership}{elements ? ` · ${elements}` : ""}</span>
+        <span className="battle-status-elements">
+          <span className="battle-owner-long">{ownership}</span><span className="battle-owner-short">{shortOwnership}</span>
+          {elements ? ` · ${elements}` : ""}
+        </span>
         <div className="battle-status-rows">
           <div className="battle-stat-row">
             <span className="battle-stat-icon hp" aria-hidden><HeartIcon size={17} /></span>
             <span className="battle-stat-label">HP</span>
             <PercentBar kind="hp" value={beast.hp} max={stats.hp} label="Health" />
-            <span className="battle-stat-numbers">{beast.hp}<span aria-hidden> / </span>{stats.hp}</span>
+            <span className="battle-stat-numbers">{beast.hp}<span className="battle-stat-divider" aria-hidden>/</span>{stats.hp}</span>
           </div>
           {showMana ? (
             <div className="battle-stat-row">
               <span className="battle-stat-icon mp" aria-hidden><ManaIcon size={17} /></span>
               <span className="battle-stat-label">MP</span>
               <PercentBar kind="mp" value={beast.mp} max={stats.mp} label="Mana" />
-              <span className="battle-stat-numbers">{beast.mp}<span aria-hidden> / </span>{stats.mp}</span>
+              <span className="battle-stat-numbers">{beast.mp}<span className="battle-stat-divider" aria-hidden>/</span>{stats.mp}</span>
             </div>
           ) : null}
         </div>
@@ -106,7 +110,7 @@ export function BattleStatusCard({ side, beast, stats, imageSource, showMana = t
             <div className="battle-bar battle-bar-exp" role="meter" aria-valuemin={0} aria-valuemax={nextExp} aria-valuenow={Math.min(nextExp, beast.exp)} aria-label="Experience">
               <span className="battle-bar-fill" style={{ width: `${Math.max(0, Math.min(100, (beast.exp / Math.max(1, nextExp)) * 100))}%` }} aria-hidden />
             </div>
-            <span className="battle-stat-numbers">{beast.exp}<span aria-hidden> / </span>{nextExp}</span>
+            <span className="battle-stat-numbers">{beast.exp}<span className="battle-stat-divider" aria-hidden>/</span>{nextExp}</span>
           </div>
         ) : null}
         {status ? <span className="battle-status-chip">{status} · {beast.statusTurns}</span> : null}
