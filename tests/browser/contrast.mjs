@@ -263,12 +263,12 @@ try {
     await page.waitForFunction(() => ["command", "win", "lose"].includes(
       document.querySelector(".battle-controls")?.getAttribute("data-battle-phase"),
     ));
-    // A real turn supplies the recap; the display fixture exposes its end title.
-    await page.evaluate(() => window.__reliquary.setBattlePhase("win"));
-    await page.locator(".battle-recap-wrap .battle-panel-title").waitFor();
+    // A real turn supplies results for the independent History reading surface.
+    await page.getByRole("button", { name: "Battle log", exact: true }).click();
+    await page.locator("#battle-recap-panel .battle-recap-head h2, #battle-recap-panel .battle-recap-head h3").waitFor();
     const recapReport = await measureSelectors(page, [
-      ["recap-heading", ".battle-recap-wrap .battle-panel-title"],
-      ["recap-events", ".battle-recap"],
+      ["recap-heading", "#battle-recap-panel .battle-recap-head :is(h2,h3)"],
+      ["recap-events", "#battle-recap-panel .battle-recap li"],
     ]);
     assert.ok(recapReport.every((row) => row.ratio !== null), "both recap text surfaces must be measured");
 

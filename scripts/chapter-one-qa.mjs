@@ -238,26 +238,22 @@ try {
     const input = page.locator(".rename-form input");
     await input.fill("Fogmote");
     await page.getByRole("button", { name: "Save name" }).click();
-    await page.getByRole("button", { name: /^Back$/ }).waitFor();
+    await page.getByRole("button", { name: /^Back(?: to Party)?$/ }).waitFor();
     const renamed = await page.getByText("Fogmote").count();
     if (!renamed) throw new Error("rename through card actions did not apply");
     report.events.push("Renamed the bound beast through directional input alone");
   }
 
-  // Practice the lead once (45 crowns) — the level-up path runs the real economy.
-  await press("ArrowDown"); // back to first card highlight (menuIndex wraps to lead)
-  await press("ArrowUp");
-  await press("KeyZ");
-  const practiceTexts = await page.locator("ul.menu-list button").allInnerTexts();
-    const practiceIndex = practiceTexts.findIndex((t) => /^Train/.test(t));
-  if (practiceIndex >= 0) {
-    const beforePractice = await readSave();
-    await press("ArrowDown", practiceIndex);
-    await press("KeyZ");
-    const afterPractice = await readSave();
-    if (afterPractice.gold !== beforePractice.gold - 45) throw new Error("Practice did not cost 45 crowns");
-    report.events.push(`Trained via the card action list (crowns ${beforePractice.gold} -> ${afterPractice.gold})`);
-  }
+  // Return to the roster, then train the renamed companion once.
+  await page.getByRole("button", { name: /^Back(?: to Party)?$/ }).click();
+  await page.getByRole("button", { name: /Inspect Fogmote/ }).click();
+  const beforePractice = await readSave();
+  await page.getByRole("button", { name: /^Train/ }).click();
+  await page.locator(".rq-progression-panel[aria-label='Training']").waitFor();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const afterPractice = await readSave();
+  if (afterPractice.gold !== beforePractice.gold - 45) throw new Error("Training did not cost 45 crowns");
+  report.events.push(`Trained via the card action list (crowns ${beforePractice.gold} -> ${afterPractice.gold})`);
   await press("Escape");
   await press("Escape");
 

@@ -9,8 +9,9 @@ const output = process.env.RELIQUARY_PROGRESSION_EVIDENCE ?? "qa-evidence/progre
 await mkdir(output, { recursive: true });
 const baseline = process.env.RELIQUARY_PROGRESSION_BASELINE;
 const offline = process.env.RELIQUARY_PROGRESSION_OFFLINE === "1";
-const staticServer = baseline ? null : await startStaticServer();
-const baseUrl = baseline || staticServer.baseUrl;
+const deployment = process.env.RELIQUARY_PROGRESSION_URL;
+const staticServer = baseline || deployment ? null : await startStaticServer();
+const baseUrl = baseline || deployment || staticServer.baseUrl;
 const sizes = [[390, 844], [320, 568], [360, 740], [412, 915], [844, 390], [568, 320], [768, 1024], [1440, 900]];
 const makeCompanion = (id, level) => {
   const { knownSkills: _known, nicknameCustomized: _name, ...beast } = makeBeast(id, level, { random: () => 0.5 });
@@ -58,7 +59,7 @@ async function openParty(page) {
   await page.getByRole("button", { name: "Party", exact: true }).tap();
   await page.locator(".rq-party-row, .party-grid .beast-card").first().waitFor();
 }
-const evidence = { baseline: Boolean(baseline), offline, captures: [], viewports: [], saveObservations: [] };
+const evidence = { url: baseUrl, baseline: Boolean(baseline), offline, captures: [], viewports: [], saveObservations: [] };
 
 try {
   await withBrowser(async (page, context) => {
