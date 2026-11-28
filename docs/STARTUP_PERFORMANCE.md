@@ -60,11 +60,11 @@ still require a successful save flush when the current session needs one.
 
 | Resource | Baseline bytes | Candidate bytes | Change |
 | --- | ---: | ---: | ---: |
-| JavaScript | 1,163,747 | 580,962 | −50.1% |
-| JavaScript, gzip level 9 | 252,892 | 179,787 | −28.9% |
+| JavaScript | 1,163,747 | 581,102 | −50.1% |
+| JavaScript, gzip level 9 | 252,892 | 179,823 | −28.9% |
 | CSS | 115,798 | 92,479 | −20.1% |
 | CSS, gzip level 9 | 22,302 | 19,376 | −13.1% |
-| Complete offline precache | 9,151,815 | 5,343,415 | −41.6% |
+| Complete offline precache | 9,151,815 | 5,343,555 | −41.6% |
 
 The candidate precaches 149 resources. The baseline precached 150. The six
 derived WebP backgrounds save 2,643,797 bytes. The unused panel was removed

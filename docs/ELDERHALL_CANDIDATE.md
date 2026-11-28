@@ -170,9 +170,9 @@ portrait and desktop comparisons. The recipe preserves the original JPEGs and
 does not change creature, portrait, terrain or collision assets.
 
 The renewed artifact approval is bound to implementation commit
-`20ece83f20418a5a076ac79674aa760f0d915d88` and to the exact probe-free
+`22edb6abdc4d15fc06916e0d8a2ee680e759937d` and to the exact probe-free
 artifact digest
-`63e6b56a0aca1581e5ca4e584921ea2726516f5169220d33ce776f278a7dfc6f`.
+`e66fa89069eefd06ca7a701e05b1f0a05ad64a9f0408afbedd3823f317775fcd`.
 This qualification uses mobile Chromium emulation under the delegated release
 procedure. The campaign includes production-browser checks, offline save
 migration and exact-byte recovery. [Qualification](STARTUP_PERFORMANCE.md)
