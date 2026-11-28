@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame, ROOT_MENU, TILE } from "./engine.ts";
 import { currentStats, makeBeast } from "./content.ts";
 import { playerActsFirst } from "./systems/combat.ts";
@@ -24,7 +25,6 @@ async function withGame(
   const names = [
     "window",
     "document",
-    "Image",
     "requestAnimationFrame",
     "cancelAnimationFrame",
     "localStorage",
@@ -43,12 +43,6 @@ async function withGame(
     removeEventListener() {},
   };
   globals.HTMLElement = class {};
-  globals.Image = class {
-    onload?: () => void;
-    set src(_: string) {
-      queueMicrotask(() => this.onload?.());
-    }
-  };
   globals.requestAnimationFrame = (fn: (ts: number) => void) => {
     callback = fn;
     return 1;
@@ -62,7 +56,7 @@ async function withGame(
   };
   const game = new ReliquaryGame({ random: () => 0.5 });
   try {
-    await game.boot({
+    await bootWithTestArtwork(game, {
       width: 0,
       height: 0,
       getContext: () => null,
@@ -368,7 +362,7 @@ test("a caught beast can take a nickname, and declining leaves the species name"
     const kept = game.party[1]!.nickname;
     game.cancel();
     assert.equal(game.getSnapshot().namePrompt, null);
-    game.continueGame();
+    game.mode = "title";    game.continueGame();
     assert.equal(game.namePrompt, null, "declining the capture offer is durable");
     assert.equal(game.party[1]!.nickname, kept);
 
@@ -378,7 +372,7 @@ test("a caught beast can take a nickname, and declining leaves the species name"
     const beforeBlank = game.party[2]!.nickname;
     game.updateCreatureNameDraft("");
     game.namePrompt = null;
-    game.continueGame();
+    game.mode = "title";    game.continueGame();
     assert.equal(game.getSnapshot().namePrompt?.draft, "", "an empty draft does not restore the default text");
     game.submitCreatureName("   ");
     assert.equal(game.getSnapshot().namePrompt, null);
@@ -397,12 +391,12 @@ test("a caught beast can take a nickname, and declining leaves the species name"
     game.updateCreatureNameDraft("Moss".repeat(10));
     game.updateCreatureNameDraft("Moss".repeat(11));
     game.namePrompt = null;
-    game.continueGame();
+    game.mode = "title";    game.continueGame();
     assert.equal(game.getSnapshot().namePrompt?.uid, boxed.uid);
     assert.equal(game.getSnapshot().namePrompt?.draft, "Moss".repeat(10));
     game.submitCreatureName("Moss".repeat(10));
     assert.equal(game.box.find((beast) => beast.uid === boxed.uid)?.nickname, "Moss".repeat(10));
-    game.continueGame();
+    game.mode = "title";    game.continueGame();
     assert.equal(game.namePrompt, null, "confirmed captured companion never reopens the offer");
   });
 });
@@ -895,7 +889,7 @@ test("storage cards are reachable and transfer through the action list", async (
 test("a continue whose save vanished says so before starting anew", async () => {
   await withGame((game) => {
     game.hasSave = true;
-    game.continueGame();
+    game.mode = "title";    game.continueGame();
     assert.match(game.getSnapshot().dialog!.text, /could not be read/);
     assert.equal(game.hasSave, false);
   });
@@ -1447,16 +1441,16 @@ test("each Grove pact removes only the chosen beast and pays once across reload"
       const uid = game.party[0]!.uid;
       assert.equal(loadSave()?.party[0]?.uid, uid, "commit is durable before naming");
       game.namePrompt = null;
-      game.continueGame();
+      game.mode = "title";      game.continueGame();
       assert.equal(game.getSnapshot().namePrompt?.uid, uid, "reload before editing resumes the same pact");
       game.updateCreatureNameDraft("Bracken");
       game.namePrompt = null;
-      game.continueGame();
+      game.mode = "title";      game.continueGame();
       assert.equal(game.getSnapshot().namePrompt?.draft, "Bracken", "reload preserves the unsent name");
       assert.equal(game.party[0]?.nickname, game.getSnapshot().namePrompt?.speciesName, "draft is still optional");
       game.setSaveWriteAllowed(false);
       game.updateCreatureNameDraft("Unsaved tab");
-      game.continueGame();
+      game.mode = "title";      game.continueGame();
       assert.equal(game.getSnapshot().namePrompt?.draft, "Bracken", "read-only naming cannot write the draft");
       game.setSaveWriteAllowed(true);
       game.confirm();
@@ -1465,7 +1459,7 @@ test("each Grove pact removes only the chosen beast and pays once across reload"
       game.submitCreatureName(null);
       game.confirm();
       game.confirm();
-      game.continueGame();
+      game.mode = "title";      game.continueGame();
       assert.equal(game.namePrompt, null, "settled naming stays closed after reload");
 
       const remaining = starters.filter((object) => object !== chosen);

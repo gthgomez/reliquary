@@ -16,7 +16,7 @@ jobs:
   verify:
     name: Verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -54,6 +54,21 @@ jobs:
         run: npm run build:web
       - name: Production runtime gate
         run: npm run verify:web:runtime
+      - name: Qualify startup and offline performance boundaries
+        run: npm run perf:startup
+        env:
+          RELIQUARY_PERF_CI: '1'
+          RELIQUARY_PERF_REPEATS: '1'
+          RELIQUARY_PERF_PROFILE: broadband
+          RELIQUARY_PERF_REVISION: ${{ github.sha }}
+          RELIQUARY_PERF_OUT: qa-evidence/startup-performance.json
+      - name: Upload production startup waterfall
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-performance-${{ matrix.os }}
+          path: qa-evidence/startup-performance.json
+          if-no-files-found: ignore
       # test:pwa rewrites index.html, so verify the production artifact first.
       - name: PWA verification and tests
         run: npm run verify:pwa && npm run test:pwa

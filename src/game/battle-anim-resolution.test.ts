@@ -1,23 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame } from "./engine.ts";
 import { SKILLS, makeBeast } from "./content.ts";
 import type { BattleState } from "./types.ts";
 
 async function withBattle(run: (game: ReliquaryGame, frame: (ms: number) => void) => void) {
   const globals = globalThis as Record<string, unknown>;
-  const names = ["window", "document", "Image", "requestAnimationFrame", "cancelAnimationFrame", "localStorage", "HTMLElement"];
+  const names = ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "localStorage", "HTMLElement"];
   const previous = names.map((name) => [name, globals[name]] as const);
   let callback: (ts: number) => void = () => {};
   globals.window = { addEventListener: () => {}, removeEventListener: () => {}, matchMedia: () => ({ matches: false }) };
   globals.document = { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} };
   globals.HTMLElement = class {};
-  globals.Image = class {
-    onload?: () => void;
-    set src(_: string) {
-      queueMicrotask(() => this.onload?.());
-    }
-  };
   globals.requestAnimationFrame = (fn: (ts: number) => void) => {
     callback = fn;
     return 1;
@@ -26,7 +21,7 @@ async function withBattle(run: (game: ReliquaryGame, frame: (ms: number) => void
   globals.localStorage = { getItem: () => null, setItem: () => {} };
   const game = new ReliquaryGame({ random: () => 0.42 });
   try {
-    await game.boot({ width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);
+    await bootWithTestArtwork(game, { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);
     window.__controlsTest?.startWild?.();
     assert.ok(game.battle);
     run(game, (ms) => callback(ms));

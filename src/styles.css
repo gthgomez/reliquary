@@ -1962,30 +1962,40 @@ button:disabled {
   color: var(--color-parchment-dim);
   pointer-events: none;
 }
-.asset-recovery-control {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
+.scene-transition {
+  position: absolute;
+  z-index: 12;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0.6rem;
+  background: rgb(15 13 11 / 45%);
+}
+.scene-transition .scene-art-progress {
   width: min(28rem, 100%);
-  padding: 0.35rem 0.55rem;
+  max-height: 100%;
+  overflow: auto;
+  margin: 0;
+  padding: 0.75rem;
   border: 1px solid var(--color-parchment-dim);
-  border-radius: 0.4rem;
+  border-radius: 0.55rem;
   background: var(--color-ink);
   color: var(--color-parchment);
   text-align: center;
-  font-size: 0.72rem;
-  line-height: 1.25;
-  pointer-events: auto;
 }
-.asset-recovery-control .btn-ghost {
-  pointer-events: auto;
+.scene-art-progress .load-bar { margin-inline: auto; }
+.scene-art-details { margin-block: 0.5rem; }
+.scene-art-details ul {
+  padding-inline-start: 1.25rem;
+  max-block-size: 8rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 0.8em;
+  text-align: start;
 }
-.game-root.is-battle .asset-recovery-control {
-  display: none;
+.title-opening .scene-art-progress {
+  min-block-size: 4rem;
+  text-align: center;
 }
 .name-prompt {
   --name-prompt-margin: 0.7rem;

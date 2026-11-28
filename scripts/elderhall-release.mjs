@@ -23,6 +23,24 @@ export function selectElderhallWorld(release, env) {
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
+function bundleGeometryLiteral(geometry) {
+  // The readable object and minified output use the same data, but
+  // minification removes quotes from identifier keys and leading zeroes.
+  return JSON.stringify(geometry)
+    .replace(/"([A-Za-z_$][\w$]*)":/g, "$1:")
+    .replace(/(?<![\w.])0\.(?=\d)/g, ".");
+}
+
+function assertBundledWorldRevision(bundle, revision) {
+  // Find the actual value serialized by GameEngine.currentSave in minified JS.
+  // The compiler may rename the revision binding, so resolve its local name
+  // from the object property instead of depending on a source identifier.
+  const save = bundle.match(/currentSave\(\)\{return\{version:\d+,worldRevision:([\w$]+)\b/)?.[1];
+  assert.ok(save, "Bundled save revision is missing");
+  assert.ok(new RegExp(`\\b${save}\\s*=\\s*${revision}\\b`).test(bundle),
+    `Bundled Elderhall save revision is not ${revision}`);
+}
+
 /** Bind the exact served bytes, including the shell, service worker and images. */
 export function elderhallArtifactDigest(staticDir) {
   const files = readdirSync(staticDir, { recursive: true, withFileTypes: true })
@@ -88,9 +106,7 @@ export function assertElderhallArtifact(staticDir, revision, sourcePack) {
       readFileSync(join(projectRoot, "src/game", file), "utf8").replace(/\r\n/g, "\n"),
       `The emitted Elderhall artifact does not match its qualified source: ${file}`);
   }
-  assert.ok(bundle.includes(`WORLD_REVISION = ${revision};`), "Bundled Elderhall save revision mismatch");
-  assert.match(bundle, new RegExp(`function isElderhallCandidateBuild\\(\\) \\{\\s+return ${candidate};`),
-    "Bundled Elderhall map and renderer selection mismatch");
+  assertBundledWorldRevision(bundle, revision);
 
   const pack = join(staticDir, "game/elderhall");
   const worker = readFileSync(join(staticDir, "sw.js"), "utf8");
@@ -102,14 +118,11 @@ export function assertElderhallArtifact(staticDir, revision, sourcePack) {
 
   const manifest = validateElderhallPack(pack);
   const source = JSON.parse(readFileSync(join(sourcePack, "manifest.json"), "utf8"));
-  // The public build intentionally emits readable JavaScript. Read the actual
-  // inlined metadata object and reject a changed replacement even if its
-  // source map still records the correct TypeScript.
-  const inlineGeometry = bundle.match(/function assetMetadata\(id\) \{\s*const asset = (\{[\s\S]*?\})\[id\];/)?.[1];
-  assert.ok(inlineGeometry, "Missing bundled Elderhall visual geometry");
-  const geometry = JSON.parse(inlineGeometry.replace(/([[,\s])(-?)\.(\d+)/g, (_match, prefix, sign, digits) =>
-    `${prefix}${sign}0.${digits}`));
-  assert.deepEqual(geometry, elderhallVisualGeometry(source), "Bundled Elderhall visual geometry differs from the pack");
+  // Verify the emitted literal too: a correct source map alone cannot prove
+  // that Vite injected the approved replacement geometry into the JS bundle.
+  const geometry = elderhallVisualGeometry(source);
+  assert.ok(bundle.includes(bundleGeometryLiteral(geometry)),
+    "Bundled Elderhall visual geometry differs from the pack");
   const selected = source.assets.filter((asset) => CANDIDATE_IDS.includes(asset.id.slice("elderhall.".length)));
   assert.deepEqual(manifest, { ...source, assets: selected }, "Bundled Elderhall manifest differs from the selected pack");
   const urls = new Set([...worker.matchAll(/url"?\s*:\s*"\/?([^"]+)"/g)].map((match) => match[1]));

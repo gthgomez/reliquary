@@ -1,0 +1,71 @@
+/* global RELIQUARY_OFFLINE_ENTRIES */
+/* App-specific hooks loaded before Workbox installs its routes. */
+const precache = `workbox-precache-v2-${self.registration.scope}`;
+const entries = new Map(RELIQUARY_OFFLINE_ENTRIES.map(({ url, revision, integrity }) => {
+  const original = new URL(url, self.registration.scope);
+  const key = new URL(original);
+  if (revision) key.searchParams.set("__WB_REVISION__", revision);
+  return [original.pathname, { key: key.href, integrity }];
+}));
+
+async function hasIntegrity(response, expected) {
+  const digest = await crypto.subtle.digest("SHA-256", await response.arrayBuffer());
+  return `sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}` === expected;
+}
+
+async function verifyOffline(shell, repair) {
+  if (!Array.isArray(shell) || !shell.some((path) => /^\/assets\/.*\.js$/.test(path)) ||
+    !shell.every((path) => entries.has(path))) return false;
+  const cache = await caches.open(precache);
+  const pending = [...entries];
+  const validate = async () => {
+    let item;
+    while ((item = pending.pop())) {
+      const [path, entry] = item;
+      const response = await cache.match(entry.key);
+      if (response && await hasIntegrity(response, entry.integrity)) continue;
+      if (!repair) return false;
+      const fresh = await fetch(new Request(new URL(path, self.registration.scope), {
+        cache: "reload", integrity: entry.integrity, signal: AbortSignal.timeout(8_000),
+      }));
+      if (!fresh.ok) return false;
+      await cache.put(entry.key, fresh);
+    }
+    return true;
+  };
+  return (await Promise.all([validate(), validate()])).every(Boolean);
+}
+
+self.addEventListener("message", (event) => {
+  const { type, shell } = event.data ?? {};
+  if (!["RELIQUARY_VERIFY_OFFLINE", "RELIQUARY_REPAIR_OFFLINE"].includes(type) || !event.ports[0]) return;
+  const port = event.ports[0];
+  event.waitUntil(verifyOffline(shell, type === "RELIQUARY_REPAIR_OFFLINE").then(
+    (ready) => port.postMessage(ready),
+    () => port.postMessage(false),
+  ));
+});
+
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  const entry = entries.get(url.pathname);
+  if (url.origin !== self.location.origin || event.request.method !== "GET" || !entry ||
+    !url.searchParams.has("reliquary-art-retry")) return;
+  event.stopImmediatePropagation();
+  event.respondWith((async () => {
+    const cache = await caches.open(precache);
+    // A cache hit is safe offline only if its bytes still match the active revision.
+    const cached = await cache.match(entry.key);
+    if (cached) {
+      if (await hasIntegrity(cached.clone(), entry.integrity)) return cached;
+      await cache.delete(entry.key);
+    }
+    try {
+      const repaired = await fetch(new Request(url.href, { cache: "reload", integrity: entry.integrity, signal: AbortSignal.timeout(8_000) }));
+      if (repaired.ok) await cache.put(entry.key, repaired.clone());
+      return repaired;
+    } catch {
+      return new Response("Scene artwork unavailable", { status: 503 });
+    }
+  })());
+});

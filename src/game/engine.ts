@@ -21,7 +21,8 @@ import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
 import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted } from "./audio.ts";
 import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, cloneSave, findArchivedSave, findNewerSave, loadSave, parseSave, readNameDraft, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSave, type SaveStorage } from "./save.ts";
-import { collectGameAssets, isElderhallCandidateBuild, isEssentialWorldAsset, type AssetEntry } from "./assets.ts";
+import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys } from "./assets.ts";
+import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
 import { mathRandom, type RandomSource } from "./rng.ts";
 import { BATTLE_SIGILS, battleCommands, encounterAt, pickWeightedEncounter, rollEncounter, type BattleCommand } from "./world/encounters.ts";
@@ -97,6 +98,7 @@ import { moveToLead, renameCreature, transferBeast } from "./systems/party.ts";
 import { currentObjective, marenLandmark } from "./systems/objective.ts";
 import { dazeFumbles, tickStatus as tickBeastStatus } from "./systems/status.ts";
 import type {
+  BattleBg,
   BattleState,
   Beast,
   Dir,
@@ -106,6 +108,7 @@ import type {
   Mode,
   Skill,
   NamePromptView,
+  SceneArtStatus,
   Snapshot,
   SpeciesRecord,
 } from "./types.ts";
@@ -121,7 +124,6 @@ export const VIEW_W = 12;
 export const VIEW_H = 9;
 export const VIEW_W_PORT = 10;
 export const VIEW_H_PORT = 16;
-export const WORLD_ASSET_STALL_MS = 15_000;
 export const ROOT_MENU = ["Party", "Storage", "Reliquary", "Pack", "Save", "Export", "Import", "Sound", "Close"] as const;
 
 type Dialog = {
@@ -180,15 +182,11 @@ const YAW: Record<Dir, number> = {
 };
 const WALK_MS = 160;
 const CONTROL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD", "KeyZ", "KeyX", "KeyC", "KeyM", "Enter", "Space", "Escape", "ShiftLeft"]);
+type TitleArt = { kind: "new" | "saved"; mapId: string; keys: string[] };
+type SceneTransition = { label: string; keys: string[]; enter: () => void; loading: boolean; canCancel: boolean; run: number };
+
 export class ReliquaryGame {
 	mode: Mode = "title";
-	loadProgress = 0;
-	worldAssetsReady = false;
-	worldAssetsLoading = false;
-	worldAssetsStalled = false;
-	requiredAssetsLoading = false;
-	worldAssetFailures: string[] = [];
-	assetFailures: string[] = [];
 	playerName = "Rowan";
 	mapId = "elderhall";
 	tx = 12;
@@ -271,16 +269,20 @@ export class ReliquaryGame {
 	lifecycle: "constructed" | "booted" | "stopped" = "constructed";
 	private readonly random: RandomSource;
 	private bootToken = 0;
-	private cancelAssetLoad: (() => void) | null = null;
-	private worldAssetStallTimer: ReturnType<typeof setTimeout> | null = null;
+	private art: AssetScheduler | null = null;
+	private titleArt: TitleArt | null = null;
+	private transition: SceneTransition | null = null;
+	private lastPrefetch = "";
 	private terrain: { map: MapDef; canvas: HTMLCanvasElement } | null = null;
 	private visibilityHandler = (): void => {
 		if (document.visibilityState === "hidden") {
 			this.keys.clear();
 			this.injected = null;
+			this.art?.retainSpeculation([]);
+			this.lastPrefetch = "";
 			if (this.mode === "battle") return;
 			if (this.mode !== "title" && this.mode !== "boot") this.persist();
-		}
+		} else this.prepareNearby();
 	};
 	private probe: NonNullable<Window["__controlsTest"]> | null = null;
 	private battleStableReserve: number | null = null;
@@ -312,13 +314,16 @@ export class ReliquaryGame {
 	private buildSnap(): Snapshot {
 		return {
 			mode: this.mode,
-			loadProgress: this.loadProgress,
-			worldAssetsReady: this.worldAssetsReady,
-			worldAssetsLoading: this.worldAssetsLoading,
-			worldAssetsStalled: this.worldAssetsStalled,
-			requiredAssetsLoading: this.requiredAssetsLoading,
-			worldAssetFailures: this.worldAssetFailures,
-			assetFailures: this.assetFailures,
+			titleArt: this.titleArt ? {
+				...this.artStatus(this.titleArt.keys),
+				kind: this.titleArt.kind,
+				location: MAPS[this.titleArt.mapId]!.name,
+			} : null,
+			transitionArt: this.transition ? {
+				...this.artStatus(this.transition.keys),
+				label: this.transition.label,
+				canCancel: this.transition.canCancel,
+			} : null,
 			viewW: this.viewW,
 			viewH: this.viewH,
 			cssW: this.cssW,
@@ -412,146 +417,111 @@ export class ReliquaryGame {
 	get started(): boolean {
 		return this.lifecycle === "booted";
 	}
-	private clearWorldAssetStallTimer(): void {
-		if (this.worldAssetStallTimer !== null) clearTimeout(this.worldAssetStallTimer);
-		this.worldAssetStallTimer = null;
-	}
-	private async loadImages(token: number, retry = false): Promise<void> {
-		const entries = collectGameAssets();
-		const essential = entries.filter(isEssentialWorldAsset);
-		const requiredPending = new Set(entries.filter((entry) => entry.required && !this.images[entry.key]).map((entry) => entry.url));
-		const requiredFailures = new Set<string>();
-		const worldFailures = new Set<string>();
-		const essentialSettled = new Set<string>(essential.filter((entry) => this.images[entry.key]).map((entry) => entry.key));
-		const priorReady = this.worldAssetsReady;
-		let stopOnFailure!: () => void;
-		const firstFailure = new Promise<void>((resolve) => { stopOnFailure = resolve; });
-		const abandonImages = new Set<() => void>();
-		const cancelLoad = () => {
-			for (const abandon of abandonImages) abandon();
+	private artStatus(keys: readonly string[]): SceneArtStatus {
+		const diagnostics = this.art?.diagnostics(keys) ?? [];
+		const remaining = diagnostics.filter(({ phase }) => phase !== "ready");
+		return {
+			total: diagnostics.length,
+			ready: diagnostics.length - remaining.length,
+			recovering: remaining.some(({ phase }) => phase === "recovering"),
+			failed: remaining.some(({ phase }) => phase === "failed"),
+			remaining,
 		};
-		// A repeated Image.src can reuse a hung transfer or a corrupt HTTP cache
-		// entry. Retry only missing images with a fresh request, while the worker
-		// still resolves the request to the installed revision when available.
-		const retryQuery = retry ? `?reliquary-art-retry=${Date.now()}-${token}` : "";
-		this.cancelAssetLoad = cancelLoad;
-		this.clearWorldAssetStallTimer();
-		let done = essentialSettled.size;
-		this.worldAssetsLoading = true;
-		this.worldAssetsStalled = false;
-		this.requiredAssetsLoading = requiredPending.size > 0;
-		if (!priorReady) this.worldAssetsReady = false;
-		this.worldAssetFailures = [];
-		this.assetFailures = [];
-		this.loadProgress = done / essential.length;
-		this.emit();
-		if (token !== this.bootToken || this.lifecycle !== "booted") return;
-		this.worldAssetStallTimer = setTimeout(() => {
-			this.worldAssetStallTimer = null;
-			if (token !== this.bootToken || this.lifecycle !== "booted" || !this.worldAssetsLoading) return;
-			this.worldAssetsStalled = true;
-			this.emit();
-		}, WORLD_ASSET_STALL_MS);
-		const load = (entry: AssetEntry, worldArt: boolean) => new Promise<void>((resolve) => {
-			if (this.images[entry.key]) { resolve(); return; }
-			const img = new Image();
-			img.crossOrigin = "anonymous";
-			if (worldArt) img.fetchPriority = "high";
-			const settle = () => {
-				img.onload = null;
-				img.onerror = null;
-				abandonImages.delete(abandon);
-				resolve();
-			};
-			const abandon = () => {
-				settle();
-				img.removeAttribute("src");
-			};
-			abandonImages.add(abandon);
-			img.onload = () => {
-				settle();
-				if (token !== this.bootToken || this.lifecycle !== "booted") return;
-				this.images[entry.key] = img;
-				this.terrain = null;
-				let changed = false;
-				if (worldArt) {
-					if (!essentialSettled.has(entry.key)) done += 1;
-					essentialSettled.add(entry.key);
-					this.loadProgress = done / essential.length;
-					if (essentialSettled.size === essential.length) {
-						this.worldAssetsLoading = false;
-						this.worldAssetsStalled = false;
-						this.clearWorldAssetStallTimer();
-						this.loadProgress = 1;
-						this.worldAssetFailures = [...worldFailures];
-						if (!priorReady) this.worldAssetsReady = worldFailures.size === 0;
-					}
-					changed = true;
-				}
-				if (entry.required) {
-					requiredPending.delete(entry.url);
-					this.requiredAssetsLoading = requiredPending.size > 0;
-					changed = true;
-				}
-				if (changed) this.emit();
-			};
-			img.onerror = () => {
-				settle();
-				if (token === this.bootToken && this.lifecycle === "booted") {
-					if (entry.required) {
-						requiredFailures.add(entry.url);
-						requiredPending.delete(entry.url);
-						this.requiredAssetsLoading = requiredPending.size > 0;
-					}
-					let changed = entry.required;
-					if (worldArt) {
-						worldFailures.add(entry.url);
-						if (!essentialSettled.has(entry.key)) done += 1;
-						essentialSettled.add(entry.key);
-						this.loadProgress = done / essential.length;
-						this.worldAssetFailures = [...worldFailures];
-						if (!priorReady) this.worldAssetsReady = false;
-						this.worldAssetsLoading = false;
-						this.worldAssetsStalled = false;
-						this.clearWorldAssetStallTimer();
-						stopOnFailure();
-						changed = true;
-					}
-					this.assetFailures = [...requiredFailures];
-					if (essentialSettled.size === essential.length) {
-						this.worldAssetsLoading = false;
-						this.worldAssetsStalled = false;
-						this.clearWorldAssetStallTimer();
-						this.loadProgress = 1;
-						this.worldAssetFailures = [...worldFailures];
-						if (!priorReady) this.worldAssetsReady = worldFailures.size === 0;
-					}
-					if (changed) this.emit();
-				}
-			};
-			img.src = entry.url + retryQuery;
-		});
-		const worldLoads = essential.map((entry) => load(entry, true));
-		const remainingLoads = entries.filter((entry) => !isEssentialWorldAsset(entry)).map((entry) => load(entry, false));
-		// Keep cancellation available while any image is pending, even after the
-		// title reports a failure or admits the player to the world.
-		void Promise.all([...worldLoads, ...remainingLoads]).then(() => {
-			if (this.cancelAssetLoad === cancelLoad) this.cancelAssetLoad = null;
-		});
-		await Promise.race([Promise.all(worldLoads), firstFailure]);
-		if (token !== this.bootToken || this.lifecycle !== "booted") return;
-		if (essentialSettled.size === essential.length) {
-			this.worldAssetsLoading = false;
-			this.worldAssetsStalled = false;
-			this.clearWorldAssetStallTimer();
-			this.loadProgress = 1;
-			this.worldAssetFailures = [...worldFailures];
-			if (!priorReady) this.worldAssetsReady = worldFailures.size === 0;
-			this.assetFailures = [...requiredFailures];
-			this.emit();
+	}
+	imageSource(key: string): string | undefined {
+		return this.art?.source(key);
+	}
+	async recoverTitleArtwork(): Promise<string | undefined> {
+		const art = this.art;
+		if (art && await art.prepare(["title"], AssetPriority.Prefetch, true)) return art.source("title");
+	}
+	async seedOfflineArtwork(): Promise<void> {
+		if (!this.art || typeof caches === "undefined") return;
+		const cache = await caches.open(`workbox-precache-v2-${new URL("/", window.location.href).href}`);
+		const assets = new Map(collectGameAssets().map((asset) => [asset.url, asset]));
+		for (const { url, key, integrity } of assets.values()) {
+			const source = this.art?.source(key);
+			if (!source || !integrity) continue;
+			const cacheKey = new URL(url, window.location.href);
+			cacheKey.searchParams.set("__WB_REVISION__", integrity);
+			if (!(await cache.match(cacheKey))) {
+				// The scheduler already checked these exact bytes and decoded the image.
+				const blob = await (await fetch(source)).blob();
+				await cache.put(cacheKey, new Response(blob));
+			}
 		}
 	}
-	async boot(canvas: HTMLCanvasElement): Promise<void> {
+	private prepareTitle(save: GameSave | null, retry = false): Promise<boolean> {
+		if (!this.art || this.mode !== "title") return Promise.resolve(false);
+		const map = MAPS[save?.mapId ?? "home"]!;
+		const keys = sceneAssetKeys(map, save?.flags ?? {}, save?.party);
+		const previous = this.titleArt;
+		this.titleArt = { mapId: map.id, kind: save ? "saved" : "new", keys };
+		this.art.cancel(previous?.keys.filter((key) => !keys.includes(key)) ?? []);
+		this.emit();
+		return this.art?.prepare(keys, AssetPriority.Startup, retry) ?? Promise.resolve(false);
+	}
+	prepareNewGame(): void {
+		void this.prepareTitle(null);
+	}
+	prepareContinue(): void {
+		void this.prepareTitle(loadSave(this.readOnlySaveSource));
+	}
+	private prepareNearby(): void {
+		if (!this.art || this.mode !== "world" || this.transition) return;
+		const map = this.map();
+		const nearby = adjacentScenes(map, this.flags, this.tx, this.ty).slice(0, 2);
+		const encounters = encounterAssetKeys(map, this.flags, this.party);
+		const keys = [...new Set(nearby.flatMap((id) => sceneAssetKeys(MAPS[id]!, this.flags)))];
+		const signature = JSON.stringify([map.id, nearby, encounters, keys]);
+		if (signature === this.lastPrefetch) return;
+		this.lastPrefetch = signature;
+		this.art.retainSpeculation([...encounters, ...keys]);
+		void this.art.prepare(encounters, AssetPriority.Encounter);
+		void this.art.prepare(keys, AssetPriority.Prefetch);
+	}
+	private enterWhenReady(keys: string[], label: string, enter: () => void, canCancel = true): boolean {
+		if (this.transition) return false;
+		if (!this.art || this.art.isReady(keys)) {
+			enter();
+			return true;
+		}
+		const transition = { keys, label, enter, canCancel, loading: true, run: 0 };
+		this.transition = transition;
+		this.keys.clear();
+		this.injected = null;
+		this.emit();
+		void this.loadTransition(transition);
+		return true;
+	}
+	private async loadTransition(transition: SceneTransition, retry = false): Promise<void> {
+		if (!this.art || this.transition !== transition) return;
+		transition.loading = true;
+		const run = ++transition.run;
+		const prepared = this.art.prepare(transition.keys, AssetPriority.Scene, retry);
+		this.art.retainSpeculation([]);
+		if (retry) this.emit();
+		const ready = await prepared;
+		if (this.transition !== transition || transition.run !== run) return;
+		transition.loading = false;
+		if (ready) {
+			this.transition = null;
+			transition.enter();
+			this.prepareNearby();
+		}
+		this.emit();
+	}
+	cancelSceneTransition(): void {
+		if (!this.transition?.canCancel) return;
+		const keys = this.transition.keys;
+		this.transition = null;
+		this.art?.cancel(keys);
+		this.keys.clear();
+		this.injected = null;
+		this.lastPrefetch = "";
+		this.emit();
+	}
+	async boot(canvas: HTMLCanvasElement, loadImage?: LoadImage): Promise<void> {
 		if (this.lifecycle === "booted") return;
 		const token = ++this.bootToken;
 		this.canvas = canvas;
@@ -560,6 +530,17 @@ export class ReliquaryGame {
 		this.lifecycle = "booted";
 		this.lastTs = 0;
 		this.mode = "title";
+		const inventory = collectGameAssets();
+		const aliases = new Map<string, string[]>();
+		for (const { url, key } of inventory) aliases.set(url, [...aliases.get(url) ?? [], key]);
+		this.art = new AssetScheduler(inventory, ({ url, phase }) => {
+			if (token !== this.bootToken || !this.art) return;
+			if (phase === "ready") {
+				for (const key of aliases.get(url) ?? []) this.images[key] = this.art.image(key)!;
+			}
+			const keys = (this.transition ?? this.titleArt)?.keys;
+			if (keys && phase !== "loading" && this.art.diagnostics(keys).some((asset) => asset.url === url)) this.emit();
+		}, loadImage);
 		this.emit();
 		this.raf = requestAnimationFrame(this.loop);
 		this.bindInput();
@@ -581,22 +562,27 @@ export class ReliquaryGame {
 		if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
 			this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		}
-		await this.loadImages(token);
+		const save = loadSave(this.readOnlySaveSource);
+		this.hasSave = Boolean(save);
+		await this.prepareTitle(save);
 	}
 	async retryWorldAssets(): Promise<void> {
-		if (this.lifecycle !== "booted" || this.worldAssetsReady && !this.worldAssetFailures.length && !this.assetFailures.length && !this.requiredAssetsLoading) return;
-		this.cancelAssetLoad?.();
-		await this.loadImages(++this.bootToken, true);
+		const transition = this.transition;
+		if (transition) {
+			if (this.artStatus(transition.keys).failed) await this.loadTransition(transition, true);
+			return;
+		}
+		if (this.mode !== "title" || !this.titleArt || !this.artStatus(this.titleArt.keys).failed) return;
+		await this.prepareTitle(this.titleArt.kind === "saved" ? loadSave(this.readOnlySaveSource) : null, true);
 	}
 	destroy(): void {
 		this.bootToken += 1;
-		this.cancelAssetLoad?.();
-		this.cancelAssetLoad = null;
-		this.clearWorldAssetStallTimer();
-		this.worldAssetsLoading = false;
-		this.worldAssetsStalled = false;
-		this.requiredAssetsLoading = false;
-		this.worldAssetsReady = false;
+		this.art?.dispose();
+		this.art = null;
+		this.titleArt = null;
+		this.transition = null;
+		this.images = {};
+		this.lastPrefetch = "";
 		if (this.lifecycle === "booted") {
 			cancelAnimationFrame(this.raf);
 			this.raf = 0;
@@ -718,7 +704,7 @@ export class ReliquaryGame {
 		if (e.code === "KeyM" || e.code === "KeyC") this.toggleMenu();
 		const up = e.code === "ArrowUp" || e.code === "KeyW";
 		const down = e.code === "ArrowDown" || e.code === "KeyS";
-		if ((this.menu || this.battle || this.mode === "shop") && (up || down)) {
+		if (!this.transition && (this.menu || this.battle || this.mode === "shop") && (up || down)) {
 			const max = this.menuLen();
 			if (max > 0) {
 				const direction = up ? -1 : 1;
@@ -767,6 +753,7 @@ export class ReliquaryGame {
 			}),
 			warp: (map, x, y) => {
 				this.warp(map, x, y, 0);
+				return this.waitForScenePreparation();
 			},
 			startWild: () => {
 				if (!this.party.length) {
@@ -775,14 +762,25 @@ export class ReliquaryGame {
 					this.caught.emberkit = true;
 					this.seen.emberkit = true;
 				}
-				this.mapId = "briar_road";
-				this.startWild();
+				this.warp("briar_road", this.tx, this.ty, 0, () => this.startWild());
+				return this.waitForScenePreparation();
 			}
 		};
 		if (shouldExposeControlsTestOnWindow()) window.__controlsTest = this.probe;
 	}
+	private waitForScenePreparation(): void | Promise<void> {
+		if (!this.transition) return;
+		return new Promise<void>((resolve) => {
+			const unsubscribe = this.subscribe(() => {
+				if (this.transition?.loading) return;
+				unsubscribe();
+				resolve();
+			});
+		});
+	}
 	startNew(notice?: string): void {
-		if (!this.worldAssetsReady) return;
+		if (this.mode !== "title" || !this.art?.isReady(sceneAssetKeys(MAPS.home!, {}))) return;
+		this.titleArt = null;
 		unlockAudio();
 		startMusic();
 		sfxPlay.confirm();
@@ -828,25 +826,33 @@ export class ReliquaryGame {
 			"You are Rowan, newly sworn Pactwarden. The Crown of Binding cracked a generation ago — beasts walk feral on the old roads.",
 			`Move with arrows or the D-pad. Use Enter or A to interact. Exit south, then go west to Binding Grove. Elder Maren ${marenLandmark(isElderhallCandidateBuild())} can help.`
 		]);
+		this.prepareNearby();
 	}
 	continueGame(): void {
-		if (!this.worldAssetsReady) return;
-		unlockAudio();
-		startMusic();
+		if (this.mode !== "title" || !this.art) return;
 		const s = loadSave(this.readOnlySaveSource);
 		if (!s) {
+			if (!this.hasSave) return;
 			this.hasSave = false;
-			this.startNew(
-				"The last lantern fell silent — its story could not be read. This is a new beginning.",
-			);
+			const notice = "The last lantern fell silent — its story could not be read. This is a new beginning.";
+			if (this.art.isReady(sceneAssetKeys(MAPS.home!, {}))) this.startNew(notice);
+			else void this.prepareTitle(null).then((ready) => { if (ready) this.startNew(notice); });
 			return;
 		}
+		if (!this.art.isReady(sceneAssetKeys(MAPS[s.mapId]!, s.flags, s.party))) {
+			void this.prepareTitle(s);
+			return;
+		}
+		this.titleArt = null;
+		unlockAudio();
+		startMusic();
 		this.applySave(s);
 		this.mode = "world";
 		this.restoreNamePrompt(true);
 		this.toastMsg(SAVE_RESUMED_MESSAGE);
 		this.replayEndingIfOwed();
 		this.emit();
+		this.prepareNearby();
 	}
 	private applySave(s: GameSave): void {
 		this.playerName = s.playerName;
@@ -944,7 +950,13 @@ export class ReliquaryGame {
 			this.emit();
 			return false;
 		}
-		if (!writeSave(save)) {
+		const map = MAPS[save.mapId]!;
+		const keys = sceneAssetKeys(map, save.flags, save.party);
+		if (!this.art || this.art.isReady(keys)) return this.importPreparedSave(save);
+		return this.enterWhenReady(keys, map.name, () => this.importPreparedSave(save));
+	}
+	private importPreparedSave(save: GameSave): boolean {
+		if (!this.saveWriteAllowed || !writeSave(save)) {
 			this.openDialog("The lantern", [
 				"This browser refused the record. Your last save is untouched."
 			]);
@@ -959,6 +971,7 @@ export class ReliquaryGame {
 		this.toastMsg(`The lantern takes up ${save.playerName} — ${MAPS[save.mapId]?.name ?? save.mapId}.`);
 		this.replayEndingIfOwed();
 		this.emit();
+		this.prepareNearby();
 		return true;
 	}
 	setSaveWriteAllowed(allowed: boolean, message?: string): void {
@@ -1041,7 +1054,7 @@ export class ReliquaryGame {
 			}
 		}
 		if (this.mode === "battle") this.battleIdlePhase += dt;
-		if (this.mode === "world" && (!this.dialog || this.injected) && !this.menu && !this.namePrompt) this.tickMove(dt);
+		if (!this.transition && this.mode === "world" && (!this.dialog || this.injected) && !this.menu && !this.namePrompt) this.tickMove(dt);
 		this.draw(dt);
 		this.raf = requestAnimationFrame(this.loop);
 	};
@@ -1119,6 +1132,7 @@ export class ReliquaryGame {
 			if (rolled) this.startWildFrom(rolled.species, rolled.level);
 		}
 		this.refreshInteractionHint();
+		this.prepareNearby();
 	}
 	private resetWorldCameraRelief(): void {
 		resetWorldCamRelief(this.worldCamRelief);
@@ -1130,9 +1144,16 @@ export class ReliquaryGame {
 		if (!obj?.autoEnter || !obj.interact || !WARP_TABLE[obj.interact]) return null;
 		return obj.interact;
 	}
-	private warp(to: string, x: number, y: number, dir: Dir): void {
-		if (!this.worldAssetsReady) return;
-		if (!MAPS[to]) return;
+	private warp(to: string, x: number, y: number, dir: Dir, arrived?: () => void): void {
+		const map = MAPS[to];
+		if (!map) return;
+		this.enterWhenReady(sceneAssetKeys(map, this.flags), map.name, () => {
+			this.applyWarp(to, x, y, dir);
+			arrived?.();
+			this.prepareNearby();
+		}, !arrived);
+	}
+	private applyWarp(to: string, x: number, y: number, dir: Dir): void {
 		this.autoEnterLatch = true;
 		this.resetWorldCameraRelief();
 		this.mapId = to;
@@ -1249,7 +1270,7 @@ export class ReliquaryGame {
 
 	confirm = (): void => {
 		unlockAudio();
-		if (this.mode === "title") return;
+		if (this.mode === "title" || this.transition) return;
 		if (this.dialog) {
 			this.dialogRevision += 1;
 			sfxPlay.confirm();
@@ -1279,6 +1300,10 @@ export class ReliquaryGame {
 		if (this.mode === "world") this.interact();
 	};
 	cancel = (): void => {
+		if (this.transition) {
+			this.cancelSceneTransition();
+			return;
+		}
 		if (this.namePrompt && !this.dialog) {
 			this.submitCreatureName(null);
 			return;
@@ -1339,7 +1364,7 @@ export class ReliquaryGame {
 		}
 	};
 	toggleMenu = (): void => {
-		if (this.mode !== "world" || this.dialog || this.battle || this.namePrompt) return;
+		if (this.mode !== "world" || this.dialog || this.battle || this.namePrompt || this.transition) return;
 		if (this.menu) {
 			this.menuCloseKind = "toggle";
 			this.menu = null;
@@ -1736,7 +1761,20 @@ export class ReliquaryGame {
 		if (!b.participants) b.participants = [uid];
 		else if (!b.participants.includes(uid)) b.participants.push(uid);
 	}
+	private prepareBattle(bg: BattleBg, opponents: readonly { speciesId: string; level: number }[], enter: () => void): boolean {
+		const maxLore = opponents.reduce((total, { speciesId, level }) =>
+			total + Math.max(1, Math.floor(SPECIES[speciesId]!.expYield * level / 5)), 0);
+		const forms = this.party.flatMap((beast) => [
+			beast.speciesId,
+			...(SPECIES[beast.speciesId]?.evolves ? awardExperience(structuredClone(beast), maxLore).evolvedStages : []),
+		]);
+		const keys = battleAssetKeys(this.map(), bg, [...opponents.map(({ speciesId }) => speciesId), ...forms]);
+		return this.enterWhenReady(keys, "encounter", enter);
+	}
 	private startWildFrom(speciesId: string, level: number): void {
+		this.prepareBattle(this.map().battleBg, [{ speciesId, level }], () => this.beginWild(speciesId, level));
+	}
+	private beginWild(speciesId: string, level: number): void {
 		this.resetWorldCameraRelief();
 		const foe = makeBeast(speciesId, level, { random: this.random });
 		this.recordSeenBeast(foe, this.map().name);
@@ -1779,6 +1817,9 @@ export class ReliquaryGame {
 		if (!def || def.mapId !== this.mapId) return false;
 		if (def.requiredFlags.some((flag) => !this.flags[flag])) return false;
 		if (this.flags[def.onceFlag]) return false;
+		return this.prepareBattle(this.map().battleBg, def.foes, () => this.beginFixed(id, def));
+	}
+	private beginFixed(id: string, def: (typeof FIXED_ENCOUNTERS)[string]): void {
 		const foes = def.foes.map((f) => makeBeast(f.speciesId, f.level, { random: this.random }));
 		foes.forEach((f) => {
 			this.recordSeenBeast(f);
@@ -1812,12 +1853,15 @@ export class ReliquaryGame {
 		this.mode = "battle";
 		this.menuIndex = 0;
 		this.emit();
-		return true;
 	}
 	private startWarden(): void {
 		const strongest = this.party.reduce((max, beast) => Math.max(max, beast.level), 0);
 		const levels = wardenTeamLevels(strongest);
-		const foes = WARDEN_TRIAL_TEAM.map((foe, i) => makeBeast(foe.speciesId, levels[i]!, { random: this.random }));
+		const team = WARDEN_TRIAL_TEAM.map(({ speciesId }, i) => ({ speciesId, level: levels[i]! }));
+		this.prepareBattle("keep", team, () => this.beginWarden(team));
+	}
+	private beginWarden(team: { speciesId: string; level: number }[]): void {
+		const foes = team.map(({ speciesId, level }) => makeBeast(speciesId, level, { random: this.random }));
 		foes.forEach((f) => {
 			this.recordSeenBeast(f);
 		});
@@ -2436,11 +2480,12 @@ export class ReliquaryGame {
 		this.battle = null;
 		this.battleStableReserve = null;
 		this.battleIdlePhase = 0;
-		this.warp("elderhall", 12, 14, 0);
 		this.mode = "world";
 		this.encounterLock = false;
-		this.openDialog("", ["You wake in Elderhall. The lantern is dim, but it is still yours."]);
-		this.persist();
+		this.warp("elderhall", 12, 14, 0, () => {
+			this.openDialog("", ["You wake in Elderhall. The lantern is dim, but it is still yours."]);
+			this.persist();
+		});
 	}
 	private after(sec: number, fn: () => void): void {
 		this.animWait = sec;

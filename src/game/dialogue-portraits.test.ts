@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame } from "./engine.ts";
 import { makeBeast } from "./content.ts";
 
@@ -14,7 +15,6 @@ async function withGame(run: (game: ReliquaryGame, frame: (ts: number) => void) 
   const names = [
     "window",
     "document",
-    "Image",
     "requestAnimationFrame",
     "cancelAnimationFrame",
     "localStorage",
@@ -33,12 +33,6 @@ async function withGame(run: (game: ReliquaryGame, frame: (ts: number) => void) 
     removeEventListener() {},
   };
   globals.HTMLElement = class {};
-  globals.Image = class {
-    onload?: () => void;
-    set src(_: string) {
-      queueMicrotask(() => this.onload?.());
-    }
-  };
   globals.requestAnimationFrame = (fn: (ts: number) => void) => {
     callback = fn;
     return 1;
@@ -52,7 +46,7 @@ async function withGame(run: (game: ReliquaryGame, frame: (ts: number) => void) 
   };
   const game = new ReliquaryGame({ random: () => 0.5 });
   try {
-    await game.boot({
+    await bootWithTestArtwork(game, {
       width: 0,
       height: 0,
       getContext: () => null,

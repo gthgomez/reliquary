@@ -68,9 +68,10 @@ natural journeys exercise the same locations through the game's controls.
 [Terrain and thresholds](evidence/elderhall-final/terrain.webp)
 · [Gate, objective and Maren](evidence/elderhall-final/readability.webp)
 
-The title waits for required world art before entering the world and offers a
-retry if loading fails or stalls. The renderer also has fallbacks for the well,
-houses, tree and gate posts. The replacement gate and other landmarks still
+The title prepares Rowan’s cottage or the location in the current save. Each
+scene waits for its own required art and offers a targeted retry when a resource
+fails. The renderer also has fallbacks for the well, houses, tree and gate
+posts. The replacement gate and other landmarks still
 need visual review at multiple camera positions and device sizes. The pack
 does not certify reference fidelity, gameplay, accessibility, licensing or
 commercial readiness merely because its structural checks pass.

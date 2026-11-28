@@ -39,11 +39,11 @@ mkdirSync(staticDir, { recursive: true });
  * from an earlier browser-test build survive into the production precache.
  * Only known generated names are removed; unrelated static files are kept.
  */
-for (const generated of ["assets", "index.html", "public-game.html", "sw.js"]) {
+for (const generated of ["assets", "index.html", "public-game.html", "sw.js", "reliquary-offline.js"]) {
   rmSync(join(staticDir, generated), { recursive: true, force: true });
 }
 for (const entry of readdirSync(staticDir)) {
-  if (/^workbox-.*\.js$/.test(entry) && statSync(join(staticDir, entry)).isFile()) {
+  if (/^(workbox-|reliquary-offline-).*\.js$/.test(entry) && statSync(join(staticDir, entry)).isFile()) {
     rmSync(join(staticDir, entry), { force: true });
   }
 }
@@ -68,6 +68,13 @@ if (!existsSync(gameShell)) {
   process.exit(1);
 }
 copyFileSync(gameShell, indexShell);
+
+// Source backgrounds remain in the repository for repeatable encodes.
+// The original, unused panel and superseded JPEGs are not in the runtime pack.
+for (const name of ["title", "bg_grass", "bg_forest", "bg_cave", "bg_marsh", "bg_keep"]) {
+  rmSync(join(staticDir, "game/bg", `${name}.jpg`), { force: true });
+}
+rmSync(join(staticDir, "game/ui/panel.png"), { force: true });
 
 if (candidateBuild) {
   copyElderhallCandidate(sourcePack, join(staticDir, "game/elderhall"));

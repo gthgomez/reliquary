@@ -18,7 +18,8 @@ import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 import { shopBuyAffordability } from "./ui-chrome.ts";
 import { objectiveHint, objectivePreview } from "../systems/objective.ts";
 import { clearTouchHolds, requestAccessibleStep, updateTouchHold, type HoldId } from "./touch-hold.ts";
-import { shouldShowTitleWorldRetry } from "./asset-recovery.ts";
+import { SceneArtProgress } from "./SceneArtProgress.tsx";
+import { BATTLE_BACKDROP_URL, TITLE_ART_URL } from "../assets.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { portraitSource } from "../portraits.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
@@ -28,11 +29,20 @@ import { FiligreeSurface, PortraitCrest } from "./components/ReliquaryPrimitives
 export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
   const [confirmingReplace, setConfirmingReplace] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
+  const [titleSource, setTitleSource] = useState(TITLE_ART_URL);
   const titleScreenRef = useRef<HTMLDivElement>(null);
   const newGameRef = useRef<HTMLButtonElement>(null);
   const keepSaveRef = useRef<HTMLButtonElement>(null);
   const confirmationRef = useRef<HTMLDivElement>(null);
   const confirmationWasShown = useRef(false);
+  const art = snap.titleArt;
+  const ready = Boolean(art?.total && art.ready === art.total);
+  const newReady = ready && art?.kind === "new";
+  const continueReady = ready && art?.kind === "saved";
+  const keepSave = () => {
+    setConfirmingReplace(false);
+    game.prepareContinue();
+  };
   useOverlayFocusTrap(confirmationRef, confirmingReplace);
   useEffect(() => {
     if (confirmingReplace) {
@@ -53,37 +63,23 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
         keepSaveRef.current?.focus({ preventScroll: true });
       }}
     >
-      <img src="/game/bg/title.jpg" alt="" className="title-bg" />
+      <img src={titleSource} alt="" className="title-bg" fetchPriority="high" onError={(event) => {
+        if (titleSource !== TITLE_ART_URL) return;
+        event.currentTarget.style.visibility = "hidden";
+        void game.recoverTitleArtwork().then((source) => {
+          if (source) setTitleSource(source);
+        });
+      }} onLoad={(event) => { event.currentTarget.style.visibility = ""; }} />
       <div className="title-veil" aria-hidden="true" />
       <div className="title-copy">
         <h1 className="title-word">Reliquary</h1>
         <p className="title-tag">Bind the wild. Keep the old roads.</p>
-        {!snap.worldAssetsReady ? (
-          <div className="title-save-recovery">
-            <p role="status" aria-live="polite">
-              {snap.worldAssetFailures.length
-                ? "Some world art could not be loaded. Your saved journey is unchanged."
-                : snap.worldAssetsStalled
-                  ? "World art is taking longer than expected. Your saved journey is unchanged."
-                  : "Preparing the world. Your saved journey is unchanged."}
-            </p>
-            <div className="load-bar" role="progressbar" aria-label="World art loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(snap.loadProgress * 100)}>
-              <div className="load-fill" style={{ width: `${Math.round(snap.loadProgress * 100)}%` }} />
-            </div>
-            {shouldShowTitleWorldRetry(snap) ? (
-              <button type="button" className="btn-ghost" onClick={() => void game.retryWorldAssets()}>
-                Retry world art
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        {snap.worldAssetsReady && snap.assetFailures.length ? (
-          <div className="title-save-recovery" role="status">
-            <p>Some required game art could not be loaded. Your save is unchanged.</p>
-            <button type="button" className="btn-ghost" onClick={() => void game.retryWorldAssets()}>
-              Retry game art
-            </button>
-          </div>
+        {!confirmingReplace ? (
+          <SceneArtProgress
+            art={art}
+            label={art?.kind === "saved" ? `Preparing your saved location · ${art.location}` : "Preparing Rowan’s cottage…"}
+            onRetry={() => void game.retryWorldAssets()}
+          />
         ) : null}
         {snap.hasSave && confirmingReplace ? (
           <div
@@ -96,7 +92,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
             onKeyDown={(event) => {
               if (event.key === "Escape" || event.key === "Backspace") {
                 event.stopPropagation();
-                setConfirmingReplace(false);
+                keepSave();
               }
             }}
           >
@@ -107,12 +103,13 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
               A new game uses the one save slot. Your current journey stays safe until the new game
               first saves; after that, it is replaced.
             </p>
+            <SceneArtProgress art={art} label="Preparing Rowan’s cottage…" onRetry={() => void game.retryWorldAssets()} />
             <div className="title-actions">
               <button
                 type="button"
                 className="btn-ghost"
                 ref={keepSaveRef}
-                onClick={() => setConfirmingReplace(false)}
+                onClick={keepSave}
               >
                 Keep current save
               </button>
@@ -130,7 +127,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
                   setConfirmingReplace(false);
                   game.startNew();
                 }}
-                disabled={!snap.worldAssetsReady}
+                disabled={!newReady}
               >
                 Begin new game
               </button>
@@ -144,7 +141,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
                   type="button"
                   className="btn-primary"
                   onClick={() => game.continueGame()}
-                  disabled={!snap.worldAssetsReady}
+                  disabled={!continueReady}
                 >
                   Continue
                 </button>
@@ -152,8 +149,10 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
                   type="button"
                   className="btn-ghost"
                   ref={newGameRef}
-                  onClick={() => setConfirmingReplace(true)}
-                disabled={!snap.worldAssetsReady}
+                  onClick={() => {
+                    setConfirmingReplace(true);
+                    game.prepareNewGame();
+                  }}
                 >
                   New Game
                 </button>
@@ -163,14 +162,14 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
                 type="button"
                 className="btn-primary"
                 onClick={() => game.startNew()}
-                disabled={!snap.worldAssetsReady}
+                disabled={!newReady}
               >
                 Start
               </button>
             )}
           </div>
         )}
-        {!confirmingReplace ? <TitleOfflineProgress worldReady={snap.worldAssetsReady} /> : null}
+        {!confirmingReplace ? <TitleOfflineProgress worldReady={ready} seed={() => game.seedOfflineArtwork()} /> : null}
         {(game.hasNewerSave || game.hasArchivedSave) && !confirmingReplace ? (
           <div className="title-save-recovery">
             {game.hasNewerSave ? <>
@@ -211,7 +210,7 @@ export function LoadingScreen({ progress }: { progress: number }) {
 export function VictoryScreen({ game }: { game: ReliquaryGame }) {
   return (
     <div className="title-screen">
-      <img src="/game/bg/bg_keep.jpg" alt="" className="title-bg" />
+      <img src={game.imageSource("bg_keep") ?? BATTLE_BACKDROP_URL.keep} alt="" className="title-bg" />
       <div className="title-veil" />
       <div className="title-copy">
         <div className="title-plaque">
@@ -327,6 +326,7 @@ export function Hud({
 export function DialogBox({ dialog, game }: { dialog: DialogView; game: ReliquaryGame }) {
   return <DialogScene
     dialog={dialog}
+    imageSource={(key) => game.imageSource(key)}
     onAdvance={() => game.activateDialogueAction(dialog.revision, "confirm")}
     onBack={() => game.activateDialogueAction(dialog.revision, "cancel")}
   />;
@@ -384,7 +384,7 @@ export function NamePrompt({ game, prompt }: { game: ReliquaryGame; prompt: Name
       }}
     >
       <div className="name-prompt-companion">
-        <img src={`/game/sprites/${prompt.speciesId}.png`} alt="" draggable={false} />
+        <img src={game.imageSource(`sprite_${prompt.speciesId}`) ?? `/game/sprites/${prompt.speciesId}.png`} alt="" draggable={false} />
         <div>
           <p id="creature-name-instructions">What will you call <strong>{prompt.speciesName}</strong>?</p>
           {prompt.kind === "starter" ? (
@@ -803,7 +803,8 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     >
       <div className="shop-tabs">
         {isElderhallCandidateBuild() && !portraitFailed ? (
-          <img className="shop-portrait" src={portraitSource(elderhallVendor ? "shopkeep" : "chandler", true)} alt=""
+          <img className="shop-portrait" src={game.imageSource(elderhallVendor ? "portrait_shopkeep" : "portrait_chandler") ??
+            portraitSource(elderhallVendor ? "shopkeep" : "chandler", true)} alt=""
             width={40} height={52} onError={() => setPortraitFailed(true)} />
         ) : null}
         <button

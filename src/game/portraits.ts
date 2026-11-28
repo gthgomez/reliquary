@@ -85,6 +85,7 @@ const entries = Object.entries(PORTRAITS) as [PortraitKey, PortraitSpec][];
 
 export function portraitSource(key: PortraitKey, pixelArt: true): string;
 export function portraitSource(key: PortraitKey, pixelArt: false): string | null;
+export function portraitSource(key: PortraitKey, pixelArt: boolean): string | null;
 export function portraitSource(key: PortraitKey, pixelArt: boolean): string | null {
   const spec: PortraitSpec = PORTRAITS[key];
   if (!pixelArt) return spec.src;

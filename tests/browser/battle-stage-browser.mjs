@@ -178,11 +178,25 @@ async function checkWideSilhouettes() {
       // position transform, and use source alpha rather than padded sheets.
       await page.addInitScript(() => {
         const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+        const sourceByBlob = new WeakMap();
+        const sourceByUrl = new Map();
+        const readBlob = Response.prototype.blob;
+        const objectUrl = URL.createObjectURL;
+        Response.prototype.blob = async function () {
+          const blob = await readBlob.call(this);
+          sourceByBlob.set(blob, this.url);
+          return blob;
+        };
+        URL.createObjectURL = function (blob) {
+          const url = objectUrl.call(this, blob);
+          sourceByUrl.set(url, sourceByBlob.get(blob));
+          return url;
+        };
         const sprites = new Map();
         const alphaBounds = new WeakMap();
         window.wideBattleSprites = sprites;
         CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
-          const species = /\/(emberkit|pebblet)\.png$/.exec(image?.src ?? "")?.[1];
+          const species = /\/(emberkit|pebblet)\.png$/.exec(sourceByUrl.get(image?.src) ?? image?.src ?? "")?.[1];
           if (species && args.length === 4 && this.canvas.classList.contains("game-canvas")) {
             let bounds = alphaBounds.get(image);
             if (!bounds) {
@@ -228,6 +242,9 @@ async function checkWideSilhouettes() {
       await waitForGameBoot(page);
       await page.evaluate((save) => localStorage.setItem("reliquary.save.v3", JSON.stringify(save)), SAVE);
       await page.reload();
+      if (textScale === 2) {
+        await page.getByRole("button", { name: "Download for offline play", exact: true }).click();
+      }
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await dismissIntro(page);
       await page.getByRole("button", { name: "Menu", exact: true }).click();

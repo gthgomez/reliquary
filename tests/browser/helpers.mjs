@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
@@ -124,4 +125,16 @@ export function spawnPreview(port) {
     cwd: root,
     stdio: "inherit",
   });
+}
+
+/** Compare the decoded response backing an image even when the source is a shared blob URL. */
+export async function imageMatchesResource(locator, path) {
+  const actual = await locator.evaluate(async (image) => {
+    await image.decode();
+    const bytes = await (await fetch(image.currentSrc)).arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
+  });
+  const expected = createHash("sha256").update(readFileSync(join(staticDir, path))).digest("hex");
+  return actual === expected;
 }

@@ -13,7 +13,7 @@ import { MAPS } from "../../src/game/maps.ts";
 import { ELDERHALL_PORTRAIT_URLS, portraitSource, resolveNpcPortrait } from "../../src/game/portraits.ts";
 import { isOccupied } from "../../src/game/world/movement.ts";
 import { faceDirection } from "../../scripts/natural-journey-controls.mjs";
-import { launchQaChrome, startStaticServer, waitForGameBoot } from "./helpers.mjs";
+import { imageMatchesResource, launchQaChrome, startStaticServer, waitForGameBoot } from "./helpers.mjs";
 import { verifyElderhallMobileControls } from "./elderhall-mobile-controls.mjs";
 
 export const VIEWPORTS = [
@@ -175,7 +175,7 @@ async function captureDialogue(page, viewport, npcId) {
   const img = dialog.locator(vendor ? ".shop-portrait" : ".dialog-portrait img");
   await img.waitFor({ timeout: 8_000 });
   const key = resolveNpcPortrait(npc.id, npc.sprite);
-  assert.equal(await img.getAttribute("src"), portraitSource(key, true), `${npcId} displays its intended portrait`);
+  assert.ok(await imageMatchesResource(img, portraitSource(key, true)), `${npcId} displays its intended portrait`);
   const decoded = await img.evaluate(async (image) => {
     await image.decode();
     return { width: image.naturalWidth, height: image.naturalHeight, scale: getComputedStyle(image).imageRendering };
