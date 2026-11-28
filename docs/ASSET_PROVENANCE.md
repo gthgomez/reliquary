@@ -148,6 +148,27 @@ WebP files; the JPEG masters are not part of the runtime public artifact.
 preloaded it even though the renderer and UI had no consumer. The production
 build omits the panel and the repository retains the source for provenance.
 
+## Reliquary release creatures (November 2026)
+
+`public/game/sprites/gutterrat.png`, `gravegnaw.png`, `dewslime.png`,
+`bogslime.png`, and `slime_king.png` are original project artwork generated
+from the pinned transparent atlas at
+`assets/sprites/reliquary-creatures/source-atlas.png` and prepared by the
+deterministic Pillow recipe in
+[`scripts/generate-reliquary-creature-art.py`](../scripts/generate-reliquary-creature-art.py).
+The atlas brief specifies independent rodent anatomy, reinforced grave armor,
+small dew droplet, broad moss heap, and tiered crowned monarch silhouettes.
+The recipe uses no random state and is covered by the repository license. The checked record at
+`assets/sprites/reliquary-creatures/manifest.json` binds each runtime PNG to
+its SHA-256, dimensions, source-atlas SHA-256, generator version, generation
+number, and the `Original-ImageGen-Art` rights declaration.
+
+Run `npm run verify:creature-art` to validate the committed hashes and render
+each sprite again byte-for-byte. Runtime writes are atomic and the checker
+fails on missing, drifted, or nondeterministic output; the ordinary legacy
+sprite processors do not include these five IDs, so a recook cannot silently
+replace them.
+
 ## Legacy art inventory
 
 | Path/category | Likely source | Transformation | Status/confidence | Action |

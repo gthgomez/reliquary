@@ -8,11 +8,6 @@ const spriteDir = join(root, "public/game/sprites");
 
 /** Distinct tints for new species (source file → RGB multipliers). */
 const RECIPES = [
-  ["dewslime.png", "mirewhelp.png", [1.15, 0.95, 1.25]],
-  ["bogslime.png", "bogwallow.png", [0.85, 1.1, 0.9]],
-  ["slime_king.png", "bogwallow.png", [1.2, 0.75, 1.05]],
-  ["gutterrat.png", "gravepup.png", [1.05, 1.05, 0.75]],
-  ["gravegnaw.png", "gravepup.png", [0.9, 0.85, 0.95]],
   ["blighted_gravepup.png", "gravepup.png", [0.75, 1.05, 0.8]],
   ["ashforged_ironnewt.png", "ironnewt.png", [1.15, 0.9, 0.75]],
 ];
