@@ -100,6 +100,19 @@ async function checkLayout(page, label, shot = false) {
     };
     const one = (selector) => rect(document.querySelector(selector));
     const panel = document.querySelector(".dialog");
+    const content = document.querySelector(".dialog-content");
+    const paragraph = document.querySelector(".dialog-text");
+    const text = rect(paragraph);
+    const scrollport = rect(content);
+    let canReadFullText = text.bottom <= scrollport.bottom + 1;
+    if (!canReadFullText && ["auto", "scroll"].includes(getComputedStyle(content).overflowY)) {
+      const previousScroll = content.scrollTop;
+      content.scrollTop = content.scrollHeight;
+      canReadFullText = rect(paragraph).bottom <= scrollport.bottom + 1;
+      content.scrollTop = previousScroll;
+      text.bottom = scrollport.bottom;
+      text.height = text.bottom - text.top;
+    }
     const rootStyle = getComputedStyle(document.querySelector(".game-root"));
     return {
       safeArea: {
@@ -112,7 +125,8 @@ async function checkLayout(page, label, shot = false) {
       panel: rect(panel),
       portrait: one(".dialog-portrait img"),
       name: one(".dialog-nameplate"),
-      text: one(".dialog-text"),
+      text,
+      canReadFullText,
       next: one(".dialog-next"),
       blockers: [
         ...document.querySelectorAll(
@@ -165,6 +179,7 @@ async function checkLayout(page, label, shot = false) {
     !overlaps(m.text, m.next) && !overlaps(m.name, m.text),
     `${label}: text clears name and action: ${JSON.stringify(m)}`,
   );
+  assert.ok(m.canReadFullText && m.text.height > 0, `${label}: the dialogue can be read to the end`);
   assert.ok(!overlaps(m.portrait, m.panel), `${label}: portrait has its own space`);
   assert.equal(m.statusVisible, false, `${label}: status yields during dialogue`);
   assert.ok(
@@ -181,6 +196,13 @@ try {
     const prefix = `${v.width}x${v.height}${v.classic ? "-classic" : ""}${v.reduced ? "-reduced" : ""}${v.safe ? "-safe-area" : ""}`;
     await withBrowser(
       async (page, context) => {
+        const usesTouchDock = !candidateElderhall || v.classic;
+        const touchAdvance = (label) => usesTouchDock
+          ? page.getByRole("button", { name: `A — ${label}`, exact: true })
+          : page.locator(".dialog").getByRole("button", { name: label, exact: true });
+        const touchBack = (label) => usesTouchDock
+          ? page.getByRole("button", { name: `B — ${label}`, exact: true })
+          : page.locator(".dialog").getByRole("button", { name: label, exact: true });
         if (v.safe) {
           const cdp = await context.newCDPSession(page);
           await cdp.send("Emulation.setSafeAreaInsetsOverride", {
@@ -286,10 +308,10 @@ try {
           }
         }
         if (v.mobile) {
-          await page.getByRole("button", { name: "B — Back", exact: true }).tap();
+          await touchBack("Back").tap();
           assert.match(await page.locator(".dialog-text").textContent(), /Crown cracked/);
-          await page.getByRole("button", { name: "A — Next", exact: true }).tap();
-          await page.getByRole("button", { name: "A — Close", exact: true }).tap();
+          await touchAdvance("Next").tap();
+          await touchAdvance("Close").tap();
         } else {
           await page.keyboard.press("x");
           assert.match(await page.locator(".dialog-text").textContent(), /Crown cracked/);
@@ -331,8 +353,8 @@ try {
           assert.equal(await page.locator(".dialog-next").textContent(), primary);
           assert.equal(await page.locator(".dialog-back").textContent(), secondary);
           if (v.mobile) {
-            assert.equal(await page.locator(".touch .a-btn").getAttribute("aria-label"), `A — ${primary}`);
-            assert.equal(await page.locator(".touch .b-btn").getAttribute("aria-label"), `B — ${secondary}`);
+            assert.equal(await touchAdvance(primary).count(), 1, "starter advances through the visible touch action");
+            assert.equal(await touchBack(secondary).count(), 1, "starter exposes the correct secondary touch action");
           }
           await page.locator(".dialog-next").click();
         }
@@ -451,8 +473,9 @@ try {
         await page.keyboard.up("ArrowRight");
         assert.deepEqual(await page.evaluate(() => window.__controlsTest.getPos()), before);
         if (v.mobile) {
-          await page.getByRole("button", { name: "B — Back", exact: true }).tap();
-          await page.getByRole("button", { name: "B — Cancel", exact: true }).tap();
+          await touchBack("Back").tap();
+          assert.match(await page.locator(".dialog-text").textContent(), /I keep Thornkeep/);
+          await touchBack("Cancel").tap();
         } else {
           await page.keyboard.press("Escape");
           assert.match(await page.locator(".dialog-text").textContent(), /I keep Thornkeep/);
@@ -541,10 +564,13 @@ try {
           "one-page narrator dialogue keeps its primary Close action");
         assert.equal(await page.locator(".dialog-back").count(), 0,
           "equivalent secondary Close is not duplicated in the panel");
-        if (v.mobile) {
-          assert.equal(await page.getByRole("button", { name: "B — Close", exact: true }).count(), 1,
+        if (v.mobile && usesTouchDock) {
+          assert.equal(await touchBack("Close").count(), 1,
             "touch B retains the equivalent cancel action");
-          await page.getByRole("button", { name: "B — Close", exact: true }).tap();
+          await touchBack("Close").tap();
+        } else if (v.mobile) {
+          assert.equal(await touchAdvance("Close").count(), 1, "the panel provides a single touch Close action");
+          await touchAdvance("Close").tap();
         } else {
           await page.keyboard.press("Escape");
         }

@@ -5,3 +5,8 @@ tests/fixtures/ages-animations/** -text
 tests/fixtures/ages-ppc/** -text
 assets/elderhall-candidate/manifest.json text eol=lf
 assets/elderhall-portraits/manifest.json text eol=lf
+
+# Preserve the qualified web artifact across Windows and Linux checkouts.
+/public-game.html text eol=lf
+/public/** text=auto eol=lf
+/src/** text=auto eol=lf
