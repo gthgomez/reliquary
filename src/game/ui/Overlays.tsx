@@ -426,6 +426,22 @@ export function NamePrompt({ game, prompt }: { game: ReliquaryGame; prompt: Name
   );
 }
 
+function RenameCompanion({ game, uid, nickname }: { game: ReliquaryGame; uid: string; nickname: string }) {
+  const [name, setName] = useState(nickname);
+  return (
+    <form className="rename-form" onSubmit={(event) => {
+      event.preventDefault();
+      if (!name.trim()) return;
+      game.renamePartyCreature(uid, name);
+      game.takeRenameSelection(uid);
+    }}>
+      <label>Creature name <input value={name} maxLength={40} autoFocus onChange={(event) => setName(event.target.value)} /></label>
+      <button type="submit" className="btn-primary" disabled={!name.trim()}>Save name</button>
+      <button type="button" className="btn-ghost" onClick={() => game.takeRenameSelection(uid)}>Cancel</button>
+    </form>
+  );
+}
+
 export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGame; snap: Snapshot; onImportActivate?: () => void }) {
   const [bestiaryLink, setBestiaryLink] = useState<{
     speciesId: string;
@@ -448,7 +464,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
         subtitle={`#${String(cardSp.collectionNumber).padStart(3, "0")} ${cardSp.name} · Lv ${cardBeast.level} · ${cardSp.combatRole}`}
         onClose={() => game.cancel()}
       >
-        <CompanionDetailOverlay
+        {snap.selectedUid === cardBeast.uid ? <RenameCompanion key={cardBeast.uid} game={game} uid={cardBeast.uid} nickname={cardBeast.nickname} /> : <CompanionDetailOverlay
           game={game}
           snap={snap}
           onViewInReliquary={(speciesId, uid) => {
@@ -460,7 +476,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
             });
             game.openMenuSection("reliquary", null);
           }}
-        />
+        />}
       </OverlayPanel>
     );
   }

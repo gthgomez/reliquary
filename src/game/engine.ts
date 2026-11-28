@@ -226,6 +226,7 @@ export class ReliquaryGame {
 	private battleSpeed: BattleSpeed = "normal";
 	private battleExp = new Map<string, number>();
 	private battleTurn = 0;
+	private battleDefeats: Partial<Record<BattleAnimSide, { uid: string; at: number }>> = {};
 	private battleNumbers: { target: "player" | "foe"; value: string; color: string; at: number }[] = [];
 	private battleDiscoveryBaseline: Record<string, boolean> = {};
 	dialog: Dialog | null = null;
@@ -1035,6 +1036,7 @@ export class ReliquaryGame {
 	private persistBattleCheckpoint(): boolean {
 		this.battleExp.clear();
 		this.battleTurn = 0;
+		this.battleDefeats = {};
 		this.battleNumbers = [];
 		this.battleDiscoveryBaseline = { ...this.caught };
 		this.safeCheckpoint = cloneSave(this.currentSave());
@@ -1338,6 +1340,10 @@ export class ReliquaryGame {
 		}
 		if (this.namePrompt && !this.dialog) {
 			this.submitCreatureName(null);
+			return;
+		}
+		if (this.cardAction && this.selectedUid === this.cardAction.uid) {
+			this.takeRenameSelection(this.selectedUid);
 			return;
 		}
 		if (this.dialog) {
@@ -1969,6 +1975,7 @@ export class ReliquaryGame {
 		if (message) this.logBattle(message);
 		if (this.battleSpeed === "instant") return;
 		const now = performance.now();
+		if (event.kind === "defeat") this.battleDefeats[event.actor.side] = { uid: event.actor.uid, at: now };
 		if (event.kind === "damage" || event.kind === "healing") {
 			const color = event.kind === "healing" ? "#b8f4a0" : event.element ? ELEMENTS[event.element].color : "#ffd59a";
 			this.battleNumbers = this.battleNumbers.filter((number) => now - number.at < 900).slice(-3);
@@ -2805,7 +2812,6 @@ export class ReliquaryGame {
 				return;
 			}
 			if (action === "rename") {
-				this.cardAction = null;
 				this.requestRename(uid);
 				return;
 			}
@@ -3292,42 +3298,61 @@ export class ReliquaryGame {
 		preview?.beginFrame(b, this.reducedMotion);
 		const foe = b.foes[b.foeIndex]!;
 		const foeFainting = !!foe && foe.hp <= 0 && preview?.faintVisible("foe", foe.speciesId);
-		if (foe && (foe.hp > 0 || foeFainting)) {
+		const foeOpacity = foe ? this.battleSpriteOpacity(foe, "foe") : 0;
+		if (foe && (foeOpacity > 0 || foeFainting)) {
 			const img = this.images[`sprite_${foe.speciesId}`];
 			const catchShake = b.phase === "catch" ? Math.sin(b.shake * 8) * 6 : 0;
 			const paint = preview?.sprite("foe", foe.speciesId);
 			const bounds = measureSpriteAlphaBounds(img) ?? undefined;
 			if (img || paint) {
+				ctx.save();
+				if (!foeFainting) ctx.globalAlpha *= foeOpacity;
 				drawBattleFoeSprite(
 					ctx,
 					img,
 					layout,
 					catchShake,
-					{ ...foeCosmetic, scaleFactor: morphologyVisualScale(foe.morphology) },
+					{ ...foeCosmetic, dy: foeCosmetic.dy + this.faintOffset(foeOpacity), scaleFactor: morphologyVisualScale(foe.morphology) },
 					paint,
 					bounds,
 				);
+				ctx.restore();
 			}
 		}
 		const me = this.party[b.playerIndex]!;
-		if (me) {
+		const playerOpacity = me ? this.battleSpriteOpacity(me, "player") : 0;
+		const playerFainting = me && me.hp <= 0 && preview?.faintVisible("player", me.speciesId);
+		if (me && (playerOpacity > 0 || playerFainting)) {
 			const img = this.images[`sprite_${me.speciesId}`];
 			const paint = preview?.sprite("player", me.speciesId);
 			const bounds = measureSpriteAlphaBounds(img) ?? undefined;
 			if (img || paint) {
+				ctx.save();
+				if (!playerFainting) ctx.globalAlpha *= playerOpacity;
 				drawBattlePlayerSprite(
 					ctx,
 					img,
 					layout,
-					{ ...playerCosmetic, scaleFactor: morphologyVisualScale(me.morphology) },
+					{ ...playerCosmetic, dy: playerCosmetic.dy + this.faintOffset(playerOpacity), scaleFactor: morphologyVisualScale(me.morphology) },
 					paint,
 					bounds,
 				);
+				ctx.restore();
 			}
 		}
 		if (motion.projectile) paintGustProjectile(ctx, motion.projectile);
 		preview?.overlay(ctx, layout);
 		this.drawCombatNumbers(ctx, anchors);
+	}
+	private battleSpriteOpacity(beast: Beast, side: BattleAnimSide): number {
+		if (beast.hp > 0) return 1;
+		const defeat = this.battleDefeats[side];
+		if (defeat?.uid !== beast.uid || this.battleSpeed === "instant") return 0;
+		const duration = (this.reducedMotion ? 140 : 540) * this.battleDelayFactor();
+		return Math.max(0, 1 - (performance.now() - defeat.at) / duration);
+	}
+	private faintOffset(opacity: number): number {
+		return this.reducedMotion ? 0 : (1 - opacity) * 14;
 	}
 	private drawCombatNumbers(ctx: CanvasRenderingContext2D, anchors: Record<"player" | "foe", { cx: number; cy: number }>): void {
 		if (!this.battleNumbers.length || this.battleSpeed === "instant" || typeof ctx.strokeText !== "function") return;
