@@ -180,3 +180,30 @@ migration and exact-byte recovery. [Qualification](STARTUP_PERFORMANCE.md)
 Stage the production deployment without assigning production domains.
 Verify the exact revision and artifact through the production build gate and
 wait for Linux and Windows CI before promoting the staged deployment.
+
+### Battle progression release record
+
+The gameplay campaign retains revision 5 and the approved Elderhall manifest,
+world geometry and portraits. The sprite atlas and deterministic extraction
+for Gutterrat, Gravegnaw, Dewslime, Bogslime and Slime King are recorded in
+[Asset provenance](ASSET_PROVENANCE.md).
+
+Delegated visual and technical review covered the creature contact sheet
+and the probe-free Chapter One build. Touch-enabled Chromium at 390 × 844
+exercised real encounters from an imported v4 save, rewards, Gutterrat level
+growth, deferral across reload, the full ceremony, the new Reliquary entry and
+a Shadowclaw attack after reload. The offline repeat used reduced motion and
+muted sound. The terminal action remained reachable at eight landscape and
+portrait sizes and at 200% root text on a 320 × 568 viewport. This evidence is
+from browser emulation. [Progression and recovery rules](GAMEPLAY_PROGRESSION.md)
+
+The reviewed implementation commit is
+`c459934a9f742ed273363dbb133ab0a471f9a691`. Its probe-free runtime artifact
+SHA-256 is
+`41b912487751b1bd49da420002aa0dfa1c92c0e8cd039532a8262f6ae5e7448b`.
+The offline pack contains 149 files and 5,440,183 bytes. The preceding
+revision 5 rollback deployment is `dpl_2KW2vLPourVngxsu9CqZVyce3JNx`
+at commit `953cf60a90b51298c703f234e2f69df82dab5d92` and uses save v4.
+
+Exact-head PR and cumulative main CI remain release gates. Qualify the
+staged artifact against the pinned digest before assigning the public alias.

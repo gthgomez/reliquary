@@ -1,11 +1,11 @@
 {
   "revision": 5,
   "approval": {
-    "evidence": "docs/ELDERHALL_CANDIDATE.md#progressive-loading-release-record",
-    "candidateCommit": "22edb6abdc4d15fc06916e0d8a2ee680e759937d",
+    "evidence": "docs/ELDERHALL_CANDIDATE.md#battle-progression-release-record",
+    "candidateCommit": "c459934a9f742ed273363dbb133ab0a471f9a691",
     "manifestSha256": "6de93fbd0e7edec4b5cd693e0b72d9b9439e312b0ffd20d1380ae4ea50d0a7a1",
     "worldSha256": "f39656ee6193d8b2068b451048f6c35c2e0aeae9618b36563ac198828c346a67",
     "portraitsSha256": "80368674398522b64c9b079bbe0dac7e83455b920b307c20cbd8b547fa0c0dbe",
-    "artifactSha256": "e66fa89069eefd06ca7a701e05b1f0a05ad64a9f0408afbedd3823f317775fcd"
+    "artifactSha256": "41b912487751b1bd49da420002aa0dfa1c92c0e8cd039532a8262f6ae5e7448b"
   }
 }
