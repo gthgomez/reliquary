@@ -2,6 +2,7 @@
 import { launchQaChrome } from "../tests/browser/helpers.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SAVE_VERSION } from "../src/game/save.ts";
 import { makeBeast } from "../src/game/content.ts";
 import { MAPS } from "../src/game/maps.ts";
 
@@ -53,7 +54,8 @@ try {
     const party = [makeBeast("emberkit", 5), makeBeast("mirewhelp", 5)];
     const box = [makeBeast("mothwisp", 5)];
     const fixture = {
-      version: 2,
+      version: SAVE_VERSION,
+      worldRevision: 2,
       playerName: "Rowan",
       mapId: "elderhall",
       x: 12,
@@ -94,11 +96,13 @@ try {
         }),
       }),
     );
-    await page.getByRole("button", { name: "Rename Emberkit" }).click();
-    await page.getByLabel("Creature name").fill("Kindling");
+    await page.getByRole("button", { name: /Inspect Emberkit/ }).click();
+    await page.getByRole("button", { name: "Rename", exact: true }).click();
+    await page.locator(".rename-form input").fill("Kindling");
     await page.getByRole("button", { name: "Save name" }).click();
-    await page.getByRole("button", { name: "Practice with Kindling for 45 crowns" }).click();
-    await page.getByRole("button", { name: "Make Mirewhelp lead" }).click();
+    await page.getByRole("button", { name: "Train · 45 cr", exact: true }).click();
+    await page.getByRole("button", { name: /Inspect Mirewhelp/ }).click();
+    await page.getByRole("button", { name: "Make Mirewhelp lead", exact: true }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: "Storage", exact: true }).click();
     await page.getByRole("button", { name: "Add Mothwisp to party" }).click();

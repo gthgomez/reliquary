@@ -31,7 +31,7 @@ function buildSaveFixture() {
     ivs: { hp: 8, mp: 8, atk: 7, def: 9, mag: 8, res: 8, spd: 10, lck: 8 },
     morphology: { size: 0.81, mass: 0.62 }, // Miniature build
   });
-  // Near Lv 12 so one Practice (+80 lore vs 396 needed) triggers evolution to Bogslime.
+  // One 80 EXP training session crosses the level-12 threshold for Dewslime.
   partner.exp = 350;
   const bench = makeBeast("mothwisp", 8, {
     nickname: "Lanternwing",
@@ -99,15 +99,14 @@ try {
 
     // 2. Party Roster + 3-Tab Companion Details + Comparison
     await page.getByRole("button", { name: "Party", exact: true }).click();
-    assert.equal(await page.locator(".party-grid .beast-card").count(), 3);
-    const partyText = await page.locator(".party-grid").innerText();
-    assert.match(partyText, /Colossal/);
-    assert.match(partyText, /Miniature/);
+    assert.equal(await page.locator(".party-grid .rq-party-row").count(), 3);
+    assert.match(await page.locator(".party-grid").innerText(), /Cinderpaw[\s\S]*Droplet/);
     await snapShot(page, "02-party-desktop.png");
 
-    await page.getByRole("button", { name: "Inspect details for Cinderpaw" }).click();
+    await page.getByRole("button", { name: /Inspect Cinderpaw/ }).click();
     await page.waitForSelector(".rq-tab-strip");
     const overviewText = await page.locator(".rq-dossier-panel").innerText();
+    assert.match(overviewText, /Colossal Build/);
     assert.match(overviewText, /Build trade-offs/);
     assert.match(overviewText, /Vulnerable to/);
     await snapShot(page, "03-companion-overview.png");
@@ -127,11 +126,19 @@ try {
     await page.getByRole("button", { name: /Back to Cinderpaw/ }).click();
     assert.equal(await page.locator("#overlay-panel-title").innerText(), "Cinderpaw");
 
-    // Close dossier -> verify Practice evolves Droplet immediately and shows EvolutionModal
+    // Training levels the miniature Dewslime before the player chooses to evolve.
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.getByRole("button", { name: "Practice with Droplet for 45 crowns" }).click();
-    await page.waitForSelector(".rq-evo-dialog", { timeout: 10_000 });
-    assert.match(await page.locator("#rq-evo-title").innerText(), /Droplet evolved into Bogslime/i);
+    await page.getByRole("button", { name: /Inspect Droplet/ }).click();
+    assert.match(await page.locator(".rq-dossier-panel").innerText(), /Miniature Build/);
+    await page.getByRole("button", { name: "Train · 45 cr", exact: true }).click();
+    const training = page.getByRole("dialog", { name: "Progression rewards" });
+    await training.getByText("Level 11 → 12").waitFor();
+    const preEvolution = await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")).party[1]);
+    assert.equal(preEvolution.speciesId, "dewslime");
+    await training.getByRole("button", { name: "Evolve now" }).click();
+    await page.getByRole("button", { name: "Skip ceremony" }).click();
+    await page.getByRole("heading", { name: "Dewslime evolved into Bogslime!" }).waitFor();
+    assert.match(await page.locator(".rq-evo-dialog").innerText(), /Droplet took a new form/);
     await snapShot(page, "05-evolution-modal.png");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForSelector(".rq-evo-dialog", { state: "detached" });
@@ -149,9 +156,10 @@ try {
     assert.match(await page.locator(".rq-lore-copy").innerText(), /Sighting recorded/i);
     assert.equal(await page.locator(".rq-stats-grid").count(), 0);
     // Bound entry (#001 Emberkit) reveals lore, stats, and tappable Pyrefox link + sealed stage 3
+    await page.getByRole("button", { name: "Back to Entry Grid" }).click();
     await page.getByRole("button", { name: /Emberkit — bound to your compact/ }).click();
     assert.equal(await page.locator(".rq-lineage-node.is-sealed").count(), 1);
-    await page.getByRole("button", { name: "Open Tome Page" }).click();
+    await page.getByRole("button", { name: "Back to Entry Grid" }).waitFor();
     await snapShot(page, "06-reliquary-tome-desktop.png");
 
     // 4. Storage filters + sorting

@@ -81,7 +81,7 @@ try {
       const hintBox = await page.locator(".action-hint").first().boundingBox();
       assert.ok(hintBox && hintBox.height >= 12, "party hints visible");
     } else {
-      assert.ok(await page.locator(".empty, .beast-card").first().isVisible(), "party sheet visible without pact");
+      assert.ok(await page.locator(".empty, .rq-party-row").first().isVisible(), "party sheet visible without pact");
     }
 
     await page.locator(".overlay-panel-close").click();

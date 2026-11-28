@@ -8,6 +8,7 @@
 import { launchQaChrome } from "../tests/browser/helpers.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SAVE_VERSION } from "../src/game/save.ts";
 import { makeBeast } from "../src/game/content.ts";
 
 const url = process.argv[2] ?? "http://127.0.0.1:8083";
@@ -26,7 +27,8 @@ const assertEq = (actual, expected, message) => {
 };
 
 const baseFixture = (party, extra = {}) => ({
-  version: 2,
+  version: SAVE_VERSION,
+  worldRevision: 2,
   playerName: "Rowan",
   mapId: extra.map ?? "elderhall",
   x: extra.x ?? 12,
@@ -114,6 +116,7 @@ try {
     }, null, { timeout: 5000 });
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
     assertEq(saved.party[0].skills, ["nip", "flare", "scorch", "slash"], "skills after replace");
+    assert(saved.party[0].knownSkills?.includes("cinder") && saved.party[0].knownSkills?.includes("flare"), "replaced skill must remain in the known skill library");
     assertEq(saved.party[0].pendingSkills ?? [], [], "replace must clear the offer");
     assertEq(saved.party[1].pendingSkills ?? [], ["wardveil"], "the other offer must be untouched");
     // The offer is spent; decline the mirewhelp's queued skill next.
@@ -135,6 +138,7 @@ try {
     }, null, { timeout: 5000 });
     const saved2 = await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
     assertEq(saved2.party[1].skills, ["nip", "torrent", "soak", "lickwounds"], "decline must not touch the list");
+    assert(saved2.party[1].knownSkills?.includes("wardveil"), "declined skill must remain in the known skill library");
     assertEq(saved2.party[1].pendingSkills ?? [], [], "decline must clear the offer");
     report.scenarios.push("learn-choice: replace and decline persisted");
   });

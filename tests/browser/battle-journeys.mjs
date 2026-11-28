@@ -171,6 +171,17 @@ try {
     await page.waitForSelector(".hud-menu", { timeout: 15_000 });
     assert.equal(await page.evaluate(() => window.__controlsTest.getPos().mode), "world");
 
+    // Settled victories show the durable reward surface before leaving battle.
+    await page.evaluate(() => window.__reliquary.startBattleWith("briarling", "galeskip", [5, 4]));
+    await page.waitForSelector(".battle-controls[data-battle-phase='command']");
+    await page.evaluate(() => window.__reliquary.seedBattleReward());
+    await page.waitForSelector(".rq-progression-panel");
+    assert.ok(await page.getByText("12 Crowns", { exact: true }).count(), "reward panel shows crowns");
+    const rewardContinue = page.locator(".battle-continue, .rq-progression-actions .btn-primary");
+    assert.equal(await rewardContinue.count(), 1, "reward Continue retains battle continuation hook");
+    await rewardContinue.click();
+    await page.waitForSelector(".hud-menu", { timeout: 15_000 });
+
     await page.evaluate(() => window.__reliquary.startBattleWith("briarling", "galeskip", [5, 4]));
     await page.waitForSelector(".battle-controls[data-battle-phase='command']");
     await page.evaluate(() => window.__reliquary.setBattlePhase("lose"));

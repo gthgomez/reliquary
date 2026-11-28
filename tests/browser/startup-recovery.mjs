@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { SAVE_VERSION } from "../../src/game/save.ts";
 import { makeBeast } from "../../src/game/content.ts";
 import { startStaticServer, withBrowser } from "./helpers.mjs";
 
@@ -228,7 +229,7 @@ try {
       localStorage.setItem("reliquary.save.v3", JSON.stringify(save));
       Math.random = () => .02;
     }, {
-      ...saved, mapId: "briar_road", x: 8, y: 21, dir: 1,
+      ...saved, version: SAVE_VERSION, mapId: "briar_road", x: 8, y: 21, dir: 1,
       party: [makeBeast("emberkit", 5, { random: () => .5 })], flags: { starter: true },
     });
     await page.goto(encounter.baseUrl, { waitUntil: "domcontentloaded" });

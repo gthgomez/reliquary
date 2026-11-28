@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { SAVE_VERSION } from "../../src/game/save.ts";
 import { makeBeast } from "../../src/game/content.ts";
 import { startStaticServer, withBrowser } from "./helpers.mjs";
 
@@ -7,7 +8,7 @@ const offlineOnly = "/game/bg/bg_cave.webp";
 const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "allow" };
 const available = (page) => page.locator(".offline-menu-status").filter({ hasText: "Available offline" });
 const offlineBattleSave = {
-  version: 4, worldRevision: 5, playerName: "Rowan", mapId: "briar_road", x: 8, y: 21, dir: 1,
+  version: SAVE_VERSION, worldRevision: 5, playerName: "Rowan", mapId: "briar_road", x: 8, y: 21, dir: 1,
   gold: 140, playTime: 40, party: [makeBeast("emberkit", 5, { random: () => .5 })], box: [],
   inventory: {}, flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
 };

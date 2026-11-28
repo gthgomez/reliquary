@@ -13,18 +13,20 @@ import {
   calcStats,
   currentStats,
   expToNext,
-  makeBeast,
+  SKILLS,
+  healFull,
+  makeBeast as createBeast,
   typeMod,
 } from "../src/game/content.ts";
 import { MAPS } from "../src/game/maps.ts";
 import { FIXED_ENCOUNTERS } from "../src/game/encounters.ts";
 import { captureChance } from "../src/game/systems/capture.ts";
-import { playerActsFirst, spendSkillMp } from "../src/game/systems/combat.ts";
-import { applySkillEvents, basicStrike, chooseFoeSkill, resolveSkillUse } from "../src/game/systems/battle-engine.ts";
+import { ReliquaryGame } from "../src/game/engine.ts";
+import { basicStrike, chooseFoeSkill } from "../src/game/systems/battle-engine.ts";
 import { generateMorphology } from "../src/game/systems/morphology.ts";
-import { awardExperience } from "../src/game/systems/progression.ts";
+import { evolutionTarget } from "../src/game/systems/progression.ts";
 import { analyzeEvolutionGraph } from "../src/game/systems/species-progression.ts";
-import { dazeFumbles, tickStatus } from "../src/game/systems/status.ts";
+import { encounterAt, pickWeightedEncounter, rollEncounter } from "../src/game/world/encounters.ts";
 import { wardenTeamLevels } from "../src/game/world/interactions.ts";
 
 function createSeededRandom(seed) {
@@ -37,103 +39,101 @@ function createSeededRandom(seed) {
   };
 }
 
+const morphologyRng = createSeededRandom(20261128);
+const makeBeast = (species, level, options = {}) =>
+  createBeast(species, level, { random: morphologyRng, ...options });
+
 const ivs = { hp: 8, mp: 8, atk: 8, def: 8, mag: 8, res: 8, spd: 8, lck: 8 };
 const graph = analyzeEvolutionGraph(SPECIES);
+// Advance the actual engine during presentation phases without painting frames.
+globalThis.requestAnimationFrame ??= () => 0;
 
-// Shared combat AI helper directly imported from src/game/systems/battle-engine.ts.
-const chooseEvalSkill = (atk, def, allowStatusHeal = true) =>
-  chooseFoeSkill(atk, def, {
-    allowHeal: allowStatusHeal,
-    allowStatus: allowStatusHeal,
-    healThreshold: 0.36,
-  });
+/**
+ * Scenario drivers act through the same commands as the UI. Only starting
+ * teams, wild tiles, random seeds, and the player's strategy are supplied
+ * by the evaluator. Instant pace avoids rendering delays.
+ */
+function createScenario(party, random, mapId = "briar_road", tonics = 0, pace = "instant") {
+  const game = new ReliquaryGame({ random });
+  game.mode = "world";
+  game.lifecycle = "booted";
+  game.mapId = mapId;
+  game.party = structuredClone(party);
+  game.inventory = { ...(tonics ? { tonic: tonics } : {}), common_sigil: 12 };
+  game.setBattleSpeed(pace);
+  return game;
+}
+
+function playEncounter(game, { useTonics, tacticalSwitch, casualStrikeOnly, collect } = {}) {
+  const battle = game.battle;
+  let turns = 0;
+  let binds = 0;
+  let presentationMs = 0;
+  while (battle.phase !== "win" && battle.phase !== "lose" && turns < 100) {
+    if (battle.phase === "anim" || battle.phase === "catch") {
+      game.loop((game.lastTs || 0) + 16);
+      presentationMs += 16;
+      continue;
+    }
+    const active = game.party[battle.playerIndex];
+    const opponent = battle.foes[battle.foeIndex];
+    const modifier = (beast) => Math.max(...SPECIES[beast.speciesId].elements
+      .map((element) => typeMod(element, SPECIES[opponent.speciesId].elements)));
+    const switchTo = game.party.findIndex((beast, index) => index !== battle.playerIndex &&
+      beast.hp > 0 && (active.hp === 0 || (tacticalSwitch && modifier(beast) > modifier(active))));
+    turns += 1;
+    if (battle.phase === "party" || switchTo >= 0) {
+      if (switchTo < 0) break;
+      if (battle.phase !== "party") game.chooseBattleCommand("Party");
+      game.chooseBattle(switchTo);
+      continue;
+    }
+    const items = game.usableItems();
+    const tonic = items.indexOf("tonic");
+    if (useTonics && tonic >= 0 && active.hp <= currentStats(active).hp * 0.42) {
+      game.chooseBattleCommand("Item");
+      game.chooseBattle(tonic);
+      continue;
+    }
+    if (collect && battle.canBind && opponent.hp <= currentStats(opponent).hp * 0.45 &&
+      game.inventory.common_sigil > 0) {
+      binds += 1;
+      game.chooseBattleCommand("Bind");
+      game.chooseBattle(0);
+      continue;
+    }
+    const skill = casualStrikeOnly ? basicStrike(active) : chooseFoeSkill(active, opponent);
+    if (skill.id !== "strike" && active.skills.includes(skill.id) && SKILLS[skill.id]) {
+      game.chooseBattleCommand("Skill");
+      game.chooseBattle(active.skills.indexOf(skill.id));
+    } else game.chooseBattleCommand("Strike");
+  }
+  return { battle, turns, binds, presentationMs };
+}
 
 function simulateDuel(teamA, teamB, seed = 1337, opts = {}) {
-  const rng = createSeededRandom(seed);
-  const partyA = teamA.map((b) => structuredClone(b));
-  const partyB = teamB.map((b) => structuredClone(b));
-  let idxA = 0;
-  let idxB = 0;
-  let turns = 0;
-  const tonicStock = opts.tonics ?? 0;
-  let tonicsUsed = 0;
-  let potionsHpHealed = 0;
-
-  while (idxA < partyA.length && idxB < partyB.length && turns < 100) {
-    const a = partyA[idxA];
-    const b = partyB[idxB];
-    turns += 1;
-
-    // Optional tactical switching to better element matchup on turn 1 or low HP.
-    if (opts.tacticalSwitch && partyA.length > 1) {
-      const curScore = Math.max(...SPECIES[a.speciesId].elements.map((e) => typeMod(e, SPECIES[b.speciesId].elements)));
-      if (curScore < 1) {
-        const bestIdx = partyA.findIndex(
-          (cand, i) => i !== idxA && cand.hp > 0 && Math.max(...SPECIES[cand.speciesId].elements.map((e) => typeMod(e, SPECIES[b.speciesId].elements))) > curScore,
-        );
-        if (bestIdx >= 0) {
-          idxA = bestIdx;
-          const switched = partyA[idxA];
-          const foeMove = chooseEvalSkill(b, switched, true);
-          if (foeMove.mp) spendSkillMp(b, foeMove);
-          applySkillEvents(b, switched, foeMove, resolveSkillUse(b, switched, foeMove, rng));
-          if (switched.hp > 0) tickStatus(switched);
-          if (b.hp > 0) tickStatus(b);
-          if (switched.hp <= 0) idxA = partyA.findIndex((p) => p.hp > 0);
-          if (idxA < 0) break;
-          continue;
-        }
-      }
-    }
-
-    const first = playerActsFirst(a, b, rng);
-    const runSide = (atk, def, allowTonic) => {
-      if (atk.hp <= 0 || def.hp <= 0) return;
-      if (allowTonic && tonicsUsed < tonicStock && atk.hp <= currentStats(atk).hp * 0.42) {
-        tonicsUsed += 1;
-        const maxHp = currentStats(atk).hp;
-        const heal = Math.min(maxHp - atk.hp, opts.tonicPower ?? 40);
-        atk.hp += heal;
-        potionsHpHealed += heal;
-        return;
-      }
-      if (dazeFumbles(atk, rng)) return;
-      const move = allowTonic === false || !opts.casualStrikeOnly
-        ? chooseEvalSkill(atk, def, !opts.casualStrikeOnly)
-        : basicStrike(atk);
-      if (move.mp) spendSkillMp(atk, move);
-      applySkillEvents(atk, def, move, resolveSkillUse(atk, def, move, rng));
-    };
-
-    if (first) {
-      runSide(a, b, opts.useTonics ?? false);
-      runSide(b, a, false);
-    } else {
-      runSide(b, a, false);
-      runSide(a, b, opts.useTonics ?? false);
-    }
-
-    if (a.hp > 0) tickStatus(a);
-    if (b.hp > 0) tickStatus(b);
-    if (b.hp <= 0) {
-      idxB += 1;
-    } else if (a.hp <= 0) {
-      idxA = partyA.findIndex((p) => p.hp > 0);
-      if (idxA < 0) break;
-    }
+  const game = createScenario(teamA, createSeededRandom(seed), opts.fixed?.mapId, opts.tonics ?? 0);
+  const totalHp = game.party.reduce((sum, beast) => sum + beast.hp, 0);
+  const items = game.inventory.tonic ?? 0;
+  if (opts.fixed) {
+    for (const flag of opts.fixed.requiredFlags) game.flags[flag] = true;
+    game.startEncounter(opts.fixed.id);
+  } else if (teamB.length === 1 && SPECIES[teamB[0].speciesId].collection !== "legend") {
+    game.beginWild(teamB[0].speciesId, teamB[0].level);
+    game.battle.foes = structuredClone(teamB);
+  } else {
+    game.beginWarden(teamB.map(({ speciesId, level }) => ({ speciesId, level })));
+    if (!opts.productionFoes) game.battle.foes = structuredClone(teamB);
   }
-
-  const totalHpA = partyA.reduce((s, x) => s + currentStats(x).hp, 0);
-  const remHpA = partyA.reduce((s, x) => s + Math.max(0, x.hp), 0);
-  const totalMpA = partyA.reduce((s, x) => s + currentStats(x).mp, 0);
-  const remMpA = partyA.reduce((s, x) => s + Math.max(0, x.mp), 0);
+  const { battle, turns } = playEncounter(game, opts);
+  const damage = (battle.events ?? []).reduce((sum, event) =>
+    sum + (event.kind === "damage" && event.target.side === "player" ? event.amount : 0), 0);
   return {
-    won: idxB >= partyB.length && partyA.some((p) => p.hp > 0),
+    won: battle.reward?.outcome === "victory",
     turns,
-    hpLostRatio: Number(((totalHpA - remHpA + potionsHpHealed) / totalHpA).toFixed(3)),
-    mpUsed: totalMpA - remMpA,
-    tonicsUsed,
-    faints: partyA.filter((p) => p.hp <= 0).length,
+    hpLostRatio: Number((damage / totalHp).toFixed(3)),
+    tonicsUsed: items - (game.inventory.tonic ?? 0),
+    faints: game.party.filter((beast) => beast.hp <= 0).length,
   };
 }
 
@@ -211,26 +211,110 @@ const cumulativeXp = (from, to) => {
   for (let l = from; l < to; l += 1) sum += expToNext(l);
   return sum;
 };
-const avgWildXp = (speciesList, avgLvl) =>
-  speciesList.reduce((s, id) => s + Math.floor(SPECIES[id].expYield * avgLvl / 5), 0) / speciesList.length;
+const tileFor = (map) => {
+  for (const [y, row] of map.ground.entries()) {
+    for (let x = 0; x < row.length; x += 1) {
+      const def = encounterAt(map, x, y);
+      if (def?.encounters === map.encounters && def.rate > 0) return def;
+    }
+  }
+  throw new Error(`No main encounter tiles in ${map.id}`);
+};
+const regions = { briar: "briar_road", wildwood: "wildwood", ashenbarrow: "ashenbarrow" };
+const xpFor = (species, level) => Math.max(1, Math.floor(SPECIES[species].expYield * level / 5));
+const avgWildXp = (map) => {
+  const encounters = tileFor(map).encounters;
+  const totalWeight = encounters.reduce((sum, enc) => sum + enc.w, 0);
+  return encounters.reduce((sum, enc) => {
+    const awards = Array.from({ length: enc.max - enc.min + 1 }, (_, i) => xpFor(enc.species, enc.min + i));
+    return sum + awards.reduce((total, xp) => total + xp, 0) / awards.length * enc.w / totalWeight;
+  }, 0);
+};
+const [briarAvgXp, woodAvgXp, caveAvgXp] = Object.values(regions).map((id) => avgWildXp(MAPS[id]));
 
-const briarAvgXp = avgWildXp(["dewslime", "mothwisp", "galeskip", "pebblet"], 4);
-const woodAvgXp = avgWildXp(["rootwight", "hollowowl", "mothwisp"], 8);
-const caveAvgXp = avgWildXp(["gravepup", "ironnewt", "pebblet"], 10);
-
-const simStarter = makeBeast("emberkit", 5, { temperament: "calm", ivs });
-let wildWinsBeforeEvo = 0;
-while (simStarter.speciesId === "emberkit" && wildWinsBeforeEvo < 500) {
-  wildWinsBeforeEvo += 1;
-  awardExperience(simStarter, Math.round(wildWinsBeforeEvo < 10 ? briarAvgXp : woodAvgXp));
+function regionalPilot(mapId, starter, { balanced = false, collect = false, weakest = false, level = 5, pace = "instant" } = {}) {
+  const random = createSeededRandom(20261128);
+  const party = [makeBeast(starter, level, { random })];
+  if (balanced) party.push(makeBeast("pebblet", level, { random }), makeBeast("mothwisp", level, { random }));
+  const game = createScenario(party, random, mapId, 2, pace);
+  const map = MAPS[mapId];
+  const table = tileFor(map);
+  let steps = 0, turns = 0, wins = 0, defeats = 0, binds = 0, attempts = 0, exp = 0, spentHeal = 0;
+  let firstEvolution = null;
+  let presentationMs = 0;
+  const recipients = {};
+  const scalingTotals = { current: 0, mild: 0, strong: 0 };
+  for (let battleIndex = 1; battleIndex <= 36; battleIndex += 1) {
+    let encounter;
+    do {
+      steps += 1;
+      encounter = rollEncounter(table, random);
+    } while (!encounter);
+    if (weakest) game.party.sort((left, right) => (left.hp <= 0) - (right.hp <= 0) || left.level - right.level);
+    game.beginWild(encounter.species, encounter.level);
+    const beforeHp = game.party.reduce((sum, beast) => sum + beast.hp, 0);
+    const result = playEncounter(game, { useTonics: true, tacticalSwitch: balanced, collect });
+    turns += result.turns;
+    presentationMs += result.presentationMs;
+    attempts += result.binds;
+    const reward = result.battle.reward;
+    if (reward) {
+      wins += Number(reward.outcome === "victory");
+      binds += Number(reward.outcome === "bound");
+      for (const award of reward.experience) {
+        exp += award.amount;
+        recipients[award.uid] = (recipients[award.uid] ?? 0) + award.amount;
+        const gap = encounter.level - award.previousLevel;
+        scalingTotals.current += award.amount;
+        scalingTotals.mild += Math.round(award.amount * Math.min(1.25, Math.max(0.5, 1 + gap * 0.04)));
+        scalingTotals.strong += Math.round(award.amount * Math.min(1.4, Math.max(0.35, 1 + gap * 0.07)));
+      }
+    } else defeats += 1;
+    game.battle = null;
+    game.mode = "world";
+    game.progressionReward = null;
+    game.pendingCaptureNameUid = null;
+    if (game.party.some((beast) => evolutionTarget(beast))) {
+      firstEvolution ??= { battle: battleIndex, trailSteps: steps, turns };
+      const beast = game.party.find((item) => evolutionTarget(item));
+      game.requestEvolution(beast.uid);
+      game.commitEvolution();
+      game.dismissEvolutionNotice();
+    }
+    if (game.party.every((beast) => beast.hp <= 0) ||
+      game.party.reduce((sum, beast) => sum + beast.hp, 0) < beforeHp / 2) {
+      spentHeal += 1;
+      game.party.forEach(healFull);
+    }
+  }
+  return {
+    mapId, starter, level, balanced, collect, weakest, pace, encounters: 36, wins, defeats, binds, bindAttempts: attempts,
+    steps, turns, presentationSeconds: presentationMs / 1000, exp, expPerEncounter: Number((exp / 36).toFixed(2)), firstEvolution, recoveryStops: spentHeal,
+    partyDistribution: Object.values(recipients).sort((left, right) => right - left),
+    scalingCounterfactual: scalingTotals,
+  };
 }
+const progressionPilots = [
+  ...["emberkit", "mirewhelp", "briarling"].map((starter) => regionalPilot(regions.briar, starter)),
+  regionalPilot(regions.wildwood, "briarling", { level: 11, balanced: true, weakest: true }),
+  regionalPilot(regions.briar, "briarling", { level: 11 }),
+  regionalPilot(regions.wildwood, "briarling", { level: 11 }),
+  regionalPilot(regions.ashenbarrow, "mirewhelp", { level: 11, balanced: true }),
+  regionalPilot(regions.briar, "mirewhelp", { collect: true }),
+];
 
+const presentationPilot = ["normal", "fast", "instant"].map((pace) =>
+  regionalPilot(regions.wildwood, "briarling", { level: 11, pace }));
+const paceMechanics = (row) => [row.steps, row.turns, row.wins, row.defeats, row.exp];
+if (presentationPilot.some((row) => JSON.stringify(paceMechanics(row)) !== JSON.stringify(paceMechanics(presentationPilot[0])))) {
+  throw new Error("Battle pace changed the seeded simulation outcome");
+}
 const fixedEncounterChecks = Object.entries(FIXED_ENCOUNTERS).map(([id, def]) =>
   evalMatchup(
     `fixed(${id}) vsLv11`,
     () => [makeBeast("emberkit", 11, { temperament: "calm", ivs }), makeBeast("mirewhelp", 11, { temperament: "calm", ivs })],
     () => def.foes.map((f) => makeBeast(f.speciesId, f.level, { temperament: "calm", ivs })),
-    { tonics: 2, useTonics: true },
+    { tonics: 2, useTonics: true, fixed: def },
   ),
 );
 
@@ -241,7 +325,8 @@ const milestones = {
   xp5To16: cumulativeXp(5, 16),
   xp16To28: cumulativeXp(16, 28),
   xp16To32: cumulativeXp(16, 32),
-  naturalWinsToFirstEvolution: wildWinsBeforeEvo,
+  progressionPilots,
+  presentationPilot,
   avgWildXpPerRegion: { briar: Number(briarAvgXp.toFixed(1)), wildwood: Number(woodAvgXp.toFixed(1)), ashenbarrow: Number(caveAvgXp.toFixed(1)) },
   soloBattlesToLv12: Math.ceil(cumulativeXp(5, 12) / woodAvgXp),
   soloBattlesToLv14: Math.ceil(cumulativeXp(5, 14) / woodAvgXp),
@@ -420,16 +505,7 @@ const briarMap = MAPS.briar_road;
 const sampleRng = createSeededRandom(9001);
 const sampleCounts = {};
 for (let i = 0; i < 4000; i += 1) {
-  const roll = (() => {
-    const encs = briarMap.encounters;
-    const total = encs.reduce((s, e) => s + e.w, 0);
-    let r = sampleRng() * total;
-    for (const e of encs) {
-      r -= e.w;
-      if (r <= 0) return e.species;
-    }
-    return encs[encs.length - 1].species;
-  })();
+  const roll = pickWeightedEncounter(briarMap.encounters, sampleRng).species;
   sampleCounts[roll] = (sampleCounts[roll] ?? 0) + 1;
 }
 

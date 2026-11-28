@@ -46,34 +46,31 @@ try {
       await page.waitForFunction(() => ["command", "win", "lose"].includes(
         document.querySelector(".battle-controls")?.getAttribute("data-battle-phase"),
       ));
-      const recap = page.locator(".battle-recap").first();
-      const events = await recap.locator("li").allTextContents();
-      assert.ok(events.length >= 2 && events.length <= 8, `resolved turn must keep a bounded ordered recap: ${JSON.stringify(events)}`);
+      let events = [];
       // The command HUD keeps the footer slim; the Details control exposes the
       // retained recap without changing phase or combat state.
       for (const phase of ["command", "win", "lose"]) {
         await page.evaluate((value) => window.__reliquary.setBattlePhase(value), phase);
         await page.waitForFunction((value) => document.querySelector(".battle-controls")?.getAttribute("data-battle-phase") === value, phase);
         let bodyHeight;
-        if (phase === "command") {
-          await page.locator(".battle-details-toggle").click();
-          await page.waitForSelector("#battle-recap-panel");
-          assert.ok(await page.locator("#battle-recap-panel .battle-recap").isVisible(), "Details must reveal the retained recap");
-          bodyHeight = await page.locator("#battle-recap-panel").evaluate((el) => el.clientHeight);
-        } else {
-          assert.ok(await recap.isVisible(), `${viewport.width}x${viewport.height} ${phase}: the recap must be visible`);
-          bodyHeight = await page.locator(".battle-controls-body").evaluate((el) => el.clientHeight);
-        }
+        await page.locator(".battle-details-toggle").click();
+        await page.waitForSelector("#battle-recap-panel");
+        assert.ok(await page.locator("#battle-recap-panel .battle-recap").isVisible(), "History must reveal the retained recap");
+        bodyHeight = await page.locator("#battle-recap-panel").evaluate((el) => el.clientHeight);
+        if (!events.length) events = await page.locator("#battle-recap-panel .battle-recap li").allTextContents();
         await page.screenshot({ path: join(artifactDir, `battle-recap-${viewport.width}x${viewport.height}-${phase}.png`) });
+        // The history dialog intentionally owns pointer input while open;
+        // close it before checking that the underlying action remains hit-testable.
+        await page.locator(".battle-recap-close").click();
         assert.ok(bodyHeight >= 24, `${viewport.width}x${viewport.height} ${phase}: the recap needs a readable scrolling viewport, got ${bodyHeight}px`);
         const controls = page.locator(".battle-controls-actions button");
         for (let i = 0; i < await controls.count(); i++) {
           const visibility = await measureTargetVisibility(controls.nth(i));
           assert.ok(visibility.fullyVisible && visibility.hitOk, `${phase}: recap must not clip an action: ${JSON.stringify(visibility)}`);
         }
-        if (phase === "command") await page.locator(".battle-recap-close").click();
         report.push({ viewport, phase, bodyHeight, events });
       }
+      assert.ok(events.length >= 2 && events.length <= 8, `resolved turn must keep a bounded ordered recap: ${JSON.stringify(events)}`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "recap layout must not overflow the page horizontally");
       assert.deepEqual(errors, [], "battle recap must not cause browser errors");
     });

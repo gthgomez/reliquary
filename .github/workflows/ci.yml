@@ -54,6 +54,23 @@ jobs:
         run: npm run build:web
       - name: Production runtime gate
         run: npm run verify:web:runtime
+      - name: Qualify battle rewards and evolution in the production build
+        run: node tests/browser/progression-campaign.mjs
+        env:
+          RELIQUARY_PROGRESSION_EVIDENCE: qa-evidence/progression-campaign
+      - name: Qualify offline evolution with reduced motion and sound off
+        if: ${{ matrix.os == 'ubuntu-latest' }}
+        run: node tests/browser/progression-campaign.mjs
+        env:
+          RELIQUARY_PROGRESSION_EVIDENCE: qa-evidence/progression-offline
+          RELIQUARY_PROGRESSION_OFFLINE: '1'
+      - name: Upload progression gameplay evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: progression-gameplay-${{ matrix.os }}
+          path: qa-evidence/progression-*
+          if-no-files-found: ignore
       - name: Qualify startup and offline performance boundaries
         run: npm run perf:startup
         env:
