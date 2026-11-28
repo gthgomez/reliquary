@@ -133,7 +133,9 @@ test("production rebuild honors the release record and rejects incomplete Elderh
 
   const sourcePack = join(root, "assets/elderhall-candidate");
   const bundle = readFileSync(before, "utf8");
-  writeFileSync(before, bundle.replace(/("gate-reference": \{\s*"dimensions": \[)160/, (_, prefix) => prefix + "99"));
+  const changedGeometry = bundle.replace(/("gate-reference":\{dimensions:\[)160,112/, (_, prefix) => `${prefix}160,99`);
+  assert.notEqual(changedGeometry, bundle, "test could not locate minified Elderhall geometry");
+  writeFileSync(before, changedGeometry);
   assert.throws(() => assertElderhallArtifact(staticDir, 5, sourcePack), /geometry differs/);
   writeFileSync(before, bundle);
   const asset = join(staticDir, "game/elderhall/assets/elderhall.well-reference.png");

@@ -38,7 +38,8 @@ try {
     await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
     await waitForGameBoot(page);
     assert.equal(await buildOf(page), "A");
-    // clientsClaim: the first worker controls the page without a reload.
+    // A first worker is started explicitly from the title and claims the page in place.
+    await page.getByRole("button", { name: "Download for offline play", exact: true }).click();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 30_000 });
     await page.waitForTimeout(500);
     assert.equal(navigations, 1, "first install must not reload the page");
@@ -71,6 +72,7 @@ try {
     await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
     await waitForGameBoot(page);
     assert.equal(await buildOf(page), "A");
+    await page.getByRole("button", { name: "Download for offline play", exact: true }).click();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 30_000 });
     await page.waitForTimeout(500);
     assert.equal(navigations, 1);

@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { MAPS } from "../../src/game/maps.ts";
 import { faceDirection, walkTo } from "../../scripts/natural-journey-controls.mjs";
-import { measureTargetVisibility, startStaticServer, waitForGameBoot, withBrowser } from "./helpers.mjs";
+import { imageMatchesResource, measureTargetVisibility, startStaticServer, waitForGameBoot, withBrowser } from "./helpers.mjs";
 
 const matrix = [
   [320, 568], [360, 740], [390, 667], [390, 844], [412, 915],
@@ -227,10 +227,9 @@ async function exercise(width, height, textScale = 1) {
         await page.keyboard.press("KeyZ");
         await page.locator(".dialog-name").waitFor();
         if (!baseline) {
-          const sprite = page.locator(`.dialog img[src$="/${species}.png"]`);
+          const sprite = page.locator(".dialog img.dialog-species");
           await sprite.waitFor();
-          await sprite.evaluate((img) => img.decode());
-          assert.ok(await sprite.evaluate((img) => img.complete && img.naturalWidth > 0), `${species} sprite loaded`);
+          assert.ok(await imageMatchesResource(sprite, `/game/sprites/${species}.png`), `${species} sprite loaded`);
         }
         await capture(`05-starter-${species}`);
         if (!baseline) {

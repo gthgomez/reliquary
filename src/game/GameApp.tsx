@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ReliquaryGame, TILE } from "./engine";
 import {
   DialogBox,
@@ -17,10 +17,10 @@ import { AppStatus } from "./ui/AppStatus";
 import { battleSubmenuRootClass } from "./ui/battle-chrome.ts";
 import { observeUiSafeTop } from "./ui/ui-geometry.ts";
 import { isClassicTouchEnabled, isSoundMutedStored, isUiModalOpen, shouldShowDialogTouch, shouldShowExplorationTouch } from "./ui/ui-chrome.ts";
-import { registerReliquaryServiceWorker, setUpdateGuard } from "../pwa/register.ts";
+import { observeReliquaryOfflineStatus, registerReliquaryServiceWorker, setUpdateGuard } from "../pwa/register.ts";
 import type { ReliquaryHandle } from "./types.ts";
 import { setMuted } from "./audio.ts";
-import { shouldShowInWorldAssetRecovery } from "./ui/asset-recovery.ts";
+import { SceneArtProgress } from "./ui/SceneArtProgress.tsx";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { isInteriorRoom } from "./render/room-visual.ts";
 import { acquireSaveSession } from "./save-session.ts";
@@ -48,20 +48,17 @@ export function GameApp() {
   const topStackRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const askedImport = useRef(0);
-  const gameRef = useRef<ReliquaryGame | null>(null);
   const agesPreviewEnabled =
     AgesPreviewPanel !== null &&
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("ages-preview") === "1";
-  const g =
-    gameRef.current ??
-    (gameRef.current = new ReliquaryGame(
-      agesPreviewEnabled
-        ? { readOnlySaveSource: { getItem: (key) => localStorage.getItem(`ages-preview:${key}`) } }
-        : __RELIQUARY_BROWSER_TEST__ && typeof window !== "undefined" && window.__reliquaryJourneyRandom
-          ? { random: window.__reliquaryJourneyRandom }
-          : undefined,
-    ));
+  const [g] = useState(() => new ReliquaryGame(
+    agesPreviewEnabled
+      ? { readOnlySaveSource: { getItem: (key) => localStorage.getItem(`ages-preview:${key}`) } }
+      : __RELIQUARY_BROWSER_TEST__ && typeof window !== "undefined" && window.__reliquaryJourneyRandom
+        ? { random: window.__reliquaryJourneyRandom }
+        : undefined,
+  ));
   const snap = useSyncExternalStore(g.subscribe, g.getSnapshot, g.getSnapshot);
 
   useEffect(() => {
@@ -137,14 +134,14 @@ export function GameApp() {
     setUpdateGuard({
       canReloadNow: () => {
         const s = g.getSnapshot();
-        return (s.mode === "title" || s.mode === "world" || s.mode === "victory") && !s.dialog && !s.menu && !s.namePrompt && !isUiModalOpen(s);
+        return (s.mode === "title" || s.mode === "world" || s.mode === "victory") && !s.dialog && !s.menu && !s.namePrompt && (!s.transitionArt || s.transitionArt.failed) && !isUiModalOpen(s);
       },
       canForceReload: () => {
         const s = g.getSnapshot();
         // Consequential context (a dialog whose final action commits a choice)
         // outlives the overdue/hidden path: a reload here would drop the offer
         // without its outcome. Pure-text pages may still force.
-        if (s.mode === "battle" || s.dialog?.commits || s.namePrompt) return false;
+        if (s.mode === "battle" || s.dialog?.commits || s.namePrompt || (s.transitionArt && !s.transitionArt.failed)) return false;
         return true;
       },
       beforeReload: () => {
@@ -156,7 +153,7 @@ export function GameApp() {
         return g.persist() ? "flushed" : "failed";
       },
     });
-    if (!agesPreviewEnabled) void registerReliquaryServiceWorker();
+    if (!agesPreviewEnabled) observeReliquaryOfflineStatus();
     const reliquaryHandle: ReliquaryHandle = {
       confirm: g.confirm,
       cancel: g.cancel,
@@ -197,6 +194,23 @@ export function GameApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const inPlayableWorld = snap.mode === "world" && !snap.dialog;
+  const titleReady = Boolean(snap.titleArt?.total && snap.titleArt.ready === snap.titleArt.total);
+  useEffect(() => {
+    if (agesPreviewEnabled) return;
+    // A cached launch may check for updates at the title. A fresh download
+    // waits for gameplay or an explicit offline request from the title.
+    if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+      if (titleReady || inPlayableWorld) void registerReliquaryServiceWorker();
+      return;
+    }
+    if (!inPlayableWorld) return;
+    const timer = window.setTimeout(() => {
+      void registerReliquaryServiceWorker(() => g.seedOfflineArtwork());
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [agesPreviewEnabled, inPlayableWorld, titleReady, g]);
+
   const playing =
     snap.mode === "world" ||
     snap.mode === "shop" ||
@@ -204,11 +218,12 @@ export function GameApp() {
     !!snap.dialog ||
     !!snap.menu;
   const uiModal = isUiModalOpen(snap);
+  const transition = snap.transitionArt;
   const naming = !!snap.namePrompt;
   const classicTouch = isClassicTouchEnabled();
   const showHudBar = playing && snap.mode !== "battle";
-  const showExplorationTouch = !naming && shouldShowExplorationTouch(snap, classicTouch);
-  const showDialogTouch = !naming && !isElderhallCandidateBuild() && shouldShowDialogTouch(snap, classicTouch);
+  const showExplorationTouch = !transition && !naming && shouldShowExplorationTouch(snap, classicTouch);
+  const showDialogTouch = !transition && !naming && !isElderhallCandidateBuild() && shouldShowDialogTouch(snap, classicTouch);
   const showTouch = showExplorationTouch || showDialogTouch;
   const mapId = g.mapId;
   const cottage = mapId === "home" && snap.mode === "world";
@@ -363,7 +378,7 @@ export function GameApp() {
           {/* HUD and toast share one top column so the toast always lands below the HUD. */}
           {/* The HUD makes its own dormant subtree inert. Keep the adjacent
               live-status toast outside that subtree during portrait dialogue. */}
-          <div className={`top-stack${uiModal ? " top-stack-dormant" : ""}`} ref={topStackRef} inert={uiModal}>
+          <div className={`top-stack${uiModal ? " top-stack-dormant" : ""}`} ref={topStackRef} inert={uiModal || Boolean(transition)}>
             {showHudBar ? (
               <Hud
                 snap={snap}
@@ -393,25 +408,27 @@ export function GameApp() {
               showReadyToast={snap.mode === "world" && !uiModal && !dialogActive && !naming}
               showDownloadProgress={snap.mode !== "title"}
             />
-            {shouldShowInWorldAssetRecovery(snap, uiModal) ? (
-              <div className="asset-recovery-control" role="status">
-                <span>Some required game art could not be loaded. Your journey is safe.</span>
-                <button type="button" className="btn-ghost" onClick={() => void g.retryWorldAssets()}>
-                  Retry game art
-                </button>
-              </div>
-            ) : null}
             {snap.toast && !uiModal && snap.mode !== "battle" ? <Toast text={snap.toast} /> : null}
           </div>
           {snap.interactionHint ? <p className="world-interaction-hint" aria-live="polite">{snap.interactionHint}</p> : null}
           {snap.mode === "battle" ? <BattleHud game={g} snap={snap} /> : null}
           {snap.dialog ? <DialogBox dialog={snap.dialog} game={g} /> : null}
-          {snap.menu ? <MenuPanel game={g} snap={snap} onImportActivate={openImportPicker} /> : null}
+          {snap.menu ? <div inert={Boolean(transition)}><MenuPanel game={g} snap={snap} onImportActivate={openImportPicker} /></div> : null}
+          {transition ? (
+            <div className="scene-transition">
+              <SceneArtProgress
+                art={transition}
+                label={`Preparing ${transition.label === "encounter" ? "the encounter" : transition.label}…`}
+                onRetry={() => void g.retryWorldAssets()}
+                onCancel={transition.canCancel ? () => g.cancelSceneTransition() : undefined}
+              />
+            </div>
+          ) : null}
           {snap.mode === "shop" ? <ShopPanel game={g} snap={snap} /> : null}
           {uiModal && snap.toast ? <Toast text={snap.toast} className="toast-modal" /> : null}
         </div>
-        {snap.namePrompt ? <NamePrompt key={snap.namePrompt.uid} game={g} prompt={snap.namePrompt} /> : null}
-        {snap.evolutionNotice && snap.mode !== "battle" && !snap.dialog && !snap.namePrompt ? (
+        {!transition && snap.namePrompt ? <NamePrompt key={snap.namePrompt.uid} game={g} prompt={snap.namePrompt} /> : null}
+        {!transition && snap.evolutionNotice && snap.mode !== "battle" && !snap.dialog && !snap.namePrompt ? (
           <EvolutionModal notice={snap.evolutionNotice} onDismiss={() => g.dismissEvolutionNotice()} />
         ) : null}
         {snap.mode === "title" ? <TitleScreen game={g} snap={snap} /> : null}

@@ -4,8 +4,9 @@ import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { PORTRAITS, portraitSource } from "../portraits.ts";
 import "./dialogue.css";
 
-export function DialogScene({ dialog, onAdvance, onBack }: {
+export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
   dialog: DialogView;
+  imageSource?: (key: string) => string | undefined;
   onAdvance: () => void;
   onBack: () => void;
 }) {
@@ -17,7 +18,7 @@ export function DialogScene({ dialog, onAdvance, onBack }: {
   const [failedPortrait, setFailedPortrait] = useState<string | null>(null);
   const candidatePortrait = isElderhallCandidateBuild() && dialog.portraitKey
     ? portraitSource(dialog.portraitKey, true) : null;
-  const portraitUrl = candidatePortrait ?? portrait?.src;
+  const portraitUrl = (dialog.portraitKey && imageSource?.(`portrait_${dialog.portraitKey}`)) || candidatePortrait || portrait?.src;
   const showPortrait = portraitUrl && portraitUrl !== failedPortrait;
   const duplicateNonCommittingClose = !dialog.commits
     && dialog.primaryLabel === "Close"
@@ -25,7 +26,7 @@ export function DialogScene({ dialog, onAdvance, onBack }: {
   const secondaryLabel = duplicateNonCommittingClose ? null : dialog.secondaryLabel;
   const starterInspection = Boolean(dialog.speciesId && dialog.commits);
   const speciesArt = dialog.speciesId
-    ? <img className="dialog-species" src={`/game/sprites/${dialog.speciesId}.png`} alt="" draggable={false} />
+    ? <img className="dialog-species" src={imageSource?.(`sprite_${dialog.speciesId}`) ?? `/game/sprites/${dialog.speciesId}.png`} alt="" draggable={false} />
     : null;
   const nameplate = portrait || dialog.speaker ? (
     <div className="dialog-nameplate">

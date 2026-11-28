@@ -68,9 +68,10 @@ natural journeys exercise the same locations through the game's controls.
 [Terrain and thresholds](evidence/elderhall-final/terrain.webp)
 · [Gate, objective and Maren](evidence/elderhall-final/readability.webp)
 
-The title waits for required world art before entering the world and offers a
-retry if loading fails or stalls. The renderer also has fallbacks for the well,
-houses, tree and gate posts. The replacement gate and other landmarks still
+The title prepares Rowan’s cottage or the location in the current save. Each
+scene waits for its own required art and offers a targeted retry when a resource
+fails. The renderer also has fallbacks for the well, houses, tree and gate
+posts. The replacement gate and other landmarks still
 need visual review at multiple camera positions and device sizes. The pack
 does not certify reference fidelity, gameplay, accessibility, licensing or
 commercial readiness merely because its structural checks pass.
@@ -158,3 +159,24 @@ CI exercised same-origin upgrade, rollback, and recovery. The current
 
 [r5-ci]: https://github.com/gthgomez/reliquary/actions/runs/46127360813
 [r2-deployment]: https://vercel.com/jonathan-gomez-aguilars-projects/reliquary/MVLozq4A4PnNbJM6LqS9FAwBdrw3
+
+### Progressive loading release record
+
+The performance campaign retains the approved revision 5 map and original
+candidate environment and portrait bytes. The three world, environment
+manifest, and portrait digests match the November 28 approval exactly. The
+derived title and encounter backgrounds were reviewed in browser-sized
+portrait and desktop comparisons. The recipe preserves the original JPEGs and
+does not change creature, portrait, terrain or collision assets.
+
+The renewed artifact approval is bound to implementation commit
+`22edb6abdc4d15fc06916e0d8a2ee680e759937d` and to the exact probe-free
+artifact digest
+`e66fa89069eefd06ca7a701e05b1f0a05ad64a9f0408afbedd3823f317775fcd`.
+This qualification uses mobile Chromium emulation under the delegated release
+procedure. The campaign includes production-browser checks, offline save
+migration and exact-byte recovery. [Qualification](STARTUP_PERFORMANCE.md)
+
+Stage the production deployment without assigning production domains.
+Verify the exact revision and artifact through the production build gate and
+wait for Linux and Windows CI before promoting the staged deployment.

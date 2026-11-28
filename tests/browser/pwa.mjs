@@ -1,208 +1,163 @@
 import assert from "node:assert/strict";
-import { startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
+import { makeBeast } from "../../src/game/content.ts";
+import { startStaticServer, withBrowser } from "./helpers.mjs";
 
-let releaseWorldArt;
-const worldArtGate = new Promise((resolve) => { releaseWorldArt = resolve; });
-const { server, baseUrl } = await startStaticServer(0, {
-  beforeResponse: (path) => path === "/game/props/bed.png" ? worldArtGate : undefined,
-});
+const bed = "/game/props/bed.png";
+const offlineOnly = "/game/bg/bg_cave.webp";
+const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "allow" };
+const available = (page) => page.locator(".offline-menu-status").filter({ hasText: "Available offline" });
+const offlineBattleSave = {
+  version: 4, worldRevision: 5, playerName: "Rowan", mapId: "briar_road", x: 8, y: 21, dir: 1,
+  gold: 140, playTime: 40, party: [makeBeast("emberkit", 5, { random: () => .5 })], box: [],
+  inventory: {}, flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
+};
 
-async function installControls(page) {
-  await page.addInitScript(() => {
-    const services = navigator.serviceWorker;
-    const register = services.register.bind(services);
-    const update = ServiceWorkerRegistration.prototype.update;
-    const gate = new Promise((resolve) => { window.releaseOfflineInstall = resolve; });
-    services.register = async (...args) => {
-      if (sessionStorage.getItem("qa-reject-sw-register")) throw new Error("registration unavailable");
-      if (!services.controller) await gate;
-      return register(...args);
-    };
-    ServiceWorkerRegistration.prototype.update = function () {
-      if (sessionStorage.getItem("qa-reject-sw-update")) {
-        window.rejectedOfflineUpdate = true;
-        return Promise.reject(new Error("update unavailable"));
-      }
-      return update.call(this);
-    };
-    window.offlineStatusHistory = [];
-    new MutationObserver(() => {
-      const text = document.querySelector(".app-status, .title-offline-progress")?.textContent?.trim();
-      if (text && text !== window.offlineStatusHistory.at(-1)) window.offlineStatusHistory.push(text);
-    }).observe(document, { subtree: true, childList: true, characterData: true });
-  });
+
+async function finishIntro(page) {
+  for (let i = 0; i < 3; i++) await page.locator(".dialog-next").click();
 }
-
-async function verifyCachedBoot(page) {
-  await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
-  await waitForGameBoot(page);
-  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-  assert.match(await page.locator(".title-word").first().textContent(), /Reliquary/);
-  const status = page.locator(".app-status");
-  assert.equal(await status.count(), 0, "already-installed shell does not show install progress or a success toast");
-  assert.deepEqual(await page.evaluate(() => window.offlineStatusHistory), [],
-    "already-installed shell has no transient install or failure announcement");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+async function openMenu(page) {
   await page.getByRole("button", { name: "Menu", exact: true }).click();
-  const menuStatus = page.locator(".offline-menu-status").filter({ hasText: "Available offline" });
-  await menuStatus.waitFor();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+}
+async function corrupt(page, path, remove = false) {
+  return page.evaluate(async ([path, remove]) => {
+    const name = (await caches.keys()).find((key) => key.startsWith("workbox-precache"));
+    const cache = await caches.open(name);
+    const key = (await cache.keys()).find((entry) => new URL(entry.url).pathname === path);
+    if (!key) return false;
+    if (remove) return cache.delete(key);
+    await cache.put(key, new Response("invalid image", { headers: { "Content-Type": "image/png" } }));
+    return true;
+  }, [path, remove]);
 }
 
-try {
-  await withBrowser(async (page, context) => {
-    await installControls(page);
-    await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
-    await waitForGameBoot(page);
-    const status = page.locator(".app-status");
-    const start = page.getByRole("button", { name: "Start", exact: true });
-    const preparation = page.locator(".title-copy").getByRole("status").filter({ hasText: "Preparing offline play…" });
-    await start.waitFor();
-    assert.equal(await start.isEnabled(), false, "Start waits for required world art");
-    releaseWorldArt();
-    await preparation.waitFor({ state: "visible" });
-    assert.equal(await start.isEnabled(), true, "Start is available while optional installation is held");
-    assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null,
-      "Start became available before the optional installation completed");
-    const startBox = await start.boundingBox();
-    const statusBox = await preparation.boundingBox();
-    assert.ok(startBox && statusBox && statusBox.y >= startBox.y + startBox.height,
-      "offline setup stays below Start");
-    await start.click();
-    for (let i = 0; i < 3; i += 1) await page.locator(".dialog-next").click();
-
-    await page.evaluate(() => window.releaseOfflineInstall());
-    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-    const offlineNotice = status.filter({ hasText: "Available offline" });
-    await offlineNotice.waitFor({ timeout: 30_000 });
-    assert.equal(await offlineNotice.getAttribute("role"), "status");
-    await page.waitForTimeout(2_800);
-    assert.equal(await offlineNotice.isVisible(), true, "verified installation has a readable four-second announcement");
-    await offlineNotice.waitFor({ state: "detached", timeout: 2_000 });
-    await page.getByRole("button", { name: "Menu", exact: true }).click();
-    assert.equal((await page.locator(".offline-menu-status").innerText()).trim(), "Available offline");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-
-    // Keep the real controller/cache and fail only the page-side update call.
-    await page.evaluate(() => sessionStorage.setItem("qa-reject-sw-update", "1"));
-    await context.setOffline(true);
-    const retryImage = await page.evaluate(async () => {
-      const img = new Image();
-      img.src = "/game/props/bed.png?reliquary-art-retry=offline-recovery";
-      await img.decode();
-      return img.naturalWidth;
-    });
-    assert.ok(retryImage > 0, "an explicit image retry still uses the installed precache while offline");
-    await verifyCachedBoot(page);
-    await page.waitForFunction(() => window.rejectedOfflineUpdate === true);
-    assert.deepEqual(await page.evaluate(() => window.offlineStatusHistory), []);
-
-    // Offline cold boot may fail to register again. The cached controller,
-    // revisioned shell, and boot assets still establish readiness.
-    await page.evaluate(() => sessionStorage.setItem("qa-reject-sw-register", "1"));
-    await verifyCachedBoot(page);
-
-    // Corrupt only the cache used by this isolated browser. With the page
-    // registration still rejected, a controller alone must not claim ready.
-    const removed = await page.evaluate(async () => {
-      const name = (await caches.keys()).find((key) => key.startsWith("workbox-precache"));
-      const cache = await caches.open(name);
-      return cache.delete("/manifest.webmanifest", { ignoreSearch: true });
-    });
-    assert.equal(removed, true, "negative control actually deletes a required precache entry");
-    await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
-    await waitForGameBoot(page);
-    const warning = status.filter({ hasText: /Offline play not verified/ });
-    await warning.waitFor();
-    assert.equal(await warning.getAttribute("role"), "status");
-    await page.waitForTimeout(4_200);
-    assert.equal(await warning.isVisible(), true, "incomplete cache warning persists");
-  }, { context: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "allow" } });
-} finally {
-  releaseWorldArt();
-  server.close();
-}
-
-// Hold one real precache response until the page times out waiting for its
-// controller. The late first controller must clear the obsolete failure.
-let releaseManifest;
-const manifestGate = new Promise((resolve) => { releaseManifest = resolve; });
-const slow = await startStaticServer(0, {
-  beforeResponse: (path) => path === "/manifest.webmanifest" ? manifestGate : undefined,
-});
-try {
-  await withBrowser(async (page) => {
-    await page.addInitScript(() => {
-      const schedule = window.setTimeout.bind(window);
-      window.setTimeout = (fn, ms, ...args) => schedule(fn, ms === 45_000 ? 150 : ms, ...args);
-    });
-    await page.goto(slow.baseUrl, { waitUntil: "domcontentloaded" });
-    await page.locator(".app-status").filter({ hasText: /Offline play not verified/ }).waitFor();
-    assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null);
-    releaseManifest();
-    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
-    await page.getByRole("button", { name: "Start", exact: true }).click();
-    for (let i = 0; i < 3; i += 1) await page.locator(".dialog-next").click();
-    await page.getByRole("button", { name: "Menu", exact: true }).click();
-    await page.locator(".offline-menu-status").filter({ hasText: "Available offline" }).waitFor();
-    assert.deepEqual(await page.locator(".app-status").count(), 0);
-  }, { context: { serviceWorkers: "allow" } });
-} finally {
-  releaseManifest();
-  slow.server.close();
-}
-
-// A CDN can return a cacheable HTTP 200 that isn't a usable image. The
-// installing worker must reject it rather than owning every subsequent retry.
-let releaseInvalidImage;
-let imageRepaired = false;
-const invalidImageGate = new Promise((resolve) => { releaseInvalidImage = resolve; });
-const corrupt = await startStaticServer(0, {
-  async beforeResponse(path, response) {
-    if (path !== "/game/props/bed.png" || imageRepaired) return;
-    await invalidImageGate;
-    response.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=600" });
-    response.end("not an image");
+let unblock;
+const gate = new Promise((resolve) => { unblock = resolve; });
+let manifestAvailable = true;
+let offlineRequests = 0;
+let bedRequests = 0;
+const { server, baseUrl } = await startStaticServer(0, {
+  beforeResponse(path, response) {
+    if (path === "/manifest.webmanifest" && !manifestAvailable) response.destroy();
+    if (path === bed) bedRequests++;
+    if (path === offlineOnly) {
+      offlineRequests++;
+      return gate;
+    }
   },
 });
 try {
   await withBrowser(async (page, context) => {
-    await page.addInitScript(() => {
-      const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
-      navigator.serviceWorker.register = async (...args) => {
-        const registration = await register(...args);
-        const worker = registration.installing;
-        if (worker) {
-          const observe = () => { window.qaInstallingWorkerState = worker.state; };
-          worker.addEventListener("statechange", observe);
-          observe();
-        }
-        return registration;
-      };
-    });
-    await page.goto(corrupt.baseUrl, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => window.qaInstallingWorkerState === "installing");
-    releaseInvalidImage();
-    await page.waitForFunction(() => window.qaInstallingWorkerState === "redundant");
+    await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+    const download = page.getByRole("button", { name: "Download for offline play", exact: true });
+    await download.waitFor();
+    assert.equal(offlineRequests, 0, "a first title never starts the full download");
     assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null);
-    await page.getByText(/Some world art could not be loaded/).waitFor();
-    assert.equal(await page.getByRole("button", { name: "Start", exact: true }).isEnabled(), false);
-    imageRepaired = true;
-    await page.getByRole("button", { name: "Retry world art", exact: true }).click();
-    await page.getByRole("button", { name: "Start", exact: true }).click();
-    for (let i = 0; i < 3; i += 1) await page.locator(".dialog-next").click();
-    await page.getByRole("button", { name: "Menu", exact: true }).click();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await download.click();
+    await page.locator(".title-offline-progress [role=status]").filter({ hasText: "Downloading Chapter One" }).waitFor();
+    const start = page.getByRole("button", { name: "Start", exact: true });
+    assert.equal(await start.isEnabled(), true, "full installation cannot hold Start");
+    await start.click();
+    await finishIntro(page);
+    assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null, "an incomplete pack cannot become active");
+    unblock();
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
+    await openMenu(page);
+    await available(page).waitFor();
+    assert.equal(bedRequests, 1, "offline preparation reuses already verified cottage artwork");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const durable = await page.evaluate(() => localStorage.getItem("reliquary.save.v3"));
+    assert.ok(durable);
+
     await context.setOffline(true);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await page.getByText("Rowan's Cottage", { exact: true }).waitFor();
-  }, { context: { serviceWorkers: "allow" } });
+    await page.locator("[data-world-map=home]").waitFor();
+    await openMenu(page);
+    await available(page).waitFor();
+
+    manifestAvailable = false;
+    assert.equal(await corrupt(page, "/manifest.webmanifest", true), true);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.locator(".title-offline-progress").getByText(/Offline preparation is temporarily unavailable|Offline play not verified/).waitFor();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("[data-world-map=home]").waitFor();
+    await openMenu(page);
+    assert.equal(await available(page).count(), 0, "a controller alone does not establish verified offline availability");
+    manifestAvailable = true;
+    await context.setOffline(false);
+    await available(page).waitFor();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+
+    // Store corrupt bytes under the exact revision key, then verify online recovery
+    // revalidates the resource without touching the persisted save.
+    assert.equal(await corrupt(page, bed), true);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("[data-world-map=home]").waitFor();
+    const savedProgress = (text) => {
+      const { playTime: _elapsed, ...progress } = JSON.parse(text);
+      return progress;
+    };
+    assert.deepEqual(savedProgress(await page.evaluate(() => localStorage.getItem("reliquary.save.v3"))), savedProgress(durable));
+    await openMenu(page);
+    await available(page).waitFor();
+
+    // Complete a real encounter under the installed worker, with a fixture
+    // one step outside Briar Road's encounter terrain. Normal controls enter
+    // the grass and strike. Only the encounter roll is made repeatable.
+    await page.addInitScript(() => { Math.random = () => .02; });
+    await page.goto(new URL("/game/manifest.json", baseUrl).href);
+    await page.evaluate((save) => localStorage.setItem("reliquary.save.v3", JSON.stringify(save)), offlineBattleSave);
+    await context.setOffline(true);
+    await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("[data-world-map=briar_road]").waitFor();
+    await page.keyboard.down("ArrowLeft");
+    const strike = page.getByRole("button", { name: /^Strike/ });
+    try {
+      await strike.waitFor();
+    } finally {
+      await page.keyboard.up("ArrowLeft");
+    }
+    const portraits = page.locator(".battle-portrait img");
+    assert.equal(await portraits.count(), 2);
+    assert.ok(await portraits.evaluateAll(async (images) => {
+      await Promise.all(images.map((image) => image.decode()));
+      return images.every((image) => image.naturalWidth > 0);
+    }), "both battle portraits decoded offline");
+    const foeHealth = page.locator(".battler.foe [role=meter]").first();
+    const before = Number(await foeHealth.getAttribute("aria-valuenow"));
+    await strike.click();
+    await page.waitForFunction((hp) =>
+      Number(document.querySelector(".battler.foe [role=meter]")?.getAttribute("aria-valuenow")) < hp, before);
+  }, { context: mobile });
 } finally {
-  releaseInvalidImage();
-  corrupt.server.close();
+  unblock();
+  server.close();
 }
 
-console.log("[pwa] verified offline boot, incomplete cache, late control, and recovery from a corrupt install response");
+let failInstall = true;
+const interrupted = await startStaticServer(0, {
+  beforeResponse(path, response) {
+    if (path === offlineOnly && failInstall) response.destroy();
+  },
+});
+try {
+  await withBrowser(async (page, context) => {
+    await page.goto(interrupted.baseUrl, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Download for offline play", exact: true }).click();
+    await page.getByRole("button", { name: "Retry offline download", exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null);
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Start", exact: true }).click();
+    await finishIntro(page);
+    failInstall = false;
+    await context.setOffline(false);
+    await openMenu(page);
+    await available(page).waitFor();
+  }, { context: mobile });
+} finally {
+  interrupted.server.close();
+}
+console.log("[pwa] verified full offline install, readiness, resume, cache repair and interruption recovery");

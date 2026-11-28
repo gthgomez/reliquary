@@ -7,7 +7,7 @@ import { MAPS, elderhallBase } from "../../src/game/maps/registry.ts";
 import { makeElderhallCandidate } from "../../src/game/maps/elderhall-candidate.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
 import { CANDIDATE_URLS } from "./elderhall-candidate.mjs";
-import { launchQaChrome, startStaticServer, waitForGameBoot } from "./helpers.mjs";
+import { imageMatchesResource, launchQaChrome, startStaticServer, waitForGameBoot } from "./helpers.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const output = process.env.RELIQUARY_OFFLINE_EVIDENCE ?? join(root, "qa-evidence", "elderhall-candidate-offline");
@@ -129,10 +129,7 @@ try {
   await page.keyboard.press("KeyZ");
   const marenDialogue = page.getByRole("dialog", { name: "Elder Maren", exact: true });
   await marenDialogue.waitFor();
-  assert.equal(await marenDialogue.locator("img").evaluate(async (image) => {
-    await image.decode();
-    return new URL(image.src).pathname;
-  }), "/game/elderhall/portraits/maren.png");
+  assert.ok(await imageMatchesResource(marenDialogue.locator("img"), "/game/elderhall/portraits/maren.png"));
   await page.screenshot({ path: join(output, "offline-maren.png") });
   await finishDialogue();
 

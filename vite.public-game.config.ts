@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertNoAgesPreviewAssets } from "./scripts/ages-production-assets.mjs";
+import { gameImageIntegrity } from "./scripts/game-image-integrity.mjs";
 import { validateElderhallPack } from "./scripts/elderhall-pack.mjs";
 import { elderhallVisualGeometry } from "./scripts/elderhall-release.mjs";
 
@@ -24,6 +25,7 @@ export default defineConfig(({ command, mode }) => {
       __RELIQUARY_AGES_PREVIEW__: JSON.stringify(agesPreview),
       __PUBLIC_ELDERHALL_WORLD_REVISION__: JSON.stringify(candidate ? 5 : 2),
       __ELDERHALL_GEOMETRY__: JSON.stringify(geometry),
+      __RELIQUARY_IMAGE_INTEGRITY__: JSON.stringify(gameImageIntegrity(root, candidate)),
     },
     publicDir: "public",
     build: {
@@ -31,7 +33,7 @@ export default defineConfig(({ command, mode }) => {
       // Both directories are complete generated builds. Clearing the previous
       // output keeps stale test chunks out of the production Workbox precache.
       emptyOutDir: true,
-      minify: false,
+      minify: true,
       sourcemap: true,
       rollupOptions: {
         input: { index: "public-game.html" },

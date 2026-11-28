@@ -8,6 +8,7 @@ export type BattleStatusCardProps = {
   side: "player" | "foe";
   beast: Beast;
   stats: Stats;
+  imageSource?: string;
   /** Player status shows both resources; the foe card mirrors the reference's HP-only strip. */
   showMana?: boolean;
 };
@@ -39,7 +40,7 @@ function PercentBar({
   );
 }
 
-export function BattleStatusCard({ side, beast, stats, showMana = true }: BattleStatusCardProps) {
+export function BattleStatusCard({ side, beast, stats, imageSource, showMana = true }: BattleStatusCardProps) {
   const species = SPECIES[beast.speciesId];
   const displayName = side === "foe" ? species?.name ?? beast.nickname : beast.nickname;
   const elements = species?.elements.map((element) => ELEMENTS[element].name).join(" · ");
@@ -61,7 +62,7 @@ export function BattleStatusCard({ side, beast, stats, showMana = true }: Battle
           <span className="battle-portrait-fallback">{(displayName[0] ?? "?").toUpperCase()}</span>
         ) : (
           <img
-            src={`/game/sprites/${beast.speciesId}.png`}
+            src={imageSource ?? `/game/sprites/${beast.speciesId}.png`}
             alt=""
             draggable={false}
             onError={() => {

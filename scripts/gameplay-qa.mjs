@@ -124,7 +124,7 @@ try {
       const transition = await page.evaluate(
         async ({ name, spawn }) => {
           const started = performance.now();
-          window.__controlsTest.warp(name, spawn.x, spawn.y);
+          await window.__controlsTest.warp(name, spawn.x, spawn.y);
           await new Promise((resolve) =>
             requestAnimationFrame(() => requestAnimationFrame(resolve)),
           );

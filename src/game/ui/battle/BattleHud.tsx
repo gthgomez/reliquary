@@ -304,8 +304,8 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   return (
     <div className={`battle-ui battle-hud${touchInput ? " is-touch" : ""}`} ref={rootRef} onKeyDown={onKeyDown}>
       <div className="battle-status-zone" ref={statusRef}>
-        {me && meStats ? <BattleStatusCard side="player" beast={me} stats={meStats} /> : null}
-        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} showMana={false} /> : null}
+        {me && meStats ? <BattleStatusCard side="player" beast={me} stats={meStats} imageSource={game.imageSource(`sprite_${me.speciesId}`)} /> : null}
+        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} imageSource={game.imageSource(`sprite_${foe.speciesId}`)} showMana={false} /> : null}
         {snap.toast ? <Toast text={snap.toast} className={snap.toast === SAVE_RESUMED_MESSAGE
           ? "battle-toast battle-toast-resumed"
           : "battle-toast"} /> : null}

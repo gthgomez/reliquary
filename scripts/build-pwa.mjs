@@ -1,13 +1,14 @@
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { generateSW } from "workbox-build";
+import { generateSW, getManifest } from "workbox-build";
+import { contentIntegrity } from "./game-image-integrity.mjs";
 import { assertNoAgesPreviewAssets } from "./ages-production-assets.mjs";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const staticDir = join(root, ".vercel/output/static");
-const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".svg"]);
+const offlineHookPattern = /^reliquary-offline(?:-[a-f0-9]+)?\.js$/;
+const workerHooks = new URL("./reliquary-offline-worker.js", import.meta.url);
 
 export async function buildPwa(options = {}) {
   const outDir = options.staticDir ?? staticDir;
@@ -19,28 +20,31 @@ export async function buildPwa(options = {}) {
   if (manifest.short_name !== "Reliquary") {
     throw new Error("manifest identity must be Reliquary for the public web build");
   }
-  const { count, size, warnings } = await generateSW({
+  for (const file of readdirSync(outDir)) {
+    if (offlineHookPattern.test(file)) rmSync(join(outDir, file));
+  }
+  const { count, size, manifestEntries, warnings } = await getManifest({
+    globDirectory: outDir,
+    globPatterns: ["**/*.{js,css,html,png,jpg,jpeg,webp,avif,svg,woff2,webmanifest,json}"],
+    globIgnores: ["**/sw.js", "**/workbox-*.js", "**/node_modules/**", "**/__grok/**"],
+  });
+  const entries = manifestEntries.sort((a, b) => a.url < b.url ? -1 : a.url > b.url ? 1 : 0).map((entry) => {
+    const integrity = contentIntegrity(readFileSync(join(outDir, decodeURIComponent(entry.url))));
+    return { ...entry, revision: integrity, integrity };
+  });
+  const hooks = `const RELIQUARY_OFFLINE_ENTRIES = ${JSON.stringify(entries)};\n${readFileSync(workerHooks, "utf8").replace(/\r\n/g, "\n")}`;
+  const hookHash = Buffer.from(contentIntegrity(hooks).slice("sha256-".length), "base64").toString("hex");
+  const hooksFile = `reliquary-offline-${hookHash.slice(0, 20)}.js`;
+  writeFileSync(join(outDir, hooksFile), hooks);
+  await generateSW({
     swDest: join(outDir, "sw.js"),
     globDirectory: outDir,
-    globPatterns: ["**/*.{js,css,html,png,jpg,jpeg,webp,svg,woff2,webmanifest,json}"],
-    globIgnores: ["**/sw.js", "**/node_modules/**", "**/__grok/**"],
+    globPatterns: [],
+    additionalManifestEntries: entries,
+    importScripts: [`/${hooksFile}`],
     navigateFallback: "/index.html",
     navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
-    // Explicit image retries bypass the HTTP image cache, but retain the
-    // active worker's precache selection (including offline).
-    ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^reliquary-art-retry$/],
-    manifestTransforms: [(entries) => ({
-      manifest: entries.map((entry) => {
-        if (!IMAGE_EXTENSIONS.has(extname(entry.url))) return entry;
-        const bytes = readFileSync(join(outDir, decodeURIComponent(entry.url)));
-        const digest = createHash("sha256").update(bytes).digest("base64");
-        // In addition to rejecting corrupt HTTP 200 responses on install,
-        // this gives old unverified image entries a different cache key.
-        const integrity = `sha256-${digest}`;
-        return { ...entry, revision: integrity, integrity };
-      }),
-      warnings: [],
-    })],
+    ignoreURLParametersMatching: [/^utm_/, /^fbclid$/],
     // New builds take over immediately; open pages reload themselves at a safe
     // moment (see src/pwa/register.ts), so players never stay on a stale build.
     skipWaiting: true,

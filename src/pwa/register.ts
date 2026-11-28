@@ -1,9 +1,8 @@
-import { collectGameAssets } from "../game/assets.ts";
-import { PORTRAITS } from "../game/portraits.ts";
-
 export type PwaStatus =
   | "checking"
   | "unsupported"
+  | "preparing"
+  | "unavailable"
   | "downloading"
   | "ready"
   | "updating"
@@ -121,60 +120,47 @@ function onNewVersionActive(): void {
   pollTimer = setInterval(tryApplyUpdate, SAFE_POLL_MS);
 }
 
-async function verifyOfflineShell(): Promise<boolean> {
-  if (typeof caches === "undefined") return false;
-  try {
-    const scope = new URL("/", window.location.href);
-    const precache = `workbox-precache-v2-${scope.href}`;
-    if (!(await caches.has(precache))) return false;
-    const cache = await caches.open(precache);
-    // Workbox stores revisioned entries with a query string. Validate the
-    // actual URLs needed for this running shell, not any precache from the origin.
-    const cached = new Set((await cache.keys()).map((entry) => {
-      const url = new URL(entry.url);
-      return `${url.origin}${url.pathname}`;
-    }));
-    const modules = Array.from(document.querySelectorAll<HTMLScriptElement>('script[type="module"][src]'))
-      .map((script) => script.src).filter(isGameBundle);
-    const styles = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href]'))
-      .map((link) => link.href).filter(isGameBundle);
-    const required = [
-      "/index.html",
-      "/manifest.webmanifest",
-      ...modules,
-      ...styles,
-      ...collectGameAssets().filter((entry) => entry.required).map((entry) => entry.url),
-      ...Object.values(PORTRAITS).flatMap(({ src }) => src ? [src] : []),
-    ];
-    return modules.length > 0 && required.every((entry) => {
-      const url = new URL(entry, scope);
-      return cached.has(`${url.origin}${url.pathname}`);
-    });
-  } catch {
-    return false;
-  }
+type OfflineOperation = "RELIQUARY_VERIFY_OFFLINE" | "RELIQUARY_REPAIR_OFFLINE";
 
-  function isGameBundle(href: string) {
-    const url = new URL(href);
-    return url.origin === window.location.origin && url.pathname.startsWith("/assets/");
-  }
+function checkCache(worker: ServiceWorker, type: OfflineOperation): Promise<boolean> {
+  const shell = Array.from(document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>(
+    'script[type="module"][src], link[rel="stylesheet"][href], link[rel="manifest"][href]',
+  )).map((element) => new URL(element instanceof HTMLScriptElement ? element.src : element.href))
+    .filter((url) => url.origin === window.location.origin).map((url) => url.pathname);
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const finish = (value: boolean) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(false), type === "RELIQUARY_REPAIR_OFFLINE" ? SW_READY_MS : 3_000);
+    port1.onmessage = ({ data }) => finish(data === true);
+    try { worker.postMessage({ type, shell }, [port2]); }
+    catch { finish(false); }
+  });
 }
 
-function waitForController(sw: ServiceWorkerContainer): Promise<void> {
+function waitForController(sw: ServiceWorkerContainer, registration: ServiceWorkerRegistration): Promise<void> {
   if (sw.controller) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const onControl = () => {
-      if (!sw.controller) return;
+    const installing = registration.installing;
+    const finish = (error?: Error) => {
       clearTimeout(timeout);
       sw.removeEventListener("controllerchange", onControl);
-      resolve();
+      installing?.removeEventListener("statechange", onState);
+      if (error) reject(error);
+      else resolve();
     };
-    const timeout = setTimeout(() => {
-      sw.removeEventListener("controllerchange", onControl);
-      reject(new Error("service worker control timed out"));
-    }, SW_READY_MS);
+    const onControl = () => { if (sw.controller) finish(); };
+    const onState = () => {
+      if (installing?.state === "redundant") finish(new Error("offline installation failed"));
+    };
+    const timeout = setTimeout(() => finish(new Error("offline installation timed out")), SW_READY_MS);
     sw.addEventListener("controllerchange", onControl);
+    installing?.addEventListener("statechange", onState);
     onControl();
+    onState();
   });
 }
 
@@ -183,37 +169,62 @@ function activateWaiting(reg: ServiceWorkerRegistration): void {
   reg.waiting?.postMessage({ type: "SKIP_WAITING" });
 }
 
-export async function registerReliquaryServiceWorker(): Promise<void> {
-  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+let initialized = false;
+let preparation: Promise<void> | null = null;
+let seedImages: (() => Promise<void>) | undefined;
+let updateChecksStarted = false;
+
+async function refreshOfflineStatus(worker = navigator.serviceWorker.controller): Promise<void> {
+  if (!worker || updatePending) return;
+  const ready = await checkCache(worker, "RELIQUARY_VERIFY_OFFLINE");
+  if (!updatePending && worker === navigator.serviceWorker.controller) {
+    setStatus(ready ? "ready" : navigator.onLine ? "failed" : "unavailable");
+  }
+}
+
+/** Check an existing installation without making network requests on the critical path. */
+export function observeReliquaryOfflineStatus(): void {
+  if (initialized || typeof window === "undefined") return;
+  initialized = true;
+  if (!("serviceWorker" in navigator)) {
     setStatus("unsupported");
     return;
   }
   const sw = navigator.serviceWorker;
-  const script = new URL("/sw.js", window.location.href).href;
-  const hasShellController = () => sw.controller?.scriptURL === script;
-  const refreshOfflineStatus = async () => {
-    if (updatePending) return;
-    const controller = sw.controller;
-    const shellOk = hasShellController() && await verifyOfflineShell();
-    if (!updatePending && sw.controller === controller) setStatus(shellOk ? "ready" : "failed");
-  };
-  // Only a controller *change* (not the first install) means a new build took over.
   let hadController = Boolean(sw.controller);
   sw.addEventListener("controllerchange", () => {
     if (!sw.controller) return;
     if (hadController) onNewVersionActive();
-    else void refreshOfflineStatus();
+    else void refreshOfflineStatus(sw.controller);
     hadController = true;
   });
+  window.addEventListener("online", () => {
+    if (status === "unavailable" || status === "failed") void registerReliquaryServiceWorker();
+  });
+  if (!sw.controller) setStatus(navigator.onLine ? "preparing" : "unavailable");
+}
 
-  // Check the installed build before touching the network. An already-cached
-  // page should not start a new installation announcement on every launch.
-  const cachedAtLaunch = await verifyOfflineShell();
-  if (!updatePending && status === "checking") {
-    if (hasShellController() && cachedAtLaunch) setStatus("ready");
-    else if (!sw.controller && !cachedAtLaunch) setStatus("downloading");
+export function registerReliquaryServiceWorker(seed?: () => Promise<void>): Promise<void> {
+  observeReliquaryOfflineStatus();
+  if (seed) seedImages = seed;
+  if (status === "unsupported" || updatePending) return Promise.resolve();
+  if (preparation) return preparation;
+  preparation = prepareOfflinePlay().finally(() => {
+    preparation = null;
+  });
+  return preparation;
+}
+
+async function prepareOfflinePlay(): Promise<void> {
+  const sw = navigator.serviceWorker;
+  if (!navigator.onLine) {
+    if (sw.controller) await refreshOfflineStatus();
+    else setStatus("unavailable");
+    return;
   }
+  if (!sw.controller) setStatus("downloading");
   try {
+    if (!sw.controller) await seedImages?.().catch(() => {});
     const reg = await sw.register("/sw.js", { scope: "/", updateViaCache: "none" });
     const watchInstalling = (worker: ServiceWorker | null) => {
       if (!worker) return;
@@ -221,22 +232,35 @@ export async function registerReliquaryServiceWorker(): Promise<void> {
         if (worker.state === "installed" && sw.controller) activateWaiting(reg);
       });
     };
-    reg.addEventListener("updatefound", () => watchInstalling(reg.installing));
+    if (!updateChecksStarted) {
+      updateChecksStarted = true;
+      reg.addEventListener("updatefound", () => watchInstalling(reg.installing));
+      const check = () => reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") void check();
+        tryApplyUpdate();
+      });
+      setInterval(check, UPDATE_CHECK_MS);
+      void check();
+    }
     watchInstalling(reg.installing);
     activateWaiting(reg);
-    const check = () => {
-      reg.update().catch(() => {});
-    };
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") check();
-      tryApplyUpdate();
-    });
-    setInterval(check, UPDATE_CHECK_MS);
-    await waitForController(sw);
-    check();
+    await waitForController(sw, reg);
+    const worker = sw.controller;
+    if (worker && !updatePending) {
+      const ready = await checkCache(worker, "RELIQUARY_VERIFY_OFFLINE");
+      if (sw.controller !== worker || updatePending) return;
+      if (ready) {
+        setStatus("ready");
+        return;
+      }
+      setStatus("downloading");
+      const repaired = await checkCache(worker, "RELIQUARY_REPAIR_OFFLINE");
+      if (sw.controller === worker && !updatePending) setStatus(repaired ? "ready" : navigator.onLine ? "failed" : "unavailable");
+      return;
+    }
   } catch {
-    // A cached launch can work normally while the registration call fails
-    // offline. Control and verified files, not registration, decide readiness.
+    if (!sw.controller) setStatus(navigator.onLine ? "failed" : "unavailable");
   }
   await refreshOfflineStatus();
 }

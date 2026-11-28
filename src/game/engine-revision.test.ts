@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame } from "./engine.ts";
 import { currentStats, makeBeast } from "./content.ts";
 import { parseSave, SAVE_BACKUP, SAVE_KEY, serializeSave } from "./save.ts";
@@ -51,18 +52,12 @@ async function withGame(
   options: { readOnlySaveSource?: { getItem(key: string): string | null } } = {},
 ): Promise<void> {
   const globals = globalThis as Record<string, unknown>;
-  const names = ["window", "document", "Image", "requestAnimationFrame", "cancelAnimationFrame", "HTMLElement"];
+  const names = ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "HTMLElement"];
   const previous = names.map((name) => [name, globals[name]] as const);
   let rafCallback: (ts: number) => void = () => {};
   globals.window = { addEventListener() {}, removeEventListener() {} };
   globals.document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {} };
   globals.HTMLElement = class {};
-  globals.Image = class {
-    onload?: () => void;
-    set src(_: string) {
-      queueMicrotask(() => this.onload?.());
-    }
-  };
   globals.requestAnimationFrame = (fn: (ts: number) => void) => {
     rafCallback = fn;
     return 1;
@@ -71,7 +66,7 @@ async function withGame(
   const game = new ReliquaryGame({ random: () => 0.5, ...options });
   const frame = (ts: number): void => rafCallback(ts);
   try {
-    await game.boot({ width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);
+    await bootWithTestArtwork(game, { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);
     await run(game, frame);
   } finally {
     game.destroy();
@@ -292,7 +287,7 @@ test("S14: a skipped epilogue is re-presented until delivered, without duplicate
       store.data.set(SAVE_KEY, ended);
       store.data.delete(SAVE_BACKUP);
       game.hasSave = true;
-      game.continueGame();
+      game.mode = "title";      game.continueGame();
       assert.equal(game.getSnapshot().dialog?.speaker, "Warden Cael", "epilogue owed after reload");
       assert.equal(game.getSnapshot().dialog?.commits, true);
       // Cancel drops the presentation; nothing is paid and nothing is marked.
@@ -303,7 +298,7 @@ test("S14: a skipped epilogue is re-presented until delivered, without duplicate
       assert.equal(game.flags.ending_seen, undefined);
       // Reload/continue again: the epilogue is still owed.
       game.dialog = null;
-      game.continueGame();
+      game.mode = "title";      game.continueGame();
       assert.equal(game.getSnapshot().dialog?.speaker, "Warden Cael");
       // Deliver it fully: victory mode, ending_seen durable, no new grants.
       while (game.dialog) game.confirm();
@@ -315,7 +310,7 @@ test("S14: a skipped epilogue is re-presented until delivered, without duplicate
       // One more Continue must NOT re-present it.
       game.dialog = null;
       game.mode = "title";
-      game.continueGame();
+      game.mode = "title";      game.continueGame();
       assert.equal(game.dialog, null, "delivered epilogue is not repeated");
     });
   });

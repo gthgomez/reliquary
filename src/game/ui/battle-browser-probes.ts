@@ -3,9 +3,9 @@ import type { ReliquaryGame } from "../engine.ts";
 import type { BattleState, ReliquaryHandle } from "../types.ts";
 
 type BattleUiBrowserHandle = ReliquaryHandle & {
-  seedForcedSwitch?: (partySize?: number) => void;
+  seedForcedSwitch?: (partySize?: number) => Promise<void>;
   setBattlePhase?: (phase: BattleState["phase"]) => void;
-  primeSkillMenu?: (mp?: number) => void;
+  primeSkillMenu?: (mp?: number) => Promise<void>;
   setBattleRestrictions?: (options: { canBind?: boolean; canFlee?: boolean }) => void;
   startBattleWith?: (playerSpeciesId?: string, foeSpeciesId?: string, levels?: [number, number]) => void;
 };
@@ -19,10 +19,11 @@ export function attachBattleUiBrowserHooks(
   if (!enabled || typeof window === "undefined") return;
   const battleHandle = handle as BattleUiBrowserHandle;
 
-  battleHandle.seedForcedSwitch = (partySize = 3) => {
+  battleHandle.seedForcedSwitch = async (partySize = 3) => {
     if (game.mode !== "battle" || !game.battle) {
-      window.__controlsTest?.startWild?.();
+      await window.__controlsTest?.startWild?.();
     }
+    if (!game.battle) return;
     const size = Math.max(2, Math.min(6, Math.floor(partySize)));
     while (game.party.length < size) {
       game.party.push(makeBeast("mirewhelp", 5));
@@ -39,14 +40,15 @@ export function attachBattleUiBrowserHooks(
     game.emitPublic();
   };
 
-  battleHandle.primeSkillMenu = (mp = 2) => {
+  battleHandle.primeSkillMenu = async (mp = 2) => {
     if (game.mode !== "battle" || !game.battle) {
-      window.__controlsTest?.startWild?.();
+      await window.__controlsTest?.startWild?.();
     }
-    const lead = game.party[game.battle!.playerIndex];
+    if (!game.battle) return;
+    const lead = game.party[game.battle.playerIndex];
     if (lead) lead.mp = mp;
-    game.battle!.phase = "skills";
-    game.battle!.menuIndex = 0;
+    game.battle.phase = "skills";
+    game.battle.menuIndex = 0;
     game.menuIndex = 0;
     game.emitPublic();
   };

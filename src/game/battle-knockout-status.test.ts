@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame } from "./engine.ts";
 import { currentStats, makeBeast } from "./content.ts";
 import { playerActsFirst } from "./systems/combat.ts";
@@ -17,22 +18,18 @@ function beast(species: string): Beast {
 
 async function withBattle(run: (game: ReliquaryGame, frame: (ms: number) => void) => void) {
   const globals = globalThis as Record<string, unknown>;
-  const names = ["window", "document", "Image", "requestAnimationFrame", "cancelAnimationFrame", "localStorage", "HTMLElement"];
+  const names = ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "localStorage", "HTMLElement"];
   const previous = names.map((name) => [name, globals[name]] as const);
   let callback: (ts: number) => void = () => {};
   globals.window = { addEventListener: () => {}, removeEventListener: () => {}, matchMedia: () => ({ matches: false }) };
   globals.document = { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} };
   globals.HTMLElement = class {};
-  globals.Image = class {
-    onload?: () => void;
-    set src(_: string) { queueMicrotask(() => this.onload?.()); }
-  };
   globals.requestAnimationFrame = (fn: (ts: number) => void) => { callback = fn; return 1; };
   globals.cancelAnimationFrame = () => {};
   globals.localStorage = { getItem: () => null, setItem: () => {} };
   const game = new ReliquaryGame({ random });
   try {
-    await game.boot({ width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);
+    await bootWithTestArtwork(game, { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);
     game.party = [beast("mothwisp")];
     // Use the encounter entry point, without requiring a production window probe.
     (game as unknown as { startWildFrom: (species: string, level: number) => void }).startWildFrom("pebblet", 20);

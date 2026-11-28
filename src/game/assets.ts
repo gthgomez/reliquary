@@ -1,83 +1,155 @@
 import { SPECIES } from "./content.ts";
-import { GROUND_TILE, MAPS } from "./maps.ts";
+import { MAPS, GROUND_TILE } from "./maps.ts";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "./elderhall-assets.ts";
-import { ELDERHALL_PORTRAIT_URLS } from "./portraits.ts";
+import { PORTRAITS, portraitSource, resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
+import { elderhallCandidateObject, elderhallTerrainAtlas } from "./render/elderhall-visual.ts";
+import { chapterRouteRows, woodlandPalette } from "./render/terrain-atlas.ts";
+import { FIXED_ENCOUNTERS } from "./encounters.ts";
+import { bakeMapTerrain } from "./world/terrain.ts";
+import { visibleObjects } from "./world/object-state.ts";
+import { WARDEN_TRIAL_TEAM, WARP_TABLE } from "./world/interactions.ts";
+import type { BattleBg, MapDef } from "./types.ts";
+
 export { isElderhallCandidateBuild } from "./build-flags.ts";
 
-export type AssetEntry = { key: string; url: string; required: boolean };
+export type AssetEntry = Readonly<{ key: string; url: string; type: "image"; integrity?: string }>;
+declare const __RELIQUARY_IMAGE_INTEGRITY__: Record<string, string> | undefined;
+const integrity = typeof __RELIQUARY_IMAGE_INTEGRITY__ === "undefined" ? {} : __RELIQUARY_IMAGE_INTEGRITY__;
+export const TITLE_ART_URL = "/game/bg/title.webp";
+export const BATTLE_BACKDROP_URL = {
+  grass: "/game/bg/bg_grass.webp",
+  forest: "/game/bg/bg_forest.webp",
+  cave: "/game/bg/bg_cave.webp",
+  marsh: "/game/bg/bg_marsh.webp",
+  keep: "/game/bg/bg_keep.webp",
+} satisfies Record<BattleBg, string>;
 
-/** Art that must exist before any overworld scene can be entered. Battle and
- * creature art can finish later; world terrain, actors, props and candidate
- * Elderhall replacements cannot safely be omitted while collision is active. */
-const WORLD_OBJECT_SPRITES = new Set(Object.values(MAPS).flatMap((map) => [
-  ...(map?.objects ?? []).map((object) => `sprite_${object.sprite}`),
-  ...(map?.npcs ?? []).map((npc) => `sprite_${npc.sprite}`),
-]));
+const PLAYER_FRAMES = ["down", "left", "right", "up"].flatMap((direction) =>
+  Array.from({ length: 4 }, (_, frame) => `player_${direction}${frame}`),
+);
+const NPC_SPRITES = new Set(Object.values(MAPS).flatMap((map) => map.npcs.map((npc) => npc.sprite)));
+const PROP_SPRITES = new Set(["tallgrass", ...Object.values(MAPS).flatMap((map) => [
+  ...(map.decorations ?? []).map(({ sprite }) => sprite),
+  ...map.objects.map(({ sprite }) => sprite).filter((sprite) => !SPECIES[sprite] && !NPC_SPRITES.has(sprite)),
+])]);
 
-export function isEssentialWorldAsset(entry: AssetEntry): boolean {
-  return /^(tile_|player_|prop_|npc_)/.test(entry.key) || WORLD_OBJECT_SPRITES.has(entry.key);
-}
-
-const PLAYER_FRAMES = ["down", "left", "right", "up"] as const;
-const NPC_SPRITES = ["elder", "innkeep", "shopkeep", "warden", "guard", "traveler"] as const;
-const PROP_SPRITES = [
-  "tree", "cottage", "inn", "shop", "shrine", "sign", "barrel", "crate", "shrub", "boulder",
-  "well", "hearth", "bed", "bookshelf", "table", "chair", "counter", "pot", "fence", "tallgrass", "grove-ritual", "cellar-hatch",
-  "quiet-lantern-sign", "calders-stock-awning",
-  "elderhall-verge-grass", "elderhall-road-wear",
-] as const;
-const BG_KEYS = ["grass", "forest", "cave", "marsh", "keep"] as const;
-
+/** One inventory for scene planning, renderer keys and offline coverage. */
 export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}): readonly AssetEntry[] {
-  const out: AssetEntry[] = [
-    { key: "title", url: "/game/bg/title.jpg", required: true },
-    { key: "room_rowan_cottage", url: "/game/rooms/rowan-cottage.png", required: true },
-    { key: "bg_briar_road", url: "/game/bg/bg_briar_road.webp", required: true },
-    { key: "woodland_terrain", url: "/game/tiles/woodland-atlas.png", required: false },
-    { key: "chapter_route_terrain", url: "/game/tiles/chapter-route-atlas.png", required: false },
-    { key: "manifest_game", url: "/game/manifest.json", required: false },
-  ];
+  const candidate = options.elderhallCandidate ?? isElderhallCandidateBuild();
+  const out: AssetEntry[] = [];
+  const add = (key: string, url: string) => out.push({ key, url, type: "image", integrity: integrity[url] });
+  add("title", TITLE_ART_URL);
+  add("room_rowan_cottage", "/game/rooms/rowan-cottage.png");
+  add("bg_briar_road", "/game/bg/bg_briar_road.webp");
+  add("woodland_terrain", "/game/tiles/woodland-atlas.png");
+  add("chapter_route_terrain", "/game/tiles/chapter-route-atlas.png");
   for (const tile of new Set(Object.values(GROUND_TILE))) {
-    out.push({ key: `tile_${tile}`, url: `/game/tiles/${tile}.png`, required: true });
+    add(`tile_${tile}`, `/game/tiles/${tile}.png`);
+    add(`tile_${tile}-2x2`, `/game/tiles/${tile}-2x2.png`);
   }
-  for (const d of PLAYER_FRAMES) {
-    for (let i = 0; i < 4; i++) {
-      out.push({ key: `player_${d}${i}`, url: `/game/sprites/player/${d}${i}.png`, required: true });
-    }
+  for (const key of PLAYER_FRAMES) add(key, `/game/sprites/player/${key.slice(7)}.png`);
+  for (const id of Object.keys(SPECIES)) add(`sprite_${id}`, `/game/sprites/${id}.png`);
+  for (const sprite of NPC_SPRITES) add(`npc_${sprite}`, `/game/sprites/npc/${sprite}.png`);
+  for (const sprite of PROP_SPRITES) {
+    if (!candidate && sprite.startsWith("elderhall-") && !["elderhall-verge-grass", "elderhall-road-wear"].includes(sprite)) continue;
+    if (ELDERHALL_ENVIRONMENT_IDS.some((id) => sprite === `elderhall-${id}`)) continue;
+    add(`prop_${sprite}`, `/game/props/${sprite}.png`);
   }
-  for (const id of Object.keys(SPECIES)) {
-    out.push({ key: `sprite_${id}`, url: `/game/sprites/${id}.png`, required: true });
-  }
-  for (const n of NPC_SPRITES) {
-    out.push({ key: `npc_${n}`, url: `/game/sprites/npc/${n}.png`, required: true });
-  }
-  for (const p of PROP_SPRITES) {
-    out.push({ key: `prop_${p}`, url: `/game/props/${p}.png`, required: true });
-  }
-  if (options.elderhallCandidate ?? isElderhallCandidateBuild()) {
+  if (candidate) {
     for (const id of ELDERHALL_ENVIRONMENT_IDS) {
-      const kind = id.endsWith("-atlas") ? "tile" : "prop";
-      out.push({ key: `${kind}_elderhall-${id}`, url: elderhallEnvironmentUrl(id), required: true });
-    }
-    for (const url of ELDERHALL_PORTRAIT_URLS) {
-      out.push({ key: `portrait_${url.slice(url.lastIndexOf("/") + 1, -4)}`, url, required: true });
+      add(`${id.endsWith("-atlas") ? "tile" : "prop"}_elderhall-${id}`, elderhallEnvironmentUrl(id));
     }
   }
-  for (const bg of BG_KEYS) {
-    out.push({ key: `bg_${bg}`, url: `/game/bg/bg_${bg}.jpg`, required: true });
+  for (const key of Object.keys(PORTRAITS) as PortraitKey[]) {
+    const url = portraitSource(key, candidate);
+    if (url) add(`portrait_${key}`, url);
   }
-  out.push({ key: "ui_panel", url: "/game/ui/panel.png", required: false });
-  const seen = new Set<string>();
-  return out.filter((entry) => {
-    if (seen.has(entry.url)) return false;
-    seen.add(entry.url);
-    return true;
-  });
+  for (const [bg, url] of Object.entries(BATTLE_BACKDROP_URL)) add(`bg_${bg}`, url);
+  return out;
 }
 
-export type AssetLoadReport = {
-  loaded: number;
-  requiredFailures: string[];
-  optionalFailures: string[];
-};
+const terrainByMap = new WeakMap<MapDef, Set<string>>();
+
+function terrainKeys(map: MapDef): Set<string> {
+  const cached = terrainByMap.get(map);
+  if (cached) return cached;
+  const keys = new Set<string>();
+  const candidate = isElderhallCandidateBuild();
+  const woodland = woodlandPalette(map.id);
+  const route = chapterRouteRows(map.id);
+  if (map.id === "home") keys.add("room_rowan_cottage");
+  if (woodland) keys.add("woodland_terrain");
+  if (route) keys.add("chapter_route_terrain");
+  if (map.id === "grove" && !candidate) keys.add("tile_dirt");
+  if (candidate && (map.id === "elderhall" || map.id === "grove")) {
+    keys.add("tile_elderhall-grass-atlas");
+    keys.add("tile_elderhall-dirt-atlas");
+  }
+  bakeMapTerrain({
+    map, tileSize: 1, candidateTerrain: candidate, chapterRouteTerrain: Boolean(route),
+    woodlandTerrain: woodland ? { drawEncounter() {} } : undefined,
+    drawOverlay() {},
+    drawDecoration: (sprite) => keys.add(`prop_${sprite}`),
+    drawTile(name, x, y, variant, _pathMask, stoneMask) {
+      const material = map.id === "mirefen" && map.ground[y]?.[x] === "=" ? "bridge" : name;
+      const authored = route?.[material] !== undefined || (woodland && (name === "grass" || name === "dirt"));
+      if (!authored) {
+        const atlas = elderhallTerrainAtlas(map.id, name, candidate);
+        keys.add(atlas ?? (variant ? `tile_${name}-2x2` : `tile_${name}`));
+      }
+      if (stoneMask && route?.cobble === undefined) keys.add(elderhallTerrainAtlas(map.id, "cobble", candidate) ?? "tile_cobble");
+    },
+  });
+  terrainByMap.set(map, keys);
+  return keys;
+}
+
+export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, companions: readonly { speciesId: string }[] = []): string[] {
+  const keys = new Set([...terrainKeys(map), ...PLAYER_FRAMES]);
+  for (const object of visibleObjects(map.objects, flags)) {
+    const sprite = elderhallCandidateObject(map.id, object, isElderhallCandidateBuild()).sprite;
+    keys.add(SPECIES[sprite] ? `sprite_${sprite}` : NPC_SPRITES.has(sprite) ? `npc_${sprite}` : `prop_${sprite}`);
+  }
+  for (const npc of map.npcs) {
+    keys.add(`npc_${npc.sprite}`);
+    const portrait = resolveNpcPortrait(npc.id, npc.sprite);
+    if (portrait && portraitSource(portrait, isElderhallCandidateBuild())) keys.add(`portrait_${portrait}`);
+  }
+  if (flags.ending && !flags.ending_seen) keys.add("portrait_warden-cael");
+  for (const decoration of map.decorations ?? []) keys.add(`prop_${decoration.sprite}`);
+  for (const companion of companions) keys.add(`sprite_${companion.speciesId}`);
+  return [...keys];
+}
+
+export function adjacentScenes(map: MapDef, flags: Record<string, boolean>, x: number, y: number): string[] {
+  const exits = [...map.warps];
+  for (const object of visibleObjects(map.objects, flags)) {
+    const warp = object.interact && WARP_TABLE[object.interact];
+    if (warp) exits.push({ to: warp.to, x: object.x, y: object.y + object.h - 1, tx: warp.x, ty: warp.y });
+  }
+  const distance = (point: { x: number; y: number }) => Math.abs(point.x - x) + Math.abs(point.y - y);
+  return [...new Set(exits
+    .filter((exit) => exit.to !== "briar_road" || map.id !== "elderhall" || flags.starter)
+    .sort((a, b) => distance(a) - distance(b))
+    .map(({ to }) => to))];
+}
+
+export function battleAssetKeys(map: MapDef, bg: BattleBg, species: readonly string[]): string[] {
+  return [map.id === "briar_road" ? "bg_briar_road" : `bg_${bg}`, ...species.map((id) => `sprite_${id}`)];
+}
+
+export function encounterAssetKeys(map: MapDef, flags: Record<string, boolean>, companions: readonly { speciesId: string }[]): string[] {
+  if (!companions.length) return [];
+  const wild = [map.encounters, ...(map.encounterRegions ?? []).map((region) => region.encounters)].flat();
+  const fixed = Object.values(FIXED_ENCOUNTERS).filter((encounter) =>
+    encounter.mapId === map.id && !flags[encounter.onceFlag] && encounter.requiredFlags.every((flag) => flags[flag]),
+  ).flatMap((encounter) => encounter.foes.map(({ speciesId }) => speciesId));
+  const party = companions.map(({ speciesId }) => speciesId);
+  const foes = [...wild.map(({ species }) => species), ...fixed];
+  const local = foes.length ? battleAssetKeys(map, map.battleBg, [...party, ...foes]) : [];
+  if (map.npcs.some((npc) => npc.talk === "cael" || npc.id === "cael_hall") && !flags.trial) {
+    local.push(...battleAssetKeys(map, "keep", [...party, ...WARDEN_TRIAL_TEAM.map(({ speciesId }) => speciesId)]));
+  }
+  return local;
+}

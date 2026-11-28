@@ -34,13 +34,15 @@ async function walkPath(page, mapId, target, starterState = false) {
     await page.evaluate((key) => window.__controlsTest.setKeys([key]), step.key);
     await page.waitForFunction(
       (expected) => {
-        const current = window.__controlsTest?.getPos?.();
-        return current && (current.map !== expected.fromMap || (current.x === expected.x && current.y === expected.y));
+        const controls = window.__controlsTest;
+        const current = controls?.getPos?.();
+        const arrived = current && (current.map !== expected.fromMap || (current.x === expected.x && current.y === expected.y));
+        if (arrived) controls.setKeys([]);
+        return arrived;
       },
       { ...step, fromMap: mapId },
       { timeout: 5_000 },
     );
-    await page.evaluate(() => window.__controlsTest.setKeys([]));
     await waitIdle(page);
   }
 }

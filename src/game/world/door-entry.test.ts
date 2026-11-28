@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { bootWithTestArtwork } from "../test-artwork.ts";
 import { ReliquaryGame, TILE } from "../engine.ts";
 import { makeBeast } from "../content.ts";
 import { MAPS } from "../maps.ts";
@@ -9,18 +10,12 @@ import { starterPactFlag } from "./object-state.ts";
 
 async function withGame(run: (game: ReliquaryGame, frame: (ts: number) => void) => void) {
   const globals = globalThis as Record<string, unknown>;
-  const names = ["window", "document", "Image", "requestAnimationFrame", "cancelAnimationFrame", "HTMLElement"];
+  const names = ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "HTMLElement"];
   const previous = names.map((name) => [name, globals[name]] as const);
   let rafCallback: (ts: number) => void = () => {};
   globals.window = { addEventListener() {}, removeEventListener() {} };
   globals.document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {} };
   globals.HTMLElement = class {};
-  globals.Image = class {
-    onload?: () => void;
-    set src(_: string) {
-      queueMicrotask(() => this.onload?.());
-    }
-  };
   globals.requestAnimationFrame = (fn: (ts: number) => void) => {
     rafCallback = fn;
     return 1;
@@ -28,7 +23,7 @@ async function withGame(run: (game: ReliquaryGame, frame: (ts: number) => void) 
   globals.cancelAnimationFrame = () => {};
   const game = new ReliquaryGame({ random: () => 0.5 });
   try {
-    await game.boot({ width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);
+    await bootWithTestArtwork(game, { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);
     run(game, (ts) => rafCallback(ts));
   } finally {
     game.destroy();

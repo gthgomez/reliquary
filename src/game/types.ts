@@ -411,15 +411,18 @@ export interface NamePromptView {
   draft: string;
 }
 
+export interface SceneArtStatus {
+  total: number;
+  ready: number;
+  failed: boolean;
+  recovering: boolean;
+  remaining: import("./asset-scheduler.ts").AssetDiagnostic[];
+}
+
 export interface Snapshot {
   mode: Mode;
-  loadProgress: number;
-  worldAssetsReady: boolean;
-  worldAssetsLoading: boolean;
-  worldAssetsStalled: boolean;
-  requiredAssetsLoading: boolean;
-  worldAssetFailures: string[];
-  assetFailures: string[];
+  titleArt: (SceneArtStatus & { kind: "new" | "saved"; location: string }) | null;
+  transitionArt: (SceneArtStatus & { label: string; canCancel: boolean }) | null;
   viewW: number;
   viewH: number;
   cssW: number;
@@ -480,8 +483,8 @@ declare global {
       setKeys?: (codes: string[]) => void;
       setSteer?: (v: number) => void;
       getPos?: () => { map: string; x: number; y: number; mode: string; dialog: boolean };
-      warp?: (map: string, x: number, y: number) => void;
-      startWild?: () => void;
+      warp?: (map: string, x: number, y: number) => void | Promise<void>;
+      startWild?: () => void | Promise<void>;
     };
     __reliquary?: ReliquaryHandle;
   }
