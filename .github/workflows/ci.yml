@@ -136,7 +136,7 @@ jobs:
           npm ci --prefix "$legacy"
           (cd "$legacy" && env -u RELIQUARY_ELDERHALL_CANDIDATE VERCEL_ENV=production npm run build:web)
           rollback_src="$RUNNER_TEMP/reliquary-r2-rollback-src"
-          git fetch --depth=1 origin d73818adf3519d4cc987dabceda1fbf3ef9b186c
+          git fetch --depth=1 origin 6cd1ac10ab9f0e1384c28f0f11872d0073b34065
           git worktree add --detach "$rollback_src" FETCH_HEAD
           npm ci --prefix "$rollback_src"
           (cd "$rollback_src" && env -u RELIQUARY_ELDERHALL_CANDIDATE VERCEL_ENV=production npm run build:web)
