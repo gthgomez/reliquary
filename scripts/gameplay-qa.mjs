@@ -101,6 +101,8 @@ try {
     await page.locator(".rename-form input").fill("Kindling");
     await page.getByRole("button", { name: "Save name" }).click();
     await page.getByRole("button", { name: "Train · 45 cr", exact: true }).click();
+    await page.locator(".rq-progression-panel[aria-label='Training']").waitFor();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("button", { name: /Inspect Mirewhelp/ }).click();
     await page.getByRole("button", { name: "Make Mirewhelp lead", exact: true }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();

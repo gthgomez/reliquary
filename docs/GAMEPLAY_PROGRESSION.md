@@ -95,3 +95,8 @@ reward formula stays in place.
 
 The art source, generation procedure and runtime hashes are recorded in
 [Asset provenance](ASSET_PROVENANCE.md).
+
+`tests/browser/save-v5-transition.mjs` exercises the same origin with the
+preceding and candidate revision-5 artifacts. It creates a v4 save from
+normal inputs, upgrades it to v5, verifies the exact export and archive
+during rollback, and imports the preserved v5 record after roll-forward.

@@ -132,8 +132,12 @@ try {
   await seedDraw(0.75);
   await battleCommand("Bind").click();
   await battleRow(/Common Sigil/).click();
-  await page.locator(".battle-log-text").filter({ hasText: "broke the sigil" }).waitFor();
-  report.events.push(`Failed natural binding: ${await page.locator(".battle-log-text").innerText()}`);
+  await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
+  await page.getByRole("button", { name: "Battle log", exact: true }).click();
+  const failedBindHistory = await page.locator("#battle-recap-panel .battle-recap").innerText();
+  if (!failedBindHistory.includes("broke the sigil")) throw new Error(`Failed natural binding was not recorded: ${failedBindHistory}`);
+  report.events.push(`Failed natural binding: ${failedBindHistory.split("\n").at(-1) ?? failedBindHistory}`);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   await seedDraw(0.5);
   const mana = () => page.locator(".battle-status-card.me").getAttribute("aria-label").then(

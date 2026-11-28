@@ -153,29 +153,15 @@ try {
   });
   await page.getByRole("button", { name: "Bind", exact: true }).click();
   await page.getByRole("button", { name: /Common Sigil/ }).click();
-  // The command grid is mounted throughout the battle, so wait for the
-  // resolved log line itself instead of treating a persistent control as a
-  // completion signal.
-  try {
-    await page.waitForFunction(
-      () => /broke the sigil/.test(document.querySelector(".battle-ui .battle-log-text")?.textContent ?? ""),
-      null,
-      { timeout: 15000 },
-    );
-  } catch {
-    await page.getByRole("button", { name: "Battle log", exact: true }).click();
-    const history = await page.locator("#battle-recap-panel .battle-recap").innerText();
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    throw new Error(`Expected the failed binding result in the battle log: ${history}`);
-  }
-  const text = await page.locator(".battle-log-text").innerText();
-  if (!text.includes("broke the sigil")) {
-    await page.getByRole("button", { name: "Battle log", exact: true }).click();
-    const history = await page.locator("#battle-recap-panel .battle-recap").innerText();
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    throw new Error(`Expected the failed binding result in the battle log: ${history}`);
-  }
-  report.events.push(`Natural wild encounter and binding attempt: ${text}`);
+  await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
+  // The live footer advances as the opponent responds; assert against the
+  // durable history modal instead.
+  await page.getByRole("button", { name: "Battle log", exact: true }).click();
+  const historyLog = page.locator("#battle-recap-panel .battle-recap");
+  await historyLog.getByText(/broke the sigil/).waitFor({ timeout: 15000 });
+  const history = await historyLog.innerText();
+  report.events.push(`Natural wild encounter and binding attempt: ${history.split("\n").at(-1) ?? history}`);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.screenshot({ path: join(output, "natural-encounter.png") });
 
   // Failure/retry: the failed sigil leaves the fight in the command phase, so
