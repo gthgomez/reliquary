@@ -22,10 +22,10 @@ import {
   analyzeEvolutionGraph,
   CATEGORY_LABELS,
   elementMatchups,
-  formatEvolutionLine,
 } from "../../systems/species-progression";
+import { evolutionTarget, knownSkillIds } from "../../systems/progression";
+import { STATUS_NAMES } from "../../systems/status";
 import type { Beast, ElementId, Snapshot } from "../../types";
-import { leadActionHint, practiceActionHint, practiceEnabledHint } from "../party-actions";
 import {
   ElementCrests,
   FiligreeSurface,
@@ -38,6 +38,7 @@ const PROGRESSION_ENTRIES = analyzeEvolutionGraph(SPECIES, MAX_LEVEL).entries;
 
 type DetailTab = "overview" | "skills" | "compare";
 type StorageSort = "level" | "number" | "name" | "element";
+
 
 function skillCoverageElements(skillIds: readonly string[]): string[] {
   const out = new Set<string>();
@@ -94,6 +95,7 @@ export function CompanionCard({
           <div className="rq-card-badges">
             {isLead ? <ReliquaryBadge tone="gold">Lead</ReliquaryBadge> : null}
             {beast.hp <= 0 ? <ReliquaryBadge tone="warning">Fainted</ReliquaryBadge> : null}
+            {evolutionTarget(beast) ? <ReliquaryBadge tone="gold">Evolution ready</ReliquaryBadge> : null}
             {morph.isRare ? (
               <ReliquaryBadge tone="rare">{morph.rareLabel}</ReliquaryBadge>
             ) : (
@@ -105,23 +107,23 @@ export function CompanionCard({
         <div className="rq-card-meters">
           <div className="meter" role="group" aria-label={`Health ${beast.hp} of ${st.hp}`}>
             <div className="meter-head">
-              <span className="meter-kicker">Vitality</span>
+              <span className="meter-kicker">HP</span>
               <span className="meter-frac"><abbr title="Health" className="meter-abbr">HP</abbr> {beast.hp}/{st.hp}</span>
             </div>
             <div className="meter-track" aria-hidden><div className="meter-fill hp" style={{ width: `${hpPct}%` }} /></div>
           </div>
           <div className="meter" role="group" aria-label={`Skill points ${beast.mp} of ${st.mp}`}>
             <div className="meter-head">
-              <span className="meter-kicker">Mist</span>
+              <span className="meter-kicker">MP</span>
               <span className="meter-frac"><abbr title="Skill points" className="meter-abbr">MP</abbr> {beast.mp}/{st.mp}</span>
             </div>
             <div className="meter-track" aria-hidden><div className="meter-fill mp" style={{ width: `${mpPct}%` }} /></div>
           </div>
           {beast.level < MAX_LEVEL ? (
-            <div className="meter" role="group" aria-label={`Lore (experience to next level) ${beast.exp} of ${nextExp}`}>
+            <div className="meter" role="group" aria-label={`EXP (experience) to next level: ${beast.exp} of ${nextExp}`}>
               <div className="meter-head">
-                <span className="meter-kicker">Lore (experience to next level)</span>
-                <span className="meter-frac"><abbr title="Lore (experience to next level)" className="meter-abbr">Lore</abbr> {beast.exp}/{nextExp}</span>
+                <span className="meter-kicker">EXP to next level</span>
+                <span className="meter-frac"><abbr title="Experience to next level" className="meter-abbr">EXP</abbr> {beast.exp}/{nextExp}</span>
               </div>
               <div className="meter-track" aria-hidden><div className="meter-fill rq-exp-fill" style={{ width: `${expPct}%` }} /></div>
             </div>
@@ -160,73 +162,39 @@ export function CompanionCard({
 export function PartyPanel({
   game,
   snap,
-  renderRename,
 }: {
   game: ReliquaryGame;
   snap: Snapshot;
-  renderRename: (beast: Beast) => ReactNode;
 }) {
   const emptySlots = Math.max(0, 4 - snap.party.length);
   return (
-      <div className="party-grid">
-        {snap.party.map((b, index) => (
-          <CompanionCard
-            key={b.uid}
-            beast={b}
-            isLead={index === 0}
-            selected={index === snap.menuIndex}
-            onInspect={() => game.openCardMenu(b.uid)}
-          >
-            {b.pendingSkills?.length ? (
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => game.openLearnMenu(b.uid)}
-                aria-label={`Teach ${b.nickname} ${SKILLS[b.pendingSkills[0]!]?.name ?? b.pendingSkills[0]}`}
-              >
-                Learn {SKILLS[b.pendingSkills[0]!]?.name ?? b.pendingSkills[0]}
-                {b.pendingSkills.length > 1 ? ` (${b.pendingSkills.length})` : ""}
-              </button>
-            ) : null}
-            <div className="action-with-hint">
-              <button
-                type="button"
-                className={index === 0 ? "btn-lead-active" : "btn-ghost"}
-                disabled={index !== 0 && b.hp <= 0}
-                aria-pressed={index === 0}
-                onClick={() => {
-                  if (index !== 0 && b.hp > 0) game.setLead(b.uid);
-                }}
-                aria-label={`Make ${b.nickname} lead`}
-                aria-describedby={`lead-hint-${b.uid}`}
-              >
-                {index === 0 ? "Party lead" : "Make lead"}
-              </button>
-              <p id={`lead-hint-${b.uid}`} className="action-hint" role="note">
-                {leadActionHint(index, b) ?? "Send this companion to the front of the party and into battle first."}
-              </p>
-            </div>
-            {renderRename(b)}
-            <div className="action-with-hint">
-              <button
-                type="button"
-                className="btn-ghost"
-                disabled={b.hp <= 0 || b.level >= MAX_LEVEL || snap.gold < PRACTICE_COST}
-                onClick={() => game.trainCreature(b.uid)}
-                aria-label={`Practice with ${b.nickname} for ${PRACTICE_COST} crowns`}
-                aria-describedby={`practice-hint-${b.uid}`}
-              >
-                Practice · {PRACTICE_COST} cr
-              </button>
-              <p id={`practice-hint-${b.uid}`} className="action-hint" role="note">
-                {practiceActionHint(b, snap.gold) ?? practiceEnabledHint()}
-              </p>
-            </div>
-          </CompanionCard>
-        ))}
+      <div className="party-grid rq-party-list">
+        {snap.party.map((b, index) => {
+          const species = SPECIES[b.speciesId]!;
+          const stats = currentStats(b);
+          const nextExp = expToNext(b.level);
+          const status = b.status ? STATUS_NAMES[b.status] : null;
+          return (
+            <button
+              key={b.uid}
+              type="button"
+              className={`rq-party-row${index === snap.menuIndex ? " is-selected" : ""}`}
+              onClick={() => game.openCardMenu(b.uid)}
+              aria-label={`Inspect ${b.nickname}, level ${b.level}. HP ${b.hp} of ${stats.hp}. MP ${b.mp} of ${stats.mp}.${index === 0 ? " Party lead." : ""}${status ? ` Status ${status}.` : ""}`}
+            >
+              <span className="rq-party-portrait"><PortraitCrest speciesId={b.speciesId} alt="" size="sm" /></span>
+              <span className="rq-party-main">
+                <span className="rq-party-head"><strong>{b.nickname}</strong><small>Lv {b.level} · {species.name}</small></span>
+                <span className="rq-party-meta"><ElementCrests elements={species.elements} />{index === 0 ? <ReliquaryBadge tone="gold">Lead</ReliquaryBadge> : null}{evolutionTarget(b) ? <ReliquaryBadge tone="gold">Evolution ready</ReliquaryBadge> : null}{b.pendingSkills?.length ? <ReliquaryBadge tone="bronze">Skill ready</ReliquaryBadge> : null}{status ? <ReliquaryBadge tone="warning">{status}</ReliquaryBadge> : null}</span>
+                <span className="rq-party-resources"><span>HP {b.hp}/{stats.hp}</span><span>MP {b.mp}/{stats.mp}</span><span>{b.level >= MAX_LEVEL ? "MAX" : `EXP ${b.exp}/${nextExp}`}</span><span>{b.skills.length}/4 skills</span></span>
+              </span>
+              <span className="rq-party-inspect">Inspect</span>
+            </button>
+          );
+        })}
         {snap.party.length > 0 && emptySlots > 0
           ? Array.from({ length: emptySlots }).map((_, idx) => (
-              <div key={`slot-empty-${idx}`} className="rq-empty-slot" aria-hidden="true">
+              <div key={`slot-empty-${idx}`} className="rq-empty-slot" role="status">
                 <span>Empty Pact Slot</span>
                 <small>Bind wild creatures or recall from Storage</small>
               </div>
@@ -384,10 +352,12 @@ export function CompanionDetailOverlay({
   const morphMul = morphologyStatMultipliers(beast.morphology);
   const matchups = elementMatchups(sp.elements);
   const skillCoverage = skillCoverageElements(beast.skills);
+  const skillLibrary = knownSkillIds(beast);
+  const evolution = evolutionTarget(beast);
 
   const actionLabels: Record<string, (nickname: string) => string> = {
     lead: (n) => `Make ${n} lead`,
-    practice: () => `Practice · ${PRACTICE_COST} cr`,
+    practice: () => `Train · ${PRACTICE_COST} cr`,
     learn: () => "Learn a new skill",
     rename: () => "Rename",
     store: (n) => `Store ${n}`,
@@ -440,6 +410,7 @@ export function CompanionDetailOverlay({
             <div className="rq-entry-meta">
               <div className="reliq-detail-head">
                 <strong>{beast.nickname}</strong>
+                {evolution ? <ReliquaryBadge tone="gold">Evolution ready</ReliquaryBadge> : null}
                 <ReliquaryBadge tone={morph.isRare ? "rare" : "bronze"}>
                   {morph.build} Build
                 </ReliquaryBadge>
@@ -450,7 +421,7 @@ export function CompanionDetailOverlay({
               </p>
               <ElementCrests elements={sp.elements} />
               <p className="rq-data-line">
-                Lineage: {formatEvolutionLine(sp.id, SPECIES, PROGRESSION_ENTRIES)}
+                Lineage: {prog?.familyIds.map((id) => id === sp.id || snap.seen[id] || snap.caught[id] ? SPECIES[id]!.name : "Undiscovered").join(" → ")}
                 {prog?.category ? ` · ${CATEGORY_LABELS[prog.category]}` : ""}
               </p>
               <p className="rq-data-line">
@@ -513,25 +484,42 @@ export function CompanionDetailOverlay({
               </button>
             </div>
           ) : null}
-          <div className="rq-skill-grid">
-            {beast.skills.map((skillId) => {
-              const sk = SKILLS[skillId];
-              if (!sk) return null;
-              return (
-                <div key={skillId} className="rq-skill-card">
-                  <div className="rq-skill-head">
-                    <strong>{sk.name}</strong>
-                    <span className="rq-crest" style={{ ["--crest-tone" as string]: ELEMENTS[sk.element]?.color ?? "#a98a55" }}>
-                      {ELEMENTS[sk.element]?.name ?? sk.element}
-                    </span>
+          <div className="rq-skill-library" aria-label="Known skill library">
+            <h4 className="rq-subhead">Known skill library</h4>
+            <p className="rq-data-line">Choose up to four skills. Learned skills stay in the library when you change your loadout.</p>
+            <div className="rq-skill-grid">
+              {skillLibrary.map((skillId) => {
+                const sk = SKILLS[skillId];
+                if (!sk) return null;
+                const equippedAt = beast.skills.indexOf(skillId);
+                return (
+                  <div key={`library-${skillId}`} className="rq-skill-card rq-skill-library-card">
+                    <div className="rq-skill-head"><strong>{sk.name}</strong><span>{equippedAt >= 0 ? `Slot ${equippedAt + 1}` : "Library"}</span></div>
+                    <p className="rq-skill-meta">{ELEMENTS[sk.element].name} · {sk.kind} · {sk.mp} MP
+                      {sk.power > 0 ? ` · Power ${sk.power}` : ""} · Accuracy {sk.accuracy}%</p>
+                    <p className="rq-data-line">{sk.desc}</p>
+                    {equippedAt < 0 ? (
+                      <label className="rq-inline-select">
+                        <span>Equip to</span>
+                        <select
+                          aria-label={`Equip ${sk.name}`}
+                          defaultValue=""
+                          onChange={(event) => {
+                            const slot = Number(event.target.value);
+                            if (event.target.value !== "" && Number.isInteger(slot)) game.equipSkill(beast.uid, skillId, slot);
+                          }}
+                        >
+                          <option value="">Choose slot</option>
+                          {Array.from({ length: Math.min(4, beast.skills.length + 1) }, (_, slot) => (
+                            <option key={slot} value={slot}>Slot {slot + 1}</option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : <span className="rq-skill-equipped">Equipped</span>}
                   </div>
-                  <p className="rq-skill-meta">
-                    {sk.kind.toUpperCase()} · {sk.power > 0 ? `Pow ${sk.power}` : "Effect"} · Acc {sk.accuracy}% · {sk.mp} MP
-                  </p>
-                  <p className="rq-data-line">{sk.desc}</p>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </FiligreeSurface>
       ) : null}
@@ -590,6 +578,15 @@ export function CompanionDetailOverlay({
       ) : null}
 
       <h4 className="rq-manage-head">Companion Actions</h4>
+      {evolution ? (
+        <button
+          type="button"
+          className="btn-primary rq-evolution-ready rq-detail-evolution"
+                    onClick={() => game.requestEvolution(beast.uid)}
+        >
+          Evolve to {evolution.name}
+        </button>
+      ) : null}
       <ul className="menu-list">
         {card.actions.map((action, i) => (
           <li key={action}>

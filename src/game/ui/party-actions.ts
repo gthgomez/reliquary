@@ -8,12 +8,12 @@ export function leadActionHint(index: number, beast: Beast): string | null {
 }
 
 export function practiceActionHint(beast: Beast, gold: number): string | null {
-  if (beast.hp <= 0) return "Practice needs a companion on their feet.";
+  if (beast.hp <= 0) return "Training needs a companion on their feet.";
   if (beast.level >= MAX_LEVEL) return "Already at the level cap.";
   if (gold < PRACTICE_COST) return `Need ${PRACTICE_COST} cr to practice (you have ${gold}).`;
   return null;
 }
 
 export function practiceEnabledHint(): string {
-  return `Practice: pay ${PRACTICE_COST} cr · gain ${PRACTICE_LORE} lore (XP) · does not restore HP or MP.`;
+  return `Training: pay ${PRACTICE_COST} cr · gain ${PRACTICE_LORE} EXP · does not restore HP or MP.`;
 }

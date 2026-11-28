@@ -2474,6 +2474,81 @@ button:disabled {
   background: rgba(237, 197, 120, 0.14);
   border: 1px solid var(--rq-accent, #edc578);
 }
+.rq-evolution-ready {
+  min-height: 40px;
+  white-space: nowrap;
+}
+.rq-party-list {
+  grid-template-columns: 1fr;
+  gap: 0.55rem;
+}
+.rq-party-row {
+  width: 100%;
+  min-height: 76px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  border: 1px solid var(--rq-border-soft, #6e6044);
+  border-radius: 9px;
+  background: rgba(16, 23, 19, 0.72);
+  color: var(--rq-text, #f3ead8);
+}
+.rq-party-row:hover,
+.rq-party-row:focus-visible,
+.rq-party-row.is-selected {
+  border-color: var(--rq-accent, #edc578);
+  background: rgba(39, 57, 46, 0.9);
+}
+.rq-party-portrait {
+  display: grid;
+  place-items: center;
+}
+.rq-party-main {
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.rq-party-head,
+.rq-party-meta,
+.rq-party-resources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.rq-party-head small,
+.rq-party-resources {
+  color: var(--rq-muted, #cbb996);
+  font-size: 0.76rem;
+}
+.rq-party-resources span {
+  font-variant-numeric: tabular-nums;
+}
+.rq-party-inspect {
+  min-width: 44px;
+  color: var(--rq-accent, #edc578);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+}
+.rq-detail-evolution {
+  margin: 0 0 0.6rem;
+}
+.rq-skill-library {
+  margin-top: 0.8rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--rq-border-soft, #6e6044);
+}
+.rq-skill-library-card {
+  display: grid;
+  gap: 0.45rem;
+}
+.rq-skill-equipped {
+  color: #9fd8a0;
+  font-size: 0.76rem;
+}
 .rq-compare-controls,
 .rq-filter-bar,
 .rq-storage-bar {
@@ -2523,6 +2598,20 @@ button:disabled {
   align-items: center;
   gap: 0.6rem;
   margin-bottom: 0.6rem;
+}
+.rq-entry-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.rq-entry-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--rq-muted, #cbb996);
+  font-size: 0.76rem;
 }
 .rq-progress-track {
   flex: 1 1 160px;

@@ -11,6 +11,7 @@ import {
   TouchPad,
   VictoryScreen,
 } from "./ui/Overlays";
+import { BattleRewardPanel } from "./ui/progression/BattleRewardPanel.tsx";
 import { EvolutionModal } from "./ui/components/EvolutionModal.tsx";
 import { BattleHud } from "./ui/battle/BattleHud.tsx";
 import { AppStatus } from "./ui/AppStatus";
@@ -219,7 +220,10 @@ export function GameApp() {
     !!snap.menu;
   const uiModal = isUiModalOpen(snap);
   const transition = snap.transitionArt;
-  const naming = !!snap.namePrompt;
+  const recoveredReward = snap.mode === "world" && !snap.dialog && !snap.namePrompt ? snap.progressionReward : null;
+  const evolution = snap.mode === "world" && !snap.dialog && !snap.namePrompt ? snap.evolutionPresentation : null;
+  const progressionOverlay = !transition && Boolean(recoveredReward || evolution);
+  const naming = !!snap.namePrompt || progressionOverlay;
   const classicTouch = isClassicTouchEnabled();
   const showHudBar = playing && snap.mode !== "battle";
   const showExplorationTouch = !transition && !naming && shouldShowExplorationTouch(snap, classicTouch);
@@ -352,6 +356,7 @@ export function GameApp() {
       <div className="stage" ref={stageRef}>
         <div
           className="viewport"
+          inert={progressionOverlay}
           style={{
             ["--scene-width" as string]: `${snap.cssW || snap.viewW * TILE}px`,
             ["--scene-height" as string]: `${snap.cssH || snap.viewH * TILE}px`,
@@ -428,8 +433,18 @@ export function GameApp() {
           {uiModal && snap.toast ? <Toast text={snap.toast} className="toast-modal" /> : null}
         </div>
         {!transition && snap.namePrompt ? <NamePrompt key={snap.namePrompt.uid} game={g} prompt={snap.namePrompt} /> : null}
-        {!transition && snap.evolutionNotice && snap.mode !== "battle" && !snap.dialog && !snap.namePrompt ? (
-          <EvolutionModal notice={snap.evolutionNotice} onDismiss={() => g.dismissEvolutionNotice()} />
+        {!transition && evolution ? (
+          <EvolutionModal evolution={evolution} saved={snap.progressionSaved} imageSource={(id) => g.imageSource(`sprite_${id}`)}
+            onCommit={() => g.commitEvolution()} onDismiss={() => g.dismissEvolutionNotice()} onRetry={() => g.retryProgressionSave()} />
+        ) : null}
+        {!transition && recoveredReward && !evolution ? (
+          <div className="rq-evo-backdrop" role="dialog" aria-modal="true" aria-label="Progression rewards">
+            <div className="rq-recovered-reward">
+              <BattleRewardPanel reward={recoveredReward} speed={snap.battleSpeed} saved={snap.progressionSaved}
+                onContinue={() => g.dismissProgressionReward()} onRetry={() => g.retryProgressionSave()}
+                onEvolve={(uid) => g.requestEvolution(uid)} />
+            </div>
+          </div>
         ) : null}
         {snap.mode === "title" ? <TitleScreen game={g} snap={snap} /> : null}
         {snap.mode === "victory" ? <VictoryScreen game={g} /> : null}

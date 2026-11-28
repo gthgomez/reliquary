@@ -9,8 +9,8 @@ export function moveToLead(party: Beast[], uid: string): Beast[] | null {
 
 export function renameCreature(beast: Beast, value: string): Beast | null {
   const nickname = value.trim();
-  if (!nickname || nickname.length > 40 || nickname === beast.nickname) return null;
-  return { ...beast, nickname };
+  if (!nickname || nickname.length > 40 || (nickname === beast.nickname && beast.nicknameCustomized)) return null;
+  return { ...beast, nickname, nicknameCustomized: true };
 }
 
 /** Keep one capable travelling companion and never exceed the four-beast party. */

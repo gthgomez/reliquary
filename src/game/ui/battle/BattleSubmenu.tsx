@@ -160,7 +160,7 @@ export function BattleSubmenu({
               >
                 <span className="cmd-party-name">{beast.nickname}</span>
                 <span className="cmd-party-meta">
-                  <em>{fainted ? "Fainted" : alreadyActive ? "In battle" : `${beast.hp}/${stats.hp} hp`}</em>
+                  <em>{fainted ? "Fainted" : alreadyActive ? "In battle" : `HP ${beast.hp}/${stats.hp} · MP ${beast.mp}/${stats.mp}`}</em>
                 </span>
               </button>
             </li>

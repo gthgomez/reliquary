@@ -7,7 +7,7 @@ import { isOccupied } from "./world/movement.ts";
 import { isLegacyCoordinateValid, resolveSafeSpawn } from "./world/reachability.ts";
 import { ELDERHALL_WORLD_REVISION } from "./build-flags.ts";
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const SAVE_RESUMED_MESSAGE = "The lantern remembers.";
 // Preview gate posts change collision; a preview save must not be silently
 // mistaken for a compatible production-world save.
@@ -70,6 +70,44 @@ const beastSchema = z.object({
   morphology: morphologySchema.optional(),
 }).strict();
 
+const creatureIdentityFields = {
+  uid: z.string().min(1), speciesId: z.string().refine((id) => Boolean(SPECIES[id])),
+  nickname: z.string().min(1).max(40),
+};
+const level = z.number().int().min(1).max(MAX_LEVEL);
+const amount = z.number().finite().nonnegative();
+const skillIds = z.array(z.string().refine((id) => Boolean(SKILLS[id]))).max(Object.keys(SKILLS).length);
+const levelGrowthSchema = z.object({
+  ...creatureIdentityFields, previousLevel: level, newLevel: level,
+  previousExp: amount, consumedExp: amount, remainingExp: amount,
+  beforeStats: statSchema, afterStats: statSchema, learnedSkills: skillIds,
+}).strict();
+const experienceSchema = z.object({
+  ...creatureIdentityFields, previousLevel: level, level,
+  previousExp: amount, exp: amount, amount, levels: z.array(levelGrowthSchema).max(MAX_LEVEL - 1),
+  learnedSkills: skillIds, evolutionReady: z.boolean(),
+}).strict();
+const rewardSchema = z.object({
+  outcome: z.enum(["victory", "bound", "training"]),
+  opponent: z.object(creatureIdentityFields).strict().optional(),
+  gold: amount.int(), items: z.record(z.string().refine((id) => Boolean(ITEMS[id])), amount.int()),
+  experience: z.array(experienceSchema).max(4), discoveries: z.array(creatureIdentityFields.speciesId),
+}).strict();
+const evolutionSchema = z.discriminatedUnion("phase", [
+  z.object({ phase: z.literal("accepted"), creature: z.object(creatureIdentityFields).strict(), toSpeciesId: creatureIdentityFields.speciesId }).strict(),
+  z.object({ phase: z.literal("applied"), notice: z.object({
+    uid: creatureIdentityFields.uid, nickname: creatureIdentityFields.nickname,
+    fromSpeciesId: creatureIdentityFields.speciesId, toSpeciesId: creatureIdentityFields.speciesId, level,
+    beforeStats: statSchema, afterStats: statSchema, learnedSkills: skillIds,
+    beforeSizeCm: amount, afterSizeCm: amount, beforeWeightKg: amount, afterWeightKg: amount,
+    unlockedReliquary: z.boolean(),
+  }).strict() }).strict(),
+]);
+const currentBeastSchema = beastSchema.extend({
+  knownSkills: skillIds.optional(), nicknameCustomized: z.boolean().optional(),
+  pendingSkills: skillIds.optional(),
+});
+
 const saveFields = {
   playerName: z.string().min(1).max(40), mapId: z.string().min(1),
   x: z.number().int(), y: z.number().int(), dir: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
@@ -82,16 +120,19 @@ const saveFields = {
 export const GameSaveV1Schema = z.object({ version: z.literal(1), ...saveFields }).strict();
 export const GameSaveV2Schema = z.object({ version: z.literal(2), ...saveFields }).strict();
 export const GameSaveV3Schema = z.object({ version: z.literal(3), worldRevision: z.number().int(), ...saveFields }).strict();
-export const GameSaveSchema = z
-  .object({
-    version: z.literal(SAVE_VERSION),
-    worldRevision: z.number().int(),
-    ...saveFields,
-    habitats: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),
-    records: z.record(z.string().min(1), speciesRecordSchema).optional(),
-    milestones: z.record(z.string().min(1), z.boolean()).optional(),
-  })
-  .strict();
+const collectionFields = {
+  habitats: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),
+  records: z.record(z.string().min(1), speciesRecordSchema).optional(),
+  milestones: z.record(z.string().min(1), z.boolean()).optional(),
+};
+export const GameSaveV4Schema = z.object({
+  version: z.literal(4), worldRevision: z.number().int(), ...saveFields, ...collectionFields,
+}).strict();
+export const GameSaveSchema = z.object({
+  version: z.literal(SAVE_VERSION), worldRevision: z.number().int(), ...saveFields, ...collectionFields,
+  party: z.array(currentBeastSchema).max(4), box: z.array(currentBeastSchema),
+  progressionReward: rewardSchema.optional(), evolutionPresentation: evolutionSchema.optional(),
+}).strict();
 
 function browserStorage(): SaveStorage | null {
   try { return typeof localStorage === "undefined" ? null : localStorage; }
@@ -130,7 +171,13 @@ function normalizeBeasts(
       if (beast.skills.some((skill) => !SKILLS[skill])) return null;
       if (beast.pendingSkills?.some((skill) => !SKILLS[skill])) return null;
       const morphology = beast.morphology ?? { ...NEUTRAL_MORPHOLOGY };
-      const normalizedBeast: Beast = { ...beast, morphology };
+      const skills = [...new Set(beast.skills)];
+      const pendingSkills = beast.pendingSkills ? [...new Set(beast.pendingSkills)].filter((id) => !skills.includes(id)) : undefined;
+      const knownSkills = [...new Set([...skills, ...(beast.knownSkills ?? []), ...(pendingSkills ?? [])])];
+      const normalizedBeast: Beast = {
+        ...beast, morphology, skills, pendingSkills, knownSkills,
+        exp: beast.level === MAX_LEVEL ? 0 : beast.exp,
+      };
       const stats = currentStats(normalizedBeast);
       if (normalizedBeast.hp > stats.hp || normalizedBeast.mp > stats.mp) {
         if (!clampOverflow) return null;
@@ -164,6 +211,21 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
   const migrate = options.migrate ?? "none";
   const normalizedBeasts = normalizeBeasts(save, migrate !== "none");
   if (!normalizedBeasts) return null;
+  const evolution = save.evolutionPresentation;
+  if (evolution) {
+    const evolved = evolution.phase === "applied";
+    const identity = evolved ? evolution.notice : evolution.creature;
+    const owner = [...normalizedBeasts.party, ...normalizedBeasts.box].find((beast) => beast.uid === identity.uid);
+    if (!owner) return null;
+    if (evolved) {
+      if (owner.speciesId !== evolution.notice.toSpeciesId || owner.level !== evolution.notice.level ||
+        SPECIES[evolution.notice.fromSpeciesId]?.evolves?.into !== evolution.notice.toSpeciesId) return null;
+    } else {
+      const target = SPECIES[owner.speciesId]?.evolves;
+      if (owner.speciesId !== evolution.creature.speciesId || !target || target.into !== evolution.toSpeciesId ||
+        owner.level < target.level) return null;
+    }
+  }
   let { x, y } = save;
   if (migrate === "legacy") {
     if (!isLegacyCoordinateValid(map, x, y)) return null;
@@ -190,8 +252,8 @@ function migrateParsed(value: unknown): GameSave | null {
     const worldChanged = parsed.data.worldRevision < WORLD_REVISION;
     return validateSemantics(parsed.data as GameSave, { migrate: worldChanged ? "relocated" : "none" });
   }
-  if (version === 3) {
-    const parsed = GameSaveV3Schema.safeParse(value);
+  if (version === 3 || version === 4) {
+    const parsed = (version === 4 ? GameSaveV4Schema : GameSaveV3Schema).safeParse(value);
     if (!parsed.success) return null;
     if (parsed.data.worldRevision > WORLD_REVISION) return null;
     const worldChanged = parsed.data.worldRevision < WORLD_REVISION;

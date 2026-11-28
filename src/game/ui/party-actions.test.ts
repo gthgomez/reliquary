@@ -23,5 +23,5 @@ test("practiceActionHint covers cost and caps", () => {
 
 test("practiceEnabledHint states cost and outcome", () => {
   assert.match(practiceEnabledHint(), /45 cr/);
-  assert.match(practiceEnabledHint(), /80 lore/);
+  assert.match(practiceEnabledHint(), /80 EXP/);
 });

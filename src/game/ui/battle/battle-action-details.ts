@@ -18,6 +18,13 @@ export type ActionDetails = {
   ariaLabel: string;
 };
 
+/** Keep the tactical readout tied to the combat resolver's exact modifier. */
+function matchupLabel(modifier: number): string {
+  if (modifier > 1) return `Strong ×${modifier.toFixed(2)}`;
+  if (modifier < 1) return `Resisted ×${modifier.toFixed(2)}`;
+  return "Neutral ×1.00";
+}
+
 export type BattleDetailsInput = {
   phase: BattleState["phase"];
   /** Root command currently focused. */
@@ -31,6 +38,7 @@ export type BattleDetailsInput = {
   foeElements?: ElementId[];
   usableItemIds: string[];
   bindIds: string[];
+  bindChance?: (id: string) => number | null;
   menuIndex: number;
   /** Optional engine-owned eligibility for battle items. */
   itemEligible?: (id: string) => boolean;
@@ -80,6 +88,9 @@ export function skillDetails(skillId: string, currentMp: number, foeElements: El
     { label: "Element", value: ELEMENTS[skill.element]?.name ?? titleCase(skill.element) },
   ];
   if (skill.power > 0) meta.push({ label: "Power", value: String(skill.power) });
+  if (skill.power > 0 && skill.kind !== "heal") {
+    meta.push({ label: "Matchup", value: matchupLabel(matchup) });
+  }
   if (skill.accuracy < 100) meta.push({ label: "Accuracy", value: `${skill.accuracy}%` });
   meta.push({ label: "Cost", value: skill.mp > 0 ? `${skill.mp} MP` : "—" });
   if (skill.status) {
@@ -139,7 +150,7 @@ export function itemDetails(
   };
 }
 
-export function bindDetails(itemId: string, inventory: Record<string, number>): ActionDetails {
+export function bindDetails(itemId: string, inventory: Record<string, number>, chance?: number | null): ActionDetails {
   const item = ITEMS[itemId];
   const owned = inventory[itemId] ?? 0;
   if (!item) {
@@ -159,10 +170,11 @@ export function bindDetails(itemId: string, inventory: Record<string, number>): 
     meta: [
       { label: "Type", value: "Binding sigil" },
       { label: "Own", value: `×${owned}` },
+      ...(chance == null ? [] : [{ label: "Chance", value: `${Math.round(chance * 100)}%` }]),
     ],
     chips: ["Binding"],
     availability: "ready",
-    note: "A weakened wild beast is easier to bind.",
+    note: "Lower HP, an active status and stronger sigils improve the odds.",
     ariaLabel: `${item.name}. ${item.desc} Owned ${owned}.`,
   };
 }
@@ -260,7 +272,7 @@ export function commandDetails(command: BattleCommand, input: BattleDetailsInput
           meta: [{ label: "Type", value: "Binding" }],
           chips: ["Binding"],
           availability: "unavailable",
-          note: "Wardens and trial beasts cannot be bound.",
+          note: "Only eligible wild creatures can be bound.",
           ariaLabel: "Bind. Not permitted in this encounter.",
         };
       }
@@ -385,7 +397,7 @@ export function resolveBattleActionDetails(input: BattleDetailsInput): ActionDet
         ariaLabel: "No binding sigils",
       };
     }
-    return bindDetails(itemId, input.inventory);
+    return bindDetails(itemId, input.inventory, input.bindChance?.(itemId));
   }
   if (input.phase === "party") {
     return partyDetails(input.menuIndex, input.party, input.playerIndex);

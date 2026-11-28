@@ -403,6 +403,7 @@ export function makeBeast(
   const temperament = opts?.temperament ?? randomTemperament(random);
   const morphology = opts?.morphology ?? generateMorphology(random);
   const stats = calcStats(sp, level, ivs, temperament, morphology);
+  const knownSkills = [...new Set(sp.learnset.filter((entry) => entry.level <= level).map((entry) => entry.skill))];
   return {
     uid: nextUid(),
     speciesId,
@@ -415,6 +416,8 @@ export function makeBeast(
     temperament,
     morphology,
     skills: skillsForLevel(sp, level),
+    knownSkills,
+    nicknameCustomized: opts?.nickname !== undefined && opts.nickname !== sp.name,
     status: null,
     statusTurns: 0,
   };

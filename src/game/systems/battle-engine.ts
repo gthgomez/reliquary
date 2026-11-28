@@ -26,6 +26,7 @@ export type SkillEvent =
       kind: "damage";
       amount: number;
       critical: boolean;
+      multiplier: number;
       /** Status to apply to the defender after the HP deduction, if rolled. */
       status: StatusId | null;
       log: string;
@@ -69,17 +70,17 @@ export function resolveSkillUse(
     }
     return [{ kind: "status-only", side: "attacker", status: null, log: null, sfx: "menu" }];
   }
-  const amount = applyCombatContextModifiers(resolved.damage, atk, def);
+  const amount = Math.min(def.hp, applyCombatContextModifiers(resolved.damage, atk, def));
   let log = `${atk.nickname} uses ${skill.name}! ${amount} harm.`;
-  if (resolved.multiplier > 1.2) log += " It bites deep.";
-  else if (resolved.multiplier < .8) log += " It glances.";
+  if (resolved.multiplier > 1) log += " It bites deep.";
+  else if (resolved.multiplier < 1) log += " It glances.";
   if (resolved.critical) log += " A true cut.";
   let status: StatusId | null = null;
   if (skill.status && def.hp - amount > 0 && statusSucceeds(skill.statusChance ?? 0, random)) {
     status = skill.status;
     log += ` ${def.nickname} is ${STATUS_ADJECTIVES[skill.status]}.`;
   }
-  return [{ kind: "damage", amount, critical: resolved.critical, status, log, sfx: resolved.critical ? "crit" : "hit" }];
+  return [{ kind: "damage", amount, critical: resolved.critical, multiplier: resolved.multiplier, status, log, sfx: resolved.critical ? "crit" : "hit" }];
 }
 
 /**

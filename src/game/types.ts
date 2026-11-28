@@ -1,3 +1,4 @@
+import type { CombatEvent } from "./systems/combat-events.ts";
 import type { PortraitKey } from "./portraits.ts";
 
 export type ElementId =
@@ -113,8 +114,54 @@ export interface EvolutionNotice {
   beforeStats: Stats;
   afterStats: Stats;
   learnedSkills: string[];
-  queuedSkills: string[];
+  beforeSizeCm: number;
+  afterSizeCm: number;
+  beforeWeightKg: number;
+  afterWeightKg: number;
   unlockedReliquary: boolean;
+}
+
+export interface CreatureIdentity {
+  uid: string;
+  speciesId: string;
+  nickname: string;
+}
+
+export interface LevelGrowth extends CreatureIdentity {
+  previousLevel: number;
+  newLevel: number;
+  previousExp: number;
+  consumedExp: number;
+  remainingExp: number;
+  beforeStats: Stats;
+  afterStats: Stats;
+  learnedSkills: string[];
+}
+
+export interface ExperienceAward extends CreatureIdentity {
+  previousLevel: number;
+  previousExp: number;
+  level: number;
+  exp: number;
+  amount: number;
+  levels: LevelGrowth[];
+  learnedSkills: string[];
+  evolutionReady: boolean;
+}
+
+export type EvolutionPresentation =
+  | { phase: "accepted"; creature: CreatureIdentity; toSpeciesId: string }
+  | { phase: "applied"; notice: EvolutionNotice };
+
+export type BattleSpeed = "normal" | "fast" | "instant";
+
+export interface BattleReward {
+  outcome: "victory" | "bound" | "training";
+  opponent?: CreatureIdentity;
+  gold: number;
+  items: Record<string, number>;
+  experience: ExperienceAward[];
+  discoveries: string[];
 }
 
 export interface Species {
@@ -151,6 +198,8 @@ export interface Beast {
   temperament: Temperament;
   morphology?: CreatureMorphology;
   skills: string[];
+  knownSkills?: string[];
+  nicknameCustomized?: boolean;
   pendingSkills?: string[];
   status: StatusId | null;
   statusTurns: number;
@@ -300,6 +349,9 @@ export interface BattleState {
    * statuses, failed binds and rewards inspectable (S06). Capped by engine.
    */
   recap: string[];
+  history?: string[];
+  events?: CombatEvent[];
+  reward?: BattleReward;
   phase:
     | "intro"
     | "command"
@@ -347,6 +399,8 @@ export interface GameSave {
   records?: Record<string, SpeciesRecord>;
   /** Claimed Reliquary collection milestones. */
   milestones?: Record<string, boolean>;
+  progressionReward?: BattleReward;
+  evolutionPresentation?: EvolutionPresentation;
 }
 
 export interface DialogView {
@@ -448,6 +502,10 @@ export interface Snapshot {
   toast: string | null;
   namePrompt: NamePromptView | null;
   evolutionNotice: EvolutionNotice | null;
+  evolutionPresentation: EvolutionPresentation | null;
+  progressionReward: BattleReward | null;
+  progressionSaved: boolean;
+  battleSpeed: BattleSpeed;
   selectedUid: string | null;
   shopIndex: number;
   shopMode: "buy" | "sell";

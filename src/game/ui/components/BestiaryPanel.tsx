@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ELEMENTS, MAX_LEVEL, SKILLS, SPECIES } from "../../content";
 import { MAPS } from "../../maps";
 import {
@@ -79,8 +79,9 @@ export function BestiaryPanel({
   const theoreticalHabitats = activeSp ? speciesHabitats(activeSp.id, MAPS) : [];
   const activeMatchups = activeSp ? elementMatchups(activeSp.elements) : null;
 
-  const boundCount = allSpecies.filter((sp) => Boolean(snap.caught[sp.id])).length;
-  const progressPct = allSpecies.length ? Math.round((boundCount / allSpecies.length) * 100) : 0;
+  const collectionSpecies = allSpecies.filter((sp) => sp.collection !== "legend");
+  const boundCount = collectionSpecies.filter((sp) => Boolean(snap.caught[sp.id])).length;
+  const progressPct = collectionSpecies.length ? Math.round((boundCount / collectionSpecies.length) * 100) : 0;
 
   const filteredSpecies = allSpecies
     .filter((sp) => {
@@ -119,14 +120,25 @@ export function BestiaryPanel({
       return a.collectionNumber - b.collectionNumber;
     });
 
+  // Keep the detail pane on a visible entry when a filter hides the previous
+  // selection; never leave users on an empty "Entry 0" page.
+  useEffect(() => {
+    if (filteredSpecies.length && !filteredSpecies.some((sp) => sp.id === selectedId)) {
+      setSelectedId(filteredSpecies[0]!.id);
+    }
+  }, [filteredSpecies, selectedId]);
+
   const handleSelect = (id: string, openEntry = false) => {
     setSelectedId(id);
     if (openEntry) setPageView("entry");
   };
+  const activeIndex = activeId ? filteredSpecies.findIndex((sp) => sp.id === activeId) : -1;
+  const previousSpecies = activeIndex > 0 ? filteredSpecies[activeIndex - 1] : null;
+  const nextSpecies = activeIndex >= 0 && activeIndex < filteredSpecies.length - 1 ? filteredSpecies[activeIndex + 1] : null;
 
   return (
     <>
-      <div className="rq-bestiary-progress" aria-label={`Collection progress ${boundCount} of ${allSpecies.length} bound`}>
+      <div className="rq-bestiary-progress" aria-label={`Collection progress ${boundCount} of ${collectionSpecies.length} pact species bound`}>
         <div className="rq-progress-track">
           <div className="rq-progress-fill" style={{ width: `${progressPct}%` }} />
         </div>
@@ -142,6 +154,27 @@ export function BestiaryPanel({
           <button type="button" className="btn-ghost" onClick={() => setPageView("split")}>
             ← Back to Entry Grid
           </button>
+          <div className="rq-entry-nav" aria-label="Bestiary entry navigation">
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={!previousSpecies}
+              onClick={() => previousSpecies && handleSelect(previousSpecies.id, true)}
+              aria-label={previousSpecies ? `Previous entry: ${previousSpecies.name}` : "No previous entry"}
+            >
+              ← Previous
+            </button>
+            <span aria-live="polite">Entry {Math.max(1, activeIndex + 1)} of {filteredSpecies.length}</span>
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={!nextSpecies}
+              onClick={() => nextSpecies && handleSelect(nextSpecies.id, true)}
+              aria-label={nextSpecies ? `Next entry: ${nextSpecies.name}` : "No next entry"}
+            >
+              Next →
+            </button>
+          </div>
         </div>
       ) : null}
 

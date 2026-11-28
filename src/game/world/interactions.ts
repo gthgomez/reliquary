@@ -187,7 +187,7 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 		pages: () => [
 			"Tall grass means a fight. That's the old compact, gone feral.",
 			"Sigil stones bind. Common ones break often. Thorn ones less. Don't throw them at a full-health wyrm.",
-			"Know the signs: burn eats vigor each turn. Soak drinks mist. Daze makes one grip in four fumble. Bind roots the legs — the bound beast acts last, and cannot flee.",
+			"Know the signs: Burn lowers HP each turn. Soak drains Mana. Daze makes one grip in four fumble. Bind roots the legs — the bound beast acts last, and cannot flee.",
 		],
 	},
 	reedcutter: {

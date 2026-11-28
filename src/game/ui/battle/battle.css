@@ -186,6 +186,20 @@
   font-size: clamp(0.8rem, 1.05vw, 1.05rem);
   line-height: 1.15;
 }
+.battle-status-exp {
+  display: grid;
+  grid-template-columns: 2.2em minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  font-size: clamp(0.72rem, 0.95vw, 0.92rem);
+}
+.battle-bar-exp {
+  height: 7px;
+}
+.battle-bar-exp .battle-bar-fill {
+  background: linear-gradient(180deg, #edc578, #a98a55);
+  box-shadow: 0 0 7px rgba(237, 197, 120, 0.45);
+}
 .battle-stat-icon {
   display: grid;
   place-items: center;
@@ -273,6 +287,9 @@
   grid-template-columns: 54.2% minmax(0, 1fr);
   gap: 1.1%;
   min-height: 0;
+}
+.battle-dock-main.is-terminal {
+  grid-template-columns: minmax(0, 1fr);
 }
 .battle-command-panel,
 .battle-details-panel {
@@ -635,6 +652,8 @@
 }
 .cmd-party-meta {
   font-size: 0.74rem;
+  color: var(--bq-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- Footer ------------------------------------------------------------ */
@@ -682,6 +701,22 @@
   font-size: clamp(0.66rem, 0.82vw, 0.82rem);
   color: var(--bq-muted);
   white-space: nowrap;
+}
+.battle-speed-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.battle-speed-label {
+  color: var(--bq-muted);
+}
+.battle-speed-control select {
+  min-height: 32px;
+  border: 1px solid var(--bq-border-soft);
+  border-radius: 5px;
+  background: var(--bq-panel-strong);
+  color: var(--bq-ivory);
+  font: inherit;
 }
 .battle-footer-hints kbd {
   font-family: var(--font-sans);
@@ -763,6 +798,11 @@
   pointer-events: auto;
   z-index: 5;
 }
+/* The history sheet owns input while open; the command dock must not receive
+   pointer taps through the reading surface. */
+.battle-hud:has(#battle-recap-panel) .battle-controls {
+  pointer-events: none;
+}
 .battle-recap-head {
   display: flex;
   align-items: center;
@@ -790,6 +830,9 @@
 
 .battle-hud.is-touch .battle-recap-close {
   min-width: 44px;
+  min-height: 44px;
+}
+.battle-hud.is-touch .battle-speed-control select {
   min-height: 44px;
 }
 .battle-recap {
@@ -1042,6 +1085,11 @@
     gap: 3px;
     font-size: 0.68rem;
   }
+  .battle-status-exp {
+    grid-template-columns: 1.6em minmax(24px, 1fr) auto;
+    gap: 3px;
+    font-size: 0.62rem;
+  }
   .battle-stat-icon {
     width: 13px;
     height: 13px;
@@ -1190,6 +1238,13 @@
   }
   .battle-footer-hints {
     font-size: 0.6rem;
+  }
+  .battle-speed-label {
+    display: none;
+  }
+  .battle-speed-control select {
+    max-width: 4.5rem;
+    font-size: 0.64rem;
   }
   .battle-key-hints {
     display: none;

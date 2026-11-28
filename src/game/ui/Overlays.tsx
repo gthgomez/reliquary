@@ -10,7 +10,7 @@ import {
 } from "../content";
 import type { ReliquaryGame } from "../engine";
 import { ROOT_MENU, STARTER_PACT_REWARD } from "../engine";
-import type { Beast, DialogView, NamePromptView, Snapshot } from "../types";
+import type { DialogView, NamePromptView, Snapshot } from "../types";
 import { OverlayPanel } from "./OverlayPanel";
 import { DialogScene } from "./DialogScene";
 import { OfflineMenuStatus, TitleOfflineProgress } from "./AppStatus";
@@ -466,8 +466,8 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
   }
 
   if (snap.menu === "root") {
-    const totalSpecies = Object.keys(SPECIES).length;
-    const boundCount = Object.values(snap.caught).filter(Boolean).length;
+    const totalSpecies = Object.values(SPECIES).filter((sp) => sp.collection !== "legend").length;
+    const boundCount = Object.values(SPECIES).filter((sp) => sp.collection !== "legend" && Boolean(snap.caught[sp.id])).length;
     const itemCount = Object.values(snap.inventory).reduce((sum, q) => sum + (q > 0 ? q : 0), 0);
     const lead = snap.party[0];
     const leadStats = lead ? currentStats(lead) : null;
@@ -549,7 +549,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
         title={skill?.name ?? snap.learnMenu.skill}
         subtitle={`${beast?.nickname ?? "Your companion"} could learn ${
           skill ? `${skill.name} — ${skill.desc}` : snap.learnMenu.skill
-        }. Replacing a skill retires it for good.`}
+        }. Replacing a skill keeps it in the known skill library for later.`}
         onClose={() => game.cancel()}
       >
         <ul className="menu-list">
@@ -589,10 +589,10 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
       <OverlayPanel
         wide
         title="Party"
-        subtitle={`Lead walks first in battle. Practice costs ${PRACTICE_COST} cr and grants ${PRACTICE_LORE} lore (XP).`}
+        subtitle={`Lead walks first in battle. Training costs ${PRACTICE_COST} cr and grants ${PRACTICE_LORE} EXP.`}
         onClose={() => game.cancel()}
       >
-        <PartyPanel game={game} snap={snap} renderRename={(beast) => <RenameCreature game={game} beast={beast} />} />
+        <PartyPanel game={game} snap={snap} />
       </OverlayPanel>
     );
   }
@@ -610,14 +610,15 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
   }
   if (snap.menu === "reliquary") {
     const allSpecies = Object.values(SPECIES);
-    const boundCount = allSpecies.filter((sp) => Boolean(snap.caught[sp.id])).length;
-    const seenCount = allSpecies.filter((sp) => Boolean(snap.seen[sp.id]) || Boolean(snap.caught[sp.id])).length;
-    const progressPct = allSpecies.length ? Math.round((boundCount / allSpecies.length) * 100) : 0;
+    const collectionSpecies = allSpecies.filter((sp) => sp.collection !== "legend");
+    const boundCount = collectionSpecies.filter((sp) => Boolean(snap.caught[sp.id])).length;
+    const seenCount = collectionSpecies.filter((sp) => Boolean(snap.seen[sp.id]) || Boolean(snap.caught[sp.id])).length;
+    const progressPct = collectionSpecies.length ? Math.round((boundCount / collectionSpecies.length) * 100) : 0;
     return (
       <OverlayPanel
         wide
         title="Reliquary"
-        subtitle={`Bound ${boundCount}/${allSpecies.length} · Seen ${seenCount}/${allSpecies.length} (${progressPct}% complete)`}
+        subtitle={`Bound ${boundCount}/${collectionSpecies.length} · Seen ${seenCount}/${collectionSpecies.length} (${progressPct}% complete)`}
         onClose={() => {
           setBestiaryLink(null);
           game.cancel();
@@ -700,59 +701,6 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
     );
   }
   return null;
-}
-
-function RenameCreature({ game, beast }: { game: ReliquaryGame; beast: Beast }) {
-  const [name, setName] = useState(beast.nickname);
-  const [editing, setEditing] = useState(false);
-  useEffect(() => {
-    if (game.takeRenameSelection(beast.uid)) {
-      setName(beast.nickname);
-      setEditing(true);
-    }
-  }, [game.selectedUid, beast.uid, beast.nickname, game]);
-  if (!editing)
-    return (
-      <button
-        type="button"
-        className="btn-ghost"
-        onClick={() => {
-          setName(beast.nickname);
-          setEditing(true);
-        }}
-        aria-label={`Rename ${beast.nickname}`}
-      >
-        Rename
-      </button>
-    );
-  return (
-    <form
-      className="rename-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (name.trim()) {
-          game.renamePartyCreature(beast.uid, name);
-          setEditing(false);
-        }
-      }}
-    >
-      <label>
-        Creature name{" "}
-        <input
-          value={name}
-          maxLength={40}
-          autoFocus
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
-      <button type="submit" className="btn-ghost" disabled={!name.trim()}>
-        Save name
-      </button>
-      <button type="button" className="btn-ghost" onClick={() => setEditing(false)}>
-        Cancel
-      </button>
-    </form>
-  );
 }
 
 export function Meter({

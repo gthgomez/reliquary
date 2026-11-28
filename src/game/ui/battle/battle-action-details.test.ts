@@ -60,9 +60,15 @@ test("an unaffordable skill stays inspectable and explains the MP gap", () => {
 });
 
 test("damage previews describe the actual foe matchup without implying healing has a foe", () => {
-  assert.match(skillDetails("nip", 10, ["gale"]).description, /^Strong against this foe/);
-  assert.match(skillDetails("nip", 10, ["ember"]).description, /^Resisted by this foe/);
-  assert.match(skillDetails("nip", 10, ["gale", "ember"]).description, /^Resisted by this foe/);
+  const strong = skillDetails("nip", 10, ["gale"]);
+  const resisted = skillDetails("nip", 10, ["ember"]);
+  const mixed = skillDetails("nip", 10, ["gale", "ember"]);
+  assert.match(strong.description, /^Strong against this foe/);
+  assert.match(resisted.description, /^Resisted by this foe/);
+  assert.match(mixed.description, /^Resisted by this foe/);
+  assert.deepEqual(strong.meta.find((entry) => entry.label === "Matchup"), { label: "Matchup", value: "Strong ×1.75" });
+  assert.deepEqual(resisted.meta.find((entry) => entry.label === "Matchup"), { label: "Matchup", value: "Resisted ×0.50" });
+  assert.deepEqual(mixed.meta.find((entry) => entry.label === "Matchup"), { label: "Matchup", value: "Resisted ×0.88" });
   assert.doesNotMatch(skillDetails("mossmend", 10, ["tide"]).description, /this foe/);
 });
 

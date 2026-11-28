@@ -140,17 +140,40 @@ test("practice trains a capable party creature and charges only on success", asy
   });
 });
 
-test("multiple evolutions in one award record every form in the Reliquary", async () => {
+test("independent accepted and applied evolution states survive a reload without duplicate rewards", async () => {
   await withGame((game) => {
-    const beast = makeBeast("emberkit", 5);
-    (game as unknown as { grantXp(target: typeof beast, xp: number): void }).grantXp(
-      beast,
-      1_000_000,
-    );
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    game.mode = "world";
+    const beast = makeBeast("emberkit", 40);
+    game.party = [beast, makeBeast("gutterrat", 12)];
+    game.requestEvolution(beast.uid);
+    assert.equal(loadSave()?.party[0]?.speciesId, "emberkit");
+    assert.equal(loadSave()?.evolutionPresentation?.phase, "accepted");
+    game.mode = "title";
+    game.continueGame();
+    game.commitEvolution();
+    assert.equal(game.party[0]?.speciesId, "pyrefox");
     assert.equal(game.caught.pyrefox, true);
+    assert.equal(game.caught.crownwyrm, undefined);
+    assert.equal(loadSave()?.evolutionPresentation?.phase, "applied");
+    game.mode = "title";
+    game.continueGame();
+    game.commitEvolution();
+    assert.equal(game.records.pyrefox?.boundCount, 1);
+    game.dismissEvolutionNotice();
+    game.requestEvolution(beast.uid);
+    game.commitEvolution();
+    game.dismissEvolutionNotice();
+    game.requestEvolution(game.party[1]!.uid);
+    game.commitEvolution();
     assert.equal(game.caught.crownwyrm, true);
-    assert.equal(game.seen.pyrefox, true);
-    assert.equal(game.seen.crownwyrm, true);
+    assert.equal(game.caught.gravegnaw, true);
+    assert.equal(game.party[0]?.uid, beast.uid);
+    assert.equal(game.party[0]?.level, 40);
   });
 });
 
@@ -407,7 +430,7 @@ test("failed binding remains visible alongside the foe's response", async () => 
     window.__controlsTest!.startWild!();
     (game as unknown as { tryCatch(item: string): void }).tryCatch("common_sigil");
     for (let ts = 100; ts <= 3000; ts += 100) frame(ts);
-    assert.match(game.battle!.log.join(" "), /breaks the sigil/);
+    assert.match(game.battle!.log.join(" "), /broke the sigil/);
   });
 });
 
@@ -1523,7 +1546,7 @@ test("wild capture naming flow: capture offer, nickname submit, and cancel to ke
   });
 });
 
-test("switching in battle shares participation lore without reviving fainted members and records bind lore", async () => {
+test("switching in battle shares participation EXP without reviving fainted members", async () => {
   await withGame((game) => {
     game.mode = "world";
     const lead = makeBeast("emberkit", 5);
@@ -1543,23 +1566,82 @@ test("switching in battle shares participation lore without reviving fainted mem
 
     game.battle!.foes[0]!.hp = 0;
     (game as unknown as { foeDown(): void }).foeDown();
-    assert.ok(reserve.exp > 0, "active finisher earned full lore");
+    assert.ok(reserve.exp > 0, "active finisher earned the largest EXP share");
     assert.ok(lead.exp > 0 && lead.exp < reserve.exp, "co-participant earned half share");
     assert.equal(fainted.hp, 0);
     assert.equal(fainted.exp, 0);
-    assert.ok(game.battle!.recap.some((line) => line.includes("gains") && line.includes("lore")));
+    assert.ok(game.battle!.recap.some((line) => line.includes("gained") && line.includes("EXP")));
 
-    // 2. Granting XP that simultaneously teaches a skill and evolves merges toast notices instead of dropping skills.
-    const almostEvo = makeBeast("emberkit", 13);
-    game.party = [almostEvo];
-    const grantXp = (b: Beast, xp: number) => (game as unknown as { grantXp(b: Beast, xp: number): string[] }).grantXp(b, xp);
-    almostEvo.exp = 0;
-    const needed = 1000;
-    grantXp(almostEvo, needed);
-    assert.equal(almostEvo.speciesId, "pyrefox");
-    assert.ok(
-      game.toast?.includes("remembers") && game.toast?.includes("becomes"),
-      `merged toast: ${game.toast}`,
-    );
+    assert.equal(game.battle!.reward?.experience.length, 2);
+  });
+});
+
+test("settlement saves EXP and rewards before Continue and retries without duplicating them", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    let fail = false;
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (fail) throw new Error("quota");
+        storage.set(key, value);
+      },
+    });
+    game.mode = "world";
+    game.party = [makeBeast("gutterrat", 11)];
+    game.party[0]!.exp = 390;
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", 3);
+    game.battle!.foes[0]!.hp = 1;
+    fail = true;
+    game.chooseBattleCommand("Strike");
+    assert.equal(game.getSnapshot().progressionSaved, false);
+    assert.equal(loadSave()?.party[0]?.level, 11);
+    const settledGold = game.gold;
+    const settledExp = game.party[0]!.exp;
+    assert.equal(game.party[0]!.level, 12);
+    assert.equal(game.party[0]!.speciesId, "gutterrat");
+    const history = game.battle!.history!;
+    assert.ok(history.some((line) => /^Your Gutterrat used Strike/.test(line)));
+    assert.ok(history.some((line) => /^Wild Gutterrat took 1 damage/.test(line)));
+    fail = false;
+    game.retryProgressionSave();
+    assert.equal(loadSave()?.gold, settledGold);
+    assert.equal(loadSave()?.party[0]?.exp, settledExp);
+    assert.equal(loadSave()?.progressionReward?.outcome, "victory");
+    game.confirm();
+    assert.equal(game.gold, settledGold);
+    assert.equal(game.party[0]!.exp, settledExp);
+    assert.equal(loadSave()?.progressionReward, undefined);
+  });
+});
+
+test("an interrupted multi-opponent battle rolls back earlier knockouts without paying victory EXP", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    game.mode = "world";
+    const lead = makeBeast("emberkit", 10);
+    game.party = [lead];
+    (game as unknown as { beginWarden(foes: { speciesId: string; level: number }[]): void }).beginWarden([
+      { speciesId: "gutterrat", level: 3 },
+      { speciesId: "gutterrat", level: 4 },
+    ]);
+    const checkpoint = storage.get(SAVE_KEY);
+    game.battle!.foes[0]!.hp = 1;
+    game.chooseBattleCommand("Strike");
+    assert.equal(game.battle!.foeIndex, 1);
+    assert.equal(lead.exp, 0);
+    assert.equal(game.battle!.reward, undefined);
+    assert.equal(storage.get(SAVE_KEY), checkpoint);
+    lead.hp = 1;
+    game.battle!.foes[1]!.level = 40;
+    game.chooseBattleCommand("Strike");
+    assert.equal(game.battle!.phase, "lose");
+    assert.equal(lead.exp, 0);
+    assert.equal(game.flags.trial, undefined);
+    assert.equal(loadSave()?.progressionReward, undefined);
   });
 });

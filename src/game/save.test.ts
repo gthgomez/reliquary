@@ -63,6 +63,12 @@ function validSave(): GameSave {
   };
 }
 
+function legacyV1() {
+  const { worldRevision: _revision, ...save } = validSave();
+  const { knownSkills: _skills, nicknameCustomized: _name, ...beast } = save.party[0]!;
+  return { ...save, version: 1, party: [beast] };
+}
+
 test("a revision-one save underneath the new village tree is safely relocated", () => {
   const tree = MAPS.elderhall.objects.find((object) => object.id === "green_tree");
   assert.ok(tree);
@@ -99,8 +105,7 @@ test("malformed JSON and corrupt nested data are rejected", () => {
 });
 
 test("legacy v1 saves migrate without defaulting corrupt missing fields", () => {
-  const { worldRevision: _w, ...base } = validSave();
-  const legacy = { ...base, version: 1 };
+  const legacy = legacyV1();
   assert.equal(parseSave(JSON.stringify(legacy))?.version, SAVE_VERSION);
   const missing = { ...legacy } as Partial<GameSave>;
   delete missing.party;
@@ -136,8 +141,7 @@ test("export text is a save the game can read back, and bad state exports nothin
   const offMap = validSave();
   offMap.x = 9_999;
   assert.equal(serializeSave(offMap), null);
-  const { worldRevision: _wr, ...v1Body } = validSave();
-  assert.equal(parseSave(JSON.stringify({ ...v1Body, version: 1 }))?.version, SAVE_VERSION);
+  assert.equal(parseSave(JSON.stringify(legacyV1()))?.version, SAVE_VERSION);
 });
 
 test("a corrupt primary never overwrites the only good backup when the new primary write fails", () => {
@@ -166,8 +170,7 @@ test("a corrupt primary is not validated for backup rotation", () => {
 
 test("loadSave falls back to legacy slots and survives read failures", () => {
   const store = new MemoryStorage();
-  const legacy = { ...validSave(), version: 1 } as GameSave;
-  delete (legacy as { worldRevision?: number }).worldRevision;
+  const legacy = legacyV1();
   store.data.set(LEGACY_SAVE_KEY, JSON.stringify(legacy));
   assert.equal(loadSave(store)?.playerName, "Rowan");
   store.data.delete(LEGACY_SAVE_KEY);
@@ -191,8 +194,7 @@ test("duplicate creature IDs and unknown content fail semantic validation", () =
 
 test("legacy keys are removed only after a validated new save is durable", () => {
   const store = new MemoryStorage();
-  const legacy = { ...validSave(), version: 1 } as GameSave;
-  delete (legacy as { worldRevision?: number }).worldRevision;
+  const legacy = legacyV1();
   store.data.set(LEGACY_SAVE_KEY, JSON.stringify(legacy));
   store.failOn = SAVE_KEY;
   assert.equal(writeSave(validSave(), store), false);
