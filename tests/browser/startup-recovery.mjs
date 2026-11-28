@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { makeBeast } from "../../src/game/content.ts";
 import { startStaticServer, withBrowser } from "./helpers.mjs";
 
 const bed = "/game/props/bed.png";
@@ -162,3 +163,96 @@ try {
   transition.server.close();
 }
 console.log("[startup-recovery] verified scene prefetch promotion, cancellation and retained canvas");
+
+const delayedResponse = Promise.withResolvers();
+const decoding = await startStaticServer(0, {
+  beforeResponse(path) {
+    if (path === room || path === bed) return delayedResponse.promise;
+  },
+});
+try {
+  await withBrowser(async (page, context) => {
+    await page.addInitScript((bedPath) => {
+      const bedSources = new Set();
+      const bedBlobs = new WeakSet();
+      const blob = Response.prototype.blob;
+      const decode = HTMLImageElement.prototype.decode;
+      const objectUrl = URL.createObjectURL;
+      Response.prototype.blob = async function () {
+        const result = await blob.call(this);
+        if (this.url && new URL(this.url).pathname === bedPath) bedBlobs.add(result);
+        return result;
+      };
+      URL.createObjectURL = function (value) {
+        const url = objectUrl.call(this, value);
+        if (bedBlobs.has(value)) bedSources.add(url);
+        return url;
+      };
+      HTMLImageElement.prototype.decode = async function () {
+        await decode.call(this);
+        if (bedSources.delete(this.src)) await new Promise((resolve) => { window.releaseBedDecode = resolve; });
+      };
+    }, bed);
+    const pending = [room, bed].map((path) => page.waitForRequest((request) => new URL(request.url()).pathname === path));
+    await page.goto(decoding.baseUrl, { waitUntil: "domcontentloaded" });
+    await Promise.all(pending);
+    assert.equal(await startButton(page).isEnabled(), false, "multiple outstanding scene requests hold Start");
+    const session = await context.newCDPSession(page);
+    await session.send("Page.setWebLifecycleState", { state: "frozen" });
+    delayedResponse.resolve();
+    await session.send("Page.setWebLifecycleState", { state: "active" });
+    await page.waitForFunction(() => typeof window.releaseBedDecode === "function");
+    assert.equal(await startButton(page).isEnabled(), false, "the pending decode still holds Start after restoration");
+    await page.evaluate(() => window.releaseBedDecode());
+    await start(page);
+  });
+} finally {
+  delayedResponse.resolve();
+  decoding.server.close();
+}
+
+const briarBackdrop = "/game/bg/bg_briar_road.webp";
+const backdrop = Promise.withResolvers();
+let backdropRequests = 0;
+const encounter = await startStaticServer(0, {
+  beforeResponse(path) {
+    if (path === briarBackdrop) {
+      backdropRequests++;
+      return backdrop.promise;
+    }
+  },
+});
+try {
+  await withBrowser(async (page) => {
+    await page.addInitScript((save) => {
+      localStorage.setItem("reliquary.save.v3", JSON.stringify(save));
+      Math.random = () => .02;
+    }, {
+      ...saved, mapId: "briar_road", x: 8, y: 21, dir: 1,
+      party: [makeBeast("emberkit", 5, { random: () => .5 })], flags: { starter: true },
+    });
+    await page.goto(encounter.baseUrl, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("[data-world-map=briar_road]").waitFor();
+    const strike = page.getByRole("button", { name: /^Strike/ });
+    await page.keyboard.down("ArrowLeft");
+    try {
+      await page.getByText("Preparing the encounter…", { exact: true }).waitFor();
+      assert.equal(await strike.count(), 0, "combat remains gated while its backdrop is unavailable");
+      assert.equal(await page.locator("[data-world-map=briar_road]").count(), 1);
+      backdrop.resolve();
+      await strike.waitFor();
+    } finally {
+      await page.keyboard.up("ArrowLeft");
+    }
+    assert.equal(backdropRequests, 1, "the encounter reuses its ongoing backdrop prefetch");
+    const foe = page.locator(".battler.foe [role=meter]").first();
+    const health = Number(await foe.getAttribute("aria-valuenow"));
+    await strike.click();
+    await page.waitForFunction((before) => Number(document.querySelector(".battler.foe [role=meter]")?.getAttribute("aria-valuenow")) < before, health);
+  });
+} finally {
+  backdrop.resolve();
+  encounter.server.close();
+}
+console.log("[startup-recovery] verified decode readiness after resume and a real encounter with held regional artwork");
