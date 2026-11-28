@@ -582,9 +582,9 @@ export function CompanionDetailOverlay({
         <button
           type="button"
           className="btn-primary rq-evolution-ready rq-detail-evolution"
-                    onClick={() => game.requestEvolution(beast.uid)}
+          onClick={() => game.requestEvolution(beast.uid)}
         >
-          Evolve to {evolution.name}
+          {snap.seen[evolution.id] || snap.caught[evolution.id] ? `Evolve to ${evolution.name}` : "Evolve now"}
         </button>
       ) : null}
       <ul className="menu-list">
