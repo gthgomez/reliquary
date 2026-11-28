@@ -159,3 +159,24 @@ CI exercised same-origin upgrade, rollback, and recovery. The current
 
 [r5-ci]: https://github.com/gthgomez/reliquary/actions/runs/46127360813
 [r2-deployment]: https://vercel.com/jonathan-gomez-aguilars-projects/reliquary/MVLozq4A4PnNbJM6LqS9FAwBdrw3
+
+### Progressive loading release record
+
+The performance campaign retains the approved revision 5 map and original
+candidate environment and portrait bytes. The three world, environment
+manifest, and portrait digests match the November 28 approval exactly. The
+derived title and encounter backgrounds were reviewed in browser-sized
+portrait and desktop comparisons. The recipe preserves the original JPEGs and
+does not change creature, portrait, terrain or collision assets.
+
+The renewed artifact approval is bound to implementation commit
+`20ece83f20418a5a076ac79674aa760f0d915d88` and to the exact probe-free
+artifact digest
+`63e6b56a0aca1581e5ca4e584921ea2726516f5169220d33ce776f278a7dfc6f`.
+This qualification uses mobile Chromium emulation under the delegated release
+procedure. The campaign includes production-browser checks, offline save
+migration and exact-byte recovery. [Qualification](STARTUP_PERFORMANCE.md)
+
+Stage the production deployment without assigning production domains.
+Verify the exact revision and artifact through the production build gate and
+wait for Linux and Windows CI before promoting the staged deployment.
