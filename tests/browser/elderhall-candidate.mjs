@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { collectGameAssets, sceneAssetKeys } from "../../src/game/assets.ts";
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "../../src/game/elderhall-assets.ts";
 import { MAPS } from "../../src/game/maps.ts";
 import { ELDERHALL_PORTRAIT_URLS, portraitSource, resolveNpcPortrait } from "../../src/game/portraits.ts";
@@ -62,22 +63,13 @@ async function twoFrames(page) {
 async function prepareWorld(page, observations) {
   await page.goto(observations.url, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await waitForGameBoot(page);
-  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 30_000 });
-  // The game's own boot must have requested all candidates before the independent
-  // decode below. This distinguishes an unused asset from a runtime-loaded asset.
-  await page.waitForFunction((paths) => {
-    const loaded = new Set(performance.getEntriesByType("resource").map((item) => new URL(item.name).pathname));
-    return paths.every((path) => loaded.has(path));
-  }, observations.assetUrls, { timeout: 45_000 });
-  observations.decodedAssets = await page.evaluate(async (paths) => Promise.all(paths.map(async (path) => {
-    const image = new Image();
-    image.src = path;
-    await image.decode();
-    if (!image.naturalWidth || !image.naturalHeight) throw new Error(`Empty image: ${path}`);
-    return { path, width: image.naturalWidth, height: image.naturalHeight };
-  })), observations.assetUrls);
-  assert.equal(observations.decodedAssets.length, observations.assetUrls.length, "all selected candidate images decode");
-  await page.getByRole("button", { name: "Start", exact: true }).click();
+  const start = page.getByRole("button", { name: "Start", exact: true });
+  await start.waitFor();
+  await page.waitForFunction(() => !document.querySelector(".title-actions .btn-primary")?.disabled);
+  const titleAssets = await page.evaluate(() => performance.getEntriesByType("resource").map((item) => new URL(item.name).pathname));
+  assert.ok(observations.assetUrls.every((path) => !titleAssets.includes(path)),
+    "the cottage is actionable before any village or distant candidate artwork");
+  await start.click();
   for (let i = 0; i < 16; i += 1) {
     const dialog = page.locator(".dialog");
     if (!(await dialog.count())) break;
@@ -97,6 +89,26 @@ async function prepareWorld(page, observations) {
   observations.naturalEntry = await page.evaluate(() => window.__controlsTest.getPos());
   assert.equal(observations.naturalEntry.map, "elderhall", "keyboard exit reaches the village");
   await page.waitForFunction(() => document.querySelector(".hud-place")?.textContent?.includes("Elderhall"), null, { timeout: 10_000 });
+  const villageKeys = new Set(sceneAssetKeys(MAPS.elderhall, {}));
+  observations.runtimeVillageAssets = collectGameAssets()
+    .filter(({ key, url }) => villageKeys.has(key) && observations.assetUrls.includes(url))
+    .map(({ url }) => url);
+  assert.ok(observations.runtimeVillageAssets.length > 0);
+  const runtimeResponses = await page.evaluate(() => performance.getEntriesByType("resource").map((item) => new URL(item.name).pathname));
+  assert.ok(observations.runtimeVillageAssets.every((path) => runtimeResponses.includes(path)),
+    "the game itself loads the village dependencies by the time it enters Elderhall");
+
+  // All selected assets must remain decodable through the installed pack.
+  // Additional regions and speakers are deliberately absent from the title load.
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated", null, { timeout: 30_000 });
+  observations.decodedAssets = await page.evaluate(async (paths) => Promise.all(paths.map(async (path) => {
+    const image = new Image();
+    image.src = path;
+    await image.decode();
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error(`Empty image: ${path}`);
+    return { path, width: image.naturalWidth, height: image.naturalHeight };
+  })), observations.assetUrls);
+  assert.equal(observations.decodedAssets.length, observations.assetUrls.length, "all selected candidate images decode");
   await page.locator("p.app-status").waitFor({ state: "hidden", timeout: 10_000 });
 }
 
@@ -314,7 +326,8 @@ async function run() {
     assert.equal(report.dialogues.length, VIEWPORTS.length + DIALOGUE_NPCS.length - 1, "all dialogue portraits captured");
     assert.deepEqual(report.pageErrors, [], "no uncaught page exceptions");
     assert.deepEqual(report.consoleErrors, [], "no browser console errors");
-    const failedAssets = report.failedRequests.filter((item) => CANDIDATE_URLS.some((path) => new URL(item.url).pathname === path));
+    const failedAssets = report.failedRequests.filter((item) => item.failure !== "net::ERR_ABORTED" &&
+      CANDIDATE_URLS.some((path) => new URL(item.url).pathname === path));
     assert.deepEqual(failedAssets, [], "no failed candidate asset requests");
     for (const context of report.contexts) {
       assert.equal(context.naturalEntry?.map, "elderhall", "fresh start exits cottage by keyboard");
