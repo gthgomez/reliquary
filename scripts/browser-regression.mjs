@@ -56,8 +56,10 @@ if (serveOnly) {
 
   console.log("[browser] building client with browser-test probes");
   run(process.execPath, [join(root, "scripts/build-web-test.mjs")]);
+  const gameWorldFlag = existsSync(join(staticDir, "game/elderhall/manifest.json")) ? "1" : "0";
   console.log("[browser] building dedicated AGES preview bundle");
-  run(process.execPath, [join(root, "scripts/build-ages-preview.mjs")]);
+  const agesPreviewEnv = { ...process.env, VITE_ELDERHALL_CANDIDATE: "0" };
+  run(process.execPath, [join(root, "scripts/build-ages-preview.mjs")], agesPreviewEnv);
 
   const gameShell = join(staticDir, "public-game.html");
   const indexShell = join(staticDir, "index.html");
@@ -130,7 +132,9 @@ if (serveOnly) {
 
   for (const file of files) {
     console.log(`[browser] running ${file}`);
-    run(process.execPath, [join(root, "tests/browser", file)]);
+    const env = file.startsWith("ages-") ? agesPreviewEnv
+      : { ...process.env, VITE_ELDERHALL_CANDIDATE: gameWorldFlag };
+    run(process.execPath, [join(root, "tests/browser", file)], env);
   }
   if (renderOverlap && existsSync(join(root, "scripts/battle-sprite-overlap.mjs"))) {
     console.log("[browser] running battle-sprite-overlap.mjs (renderer integration)");
