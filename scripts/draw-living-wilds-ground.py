@@ -200,6 +200,9 @@ def crown_landmarks(img):
                         (117, 119, 13, 6), (104, 119, 7, 4), (151, 107, 8, 5),
                         (37, 66, 11, 5), (60, 74, 10, 5), (239, 66, 8, 4)]:
         pebble(pen, x, y, w, h, moss=True)
+    # Sedge grows beside the last slab on the encounter tile returned to
+    # by the Meridian stairs.
+    tuft(pen, 249, 189, 4, ("#3d573c", "#677c48", "#82945a"), 1)
     palette = ("#435a41", "#718454", "#a1ab6d")
     for x, y, size in [(48, 64, 5), (41, 70, 6), (109, 114, 6), (136, 119, 6), (146, 113, 5),
                        (160, 106, 4), (236, 67, 5), (257, 64, 5), (265, 68, 4), (174, 33, 5),
