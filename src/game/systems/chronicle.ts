@@ -135,7 +135,12 @@ export function reduceChronicle(state: ChronicleState, event: ChronicleEvent): C
         event.type === "discovery" ? `discovery:${event.locationId ?? "unknown"}:${event.discoveryId ?? "unknown"}` :
         event.type === "interaction" ? `interaction:${event.locationId ?? "unknown"}:${event.npcId ?? "unknown"}` :
         event.type === "statusTaken" ? `statusTaken:${event.statusId ?? "unknown"}` : event.type;
-      return { ...state, counters: { ...state.counters, [key]: addCount(state.counters[key] ?? 0, amount) } };
+      const counters = { ...state.counters, [key]: addCount(state.counters[key] ?? 0, amount) };
+      if (event.type === "statusTaken" && event.lineageId && isRoot(event.lineageId) && event.statusId) {
+        const scoped = `statusTaken:${event.lineageId}:${event.statusId}`;
+        counters[scoped] = addCount(counters[scoped] ?? 0, amount);
+      }
+      return { ...state, counters };
     }
   }
 }
@@ -185,8 +190,11 @@ export function getNextMovementThreshold(state: ChronicleState): number { return
 export function getLineageCompanionBonus(state: ChronicleState, lineageId: string): number {
   return Math.min(Number.MAX_SAFE_INTEGER, state.lineages[lineageId]?.defeats ?? 0) * 0.001;
 }
-export function getAdverseStatusDuration(state: ChronicleState, status: StatusId): number {
-  const exposures = state.counters[`statusTaken:${status}`] ?? 0;
+/** Resistance belongs to the actual source lineage. Historical aggregate
+ * observations lack attribution and must not grant global immunity. */
+export function getAdverseStatusDuration(state: ChronicleState, status: StatusId, sourceLineageId?: string): number {
+  if (!sourceLineageId || !isRoot(sourceLineageId)) return 3;
+  const exposures = state.counters[`statusTaken:${sourceLineageId}:${status}`] ?? 0;
   return exposures >= 100 ? 0 : exposures >= 50 ? 1 : exposures >= 25 ? 2 : 3;
 }
 function hasSilentWatch(state: ChronicleState): boolean {
@@ -202,13 +210,15 @@ export function getLineageEscapeBonus(state: ChronicleState, lineageId: string):
   const escapes = state.lineages[lineageId]?.escapes ?? 0;
   return escapes * .002 + (state.lineages[lineageId]?.sightings ?? 0) * .0005;
 }
-/** Buying discounts stop at 20% while resale rewards increase with earned merchant rank. */
+/** Unbounded merchant/item expertise maps to positive purchase multipliers
+ * and increasing resale multipliers. Currency granularity is handled by quotes. */
 export function getMerchantPriceMultiplier(state: ChronicleState, merchantId: string, itemId: string, side: "buy" | "sell"): number {
   const n = state.merchants[merchantId] ?? 0;
   const rank = Math.floor(n / 50);
   const itemTrades = state.merchantItems[`${merchantId}:${itemId}:${side === "buy" ? "purchase" : "sale"}`] ?? 0;
   const itemRank = Math.floor(itemTrades / 100);
-  return side === "buy" ? Math.max(.8, 1 - .01 * Math.min(rank, 10) - .005 * Math.min(itemRank, 10)) : 1 + .01 * rank + .005 * itemRank;
+  const expertise = .01 * rank + .005 * itemRank;
+  return side === "buy" ? 1 / (1 + expertise) : 1 + expertise;
 }
 export function getChronicleAnalytics(state: ChronicleState) {
   return { lineageCount: Object.keys(state.lineages).length, ...state.totals, activities: { ...state.counters } };

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { assertElderhallArtifact } from "./elderhall-release.mjs";
+import { assertElderhallArtifact, elderhallArtifactDigest } from "./elderhall-release.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -127,6 +127,7 @@ test("production rebuild honors the release record and rejects incomplete Elderh
   const candidate = build({ VERCEL_ENV: "preview", RELIQUARY_ELDERHALL_CANDIDATE: "1" });
   assert.equal(candidate.status, 0, `${candidate.stdout}\n${candidate.stderr}`);
   const before = bundlePath();
+  const candidateDigest = elderhallArtifactDigest(staticDir);
   const candidateMap = JSON.parse(readFileSync(`${before}.map`, "utf8"));
   assert.ok(candidateMap.sources.some((name) => name.endsWith("/maps/elderhall-candidate.ts")), "candidate build contains its map implementation");
   assert.ok(existsSync(join(staticDir, "game/elderhall/assets/elderhall.well-reference.png")), "candidate contains review artwork");
@@ -153,9 +154,15 @@ test("production rebuild honors the release record and rejects incomplete Elderh
 
   // The release record wins over an accidentally inherited preview override.
   const production = build({ VERCEL_ENV: "production", RELIQUARY_ELDERHALL_CANDIDATE: "1" });
+  const release = JSON.parse(readFileSync(join(root, "scripts/elderhall-release.json"), "utf8"));
+  if (release.revision === 5 && candidateDigest !== release.approval.artifactSha256) {
+    // A PR may build a new review artifact, but cannot silently promote it.
+    assert.equal(production.status, 1, `${production.stdout}\n${production.stderr}`);
+    assert.match(production.stderr, /Elderhall runtime artifact differs from the accepted build/);
+    return;
+  }
   assert.equal(production.status, 0, `${production.stdout}\n${production.stderr}`);
   const after = bundlePath();
-  const release = JSON.parse(readFileSync(join(root, "scripts/elderhall-release.json"), "utf8"));
   assertElderhallArtifact(staticDir, release.revision, sourcePack);
   if (before !== after) assert.equal(existsSync(before), false, "old candidate bundle was removed");
 });

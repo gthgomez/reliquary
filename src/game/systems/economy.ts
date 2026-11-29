@@ -1,4 +1,3 @@
-import { SHOP_STOCK } from "../content.ts";
 import type { ItemDef } from "../types.ts";
 
 export type EconomyResult = {
@@ -18,12 +17,10 @@ export function quoteTrade(item: ItemDef, side: TradeQuote["side"], multiplier =
   const base = side === "buy" ? item.price : Math.floor(item.price / 2);
   const safeMultiplier = Number.isFinite(multiplier) && multiplier >= 0 ? multiplier : 1;
   const raw = Math.min(Number.MAX_SAFE_INTEGER, Math.floor(base * safeMultiplier));
-  // Stocked goods retain a spread across shops. Loot unavailable from shops
-  // has no such restriction and can earn increasingly large trade premiums.
-  const buyFloor = Math.max(1, Math.ceil(item.price * 0.75));
-  const price = side === "buy"
-    ? Math.min(base, Math.max(buyFloor, raw))
-    : SHOP_STOCK.includes(item.id) ? Math.min(buyFloor - 1, raw) : raw;
+  // Preserve a positive Crown price for paid goods. Exceptional earned
+  // expertise may make real trades profitable; no fabricated refunds or
+  // zero-cost purchase loop. Settlement below rejects unsafe integer totals.
+  const price = side === "buy" ? Math.min(base, Math.max(1, raw)) : raw;
   return { itemId: item.id, side, base, price };
 }
 

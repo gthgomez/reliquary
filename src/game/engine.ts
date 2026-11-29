@@ -2183,7 +2183,8 @@ export class ReliquaryGame {
 			this.recordChronicle({ type: "healing", committed: true, amount: event.amount });
 		} else if (event.kind === "status" && event.target.side === "player" && event.changed !== "expired" &&
 			event.status !== "ward" && event.status !== "bless") {
-			this.recordChronicle({ type: "statusTaken", committed: true, statusId: event.status });
+			this.recordChronicle({ type: "statusTaken", committed: true, statusId: event.status,
+				lineageId: event.source?.side === "foe" ? getRootLineageId(event.source.speciesId) : undefined });
 		}
 		const message = combatEventMessage(event);
 		if (message) this.logBattle(message);
@@ -2451,8 +2452,10 @@ export class ReliquaryGame {
 		}
 		const event = events[0]!;
 		const incomingAdverseStatus = foeSide && atk !== def && "status" in event &&
+			!(event.kind === "status-only" && event.side === "attacker") &&
 			event.status !== "ward" && event.status !== "bless" ? event.status : null;
-		const statusTurns = incomingAdverseStatus ? getAdverseStatusDuration(this.chronicle, incomingAdverseStatus) : 3;
+		const statusTurns = incomingAdverseStatus
+			? getAdverseStatusDuration(this.chronicle, incomingAdverseStatus, getRootLineageId(atk.speciesId)) : 3;
 		applySkillEvents(atk, def, skill, events, statusTurns);
 		this.addCombatEvent({ kind: "action", actor, action: skill.name });
 		if (event.kind === "miss") this.addCombatEvent({ kind: "miss", actor });
@@ -2467,7 +2470,7 @@ export class ReliquaryGame {
 				const self = event.kind === "status-only" && event.side === "attacker";
 				const previous = self ? attackerStatus : previousStatus;
 				this.addCombatEvent({
-					kind: "status", target: self ? actor : target, status: event.status,
+					kind: "status", target: self ? actor : target, source: actor, status: event.status,
 					turns: (self ? atk : def).statusTurns, changed: previous ? "changed" : "applied",
 				});
 			}

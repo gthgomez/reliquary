@@ -57,8 +57,7 @@ export function ChroniclePanel({ state, onStateChange }: {
         <p>{count(getNextMovementThreshold(state) - steps)} steps to the next pace increase</p>
         <dl>
           {adverseStatuses.filter((status) => state.counters[`statusTaken:${status}`]).map((status) => {
-            const duration = getAdverseStatusDuration(state, status);
-            return <div key={status}><dt>{STATUS_NAMES[status]}</dt><dd>{duration ? `${duration} turns` : "Immune"}</dd></div>;
+            return <div key={status}><dt>{STATUS_NAMES[status]} exposures</dt><dd>{count(state.counters[`statusTaken:${status}`])}</dd></div>;
           })}
           {Object.entries(state.counters).filter(([key]) => key.startsWith("skillUse:"))
             .sort((first, second) => second[1] - first[1]).slice(0, 3).map(([key, value]) => {
@@ -99,6 +98,10 @@ export function ChroniclePanel({ state, onStateChange }: {
                     {companion ? <span>+{percent(companion)} attributes for your companions of this lineage</span> : null}
                     {binding ? <span>Up to +{percent(Math.min(1, binding))} binding chance</span> : null}
                     {escape ? <span>Up to +{percent(Math.min(1, escape))} escape chance</span> : null}
+                    {adverseStatuses.filter((status) => state.counters[`statusTaken:${id}:${status}`]).map((status) => {
+                      const duration = getAdverseStatusDuration(state, status, id);
+                      return <span key={status}>{STATUS_NAMES[status]} from this lineage: {duration ? `${duration} turns` : "Immune"}</span>;
+                    })}
                     <span>{count(next - record.defeats)} defeats to the next damage bonus</span>
                   </div>
                 </li>

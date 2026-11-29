@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createChronicleState, getAvailableChronicleTitles, getChronicleAchievements, getLineageDamageBonus, getLineageDamageMultiplier, getLineageCompanionBonus, getLineageCaptureBonus, getMerchantPriceMultiplier, getMovementMultiplier, getNextLineageDamageThreshold, getNextMovementThreshold, getRootLineageId, isChronicleState, migrateChronicleState, reduceChronicle, selectChronicleTitle } from "./chronicle.ts";
+import { createChronicleState, getAdverseStatusDuration, getAvailableChronicleTitles, getChronicleAchievements, getLineageDamageBonus, getLineageDamageMultiplier, getLineageCompanionBonus, getLineageCaptureBonus, getMerchantPriceMultiplier, getMovementMultiplier, getNextLineageDamageThreshold, getNextMovementThreshold, getRootLineageId, isChronicleState, migrateChronicleState, reduceChronicle, selectChronicleTitle } from "./chronicle.ts";
 
 test("committed defeats earn permanent lineage thresholds, including large increments", () => {
   const base = createChronicleState();
@@ -84,4 +84,28 @@ test("a secret combination grants its permanent effect independently of the disp
   assert.ok(getChronicleAchievements(state).some((achievement) => achievement.id === "silent-watch" && achievement.secret));
   const displayed = selectChronicleTitle(state, "A Silent Watch");
   assert.equal(getLineageCaptureBonus(displayed, "hollowowl"), getLineageCaptureBonus(state, "hollowowl"));
+});
+
+test("status mastery is source-specific and unattributed history grants no global immunity", () => {
+  const legacy = { ...createChronicleState(), counters: { "statusTaken:burn": 100 } };
+  assert.equal(getAdverseStatusDuration(legacy, "burn", "emberkit"), 3);
+  let state = reduceChronicle(legacy, { type: "statusTaken", statusId: "burn", lineageId: "emberkit", amount: 25, committed: true });
+  assert.equal(getAdverseStatusDuration(state, "burn", "emberkit"), 2);
+  assert.equal(getAdverseStatusDuration(state, "burn", "gutterrat"), 3);
+  state = reduceChronicle(state, { type: "statusTaken", statusId: "burn", lineageId: "emberkit", amount: 75, committed: true });
+  assert.equal(getAdverseStatusDuration(state, "burn", "emberkit"), 0);
+  assert.equal(getAdverseStatusDuration(state, "burn", "gutterrat"), 3);
+  assert.equal(getAdverseStatusDuration(state, "bind", "emberkit"), 3);
+  assert.equal(getAdverseStatusDuration(state, "burn"), 3);
+  assert.equal(state.counters["statusTaken:burn"], 200);
+  assert.equal(isChronicleState(state), true);
+});
+
+test("merchant and item mastery continues beyond early ranks without reducing other merchants' progress", () => {
+  const early = reduceChronicle(createChronicleState(), { type: "purchase", merchantId: "glen", itemId: "tonic", amount: 500, committed: true });
+  const late = reduceChronicle(early, { type: "purchase", merchantId: "glen", itemId: "tonic", amount: 50_000, committed: true });
+  assert.ok(getMerchantPriceMultiplier(late, "glen", "tonic", "buy") < getMerchantPriceMultiplier(early, "glen", "tonic", "buy"));
+  assert.ok(getMerchantPriceMultiplier(late, "glen", "tonic", "buy") < getMerchantPriceMultiplier(late, "glen", "salve", "buy"));
+  assert.equal(getMerchantPriceMultiplier(late, "other", "tonic", "buy"), 1);
+  assert.ok(getMerchantPriceMultiplier(late, "glen", "tonic", "sell") > getMerchantPriceMultiplier(early, "glen", "tonic", "sell"));
 });

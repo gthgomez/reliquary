@@ -208,3 +208,49 @@ jobs:
           # The journeys always create their evidence directories; an empty
           # upload is an unexpected failure, not something to ignore.
           if-no-files-found: error
+
+  ascendant:
+    name: Hollowmere Ascendant candidate journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Build probe-free candidate
+        id: candidate
+        run: npm run build:web && npm run verify:web:runtime
+      - name: Qualify new gameplay through ordinary controls
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        run: |
+          failed=0
+          for journey in elderhall-revisited crownpool-rematch lodge-ledger merchant-loyalty seeded-wildlife; do
+            node "tests/browser/$journey.mjs" || failed=1
+          done
+          exit "$failed"
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+          RELIQUARY_LODGE_EVIDENCE: qa-evidence/lodge-ledger
+      - name: Qualify v5 to v6 upgrade and rollback
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        run: |
+          previous="$RUNNER_TEMP/reliquary-v5"
+          git fetch --depth=1 origin 5c895f0ce1ad77fd688bca90f7895be3125c1eb9
+          git worktree add --detach "$previous" FETCH_HEAD
+          npm ci --prefix "$previous"
+          (cd "$previous" && VERCEL_ENV=production npm run build:web)
+          RELIQUARY_V5_STATIC_ROOT="$previous/.vercel/output/static" node tests/browser/save-v6-transition.mjs
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+      - name: Upload Ascendant gameplay evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hollowmere-ascendant-evidence
+          path: qa-evidence
+          if-no-files-found: warn
+          retention-days: 7
