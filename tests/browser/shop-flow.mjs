@@ -43,6 +43,7 @@ try {
 
     await page.locator(".shop-row.affordable").first().click();
     await page.locator(".shop-buy-btn").click();
+    await page.locator(".menu-activity").getByText(/Bought Field Tonic/).waitFor();
     const afterOne = await page.evaluate(() => window.__reliquary?.getEconomy?.());
     assert.equal(afterOne.gold, 15, "exactly one affordable purchase deducts item price");
     assert.equal(afterOne.inventory.tonic, (start.inventory.tonic ?? 0) + 1, "inventory gains one tonic");
@@ -90,6 +91,28 @@ try {
     const durable = await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
     assert.equal(durable.gold, afterSell.gold, "the sale is durable immediately");
     assert.equal(durable.inventory[changedKeys[0]], afterSell.inventory[changedKeys[0]]);
+
+    await page.evaluate(() => {
+      const setItem = Storage.prototype.setItem;
+      window.blockTradeSave = true;
+      Storage.prototype.setItem = function (key, value) {
+        if (window.blockTradeSave && key === "reliquary.save.v3") throw new Error("fixture: save blocked");
+        return setItem.call(this, key, value);
+      };
+    });
+    await page.locator(".shop-tabs button", { hasText: "Buy" }).click();
+    await page.locator(".shop-row.affordable").first().click();
+    await page.locator(".shop-buy-btn").click();
+    const recovery = page.locator(".menu-activity-warning");
+    await recovery.getByRole("alert").waitFor();
+    const pendingTrade = await page.evaluate(() => window.__reliquary?.getEconomy?.());
+    assert.notEqual(pendingTrade.gold, durable.gold, "purchase changed the live wallet");
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")).gold), durable.gold);
+    await page.evaluate(() => { window.blockTradeSave = false; });
+    await recovery.getByRole("button", { name: "Retry save", exact: true }).click();
+    await recovery.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")).gold), pendingTrade.gold,
+      "the retry writes the completed purchase exactly once without leaving the shop");
 
     await page.evaluate(() => window.__reliquary?.cancel?.());
     await page.waitForFunction(() => document.querySelector(".shop-list") == null);

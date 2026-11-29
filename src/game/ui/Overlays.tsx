@@ -15,7 +15,7 @@ import { ROOT_MENU, STARTER_PACT_REWARD } from "../engine";
 import type { DialogView, NamePromptView, Snapshot } from "../types";
 import { OverlayPanel } from "./OverlayPanel";
 import { DialogScene } from "./DialogScene";
-import { OfflineMenuStatus, SaveRecoveryStatus, TitleOfflineProgress } from "./AppStatus";
+import { MenuActivityStatus, OfflineMenuStatus, SaveRecoveryStatus, TitleOfflineProgress } from "./AppStatus";
 import { ExplorationHudSettings } from "./exploration/ExplorationHudSettings";
 import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 import { shopBuyAffordability } from "./ui-chrome.ts";
@@ -352,6 +352,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
         subtitle={`#${String(cardSp.collectionNumber).padStart(3, "0")} ${cardSp.name} · Lv ${cardBeast.level} · ${cardSp.combatRole}`}
         onClose={() => game.cancel()}
       >
+        <MenuActivityStatus game={game} snap={snap} />
         {snap.selectedUid === cardBeast.uid ? <RenameCompanion key={cardBeast.uid} game={game} uid={cardBeast.uid} nickname={cardBeast.nickname} /> : <CompanionDetailOverlay
           game={game}
           snap={snap}
@@ -503,6 +504,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
         subtitle={`Lead walks first in battle. Training costs ${PRACTICE_COST} cr and grants ${PRACTICE_LORE} EXP.`}
         onClose={() => game.cancel()}
       >
+        <MenuActivityStatus game={game} snap={snap} />
         <PartyPanel game={game} snap={snap} />
       </OverlayPanel>
     );
@@ -515,6 +517,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
         subtitle={`Party ${snap.party.length}/4 · Stored ${snap.box.length}`}
         onClose={() => game.cancel()}
       >
+        <MenuActivityStatus game={game} snap={snap} />
         <StoragePanel game={game} snap={snap} />
       </OverlayPanel>
     );
@@ -587,6 +590,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
     );
     return (
       <OverlayPanel title="Pack" onClose={() => game.cancel()}>
+        <MenuActivityStatus game={game} snap={snap} />
         <ul className="menu-list">
           {ids.map((id, i) => (
             <li key={id}>
@@ -746,6 +750,7 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
           {`Sell for ${quote.price} cr`}
         </button>
       ) : null}
+      <MenuActivityStatus game={game} snap={snap} />
       {selected ? (
         <p className="sheet-sub shop-detail" aria-live="polite">
           {selected.desc}

@@ -101,21 +101,24 @@ function SaveRecoveryActions({ game, pwa, readOnly, inSettings = false }: {
 }
 
 /** One transient message at a time. A durable-save failure takes precedence until recovery. */
-export function AppStatus({ game, snap, locationNotice = false }: NoticeProps & { locationNotice?: boolean }) {
+export function AppStatus({ game, snap, locationNotice = false, showTransientHealth = true }: NoticeProps & {
+  locationNotice?: boolean;
+  showTransientHealth?: boolean;
+}) {
   const pwa = usePwaStatus();
   const warning = saveWarning(snap.saveIssue, pwa);
-  const menuHasRecovery = snap.menu === "root" || snap.menu === "settings";
+  const menuOwnsStatus = Boolean(snap.menu || snap.mode === "shop");
   const world = snap.mode === "world";
   const busy = Boolean(snap.menu || snap.dialog || snap.namePrompt || snap.transitionArt ||
     snap.progressionReward || snap.evolutionPresentation || snap.mode === "battle");
   const activity = !locationNotice && snap.mode !== "battle" && !snap.transitionArt && !snap.namePrompt &&
     !snap.progressionReward && !snap.evolutionPresentation ? snap.toast : null;
-  const health = useCompanionHealthNotice(snap, world && !busy && !warning && !locationNotice);
+  const health = useCompanionHealthNotice(snap, showTransientHealth && world && !busy && !warning && !locationNotice);
   const update = !busy && !locationNotice && pwa === "updating" ? offlineLabels.updating : null;
   const journeyNotice = useJourneyNotice(
     snap, game.mapId, pwa, world && !busy && !warning && !health && !activity && !update && !locationNotice,
   );
-  if (menuHasRecovery || snap.mode === "boot" || snap.mode === "title" || snap.mode === "battle") return null;
+  if (menuOwnsStatus || snap.mode === "boot" || snap.mode === "title" || snap.mode === "battle") return null;
   if (!snap.progressionSaved && (snap.progressionReward || snap.evolutionPresentation)) return null;
   const message = warning ?? health ?? activity ?? update ?? journeyNotice?.message;
   if (!message) return null;
@@ -175,6 +178,19 @@ export function OfflineMenuStatus({ game }: { game: ReliquaryGame }) {
       ) : null}
     </section>
   );
+}
+
+/** Feedback belongs beside the action when a sheet owns the screen. */
+export function MenuActivityStatus({ game, snap }: NoticeProps) {
+  const pwa = usePwaStatus();
+  const warning = saveWarning(snap.saveIssue, pwa);
+  if (warning) {
+    return <div className="menu-activity menu-activity-warning">
+      <p role="alert">{warning}</p>
+      <SaveRecoveryActions game={game} pwa={pwa} readOnly={!game.canWriteSave} inSettings />
+    </div>;
+  }
+  return <p className="menu-activity" role="status" aria-atomic="true">{snap.toast}</p>;
 }
 
 export function SaveRecoveryStatus({ game, snap, onlyIssues = false }: NoticeProps & { onlyIssues?: boolean }) {

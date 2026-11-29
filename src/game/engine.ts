@@ -1160,7 +1160,7 @@ export class ReliquaryGame {
 		this.emit();
 	}
 	retrySaveWrite(): boolean {
-		if (this.mode !== "world" || this.battle || this.dialog || this.namePrompt || this.transition ||
+		if ((this.mode !== "world" && this.mode !== "shop") || this.battle || this.dialog || this.namePrompt || this.transition ||
 			this.progressionReward || this.evolutionPresentation) return false;
 		const saved = this.persist();
 		if (saved) this.toastMsg("The lantern is written.");

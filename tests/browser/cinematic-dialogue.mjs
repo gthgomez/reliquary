@@ -251,10 +251,8 @@ try {
 
         await speak(page, "elderhall", ...marenApproach, "z", !checkToast);
         if (checkToast) {
-          const notice = page.locator('[data-notice-kind="activity"]').getByRole("status");
-          assert.equal(await notice.isVisible(), true, "save confirmation remains visible during portrait dialogue");
-          assert.equal(await notice.evaluate((el) => !el.closest("[inert]") && !el.closest('[aria-hidden="true"]')), true,
-            "the announcement remains outside the dormant HUD");
+          assert.equal(await page.locator('[data-notice-kind="activity"]:visible').count(), 0,
+            "save confirmation yields to the portrait dialogue");
         }
         const maren = await checkLayout(page, `${prefix}-maren`, true);
         assert.equal(maren.portraitKey, "elder-maren");
@@ -551,12 +549,8 @@ try {
         assert.equal(await page.locator(".hud").evaluate((el) => el.inert), true, "text-only dialogue keeps the HUD inert");
         assert.equal(await page.locator(".hud").isVisible(), false, "text-only dialogue hides the HUD");
         if (checkSignToast) {
-          const notice = page.locator('[data-notice-kind="activity"]').getByRole("status");
-          assert.equal(await notice.isVisible(), true, "save confirmation remains visible during text-only dialogue");
-          const noticeBox = await notice.boundingBox();
-          const panelBox = await page.locator(".dialog").boundingBox();
-          assert.ok(noticeBox && panelBox && noticeBox.y + noticeBox.height <= panelBox.y + 1,
-            "save confirmation stays clear of the sign dialogue");
+          assert.equal(await page.locator('[data-notice-kind="activity"]:visible').count(), 0,
+            "save confirmation yields to the sign dialogue");
         }
         const sign = await checkLayout(page, `${prefix}-sign`, !v.mobile);
         assert.equal(sign.portraitKey, "none");
