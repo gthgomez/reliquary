@@ -31,6 +31,24 @@ const { server, baseUrl } = await startStaticServer(0, { getRoot: () => current 
 const buildOf = (page) =>
   page.evaluate(() => document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") ?? null);
 
+async function checkForCandidate(page) {
+  await page.evaluate(() => {
+    // A check racing the app's initial check of A can be coalesced by the browser.
+    // Keep requesting the newly served build until Chromium reports its activation.
+    const check = () => {
+      void navigator.serviceWorker.getRegistration().then((registration) => {
+        if (registration && !registration.installing && !registration.waiting) return registration.update();
+      }).catch(() => {});
+    };
+    const timer = setInterval(check, 250);
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      clearInterval(timer);
+      window.fixtureWorkerChanged = true;
+    }, { once: true });
+    check();
+  });
+}
+
 try {
   await withBrowser(async (page) => {
     let navigations = 0;
@@ -47,10 +65,7 @@ try {
     assert.equal(navigations, 1, "first install must not reload the page");
 
     current = buildB;
-    await page.evaluate(async () => {
-      const reg = await navigator.serviceWorker.getRegistration();
-      await reg?.update();
-    });
+    await checkForCandidate(page);
     await page.waitForFunction(
       () => document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") === "B",
       null,
@@ -84,18 +99,7 @@ try {
     await reward.getByText("23 Crowns", { exact: true }).waitFor();
 
     current = buildB;
-    await page.evaluate(() => {
-      // Installation may coalesce with the title's own check of build A.
-      const check = setInterval(() => {
-        void navigator.serviceWorker.getRegistration().then((registration) => {
-          if (registration && !registration.installing && !registration.waiting) return registration.update();
-        }).catch(() => {});
-      }, 250);
-      navigator.serviceWorker.addEventListener("controllerchange", () => {
-        clearInterval(check);
-        window.fixtureWorkerChanged = true;
-      }, { once: true });
-    });
+    await checkForCandidate(page);
     await page.waitForFunction(() => window.fixtureWorkerChanged ||
       document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") === "B");
     assert.equal(await buildOf(page), "A", "the recovered reward retains the open journey during update");
@@ -155,41 +159,39 @@ try {
     const durableBaseline = await page.evaluate(() => localStorage.getItem("reliquary.save.v3"));
     assert.ok(durableBaseline);
 
-    // A controlled dirty-state fixture: writes fail from here on, so walking
-    // changes live state without any durable write (shop purchases checkpoint
-    // immediately by design, so an unsaved walk is the honest live-change path).
+    // Walk inside the Cottage so live coordinates change without the checkpoint
+    // that entering Elderhall for the first time would produce.
     await page.evaluate(() => {
       window.__origSetItem = Storage.prototype.setItem;
       Storage.prototype.setItem = function () {
         throw new Error("quota");
       };
     });
-    await page.keyboard.down("ArrowDown");
+    const durableBefore = JSON.parse(durableBaseline);
+    await page.keyboard.down("ArrowRight");
     await page.waitForFunction(
-      () => {
+      (before) => {
         const pos = window.__controlsTest?.getPos?.();
-        return pos && pos.y >= 8;
+        return pos?.map === before.mapId && pos.x > before.x;
       },
-      null,
+      durableBefore,
       { timeout: 15_000 },
     );
-    await page.keyboard.up("ArrowDown");
+    await page.keyboard.up("ArrowRight");
     // A key release prevents the next step, but the current tile transition
     // may still be in flight. Snapshot only after that transition has settled;
     // otherwise a slower runner can observe a legitimate final step during the
     // update and mistake it for a lost or altered live session.
     await page.waitForFunction(() => window.__controlsTest?.getSpeed?.() === 0, null, { timeout: 15_000 });
     const livePos = await page.evaluate(() => window.__controlsTest.getPos());
-    const durableBefore = await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
-    assert.ok(livePos.y > durableBefore.y, `live state must be ahead of durable (live y ${livePos.y} > durable y ${durableBefore.y})`);
+    assert.equal(livePos.map, durableBefore.mapId);
+    assert.ok(livePos.x > durableBefore.x, `live state must be ahead of durable (live x ${livePos.x} > durable x ${durableBefore.x})`);
+    assert.equal(await page.locator('.app-status[data-notice-kind="save"]').count(), 0, "walking did not attempt a save");
 
     // Activate build B: the required flush fails, so the reload must be vetoed.
     current = buildB;
-    await page.evaluate(async () => {
-      const reg = await navigator.serviceWorker.getRegistration();
-      await reg?.update();
-    });
-    const blocked = page.locator('.app-status[data-notice-kind="save"]').getByRole("alert");
+    await checkForCandidate(page);
+    const blocked = page.locator('.app-status[data-notice-kind="save"]').getByRole("alert").filter({ hasText: "Update paused" });
     await blocked.waitFor({ timeout: 30_000 });
     assert.equal(await buildOf(page), "A", "a failed flush must veto the update reload");
     assert.equal(navigations, 1, "no navigation happened");
