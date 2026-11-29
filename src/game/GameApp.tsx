@@ -27,7 +27,6 @@ import { attachEconomyProbes } from "reliquary-economy-probes";
 import { attachBattleUiBrowserHooks } from "reliquary-battle-browser-probes";
 import type { RandomSource } from "./rng.ts";
 import { ExplorationHud } from "./ui/exploration/ExplorationHud.tsx";
-import { LocationArrivalBanner } from "./ui/exploration/LocationArrivalBanner.tsx";
 import { DEFAULT_EXPLORATION_HUD, getExplorationHudPreferences, subscribeExplorationHudPreferences } from "./ui/exploration/hud-preferences.ts";
 import { InteractionPrompt } from "./ui/InteractionPrompt";
 
@@ -51,7 +50,6 @@ export function GameApp() {
   const topStackRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const askedImport = useRef(0);
-  const [locationNotice, setLocationNotice] = useState(false);
   const agesPreviewEnabled =
     AgesPreviewPanel !== null &&
     typeof window !== "undefined" &&
@@ -430,8 +428,7 @@ export function GameApp() {
               />
             ) : null}
           </div>
-          <LocationArrivalBanner arrival={snap.locationArrival} visible={clearExploration} onPresentationChange={setLocationNotice} />
-          <AppStatus game={g} snap={snap} locationNotice={locationNotice} showTransientHealth={hudPreferences.mode === "immersive"} />
+          <AppStatus game={g} snap={snap} showTransientHealth={hudPreferences.mode === "immersive"} />
           <InteractionPrompt interaction={snap.interaction} visible={clearExploration} classic={classicTouch} onActivate={g.activateWorldInteraction} />
           {snap.mode === "battle" ? <BattleHud game={g} snap={snap} /> : null}
           {snap.dialog ? <DialogBox dialog={snap.dialog} game={g} /> : null}

@@ -23,14 +23,6 @@
   border-color: #d0ac70;
 }
 
-.viewport:has(.location-arrival-banner) .app-status:not([data-notice-kind="save"]) {
-  visibility: hidden;
-}
-
-.viewport:has(.app-status[data-notice-kind="save"]) .location-arrival {
-  visibility: hidden;
-}
-
 .app-status p,
 .offline-menu-status p,
 .save-recovery-status p {

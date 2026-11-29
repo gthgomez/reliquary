@@ -17,6 +17,7 @@ import { OverlayPanel } from "./OverlayPanel";
 import { DialogScene } from "./DialogScene";
 import { MenuActivityStatus, OfflineMenuStatus, SaveRecoveryStatus, TitleOfflineProgress } from "./AppStatus";
 import { ExplorationHudSettings } from "./exploration/ExplorationHudSettings";
+import { companionHealthCondition } from "./exploration/companion-health.ts";
 import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 import { shopBuyAffordability } from "./ui-chrome.ts";
 import { objectiveHint, objectivePreview } from "../systems/objective.ts";
@@ -377,8 +378,16 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
     const lead = snap.party[0];
     const leadStats = lead ? currentStats(lead) : null;
     const routeHint = objectiveHint(snap.flags, snap.mapName);
+    const partyHealth = { fainted: 0, critical: 0 };
+    for (const companion of snap.party) {
+      const condition = companionHealthCondition(companion.hp, currentStats(companion).hp);
+      if (condition) partyHealth[condition]++;
+    }
+    const partySummary = [`${snap.party.length}/4 active`,
+      partyHealth.fainted && `${partyHealth.fainted} fainted`,
+      partyHealth.critical && `${partyHealth.critical} low HP`].filter(Boolean).join(" · ");
     const destinationMeta: Record<string, string> = {
-      Party: `${snap.party.length}/4 active`,
+      Party: partySummary,
       Storage: `${snap.box.length} stored`,
       Reliquary: `${boundCount}/${totalSpecies} bound`,
       Pack: `${itemCount} carried`,
@@ -433,6 +442,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
                 <button
                   type="button"
                   aria-label={label}
+                  aria-description={it === "Party" ? partySummary : undefined}
                   className={i === snap.menuIndex ? "active" : ""}
                   onFocus={() => { game.setMenuIndex(i); game.emitPublic(); }}
                   onClick={() => {

@@ -18,6 +18,7 @@ import {
 import { MAPS } from "./maps.ts";
 import { resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
 import { CROWNPOOL_REMATCH } from "./world/crownpool-rematch.ts";
+import { LOCATION_DISCOVERIES } from "./world/location-discoveries.ts";
 import { journeyEncounterRandom, MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 import { FIXED_ENCOUNTERS } from "./encounters.ts";
 import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
@@ -255,6 +256,9 @@ export class ReliquaryGame {
 	private blockedStep: string | null = null;
 	private locationArrival?: LocationArrival;
 	private locationArrivalSequence = 0;
+	private initialLocation?: string;
+	private pendingLocationDiscoveries: LocationArrival[] = [];
+	private locationDiscoveries: readonly LocationArrival[] = [];
 	private evolutionPresentation: EvolutionPresentation | null = null;
 	private progressionReward: BattleReward | null = null;
 	private progressionSaved = true;
@@ -392,6 +396,7 @@ export class ReliquaryGame {
 			mapName: MAPS[this.mapId]?.name ?? "",
 			region: MAPS[this.mapId]?.region ?? "",
 			locationArrival: this.locationArrival,
+			locationDiscoveries: this.locationDiscoveries,
 			objective: currentObjective(this.flags),
 			interaction: this.currentInteraction(),
 			gold: this.gold,
@@ -1158,6 +1163,10 @@ export class ReliquaryGame {
 		if (saved) {
 			this.hasSave = true;
 			this.saveIssue = null;
+			if (this.pendingLocationDiscoveries.length) {
+				this.locationDiscoveries = [...this.locationDiscoveries, ...this.pendingLocationDiscoveries];
+				this.pendingLocationDiscoveries = [];
+			}
 			this.emit();
 		} else this.noteSaveIssue("storage");
 		return saved;
@@ -1419,16 +1428,23 @@ export class ReliquaryGame {
 		this.emit();
 	}
 	private presentLocationArrival(initial: boolean): void {
-		const { id, name, region, arrivalDiscovery } = MAPS[this.mapId]!;
-		let discovered = false;
-		if (arrivalDiscovery && !this.chronicle.counters[`discovery:${id}:location`]) {
-			const alreadyKnown = initial || this.flags[arrivalDiscovery.priorEvidenceFlag];
-			// A historical save already inside the site is evidence of the visit.
-			// Leave its stored bytes alone until the next ordinary save.
-			this.recordChronicle({ type: "discovery", committed: true, locationId: id, discoveryId: "location" });
-			discovered = !alreadyKnown && this.canWriteSave && this.persist();
+		const { id, name, region } = MAPS[this.mapId]!;
+		const arrival = { sequence: ++this.locationArrivalSequence, mapId: id, name, region, initial };
+		this.locationArrival = arrival;
+		if (initial) {
+			this.initialLocation = id;
+			this.locationDiscoveries = [];
+			this.pendingLocationDiscoveries = [];
+			return;
 		}
-		this.locationArrival = { sequence: ++this.locationArrivalSequence, mapId: id, name, region, discovered, initial };
+		const arrivalDiscovery = LOCATION_DISCOVERIES[id];
+		if (!arrivalDiscovery || id === this.initialLocation || this.flags[arrivalDiscovery.priorEvidenceFlag]) return;
+		const { kind } = arrivalDiscovery;
+		const discoveryId = kind === "settlement" || kind === "route" ? "first-visit" : "location";
+		if (this.chronicle.counters[`discovery:${id}:${discoveryId}`]) return;
+		this.recordChronicle({ type: "discovery", committed: true, locationId: id, discoveryId });
+		this.pendingLocationDiscoveries.push({ ...arrival, discoveryKind: kind });
+		if (this.canWriteSave) this.persist();
 	}
 	// ---- UI command surface -------------------------------------------------
 	// Overlays drive the game through these methods instead of assigning

@@ -5,7 +5,7 @@ import type { Snapshot } from "../../types.ts";
 import { isNight } from "../../world/world-time.ts";
 import type { ExplorationHudPreferences } from "./hud-preferences.ts";
 import { formatCombatNumber } from "../ui-chrome.ts";
-import { companionHealthCondition } from "./use-companion-health-notice.ts";
+import { companionHealthCondition } from "./companion-health.ts";
 import "./exploration-hud.css";
 
 export function ExplorationHud({
