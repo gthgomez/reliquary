@@ -817,7 +817,7 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
     let done = false;
     const stop = requestAccessibleStep(
       () => ({
-        canMove: game.mode === "world" && !game.dialog && !game.menu,
+        canMove: game.canMoveInWorld(),
         moving: game.moving,
         map: game.mapId,
         x: game.tx,
@@ -837,6 +837,7 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
   };
   const dir = (code: string) => ({
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0 || !game.canMoveInWorld()) return;
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
       if (!game.moving && heldRef.current.size === 0) {
@@ -894,20 +895,20 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
       )}
       <div className="ab">
         {(dialog?.secondaryLabel || (classic && !dialog)) ? (
-          <button type="button" className="b-btn" aria-label={`B — ${dialog ? dialog.secondaryLabel : "Cancel"}`}
+          <button key={`back-${dialog?.revision ?? "world"}`} type="button" className="b-btn" aria-label={`B — ${dialog ? dialog.secondaryLabel : "Cancel"}`}
             onPointerDown={(e) => e.preventDefault()}
-            onClick={() => game.activateDialogueAction(dialog?.revision ?? null, "cancel")}>
+            onClick={() => { if (dialog) game.activateDialogueAction(dialog.revision, "cancel"); }}>
             B
           </button>
         ) : dialog ? <span className="b-btn-placeholder" aria-hidden="true" /> : null}
         {(dialog || classic || worldAction) ? (
-          <button type="button" className={`a-btn${!classic && worldAction ? " a-btn-context" : ""}`}
+          <button key={`action-${dialog?.revision ?? worldAction?.key ?? "world"}`} type="button" className={`a-btn${!classic && worldAction ? " a-btn-context" : ""}`}
             aria-label={dialog ? `A — ${dialog.primaryLabel}` : worldAction ? worldAction.label : "A — Interact"}
             aria-keyshortcuts={worldAction ? "Z Enter" : undefined}
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => {
               if (worldAction) game.activateWorldInteraction(worldAction.key);
-              else game.activateDialogueAction(dialog?.revision ?? null, "confirm");
+              else if (dialog) game.activateDialogueAction(dialog.revision, "confirm");
             }}>
             {!classic && worldAction ? worldAction.verb : "A"}
             {!classic && worldAction && keyboard ? <kbd aria-hidden="true">Z</kbd> : null}

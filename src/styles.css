@@ -516,6 +516,10 @@
   overflow-wrap: anywhere;
   z-index: 7;
 }
+.world-interaction-caption {
+  display: none;
+  pointer-events: none;
+}
 .world-interaction-hint kbd,
 .a-btn-context kbd {
   flex: none;
@@ -1680,8 +1684,11 @@
   .touch {
     display: flex;
   }
-  .game-root.has-explore-touch:not(.classic-touch) .world-interaction-hint {
+  .game-root.has-explore-touch button.world-interaction-hint {
     display: none;
+  }
+  .game-root.has-explore-touch.classic-touch .world-interaction-caption {
+    display: inline-flex;
   }
   .title-hint {
     display: none;

@@ -432,7 +432,7 @@ export function GameApp() {
           </div>
           <LocationArrivalBanner arrival={snap.locationArrival} visible={clearExploration} onPresentationChange={setLocationNotice} />
           <AppStatus game={g} snap={snap} locationNotice={locationNotice} showTransientHealth={hudPreferences.mode === "immersive"} />
-          <InteractionPrompt interaction={snap.interaction} visible={clearExploration} onActivate={g.activateWorldInteraction} />
+          <InteractionPrompt interaction={snap.interaction} visible={clearExploration} classic={classicTouch} onActivate={g.activateWorldInteraction} />
           {snap.mode === "battle" ? <BattleHud game={g} snap={snap} /> : null}
           {snap.dialog ? <DialogBox dialog={snap.dialog} game={g} /> : null}
           {snap.menu ? <div inert={Boolean(transition)}><MenuPanel game={g} snap={snap} onImportActivate={openImportPicker} /></div> : null}
