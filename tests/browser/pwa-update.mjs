@@ -1,7 +1,7 @@
 // Simulates a deploy: serve build A, let its service worker take control, swap
 // the server to build B, and check the open page reloads onto B exactly once.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,18 +14,38 @@ const root = join(fileURLToPath(new URL(".", import.meta.url)), "../..");
 const built = process.env.RELIQUARY_STATIC_ROOT ?? join(root, ".vercel/output/static");
 const work = mkdtempSync(join(tmpdir(), "reliquary-pwa-update-"));
 
-async function makeBuild(name) {
+async function makeBuild(name, { missInitialActivation = false } = {}) {
   const dir = join(work, name);
   cpSync(built, dir, { recursive: true });
   const indexPath = join(dir, "index.html");
   const html = readFileSync(indexPath, "utf8").replace("<head>", `<head><meta name="reliquary-build" content="${name}">`);
   writeFileSync(indexPath, html);
   await buildPwa({ staticDir: dir });
+  if (missInitialActivation) {
+    const hooksName = readdirSync(dir).find((file) => /^reliquary-offline-[a-f0-9]+\.js$/.test(file));
+    assert.ok(hooksName);
+    const hooksPath = join(dir, hooksName);
+    const hooks = readFileSync(hooksPath, "utf8");
+    const waitingHooks = hooks.replace("event.waitUntil(self.skipWaiting());", "event.waitUntil(Promise.resolve());");
+    assert.notEqual(waitingHooks, hooks, "fixture holds the replacement worker at Installed");
+    // Lose the initial page handoff, including duplicate same-tick requests.
+    // This handler runs before Workbox's SKIP_WAITING handler.
+    writeFileSync(hooksPath, `
+let missedActivations = 0;
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "SKIP_WAITING" || missedActivations === 3) return;
+  missedActivations += 1;
+  event.stopImmediatePropagation();
+  event.source?.postMessage({ type: "RELIQUARY_FIXTURE_MISSED_ACTIVATION", count: missedActivations });
+});
+${waitingHooks}`);
+  }
   return dir;
 }
 
 const buildA = await makeBuild("A");
 const buildB = await makeBuild("B");
+const waitingBuild = await makeBuild("waiting", { missInitialActivation: true });
 let current = buildA;
 const { server, baseUrl } = await startStaticServer(0, { getRoot: () => current });
 const buildOf = (page) =>
@@ -188,11 +208,19 @@ try {
     assert.ok(livePos.x > durableBefore.x, `live state must be ahead of durable (live x ${livePos.x} > durable x ${durableBefore.x})`);
     assert.equal(await page.locator('.app-status[data-notice-kind="save"]').count(), 0, "walking did not attempt a save");
 
-    // Activate build B: the required flush fails, so the reload must be vetoed.
-    current = buildB;
+    // Recover a waiting worker after losing its initial activation requests.
+    // The required flush then fails, so the live play session must stay open.
+    await page.evaluate(() => {
+      navigator.serviceWorker.addEventListener("message", ({ data }) => {
+        if (data?.type === "RELIQUARY_FIXTURE_MISSED_ACTIVATION") window.fixtureActivationsMissed = data.count;
+      });
+    });
+    current = waitingBuild;
     await checkForCandidate(page);
+    await page.waitForFunction(() => window.fixtureActivationsMissed > 0, null, { timeout: 15_000 });
     const blocked = page.locator('.app-status[data-notice-kind="save"]').getByRole("alert").filter({ hasText: "Update paused" });
     await blocked.waitFor({ timeout: 30_000 });
+    assert.equal(await page.evaluate(() => window.fixtureActivationsMissed), 3);
     assert.equal(await buildOf(page), "A", "a failed flush must veto the update reload");
     assert.equal(navigations, 1, "no navigation happened");
     assert.match(await blocked.innerText(), /Update paused/, "the failed flush has a visible persistent warning");
@@ -214,7 +242,7 @@ try {
     });
     await page.getByRole("button", { name: "Retry save", exact: true }).click();
     await page.waitForFunction(
-      () => document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") === "B",
+      () => document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") === "waiting",
       null,
       { timeout: 30_000 },
     );

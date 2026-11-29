@@ -170,9 +170,42 @@ function waitForController(sw: ServiceWorkerContainer, registration: ServiceWork
   });
 }
 
-function activateWaiting(reg: ServiceWorkerRegistration): void {
-  // Workers built before auto-update shipped wait for this message.
-  reg.waiting?.postMessage({ type: "SKIP_WAITING" });
+const WAITING_ACTIVATION_INTERVAL_MS = 250;
+const MAX_WAITING_ACTIVATION_ATTEMPTS = 6;
+const waitingActivations = new WeakSet<ServiceWorker>();
+
+function activateWaiting(reg: ServiceWorkerRegistration, worker = reg.waiting): void {
+  if (worker?.state !== "installed" || waitingActivations.has(worker)) return;
+  waitingActivations.add(worker);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let attempts = 0;
+  const finish = () => {
+    clearTimeout(timer);
+    waitingActivations.delete(worker);
+    worker.removeEventListener("statechange", stopAfterInstall);
+  };
+  const stopAfterInstall = () => {
+    if (worker.state !== "installed") finish();
+  };
+  const request = () => {
+    const waiting = reg.waiting;
+    if (worker.state !== "installed" || (waiting && waiting !== worker)) {
+      finish();
+      return;
+    }
+    // The state event can arrive before registration.waiting is populated.
+    // Later requests target the same installed, still-waiting worker.
+    if (attempts === 0 || waiting === worker) {
+      try { worker.postMessage({ type: "SKIP_WAITING" }); }
+      catch { /* retry if the worker is still waiting */ }
+    }
+    attempts += 1;
+    if (attempts === MAX_WAITING_ACTIVATION_ATTEMPTS) finish();
+    else timer = setTimeout(request, WAITING_ACTIVATION_INTERVAL_MS);
+  };
+  worker.addEventListener("statechange", stopAfterInstall);
+  request();
 }
 
 let initialized = false;
@@ -290,14 +323,17 @@ async function prepareOfflinePlay(): Promise<void> {
       const activate = () => {
         // The installed worker can emit this event before registration.waiting
         // reflects it. Send the request to the worker that actually installed.
-        if (worker.state === "installed" && sw.controller) worker.postMessage({ type: "SKIP_WAITING" });
+        if (worker.state === "installed" && sw.controller) activateWaiting(reg, worker);
       };
       worker.addEventListener("statechange", activate);
       activate();
     };
     if (!checkForUpdate) {
       reg.addEventListener("updatefound", () => watchInstalling(reg.installing));
-      checkForUpdate = () => { void reg.update().catch(() => {}); };
+      checkForUpdate = () => {
+        activateWaiting(reg);
+        void reg.update().then(() => activateWaiting(reg)).catch(() => {});
+      };
       setInterval(checkForUpdate, UPDATE_CHECK_MS);
       checkForUpdate();
     }
