@@ -2572,6 +2572,11 @@ button:disabled {
     display: none;
   }
 }
+@media (max-width: 360px) {
+  .rq-party-meta {
+    display: none;
+  }
+}
 .rq-detail-evolution {
   margin: 0 0 0.6rem;
 }

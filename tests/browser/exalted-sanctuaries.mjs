@@ -44,6 +44,7 @@ const report = {
   fixture: "Chapter-complete v6 save in Ashenbarrow, level-40 unevolved Mirewhelp and three Relic Sigils. Fixed random values keep travel and capture reproducible.",
   shellSha256: shellResponse ? createHash("sha256").update(await shellResponse.text()).digest("hex") : null,
   steps: [],
+  navigation: [],
   artifacts: [],
   errors: [],
 };
@@ -132,26 +133,48 @@ async function walk(page, mapId, target, exitMapId) {
   let position = await persistLocation(page);
   assert.equal(position.mapId, mapId);
   const map = MAPS[mapId];
+  const navigation = { from: mapId, target, destination: exitMapId ?? mapId, observations: [] };
+  report.navigation.push(navigation);
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    for (const step of pathFor(map, position, target, position.flags)) {
-      if (step.warp) {
-        const destination = locateMap(page, MAPS[exitMapId].name);
-        // Holding a warp step until the next map renders handles eased motion
-        // without an internal map or position probe.
-        await page.keyboard.down(step.key);
-        try { await destination.waitFor({ timeout: 5_000 }); }
-        finally { await page.keyboard.up(step.key); }
-        return persistLocation(page);
-      }
+    const path = pathFor(map, position, target, position.flags);
+    const finalStep = path.at(-1);
+    const warp = finalStep?.warp ? path.pop() : undefined;
+    const approach = path.at(-1) ?? position;
+    for (const step of path) {
       await page.keyboard.press(step.key, { delay: 85 });
       // The eased tile animation should settle before the next separate key.
       await page.waitForTimeout(220);
     }
+
+    // A dropped step can leave a held exit key pointing at a wall. Read the
+    // actual approach tile via the player's Save action before holding it.
     position = await persistLocation(page);
-    assert.equal(position.mapId, mapId);
-    if (position.x === target.x && position.y === target.y) return position;
+    navigation.observations.push({ mapId: position.mapId, x: position.x, y: position.y,
+      expected: [approach.x, approach.y] });
+    if (exitMapId && position.mapId === exitMapId) return position;
+    assert.equal(position.mapId, mapId, `unexpected map after walking to ${JSON.stringify(target)}`);
+    if (position.x !== approach.x || position.y !== approach.y) continue;
+    if (!warp) return position;
+    assert.ok(exitMapId, `walking toward a warp requires an expected destination in ${mapId}`);
+
+    const destination = locateMap(page, MAPS[exitMapId].name);
+    await page.keyboard.down(warp.key);
+    let arrived;
+    try {
+      arrived = await destination.waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    } finally {
+      await page.keyboard.up(warp.key);
+    }
+    if (!arrived) await shot(page, `route-wait-${mapId}-${attempt + 1}`);
+    position = await persistLocation(page);
+    navigation.observations.push({ mapId: position.mapId, x: position.x, y: position.y,
+      waitedForDestination: arrived });
+    if (position.mapId === exitMapId) return position;
+    assert.equal(position.mapId, mapId, `wrong destination when exiting ${mapId}`);
+    assert.equal(arrived, false, `the visible destination ${exitMapId} did not match the saved map`);
   }
-  throw new Error(`Could not walk to ${mapId} ${target.x},${target.y}; saved at ${position.x},${position.y}`);
+  await shot(page, `route-failure-${mapId}-${target.x}-${target.y}`);
+  throw new Error(`Could not walk to ${mapId} ${target.x},${target.y}: ${JSON.stringify(navigation)}`);
 }
 
 async function interact(page, direction = "KeyW") {
