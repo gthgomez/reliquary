@@ -84,7 +84,7 @@ test("new-run introduction presents the westward Grove as the goal and Maren as 
     game.confirm();
     const intro = game.getSnapshot().dialog?.text ?? "";
     assert.match(intro, /arrows or the D-pad/i);
-    assert.match(intro, /Enter or A to interact/i);
+    assert.match(intro, /face something nearby to reveal its action/i);
     assert.match(intro, /south, then go west to Binding Grove/i);
     assert.match(intro, /Maren.*can help/i);
     assert.doesNotMatch(intro, /Find Elder Maren/i);
