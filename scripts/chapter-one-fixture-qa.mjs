@@ -215,7 +215,7 @@ try {
     assert(/Choose a companion/.test(sheet), `target sheet missing: ${sheet.slice(0, 100)}`);
     await page.screenshot({ path: join(output, "pack-target.png") });
     assertEq(
-      (await page.getByRole("button", { name: /heals about 40 vitality/ }).count()) >= 1,
+      (await page.getByRole("button", { name: /restores up to 40 HP/ }).count()) >= 1,
       true,
       "target previews render",
     );

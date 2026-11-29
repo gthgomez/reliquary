@@ -198,10 +198,10 @@ portrait sizes and at 200% root text on a 320 × 568 viewport. This evidence is
 from browser emulation. [Progression and recovery rules](GAMEPLAY_PROGRESSION.md)
 
 The reviewed implementation commit is
-`f79494d4418b7b36d18eecee0bb77d452a0e0ed5`. Its probe-free runtime artifact
+`e1a6c9d254190ff0f77c54f0e82d42a21ee339d7`. Its probe-free runtime artifact
 SHA-256 is
-`a53b5e37bcb8e85a0b9fd99898ff3ff6458e7570e5a5947105dcac797100e795`.
-The offline pack contains 149 files and 5,440,992 bytes. The preceding
+`d35d1a776f1903f54b65896b130a243b93fbf77bf78afef0514fcb9e2ea1ef15`.
+The offline pack contains 149 files and 5,440,973 bytes. The preceding
 revision 5 rollback deployment is `dpl_2KW2vLPourVngxsu9CqZVyce3JNx`
 at commit `953cf60a90b51298c703f234e2f69df82dab5d92` and uses save v4.
 

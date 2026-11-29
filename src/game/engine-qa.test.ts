@@ -746,7 +746,7 @@ test("pack items with several eligible targets show a chooser with previews", as
       game.getSnapshot().packTarget!.targets.map((t) => t.uid),
       [lead.uid, hurt.uid],
     );
-    assert.match(game.getSnapshot().packTarget!.targets[1]!.note, /heal/i);
+    assert.match(game.getSnapshot().packTarget!.targets[1]!.note, /restores up to 40 HP/);
     game.menuIndex = 1;
     game.menuConfirm();
     assert.equal(game.menu, "items");
