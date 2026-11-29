@@ -303,6 +303,7 @@ const briar_road: MapDef = {
     },
   ],
   decorations: [
+    { sprite: "living-wilds-briar-road", x: 0, y: 0, w: 20, h: 28, layer: "ground" },
     { sprite: "shrub", x: 4, y: 6, w: 1, h: 1, layer: "ground" },
     { sprite: "shrub", x: 17, y: 14, w: 1, h: 1, layer: "ground" },
     { sprite: "barrel", x: 14, y: 11, w: 1, h: 1, layer: "ground" },
@@ -755,6 +756,9 @@ const crownpool: MapDef = {
       interact: "crownpool_rematch" },
     prop("pool_sign", "sign", 3, 8, "sign_crownpool"),
     { ...prop("meridian_well_entry", "meridian-basin", 15, 10, "enter_meridian_well"), solid: false },
+  ],
+  decorations: [
+    { sprite: "living-wilds-crownpool", x: 0, y: 0, w: 20, h: 18, layer: "ground" },
   ],
   npcs: [],
   warps: [{ x: 0, y: 9, to: "mirefen", tx: 18, ty: 7 }],

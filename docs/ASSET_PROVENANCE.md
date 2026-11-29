@@ -54,6 +54,32 @@ available if the optional image fails to load.
 
 - Runtime PNG SHA-256 `678a217f3b4a70b2c4c480e9560a95c5b54d1db1b5aae4038d94ebfe71187ab6`
 
+## Hollowmere's Living Wilds ground art
+
+Crownpool and Briar Road use original ground paintings drawn from blank
+canvases by [the Living Wilds recipe](../scripts/draw-living-wilds-ground.py).
+The recipe uses the game's ground symbols and encounter rules for placement.
+Its shapes and pigments are authored from coordinates and a fixed seed.
+The private Visual Bible references informed wetland palette, worn trail and
+layering direction. No reference image was opened by the recipe or incorporated
+in the output. The project license governs the runtime artwork.
+
+| Runtime PNG in `public/game/props/` | Pixels | Bytes | SHA-256 |
+|---|---|---:|---|
+| `living-wilds-crownpool.png` | 320 × 288 | 19,569 | `643c0a95d1aded7a786c3727c282547712e11e3550d96344a1a78b37f9246756` |
+| `living-wilds-briar-road.png` | 320 × 448 | 27,154 | `9c227daedf1c76568195c762774e272543b015290daf27eea672fd93162723b4` |
+
+Both paintings use 16 native art pixels per map tile. The existing terrain
+bake places them under props, actors and canopy. Crownpool's shallow shore
+tracks the original unwalkable water, while sedge conveys the live encounter
+areas. Briar Road's worn ruts, seep and roots use the existing walkable
+shoulders. The decoration registry loads each painting with its scene and
+includes both in the offline package.
+
+Run `python scripts/draw-living-wilds-ground.py --check` with Pillow 13.0.0 and
+Node.js 24 for a reproducible redraw. Source SHA-256
+`fa7b3025c3641ee06f0201e7cbd2b3cb01645d3627965ca85336f2f642633b8b`.
+
 ## Cinematic dialogue synthesis (issue #31, November 2026)
 
 Seven standalone SVGs in `public/game/portraits/` share the game's moss, copper,
