@@ -219,7 +219,9 @@ test("all thirteen reactions require a live condition and resolve one determinis
 });
 
 test("penetration, mana drain and lifesteal use live armor, remaining mana, and actual damage", () => {
-  const { atk, def } = pair();
+  // Fix individual growth so the penetration bonus crosses damage rounding.
+  const atk = makeBeast("emberkit", 12, { random: () => .5 });
+  const def = makeBeast("mothwisp", 12, { random: () => .5 });
   atk.hp = 1;
   def.mp = 3;
   const base = { ...SKILLS.slash!, power: 20 };
