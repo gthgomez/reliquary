@@ -17,7 +17,7 @@ import { battleSubmenuRootClass } from "./ui/battle-chrome.ts";
 import { observeUiSafeTop, UI_SAFE_TOP_CSS_VAR } from "./ui/ui-geometry.ts";
 import { isSoundMutedStored, isUiModalOpen, shouldShowDialogTouch, shouldShowExplorationTouch } from "./ui/ui-chrome.ts";
 import { observeReliquaryOfflineStatus, registerReliquaryServiceWorker, setUpdateGuard } from "../pwa/register.ts";
-import type { ReliquaryHandle } from "./types.ts";
+import type { ReliquaryHandle, Snapshot } from "./types.ts";
 import { setMuted } from "./audio.ts";
 import { SceneArtProgress } from "./ui/SceneArtProgress.tsx";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
@@ -136,19 +136,17 @@ export function GameApp() {
     // A new build applies itself by reloading, but only at a calm moment and
     // only after a successful flush: a failed or throwing required save vetoes
     // the reload (see register.ts) so unflushed live changes are never lost.
+    const updateWouldInterrupt = (s: Snapshot) => Boolean(
+      s.mode === "battle" || s.mode === "shop" || s.dialog?.commits || s.namePrompt ||
+      s.progressionReward || s.evolutionPresentation || (s.transitionArt && !s.transitionArt.failed),
+    );
     setUpdateGuard({
       canReloadNow: () => {
         const s = g.getSnapshot();
-        return (s.mode === "title" || s.mode === "world" || s.mode === "victory") && !s.dialog && !s.menu && !s.namePrompt && (!s.transitionArt || s.transitionArt.failed) && !isUiModalOpen(s);
+        return (s.mode === "title" || s.mode === "world" || s.mode === "victory") &&
+          !s.dialog && !s.menu && !updateWouldInterrupt(s);
       },
-      canForceReload: () => {
-        const s = g.getSnapshot();
-        // Consequential context (a dialog whose final action commits a choice)
-        // outlives the overdue/hidden path: a reload here would drop the offer
-        // without its outcome. Pure-text pages may still force.
-        if (s.mode === "battle" || s.dialog?.commits || s.namePrompt || (s.transitionArt && !s.transitionArt.failed)) return false;
-        return true;
-      },
+      canForceReload: () => !updateWouldInterrupt(g.getSnapshot()),
       beforeReload: () => {
         const mode = g.getSnapshot().mode;
         if (mode === "title" || mode === "boot" || mode === "battle") return "clean";

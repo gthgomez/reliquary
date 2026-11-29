@@ -21,6 +21,10 @@ const offlineBattleSave = {
   inventory: {}, flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
 };
 
+function savedProgress(text) {
+  const { playTime: _elapsed, ...progress } = JSON.parse(text);
+  return progress;
+}
 
 async function finishIntro(page) {
   for (let i = 0; i < 3; i++) await page.locator(".dialog-next").click();
@@ -39,6 +43,7 @@ async function corrupt(page, path, remove = false) {
 
 let unblock;
 const gate = new Promise((resolve) => { unblock = resolve; });
+let caveDownload = gate;
 let manifestAvailable = true;
 let offlineRequests = 0;
 let bedRequests = 0;
@@ -48,7 +53,7 @@ const { server, baseUrl } = await startStaticServer(0, {
     if (path === bed) bedRequests++;
     if (path === offlineOnly) {
       offlineRequests++;
-      return gate;
+      return caveDownload;
     }
   },
 });
@@ -76,6 +81,18 @@ try {
     const durable = await page.evaluate(() => localStorage.getItem("reliquary.save.v3"));
     assert.ok(durable);
 
+    // A pack can lose entries without a navigation or a controller change.
+    // Settings must verify the current cache before reporting availability.
+    assert.equal(await corrupt(page, offlineOnly, true), true);
+    const evictedSettings = await openOfflineSettings(page);
+    const retry = evictedSettings.getByRole("button", { name: "Retry offline download", exact: true });
+    await retry.waitFor({ timeout: 7_000 });
+    assert.equal(await available(page).count(), 0);
+    await retry.click();
+    await awaitOfflineAvailability(page);
+    await evictedSettings.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+
     await context.setOffline(true);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -83,6 +100,22 @@ try {
     await openOfflineSettings(page);
     await awaitOfflineAvailability(page);
 
+    // Evict the full pack under the active worker. Trigger a foreground check
+    // without unloading the running quest or touching local save storage.
+    const evicted = await page.evaluate(async () => {
+      const name = (await caches.keys()).find((key) => key.startsWith("workbox-precache"));
+      return name && caches.delete(name);
+    });
+    assert.equal(evicted, true);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.locator(".offline-menu-status").getByText("Reconnect to prepare offline play.", { exact: true })
+      .waitFor({ timeout: 7_000 });
+    assert.equal(await available(page).count(), 0);
+    await context.setOffline(false);
+    await awaitOfflineAvailability(page);
+    assert.deepEqual(savedProgress(await page.evaluate(() => localStorage.getItem("reliquary.save.v3"))), savedProgress(durable));
+
+    await context.setOffline(true);
     manifestAvailable = false;
     assert.equal(await corrupt(page, "/manifest.webmanifest", true), true);
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -97,16 +130,43 @@ try {
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: "Close", exact: true }).click();
 
+    // Chromium's quota override affects Cache Storage inside the real worker.
+    // A network repair can still deliver valid artwork to the active player.
+    assert.equal(await corrupt(page, offlineOnly, true), true);
+    const cdp = await context.newCDPSession(page);
+    const origin = new URL(baseUrl).origin;
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: 1 });
+    const quotaSettings = await openOfflineSettings(page);
+    let releaseQuotaRepair;
+    try {
+      const received = await page.evaluate(async (path) => {
+        const response = await fetch(`${path}?reliquary-art-retry=1`);
+        return { status: response.status, type: response.headers.get("content-type") };
+      }, offlineOnly);
+      assert.deepEqual(received, { status: 200, type: "image/webp" }, "valid network artwork survives a denied cache write");
+      const retry = quotaSettings.getByRole("button", { name: "Retry offline download", exact: true });
+      await retry.waitFor();
+      caveDownload = new Promise((resolve) => { releaseQuotaRepair = resolve; });
+      await retry.click();
+      await quotaSettings.getByText("Downloading Chapter One for offline play…", { exact: true }).waitFor();
+      releaseQuotaRepair();
+      await retry.waitFor();
+      assert.equal(await available(page).count(), 0, "a quota error never reports that the pack is ready");
+    } finally {
+      releaseQuotaRepair?.();
+      caveDownload = gate;
+      await cdp.send("Storage.overrideQuotaForOrigin", { origin });
+      await cdp.detach();
+    }
+    await quotaSettings.getByRole("button", { name: "Retry offline download", exact: true }).click();
+    await awaitOfflineAvailability(page);
+
     // Store corrupt bytes under the exact revision key, then verify online recovery
     // revalidates the resource without touching the persisted save.
     assert.equal(await corrupt(page, bed), true);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.locator("[data-world-map=home]").waitFor();
-    const savedProgress = (text) => {
-      const { playTime: _elapsed, ...progress } = JSON.parse(text);
-      return progress;
-    };
     assert.deepEqual(savedProgress(await page.evaluate(() => localStorage.getItem("reliquary.save.v3"))), savedProgress(durable));
     await openOfflineSettings(page);
     await awaitOfflineAvailability(page);

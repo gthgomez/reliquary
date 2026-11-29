@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildPwa } from "../../scripts/build-pwa.mjs";
+import { makeBeast } from "../../src/game/content.ts";
+import { SAVE_VERSION } from "../../src/game/save.ts";
 import { startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "../..");
@@ -58,6 +60,68 @@ try {
     await page.waitForTimeout(3_000);
     assert.equal(await buildOf(page), "B");
     assert.equal(navigations, 2, `expected exactly one update reload, saw ${navigations - 1}`);
+  }, { context: { serviceWorkers: "allow" } });
+
+  // A prepared save lets the ordinary Continue flow restore an unacknowledged
+  // battle receipt in the world. That receipt must keep ownership through an
+  // update, with the already-settled rewards unchanged.
+  current = buildA;
+  await withBrowser(async (page) => {
+    const key = "reliquary.save.v3";
+    const fixture = {
+      version: SAVE_VERSION, worldRevision: 5, playerName: "Rowan", mapId: "home", x: 5, y: 5, dir: 0,
+      gold: 163, playTime: 40, party: [makeBeast("emberkit", 5, { random: () => .5 })], box: [],
+      inventory: { tonic: 1 }, flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
+      progressionReward: { outcome: "victory", gold: 23, items: { tonic: 1 }, experience: [], discoveries: [] },
+    };
+    await page.goto(new URL("/game/manifest.json", baseUrl).href);
+    await page.evaluate(([key, record]) => localStorage.setItem(key, JSON.stringify(record)), [key, fixture]);
+    await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Download for offline play", exact: true }).click();
+    await page.getByText("Available offline", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const reward = page.getByRole("dialog", { name: "Progression rewards" });
+    await reward.getByText("23 Crowns", { exact: true }).waitFor();
+
+    current = buildB;
+    await page.evaluate(() => {
+      // Installation may coalesce with the title's own check of build A.
+      const check = setInterval(() => {
+        void navigator.serviceWorker.getRegistration().then((registration) => {
+          if (registration && !registration.installing && !registration.waiting) return registration.update();
+        }).catch(() => {});
+      }, 250);
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        clearInterval(check);
+        window.fixtureWorkerChanged = true;
+      }, { once: true });
+    });
+    await page.waitForFunction(() => window.fixtureWorkerChanged ||
+      document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") === "B");
+    assert.equal(await buildOf(page), "A", "the recovered reward retains the open journey during update");
+
+    // Exercise the hidden-page force path while the same receipt owns input.
+    // The synthetic lifecycle event runs the real app's hidden-page handlers.
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await reward.getByText("23 Crowns", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      delete document.visibilityState;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    assert.equal(await buildOf(page), "A", "the hidden-page override still defers the update");
+
+    await reward.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") === "B");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("[data-world-map=home]").waitFor();
+    assert.equal(await reward.count(), 0);
+    const restored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
+    assert.deepEqual([restored.gold, restored.inventory, restored.party[0].uid],
+      [fixture.gold, fixture.inventory, fixture.party[0].uid]);
+    assert.equal(restored.progressionReward, undefined);
   }, { context: { serviceWorkers: "allow" } });
 
   // S03: a failed required flush must veto the update reload, keep the live

@@ -4,6 +4,7 @@ import type { Snapshot } from "../types";
 import { SAVE_RESUMED_MESSAGE } from "../save.ts";
 import {
   getPwaStatus,
+  refreshReliquaryOfflineStatus,
   registerReliquaryServiceWorker,
   retryReliquaryUpdate,
   subscribePwaStatus,
@@ -131,6 +132,7 @@ export function TitleOfflineProgress({ worldReady, seed }: { worldReady: boolean
 
 export function OfflineMenuStatus({ game }: { game: ReliquaryGame }) {
   const status = usePwaStatus();
+  useEffect(() => { void refreshReliquaryOfflineStatus(); }, []);
   return (
     <section aria-label="Offline play" className="offline-menu-status">
       <h3>Offline play</h3>
