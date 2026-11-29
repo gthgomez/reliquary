@@ -445,7 +445,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
             <details className="battle-detail-expansion" key={phase} open={detailsPhase === phase} onToggle={(event) => {
               setDetailsPhase(event.currentTarget.open ? phase : null);
             }}>
-              <summary hidden={touchInput}>Details</summary>
+              <summary hidden={submenu && touchInput && !forcedSwitch}>Details</summary>
               <div id="battle-full-details" className="battle-detail-expansion-body" tabIndex={0} hidden={detailsPhase !== phase}>
                 {detailsPhase === phase ? <BattleActionDetails details={details} /> : null}
               </div>
