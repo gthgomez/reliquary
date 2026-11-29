@@ -44,6 +44,7 @@ async function corrupt(page, path, remove = false) {
 let unblock;
 const gate = new Promise((resolve) => { unblock = resolve; });
 let caveDownload = gate;
+let caveAvailable = true;
 let manifestAvailable = true;
 let offlineRequests = 0;
 let bedRequests = 0;
@@ -53,6 +54,10 @@ const { server, baseUrl } = await startStaticServer(0, {
     if (path === bed) bedRequests++;
     if (path === offlineOnly) {
       offlineRequests++;
+      if (!caveAvailable) {
+        response.writeHead(503).end("Cave artwork temporarily unavailable");
+        return;
+      }
       return caveDownload;
     }
   },
@@ -81,13 +86,26 @@ try {
     const durable = await page.evaluate(() => localStorage.getItem("reliquary.save.v3"));
     assert.ok(durable);
 
-    // A pack can lose entries without a navigation or a controller change.
-    // Settings must verify the current cache before reporting availability.
+    // Keep the evicted entry unavailable until retry is offered. The first
+    // game's background preparation can otherwise repair it before Settings opens.
+    caveAvailable = false;
+    const requestsAtEviction = offlineRequests;
     assert.equal(await corrupt(page, offlineOnly, true), true);
     const evictedSettings = await openOfflineSettings(page);
     const retry = evictedSettings.getByRole("button", { name: "Retry offline download", exact: true });
-    await retry.waitFor({ timeout: 7_000 });
+    await retry.waitFor({ timeout: 7_000 }).catch(async (error) => {
+      const state = await evictedSettings.getByRole("status").textContent({ timeout: 1_000 }).catch(() => null);
+      const cached = await page.evaluate(async (path) => {
+        const name = (await caches.keys()).find((key) => key.startsWith("workbox-precache"));
+        if (!name) return false;
+        const cache = await caches.open(name);
+        return (await cache.keys()).some((entry) => new URL(entry.url).pathname === path);
+      }, offlineOnly);
+      error.message += `\nEvicted asset state: ${JSON.stringify({ state, cached, requests: offlineRequests - requestsAtEviction })}`;
+      throw error;
+    });
     assert.equal(await available(page).count(), 0);
+    caveAvailable = true;
     await retry.click();
     await awaitOfflineAvailability(page);
     await evictedSettings.getByRole("button", { name: "Back", exact: true }).click();
