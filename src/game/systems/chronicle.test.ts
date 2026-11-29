@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createChronicleState, getAvailableChronicleTitles, getLineageDamageBonus, getLineageDamageMultiplier, getLineageCompanionBonus, getLineageCaptureBonus, getMerchantPriceMultiplier, getRootLineageId, isChronicleState, migrateChronicleState, reduceChronicle, selectChronicleTitle } from "./chronicle.ts";
+
+test("committed defeats earn permanent lineage thresholds, including large increments", () => {
+  const base = createChronicleState();
+  assert.equal(reduceChronicle(base, { type: "defeats", lineageId: "emberkit", amount: 50, committed: false }), base);
+  const earned = reduceChronicle(base, { type: "defeats", lineageId: "emberkit", amount: 50, committed: true });
+  const root = getRootLineageId("pyrefox");
+  assert.equal(getLineageDamageBonus(earned, root), 0.03);
+  assert.equal(getLineageDamageMultiplier(earned, root), 1.03);
+  assert.equal(getLineageCompanionBonus(earned, root), 0.05);
+  assert.equal(Object.keys(earned.lineages).length, 1);
+});
+
+test("large unbounded progression remains compact and safely represented", () => {
+  const state = reduceChronicle(createChronicleState(), { type: "defeats", lineageId: "mothwisp", amount: 99_999_999, committed: true });
+  assert.equal(state.lineages.mothwisp?.defeats, 99_999_999);
+  assert.equal(Object.keys(state.lineages).length, 1);
+});
+
+test("legacy knowledge and record totals migrate to lineage roots", () => {
+  const state = migrateChronicleState(null, { seen: { emberkit: true }, caught: { pyrefox: true }, records: { pyrefox: { defeatedCount: 12, boundCount: 4 } } });
+  const root = getRootLineageId("emberkit");
+  assert.equal(state.lineages[root]?.sightings, 1);
+  assert.equal(state.lineages[root]?.captures, 4);
+  assert.equal(state.lineages[root]?.defeats, 12);
+  assert.equal(isChronicleState(state), true);
+});
+
+test("earned title choices are independent of mechanical effects", () => {
+  const state = reduceChronicle(createChronicleState(), { type: "sightings", lineageId: "mothwisp", amount: 60, committed: true });
+  assert.ok(getAvailableChronicleTitles(state).includes("Wayfinder"));
+  const titled = selectChronicleTitle(state, "Wayfinder");
+  assert.equal(titled.displayTitle, "Wayfinder");
+  assert.equal(getLineageDamageBonus(titled, "mothwisp"), getLineageDamageBonus(state, "mothwisp"));
+  assert.equal(selectChronicleTitle(state, "Locked title"), state);
+});
+
+test("merchant familiarity favors buying while keeping resale below acquisition", () => {
+  const state = createChronicleState();
+  const traded = reduceChronicle(state, { type: "purchase", merchantId: "glen", itemId: "tonic", committed: true });
+  assert.ok(getLineageCaptureBonus(traded, "glen") === 0);
+  assert.ok(getMerchantPriceMultiplier(traded, "glen", "tonic", "buy") < 1);
+  assert.ok(getMerchantPriceMultiplier(traded, "glen", "tonic", "buy") < getMerchantPriceMultiplier(traded, "glen", "tonic", "sell"));
+});
