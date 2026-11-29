@@ -84,7 +84,7 @@ try {
     await walk("inn_in", { x: 6, y: 9 }, "elderhall");
     await name("Menu").click();
     const lantern = page.getByRole("dialog", { name: "Lantern", exact: true });
-    assert.match(await lantern.locator(".rq-lantern-meta").innerText(), /Elderhall.*PM/);
+    assert.match(await lantern.locator(".rq-lantern-meta").innerText(), /Elderhall.*PM/i);
     await lantern.getByRole("button", { name: "Close", exact: true }).click();
     await shot("02-dusk-inn");
     const lamp = await walk("elderhall", { x: 20, y: 14 });
@@ -96,6 +96,9 @@ try {
     await page.getByText(/Received a Relic Sigil and learned Restrain/).waitFor();
     await shot("04-discovery");
     await page.locator(".dialog-next").click();
+    const achievementNotice = page.locator('[data-notice-kind="achievement"]');
+    await achievementNotice.getByText(/Chronicle unlocked Keeper of the Watch Lamp/).waitFor();
+    await shot("04b-achievement-notice");
     const discovered = await location();
     const keyId = "discovery:elderhall:hollowmere_lantern";
     assert.equal(discovered.chronicle.counters[keyId], 1);
@@ -120,13 +123,16 @@ try {
     await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
     await page.reload();
     await name("Continue").click();
-    await page.getByText("Night watch", { exact: true }).waitFor({ state: "attached" });
+    await worldMap(page, "elderhall").waitFor();
+    assert.ok((await observe()).worldMinutes % 1440 >= 1080, "Continue preserves the saved night state");
+    assert.equal(await achievementNotice.count(), 0, "Continue does not replay earned achievement notices");
     await page.keyboard.press("KeyZ");
     await page.getByText("The wardens' old watch burns again.", { exact: true }).waitFor();
     await page.locator(".dialog-next").click();
     const repeated = await location();
     assert.equal(repeated.chronicle.counters[keyId], 1);
     assert.equal(repeated.inventory.relic_sigil, discovered.inventory.relic_sigil);
+    assert.equal(await achievementNotice.count(), 0, "repeat inspection does not unlock the same achievement");
     evidence.steps.push({ lamp: [repeated.x, repeated.y], discoveries: repeated.chronicle.counters[keyId], sigils: repeated.inventory.relic_sigil });
     await page.evaluate(() => {
       const draws = [0.01, 0.98, 0.01];

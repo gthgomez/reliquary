@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReliquaryGame } from "../engine";
 import type { Snapshot } from "../types";
 import { SAVE_RESUMED_MESSAGE } from "../save.ts";
+import { getChronicleAchievements } from "../systems/chronicle.ts";
 import { objectivePreview } from "../systems/objective.ts";
 import {
   getPwaStatus,
@@ -38,25 +39,51 @@ function saveWarning(issue: Snapshot["saveIssue"], pwa: PwaStatus): string | nul
 }
 
 type NoticeProps = { game: ReliquaryGame; snap: Snapshot };
-type JourneyNotice = { kind: "objective" | "offline"; message: string };
+type JourneyNotice = { kind: "achievement" | "objective" | "offline"; message: string };
 
 function useJourneyNotice(snap: Snapshot, mapId: string, pwa: PwaStatus, visible: boolean) {
-  const previous = useRef({ mode: snap.mode, objective: snap.objective, pwa });
+  const previous = useRef<{
+    mode: Snapshot["mode"];
+    objective: Snapshot["objective"];
+    chronicle: Snapshot["chronicle"];
+    initialArrival: number | null;
+    achievementIds: ReadonlySet<string>;
+    pwa: PwaStatus;
+  } | null>(null);
   const shown = useRef<JourneyNotice | null>(null);
   const [notice, setNotice] = useState<JourneyNotice | null>(null);
-  const { mode, objective, flags } = snap;
+  const { mode, objective, flags, chronicle, locationArrival } = snap;
+  const initialArrival = locationArrival?.initial ? locationArrival.sequence : null;
   const preview = objective ? objectivePreview(flags, mapId) : null;
   useEffect(() => {
     const before = previous.current;
-    previous.current = { mode, objective, pwa };
-    if (mode === "title" || mode === "boot") {
+    const achievements = before?.chronicle === chronicle ? null : getChronicleAchievements(chronicle);
+    const achievementIds = achievements
+      ? new Set(achievements.map(({ id }) => id))
+      : before!.achievementIds;
+    previous.current = { mode, objective, chronicle, initialArrival, achievementIds, pwa };
+    // A load or import initializes the presentation baseline with earned progress.
+    if (!before || mode === "title" || mode === "boot" ||
+      (initialArrival !== null && before.initialArrival !== initialArrival)) {
       setNotice(null);
-    } else if (before.mode !== "title" && before.mode !== "boot" && before.objective !== objective && preview) {
-      setNotice({ kind: "objective", message: `Objective updated. ${preview}.` });
-    } else if (before.pwa === "downloading" && pwa === "ready") {
-      setNotice((current) => current?.kind === "objective" ? current : { kind: "offline", message: offlineLabels.ready });
+      return;
     }
-  }, [mode, objective, preview, pwa]);
+    const unlocked = achievements?.filter(({ id }) => !before.achievementIds.has(id));
+    if (unlocked?.length) {
+      setNotice({
+        kind: "achievement",
+        message: unlocked.length === 1
+          ? `Chronicle unlocked ${unlocked[0]!.title}.`
+          : `${unlocked.length} Chronicle achievements unlocked.`,
+      });
+    } else if (before.mode !== "title" && before.mode !== "boot" && before.objective !== objective) {
+      setNotice((current) => current?.kind === "achievement" ? current : {
+        kind: "objective", message: preview ? `Objective updated. ${preview}.` : "Objective completed.",
+      });
+    } else if (before.pwa === "downloading" && pwa === "ready") {
+      setNotice((current) => current ?? { kind: "offline", message: offlineLabels.ready });
+    }
+  }, [mode, objective, preview, pwa, chronicle, initialArrival]);
   useEffect(() => {
     if (!notice) return;
     const dismiss = () => setNotice((current) => current === notice ? null : current);
