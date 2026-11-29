@@ -309,6 +309,20 @@
 .battle-detail-expansion {
   display: none;
 }
+.battle-hud.is-touch .battle-detail-expansion {
+  display: block;
+}
+.battle-hud.is-touch .battle-detail-expansion > summary[hidden] {
+  display: none;
+}
+.battle-hud.is-touch .battle-details-panel:has(.battle-detail-expansion[open]) > .battle-details .battle-details-copy {
+  display: none;
+}
+@media (orientation: landscape) {
+  .battle-hud.is-touch .battle-details-panel:has(.battle-detail-expansion[open]) > .battle-details {
+    display: none;
+  }
+}
 .battle-command-panel {
   display: flex;
   flex-direction: column;

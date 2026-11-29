@@ -265,6 +265,8 @@ try {
       "the action-bar Details button is the only touch disclosure control");
     const fullDetails = page.locator("#battle-full-details");
     await fullDetails.waitFor({ state: "visible" });
+    assert.equal(await page.locator(".battle-details-panel > .battle-details .battle-details-copy").isVisible(), false,
+      "expanded portrait details replace the short description");
     assert.match(await fullDetails.innerText(), /Element\s+Verdant/i);
     assert.match(await fullDetails.innerText(), /Power\s+35/i);
     assert.match(await fullDetails.innerText(), /Accuracy\s+\d+%/i);
@@ -370,6 +372,37 @@ try {
     await checkVerticalNavigation(page, "Item", "battle-command-narrow-200");
     console.log("[battle-input-parity] ok narrow double-text controls and focus");
   }, { textScale: 2, context: { hasTouch: true, reducedMotion: "reduce" } });
+
+  await withBrowser(async (page) => {
+    await page.setViewportSize({ width: 640, height: 320 });
+    await bootBattle(page);
+    await page.locator('[data-command="Skill"]').tap();
+    await page.waitForSelector(".battle-controls[data-battle-phase='skills']");
+    await page.locator('[data-battle-row="1"]').tap();
+    await page.locator(".battle-submenu-details").tap();
+    const fullDetails = page.locator("#battle-full-details");
+    await fullDetails.waitFor({ state: "visible" });
+    assert.equal(await page.locator(".battle-details-panel > .battle-details .battle-details-copy").isVisible(), false,
+      "expanded landscape details replace the short description");
+    assert.match(await fullDetails.innerText(), /Power\s+35/i);
+    const accuracy = fullDetails.locator(".battle-details-meta-row").filter({ hasText: "Accuracy" });
+    await accuracy.scrollIntoViewIfNeeded();
+    const accuracyGeometry = await measureTargetVisibility(accuracy);
+    assert.ok(accuracyGeometry.fullyVisible && accuracyGeometry.hitOk,
+      `short-landscape Accuracy row must be reachable ${JSON.stringify(accuracyGeometry)}`);
+    const detailsPanel = await page.locator(".battle-details-panel").evaluate((panel) => ({
+      scrollTop: panel.scrollTop,
+      scrollHeight: panel.scrollHeight,
+      clientHeight: panel.clientHeight,
+    }));
+    assert.ok(detailsPanel.scrollHeight > detailsPanel.clientHeight,
+      "short-landscape full details remain scrollable inside their panel");
+    for (const control of [page.locator(".battle-submenu-apply"), page.locator(".battle-back")]) {
+      const geometry = await measureTargetVisibility(control);
+      assert.ok(geometry.fullyVisible && geometry.hitOk,
+        `short-landscape action remains reachable ${JSON.stringify(geometry)}`);
+    }
+  }, { context: { hasTouch: true } });
 
   await withBrowser(async (page) => {
     await page.setViewportSize({ width: 568, height: 320 });
