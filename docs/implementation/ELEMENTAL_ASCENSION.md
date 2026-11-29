@@ -164,6 +164,8 @@ A valid action checks the live pre-hit condition. An eligible, successful techni
 - Affinity Chronicle tracks uses, settled victories and research. Mastery gives +1% per 25 uses, 10 qualifying victories and 4 research actions, plus milestone effects. Lineage and individual benefits remain distinct. Rarity and classification counters record sightings, defeats and bindings. Reactions, discoveries, first-pact victories and Ascension award their own committed progress. Earned benefits remain active with any displayed title.
 - Save v7 preserves prior companion, progression and title records and archives original bytes for rollback. The original companion is identified in earlier saves from a pending naming offer or one unambiguous owned member of the chosen starter lineage. Ambiguous journeys keep their companions and earned progress. First-pact victories begin when the original UID can be established from the save.
 
+- The browser update test reproduced a new worker stuck in the installed waiting state. In that state the old tab receives no controller change, so its save veto never runs. The worker now awaits its activation request in the install event. The page also addresses the worker that emitted the installed state when it requests activation. Three repeated Chromium runs observed activation, a visible save warning under quota failure, the original durable bytes, and one reload after storage recovered.
+
 ## Continuation
 
 The chapter remains playable through the existing evolution lines. Branching evolutions need original form art, a graph that handles multiple destinations, spoiler-aware selection, and migration tests for historical linear saves. This campaign preserves the established paths and gives individual specialization to Ascension.

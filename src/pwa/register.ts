@@ -234,9 +234,13 @@ async function prepareOfflinePlay(): Promise<void> {
     const reg = await sw.register("/sw.js", { scope: "/", updateViaCache: "none" });
     const watchInstalling = (worker: ServiceWorker | null) => {
       if (!worker) return;
-      worker.addEventListener("statechange", () => {
-        if (worker.state === "installed" && sw.controller) activateWaiting(reg);
-      });
+      const activate = () => {
+        // The installed worker can emit this event before registration.waiting
+        // reflects it. Send the request to the worker that actually installed.
+        if (worker.state === "installed" && sw.controller) worker.postMessage({ type: "SKIP_WAITING" });
+      };
+      worker.addEventListener("statechange", activate);
+      activate();
     };
     if (!updateChecksStarted) {
       updateChecksStarted = true;
