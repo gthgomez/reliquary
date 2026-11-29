@@ -2,6 +2,7 @@ import type { MapDef } from "../types.ts";
 import { house, prop, tree } from "./helpers.ts";
 import { BRIAR_SITES } from "../world/briar-habitats.ts";
 import { CAIRN_VAULT, MERIDIAN_WELL } from "../world/exalted-sanctuaries.ts";
+import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR } from "../world/reedcrypt.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { makeElderhallCandidate, makeElderhallCandidateInterior } from "./elderhall-candidate.ts";
 
@@ -756,6 +757,7 @@ const crownpool: MapDef = {
       interact: "crownpool_rematch" },
     prop("pool_sign", "sign", 3, 8, "sign_crownpool"),
     { ...prop("meridian_well_entry", "meridian-basin", 15, 10, "enter_meridian_well"), solid: false },
+    { ...prop("reedcrypt_entry", "reedcrypt-grate", 4, 15, "enter_reedcrypt"), solid: false },
   ],
   decorations: [
     { sprite: "living-wilds-crownpool", x: 0, y: 0, w: 20, h: 18, layer: "ground" },
@@ -817,6 +819,8 @@ export const MAPS: Record<string, MapDef> = {
   warden_hall,
   elderhall_cellar,
   crownpool,
+  reedcrypt_intake: REEDCRYPT_INTAKE,
+  reedcrypt_reservoir: REEDCRYPT_RESERVOIR,
   briar_camp,
   cairn_vault: CAIRN_VAULT,
   meridian_well: MERIDIAN_WELL,

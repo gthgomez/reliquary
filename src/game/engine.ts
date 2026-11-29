@@ -1839,6 +1839,7 @@ export class ReliquaryGame {
 		if (id === "enter_cellar") return action("Open", "Open cellar hatch");
 		if (id === HOLLOWMERE_LANTERN_OBJECT_ID) return action("Inspect", "Inspect watch lamp");
 		const warp = WARP_TABLE[id];
+		if (warp?.gate && !this.flags[warp.gate.flag]) return action("Inspect", `Inspect ${warp.gate.landmark}`);
 		if (warp) return action("Enter", `Enter ${MAPS[warp.to]?.name ?? "building"}`);
 		if (SIGN_TEXTS[id]) return action("Read", "Read sign");
 		if (CHEST_LOOT[id]) return action("Open", "Open chest");
@@ -1852,6 +1853,7 @@ export class ReliquaryGame {
 			case "rest": return action("Rest");
 			case "books": return action("Read", "Read ledger");
 			case "habitat": return action("Observe", `Observe ${SPECIES[briarSite(special.siteId)!.speciesId]!.name}`);
+			case "world-switch": return action("Inspect", `Inspect ${special.speaker}`);
 			case "affinity-inscription": return action("Read", `Read ${special.speaker}`);
 			case "wait-for-night": return action("Inspect", "Inspect Meridian Well");
 			case "encounter": return action("Inspect", special.speaker ? `Inspect ${special.speaker}` : "Inspect the pool");
@@ -1875,6 +1877,10 @@ export class ReliquaryGame {
 		}
 		const warp = WARP_TABLE[id];
 		if (warp) {
+			if (warp.gate && !this.flags[warp.gate.flag]) {
+				this.openDialog(warp.gate.landmark, [warp.gate.line]);
+				return;
+			}
 			this.warp(warp.to, warp.x, warp.y, 3);
 			return;
 		}
@@ -1957,6 +1963,19 @@ export class ReliquaryGame {
 				this.toastMsg(saved ? "The stars rise over the well." : "The stars rise over the well. Save again to keep the time.");
 				this.emit();
 			}, null, "Wait for night");
+			return;
+		}
+		if (special.kind === "world-switch") {
+			if (this.flags[special.flag] || !this.flags[special.needsFlag]) {
+				this.openDialog(special.speaker, [this.flags[special.flag] ? special.doneLine : special.gateLine]);
+				return;
+			}
+			this.openDialog(special.speaker, [special.prompt], () => {
+				this.flags[special.flag] = true;
+				this.recordChronicle({ type: "discovery", committed: true, locationId: this.mapId, discoveryId: special.flag });
+				const saved = this.persist();
+				this.openDialog(special.speaker, [special.doneLine, ...(saved ? [] : ["Save again to keep this discovery."])]);
+			}, null, special.commitLabel);
 			return;
 		}
 		if (special.kind === "affinity-inscription") {

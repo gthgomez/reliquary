@@ -351,3 +351,7 @@ cleared):**
 ## Hollowmere Ascendant candidate
 
 The Elderhall watch lamp, hand-lantern detail, window and doorstep light masks, and field motes are original canvas artwork in `src/game/render/elderhall-revisited-art.ts`. The windows and doorstep masks align to existing approved Elderhall building sprites. Tallow uses the existing traveler silhouette with an original hand-lantern detail. Moonlit companions recolor existing original creature sprites at render time. The alternate palette carries no inherent attribute modifier. The private 22-image reference atlas informed color and light direction. No reference imagery appears in the game pack.
+
+## Reedcrypt landmarks
+
+The grate, bypass wheel, watch basin and inscription stone are original project artwork. Their 48 × 48 PNGs in `public/game/props/reedcrypt-*.png` total 2,531 bytes and can be regenerated with `python scripts/draw-reedcrypt-props.py` using Pillow. The generator draws directly from its geometry and palette. The two rooms use the existing original `chapter-route-atlas.png` textures for stone, water and marsh.

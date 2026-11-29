@@ -17,6 +17,7 @@ import type { ElementId, MapDef } from "../types.ts";
 import { ELDERHALL_REVISITED_INTERACT_IDS } from "./elderhall-revisited.ts";
 import { BRIAR_SITES } from "./briar-habitats.ts";
 import { CAIRN_COMPLETE, CAIRN_INSCRIPTION, MERIDIAN_INSCRIPTION } from "./exalted-sanctuaries.ts";
+import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR, REEDCRYPT_SLUICE_OPEN } from "./reedcrypt.ts";
 
 /** A talk/interact context: world state the pages may read. */
 export interface DialogContext {
@@ -25,9 +26,24 @@ export interface DialogContext {
 	strongestLevel: number;
 }
 
-export type WarpTarget = { to: string; x: number; y: number };
+export type WarpTarget = {
+	to: string;
+	x: number;
+	y: number;
+	gate?: { flag: string; landmark: string; line: string };
+};
 
 export const WARP_TABLE: Record<string, WarpTarget> = {
+	enter_reedcrypt: { to: REEDCRYPT_INTAKE.id, ...REEDCRYPT_INTAKE.spawn },
+	enter_reedcrypt_reservoir: {
+		to: REEDCRYPT_RESERVOIR.id,
+		...REEDCRYPT_RESERVOIR.spawn,
+		gate: {
+			flag: REEDCRYPT_SLUICE_OPEN,
+			landmark: "Reservoir Gate",
+			line: "Water presses against the gate. Follow the cut channels to find the old bypass.",
+		},
+	},
 	enter_cairn_vault: { to: "cairn_vault", x: 7, y: 9 },
 	enter_meridian_well: { to: "meridian_well", x: 7, y: 9 },
 	enter_home: { to: "home", x: 5, y: 6 },
@@ -54,7 +70,9 @@ export const SIGN_TEXTS: Record<string, string> = {
 	sign_keep: "THORNKEEP — Warden Cael holds the first Mark.",
 	sign_cairn_exit: "ASHENBARROW — follow the passage south to return.",
 	sign_meridian_exit: "CROWNPOOL — follow the passage south to return.",
-	sign_crownpool: "CROWNPOOL — relic basin. The southeast cairn shelters the old meridian stair.",
+	sign_crownpool: "CROWNPOOL — relic basin. The southeast cairn shelters the old meridian stair. The southwest bank shelters the old drainage hatch.",
+	sign_reedcrypt_intake: "KEEPER'S ORDER — Do not force the inner gate. Follow the dry channel east and turn the bypass wheel. The water will drain below the gate.",
+	sign_reedcrypt_reservoir: "The center channel is dry. Life stirs in the seeping stones to the east. There is an old watch basin straight ahead.",
 };
 
 export const CHEST_LOOT: Record<string, { item: string; count: number }> = {
@@ -71,6 +89,16 @@ export type SpecialInteraction =
 	| { kind: "rest" }
 	| { kind: "books" }
 	| { kind: "habitat"; siteId: string }
+	| {
+			kind: "world-switch";
+			speaker: string;
+			flag: string;
+			needsFlag: string;
+			gateLine: string;
+			prompt: string;
+			commitLabel: string;
+			doneLine: string;
+	  }
 	| { kind: "wait-for-night" }
 	| { kind: "affinity-inscription"; speaker: string; affinity: ElementId; flag: string; needsFlag: string; gateLine: string; lines: string[] }
 	| { kind: "starter"; speciesId: string }
@@ -98,6 +126,27 @@ export type SpecialInteraction =
 
 export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
 	...Object.fromEntries(BRIAR_SITES.map(({ id }) => [id, { kind: "habitat", siteId: id }])),
+	reedcrypt_sluice: {
+		kind: "world-switch",
+		speaker: "Bypass Wheel",
+		flag: REEDCRYPT_SLUICE_OPEN,
+		needsFlag: "defeated_slime_king",
+		gateLine: "The pool heaves above. Its current pins the wheel. The Slime King's basin feeds the intake.",
+		prompt: "The bypass channel runs dry to the east. Turn the wheel to drain the gate?",
+		commitLabel: "Open the bypass",
+		doneLine: "Water streams away beneath the rock. The reservoir gate can now be opened.",
+	},
+	reedcrypt_watch: {
+		kind: "encounter",
+		encounterId: "reedcrypt_watch",
+		speaker: "Reedcrypt Watch",
+		doneLines: [],
+		lines: ["The wardens once left supplies here for anyone who kept the channels clear."],
+		offerLine: "Ring the basin to call its waterkeepers?",
+		commitLabel: "Call the waterkeepers",
+		needsFlag: REEDCRYPT_SLUICE_OPEN,
+		gateLine: "The waterkeepers do not answer. The watch needs a clear channel and an able companion.",
+	},
 	cairn_inscription: {
 		kind: "affinity-inscription",
 		speaker: "Cairn Inscription",

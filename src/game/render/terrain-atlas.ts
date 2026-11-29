@@ -18,6 +18,8 @@ const ROUTE_ROWS: Readonly<Record<string, MaterialRows | undefined>> = {
   ashenbarrow: { cave: 3, wall: 4 },
   cairn_vault: { cave: 3, wall: 4, cobble: 2, grass: 3 },
   meridian_well: { cave: 3, wall: 4, cobble: 2, grass: 5, water: 7 },
+  reedcrypt_intake: { cave: 3, wall: 4, cobble: 2, grass: 3, water: 7 },
+  reedcrypt_reservoir: { cave: 3, wall: 4, cobble: 2, grass: 3, marsh: 6, water: 7 },
   mirefen: { grass: 5, marsh: 6, water: 7, dirt: 8, bridge: 9 },
 };
 

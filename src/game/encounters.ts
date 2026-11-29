@@ -2,9 +2,11 @@ import type { FixedEncounterDef } from "./types.ts";
 import { CROWNPOOL_REMATCH } from "./world/crownpool-rematch.ts";
 
 import { EXALTED_ENCOUNTERS } from "./world/exalted-sanctuaries.ts";
+import { REEDCRYPT_WATCH } from "./world/reedcrypt.ts";
 
 export const FIXED_ENCOUNTERS: Record<string, FixedEncounterDef> = {
   ...EXALTED_ENCOUNTERS,
+  [REEDCRYPT_WATCH.id]: REEDCRYPT_WATCH,
   [CROWNPOOL_REMATCH.id]: {
     id: CROWNPOOL_REMATCH.id,
     kind: "boss",

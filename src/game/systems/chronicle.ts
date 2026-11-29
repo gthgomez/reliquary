@@ -294,6 +294,9 @@ export function getChronicleAchievements(state: ChronicleState): ChronicleAchiev
   if (counters.skillMiss >= 100) results.push({ id: "dramatic-miss", title: "A Warning Shot", description: "Miss one hundred skill attempts.", secret: true });
   if (hasSilentWatch(state)) results.push({ id: "silent-watch", title: "A Silent Watch", description: "The watch lamp and your patience with Hollowowls earned +2% binding chance for their lineage.", secret: true });
   if (counters["discovery:elderhall:hollowmere_lantern"]) results.push({ id: "night-watch", title: "Keeper of the Watch Lamp", description: "Find the Wardens’ Lamp after dusk." });
+  if (counters["discovery:reedcrypt_intake:reedcrypt_sluice_open"]) results.push({
+    id: "reedcrypt-sluice", title: "Keeper of the Deep Channel", description: "Open the old bypass in Reedcrypt Intake.",
+  });
   if (Object.entries(counters).some(([key, n]) => key.startsWith("bindingFailure:") && n >= 10)) results.push({ id: "ten-tries", title: "Third Time Was Optimistic", description: "Fail ten binding attempts against the same lineage.", secret: true });
   if (counters[BRIAR_SURVEY.receipt]) results.push({ id: "briar-naturalist", title: "Briar Road Naturalist", description: "Return a survey of the road’s daylight and dusk wildlife." });
   if (counters.questComplete >= 20) results.push({ id: "errand-keeper", title: "A Person of Your Word", description: "Complete twenty quests." });
