@@ -278,7 +278,7 @@ export function GameApp() {
     applyLayoutRef.current?.();
   }, [snap.mode, snap.menu, dialogActive, naming, mapId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (uiModal) {
       const firstOpen = !wasUiModal.current;
       const openAtObjective = firstOpen && modalTriggerRef.current === "objective-btn";
@@ -288,7 +288,7 @@ export function GameApp() {
         modalKeyboardTriggerRef.current = false;
       }
       wasUiModal.current = true;
-      requestAnimationFrame(() => {
+      const frame = requestAnimationFrame(() => {
         // Keep the place and objective in view when opening with a pointer.
         // First-row focus would scroll past them on short and enlarged layouts.
         if ((openAtSummary || openAtObjective) && snap.menu === "root") {
@@ -315,11 +315,11 @@ export function GameApp() {
         }
         document.querySelector<HTMLElement>(".overlay-panel-close")?.focus({ preventScroll: true });
       });
-      return;
+      return () => cancelAnimationFrame(frame);
     }
     if (!wasUiModal.current) {
       if (prevPlayModeRef.current === "battle" && snap.mode === "world" && !dialogActive && !naming) {
-        requestAnimationFrame(() => focusExplorationSurface());
+        focusExplorationSurface();
       }
       prevPlayModeRef.current = snap.mode;
       return;
@@ -331,23 +331,22 @@ export function GameApp() {
     const closeKind = g.menuCloseKind;
     modalTriggerRef.current = null;
     modalKeyboardTriggerRef.current = false;
-    requestAnimationFrame(() => {
-      if (trigger === "shortcut" || closeKind === "action" || closeKind === "toggle") {
-        focusExplorationSurface();
-        return;
-      }
-      const target = trigger === "objective-btn"
-        ? document.querySelector<HTMLButtonElement>(".hud-objective-btn")
-        : menuButtonRef.current;
-      if (!target) {
-        focusExplorationSurface();
-        return;
-      }
-      restoringPassiveHudRef.current = !keyboardOpened;
-      target.dataset.hudFocusMode = keyboardOpened ? "active" : "passive";
-      target.focus({ preventScroll: true });
-      restoringPassiveHudRef.current = false;
-    });
+    // Restore on the close commit so a later frame cannot undo native Tab.
+    if (trigger === "shortcut" || closeKind === "action" || closeKind === "toggle") {
+      focusExplorationSurface();
+      return;
+    }
+    const target = trigger === "objective-btn"
+      ? document.querySelector<HTMLButtonElement>(".hud-objective-btn")
+      : menuButtonRef.current;
+    if (!target) {
+      focusExplorationSurface();
+      return;
+    }
+    restoringPassiveHudRef.current = !keyboardOpened;
+    target.dataset.hudFocusMode = keyboardOpened ? "active" : "passive";
+    target.focus({ preventScroll: true });
+    restoringPassiveHudRef.current = false;
   // cardMenu?.uid: a nested sheet swaps panels without changing menu/mode,
   // so focus would fall to <body> between the unmount and the next Tab.
   }, [uiModal, snap.menu, snap.mode, snap.cardMenu?.uid, dialogActive, naming, g]);
