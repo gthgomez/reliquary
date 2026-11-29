@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 import { makeBeast } from "../../src/game/content.ts";
 import { MAPS } from "../../src/game/maps.ts";
 import { elderhallBase } from "../../src/game/maps/registry.ts";
@@ -176,11 +177,15 @@ try {
 
 let failPack = true;
 let blockedRequests = 0;
+let watchingBackgroundAttempt = false;
+let backgroundFailed;
+const worldDownloadAttempt = new Promise((resolve) => { backgroundFailed = resolve; });
 const interrupted = await startStaticServer(0, {
   beforeResponse(path, response) {
     if (path === "/game/bg/bg_cave.webp" && failPack) {
       blockedRequests += 1;
       response.writeHead(503).end("fixture download interrupted");
+      if (watchingBackgroundAttempt) backgroundFailed();
     }
   },
 });
@@ -192,8 +197,15 @@ try {
     await page.getByRole("button", { name: "Retry offline download", exact: true }).waitFor();
     assert.ok(blockedRequests > 0, "an actual install asset was unavailable");
     assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null);
+    watchingBackgroundAttempt = true;
     await page.getByRole("button", { name: "Start", exact: true }).click();
     await clearIntro(page);
+    // The first playable scene schedules its own attempt. Keep the asset
+    // unavailable until that request fails, so the click proves explicit retry.
+    await Promise.race([
+      worldDownloadAttempt,
+      delay(20_000, false, { ref: false }).then(() => { throw new Error("The automatic world download did not reach the blocked asset."); }),
+    ]);
     await menu(page).click();
     assert.equal(await offline(page).count(), 0, "Lantern landing leaves offline status in Settings");
     await setting(page).click();
