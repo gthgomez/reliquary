@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ELEMENTS, expToNext, MAX_LEVEL, SPECIES } from "../../content.ts";
 import type { Beast, Stats } from "../../types.ts";
 import { STATUS_NAMES } from "../../systems/status.ts";
+import { AffinityIcon } from "../components/ReliquaryPrimitives.tsx";
+import { formatCombatNumber } from "../ui-chrome.ts";
 import { HeartIcon, ManaIcon } from "./BattleIcons.tsx";
 
 export type BattleStatusCardProps = {
@@ -13,6 +15,8 @@ export type BattleStatusCardProps = {
   showMana?: boolean;
   showExperience?: boolean;
   trainerName?: string;
+  intent?: string;
+  sanctuary?: boolean;
 };
 
 function PercentBar({
@@ -42,7 +46,7 @@ function PercentBar({
   );
 }
 
-export function BattleStatusCard({ side, beast, stats, imageSource, showMana = true, showExperience = side === "player", trainerName }: BattleStatusCardProps) {
+export function BattleStatusCard({ side, beast, stats, imageSource, showMana = true, showExperience = side === "player", trainerName, intent, sanctuary }: BattleStatusCardProps) {
   const species = SPECIES[beast.speciesId];
   const displayName = side === "foe" ? species?.name ?? beast.nickname : beast.nickname;
   const elements = species?.elements.map((element) => ELEMENTS[element].name).join(" · ");
@@ -50,8 +54,8 @@ export function BattleStatusCard({ side, beast, stats, imageSource, showMana = t
   const status = beast.status ? STATUS_NAMES[beast.status] : null;
   const low = stats.hp > 0 && beast.hp / stats.hp <= 0.25;
   const nextExp = expToNext(beast.level);
-  const ownership = side === "player" ? "Your companion" : trainerName ? `${trainerName}’s companion` : "Wild enemy";
-  const shortOwnership = side === "player" ? "Your" : trainerName ? "Foe" : "Wild";
+  const ownership = side === "player" ? "Your companion" : sanctuary ? "Sanctuary guardian" : trainerName ? `${trainerName}’s companion` : "Wild enemy";
+  const shortOwnership = side === "player" ? "Your" : sanctuary ? "Guardian" : trainerName ? "Foe" : "Wild";
   const label = [
     ownership,
     `${displayName}, level ${beast.level}`,
@@ -60,6 +64,7 @@ export function BattleStatusCard({ side, beast, stats, imageSource, showMana = t
     showMana ? `Mana ${beast.mp} of ${stats.mp}` : null,
     showExperience && beast.level < MAX_LEVEL ? `EXP ${beast.exp} of ${nextExp} to next level` : null,
     status ? `Status ${status}` : null,
+    intent ? `Preparing ${intent}` : null,
   ].filter(Boolean).join(". ");
 
   return (
@@ -86,21 +91,23 @@ export function BattleStatusCard({ side, beast, stats, imageSource, showMana = t
         </header>
         <span className="battle-status-elements">
           <span className="battle-owner-long">{ownership}</span><span className="battle-owner-short">{shortOwnership}</span>
-          {elements ? ` · ${elements}` : ""}
+          {species?.elements.map((element) => (
+            <span key={element} className="battle-affinity"><AffinityIcon element={element} /> {ELEMENTS[element].name}</span>
+          ))}
         </span>
         <div className="battle-status-rows">
           <div className="battle-stat-row">
             <span className="battle-stat-icon hp" aria-hidden><HeartIcon size={17} /></span>
             <span className="battle-stat-label">HP</span>
             <PercentBar kind="hp" value={beast.hp} max={stats.hp} label="Health" />
-            <span className="battle-stat-numbers">{beast.hp}<span className="battle-stat-divider" aria-hidden>/</span>{stats.hp}</span>
+            <span className="battle-stat-numbers">{formatCombatNumber(beast.hp)}<span className="battle-stat-divider" aria-hidden>/</span>{formatCombatNumber(stats.hp)}</span>
           </div>
           {showMana ? (
             <div className="battle-stat-row">
               <span className="battle-stat-icon mp" aria-hidden><ManaIcon size={17} /></span>
               <span className="battle-stat-label">MP</span>
               <PercentBar kind="mp" value={beast.mp} max={stats.mp} label="Mana" />
-              <span className="battle-stat-numbers">{beast.mp}<span className="battle-stat-divider" aria-hidden>/</span>{stats.mp}</span>
+              <span className="battle-stat-numbers">{formatCombatNumber(beast.mp)}<span className="battle-stat-divider" aria-hidden>/</span>{formatCombatNumber(stats.mp)}</span>
             </div>
           ) : null}
         </div>
@@ -113,6 +120,7 @@ export function BattleStatusCard({ side, beast, stats, imageSource, showMana = t
             <span className="battle-stat-numbers">{beast.exp}<span className="battle-stat-divider" aria-hidden>/</span>{nextExp}</span>
           </div>
         ) : null}
+        {intent ? <span className="battle-status-chip battle-intent">Preparing {intent}</span> : null}
         {status ? <span className="battle-status-chip">{status} · {beast.statusTurns}</span> : null}
       </div>
     </article>

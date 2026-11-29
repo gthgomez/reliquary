@@ -187,7 +187,8 @@
 }
 .title-opening .title-actions > button {
   flex: 0 1 auto;
-  min-width: 14rem;
+  min-width: min(14rem, 100%);
+  max-width: 100%;
   min-height: 56px;
   padding: 0.9rem 1.45rem;
   font-family: "Palatino Linotype", Palatino, Georgia, serif;
@@ -394,7 +395,7 @@
     padding-block: 1.2rem;
   }
   .title-opening .title-word {
-    font-size: clamp(2.4rem, 12vw, 4rem);
+    font-size: min(14vw, clamp(2.4rem, 12vw, 4rem));
   }
   .title-opening .title-tag {
     max-width: 31ch;
@@ -2220,6 +2221,7 @@ button:disabled {
 .rq-crest {
   display: inline-flex;
   align-items: center;
+  gap: 0.24em;
   font-size: 0.66rem;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2228,6 +2230,14 @@ button:disabled {
   background: rgba(16, 23, 19, 0.88);
   border: 1px solid var(--crest-tone, #a98a55);
   color: var(--rq-text, #f3ead8);
+}
+.rq-affinity-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+  background: url("/game/ui/affinity-crests.png") calc(-1em * var(--affinity-index)) 0 / 18em 1em no-repeat;
+  image-rendering: pixelated;
 }
 .rq-badge {
   display: inline-flex;

@@ -90,9 +90,9 @@ try {
     assert.equal(await selected(page), "Strike", "engine selection starts on Strike");
     assert.equal(await title(page), "Strike");
 
-    assert.match(await page.locator(".battle-status-card.me").innerText(), /Verdant/);
-    assert.match(await page.locator(".battle-status-card.foe").innerText(), /Gale/);
-    assert.match(await page.locator(".battle-status-card.me").getAttribute("aria-label"), /Verdant/);
+    assert.match(await page.locator(".battle-status-card.me").innerText(), /Grass/);
+    assert.match(await page.locator(".battle-status-card.foe").innerText(), /Wind/);
+    assert.match(await page.locator(".battle-status-card.me").getAttribute("aria-label"), /Grass/);
     await page.keyboard.press("h");
     const openingLog = page.getByRole("dialog", { name: "Battle log" });
     await openingLog.waitFor({ timeout: 3_000 });
@@ -247,7 +247,7 @@ try {
     await page.locator('[data-command="Skill"]').tap();
     await page.waitForSelector(".battle-controls[data-battle-phase='skills']");
     assert.equal(await phase(page), "skills");
-    assert.match(await page.locator(".battle-details-copy").innerText(), /Strong against this foe/i);
+    assert.match(await page.locator(".battle-details-copy").innerText(), /A quick bite/i);
     await page.locator('[data-battle-row="0"]').tap();
     assert.equal(await phase(page), "skills", "touch preview must not spend a turn before cancellation");
     await page.locator(".battle-back").tap();
@@ -267,7 +267,7 @@ try {
     await fullDetails.waitFor({ state: "visible" });
     assert.equal(await page.locator(".battle-details-panel > .battle-details .battle-details-copy").isVisible(), false,
       "expanded portrait details replace the short description");
-    assert.match(await fullDetails.innerText(), /Element\s+Verdant/i);
+    assert.match(await fullDetails.innerText(), /Element\s+Grass/i);
     assert.match(await fullDetails.innerText(), /Power\s+35/i);
     assert.match(await fullDetails.innerText(), /Accuracy\s+\d+(?:\.\d+)?%/i);
     const detailGeometry = await measureTargetVisibility(fullDetails);

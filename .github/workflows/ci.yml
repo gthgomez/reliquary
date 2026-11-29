@@ -235,7 +235,7 @@ jobs:
         env:
           RELIQUARY_QA_CHANNEL: chrome
           RELIQUARY_LODGE_EVIDENCE: qa-evidence/lodge-ledger
-      - name: Qualify v5 to v6 upgrade and rollback
+      - name: Qualify v5 to current save upgrade and rollback
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: |
           previous="$RUNNER_TEMP/reliquary-v5"

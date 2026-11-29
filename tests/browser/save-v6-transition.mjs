@@ -1,9 +1,10 @@
-/** Natural same-origin v5 creation, v6 upgrade and exact export on rollback. */
+/** Natural same-origin v5 creation, current save upgrade and exact export on rollback. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { startStaticServer, withBrowser } from "./helpers.mjs";
+import { SAVE_VERSION } from "../../src/game/save.ts";
 
 const previous = process.env.RELIQUARY_V5_STATIC_ROOT;
 assert.ok(previous, "Set RELIQUARY_V5_STATIC_ROOT to the approved v5 artifact");
@@ -30,10 +31,10 @@ try {
     active = candidate;
     await page.reload();
     await action("Continue").click();
-    const v6 = await checkpoint();
-    assert.equal(v6.version, 6);
-    assert.deepEqual([v6.worldRevision, v6.mapId, v6.x, v6.y, v6.gold], [v5.worldRevision, v5.mapId, v5.x, v5.y, v5.gold]);
-    assert.equal(v6.chronicle.version, 1);
+    const upgraded = await checkpoint();
+    assert.equal(upgraded.version, SAVE_VERSION);
+    assert.deepEqual([upgraded.worldRevision, upgraded.mapId, upgraded.x, upgraded.y, upgraded.gold], [v5.worldRevision, v5.mapId, v5.x, v5.y, v5.gold]);
+    assert.equal(upgraded.chronicle.version, 1);
     await page.keyboard.press("KeyA", { delay: 85 });
     await page.waitForTimeout(240);
     const advanced = await checkpoint();
@@ -42,7 +43,7 @@ try {
     active = previous;
     await page.reload();
     const latest = await saveBytes();
-    assert.equal(JSON.parse(latest).version, 6);
+    assert.equal(JSON.parse(latest).version, SAVE_VERSION);
     const [download] = await Promise.all([page.waitForEvent("download"), action("Export newer save").click()]);
     const exported = await readFile(await download.path(), "utf8");
     assert.equal(exported, latest);
@@ -52,7 +53,7 @@ try {
     await action("Continue").click();
     const recovered = await checkpoint();
     assert.deepEqual([recovered.x, recovered.y, recovered.chronicle.counters.movement], [advanced.x, advanced.y, advanced.chronicle.counters.movement]);
-    Object.assign(report, { v5: v5.version, upgraded: v6.version, movement: recovered.chronicle.counters.movement,
+    Object.assign(report, { v5: v5.version, upgraded: upgraded.version, movement: recovered.chronicle.counters.movement,
       exactRollbackExportSha256: createHash("sha256").update(exported).digest("hex") });
   }, { context: { viewport: { width: 390, height: 844 }, acceptDownloads: true } });
 } finally {

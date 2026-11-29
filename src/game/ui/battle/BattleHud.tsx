@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { currentStats, SPECIES } from "../../content.ts";
+import { FIXED_ENCOUNTERS } from "../../encounters.ts";
 import type { ReliquaryGame } from "../../engine.ts";
 import { SAVE_RESUMED_MESSAGE } from "../../save.ts";
 import type { BattleSpeed, BattleState, Snapshot } from "../../types.ts";
@@ -306,6 +307,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         party: snap.party,
         inventory: snap.inventory,
         skillIds,
+        foe,
         foeElements: foe ? SPECIES[foe.speciesId]?.elements : undefined,
         bindChance: (id) => game.battleBindChance(id),
         usableItemIds,
@@ -326,7 +328,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     <div className={`battle-ui battle-hud${touchInput ? " is-touch" : ""}`} ref={rootRef} onKeyDown={onKeyDown}>
       <div className="battle-status-zone" ref={statusRef}>
         {me && meStats ? <BattleStatusCard side="player" beast={me} stats={meStats} imageSource={game.imageSource(`sprite_${me.speciesId}`)} /> : null}
-        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} imageSource={game.imageSource(`sprite_${foe.speciesId}`)} showMana={false} trainerName={b.trainerName} /> : null}
+        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} imageSource={game.imageSource(`sprite_${foe.speciesId}`)} showMana={false} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={["command", "skills", "party", "items", "bind"].includes(phase) ? game.battleFoeIntent()?.name : undefined} /> : null}
         {snap.toast ? <Toast text={snap.toast} className={snap.toast === SAVE_RESUMED_MESSAGE
           ? "battle-toast battle-toast-resumed"
           : "battle-toast"} /> : null}

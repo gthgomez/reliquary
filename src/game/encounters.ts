@@ -1,7 +1,10 @@
 import type { FixedEncounterDef } from "./types.ts";
 import { CROWNPOOL_REMATCH } from "./world/crownpool-rematch.ts";
 
+import { EXALTED_ENCOUNTERS } from "./world/exalted-sanctuaries.ts";
+
 export const FIXED_ENCOUNTERS: Record<string, FixedEncounterDef> = {
+  ...EXALTED_ENCOUNTERS,
   [CROWNPOOL_REMATCH.id]: {
     id: CROWNPOOL_REMATCH.id,
     kind: "boss",

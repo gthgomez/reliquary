@@ -76,3 +76,9 @@ export function skillMpHint(currentMp: number, cost: number): string {
   if (currentMp >= cost) return `${cost} MP`;
   return `Need ${cost} MP · have ${currentMp}`;
 }
+
+const compactCombatNumber = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
+
+export function formatCombatNumber(value: number): string {
+  return value < 10_000 ? String(value) : compactCombatNumber.format(value);
+}

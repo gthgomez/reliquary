@@ -143,7 +143,7 @@ export function encounterAssetKeys(map: MapDef, flags: Record<string, boolean>, 
   if (!companions.length) return [];
   const wild = [map.encounters, ...(map.encounterRegions ?? []).map((region) => region.encounters)].flat();
   const fixed = Object.values(FIXED_ENCOUNTERS).filter((encounter) =>
-    encounter.mapId === map.id && !flags[encounter.onceFlag] && encounter.requiredFlags.every((flag) => flags[flag]),
+    encounter.mapId === map.id && (encounter.repeatable || !flags[encounter.onceFlag]) && encounter.requiredFlags.every((flag) => flags[flag]),
   ).flatMap((encounter) => encounter.foes.map(({ speciesId }) => speciesId));
   const party = companions.map(({ speciesId }) => speciesId);
   const foes = [...wild.map(({ species }) => species), ...fixed];

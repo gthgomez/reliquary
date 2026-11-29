@@ -1,6 +1,7 @@
 import { useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ITEMS, SKILLS, currentStats } from "../../content.ts";
+import { ELEMENTS, ITEMS, SKILLS, currentStats } from "../../content.ts";
 import type { Beast, BattleState } from "../../types.ts";
+import { AffinityIcon } from "../components/ReliquaryPrimitives.tsx";
 import { skillMpAffordability, skillMpHint } from "../ui-chrome.ts";
 
 export type BattleSubmenuProps = {
@@ -89,7 +90,11 @@ export function BattleSubmenu({
                 }}
               >
                 <span className="cmd-skill-main">
-                  <span className="cmd-skill-name">{skill?.name ?? skillId}</span>
+                  <span className="cmd-skill-name">
+                    {skill ? <AffinityIcon element={skill.element} /> : null}
+                    {skill?.name ?? skillId}
+                    {skill ? <span className="sr-only">, {ELEMENTS[skill.element].name}</span> : null}
+                  </span>
                   <em>{skillMpHint(active.mp, cost)}</em>
                 </span>
               </button>

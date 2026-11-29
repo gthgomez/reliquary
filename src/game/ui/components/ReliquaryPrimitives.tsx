@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ElementId } from "../../types";
-import { ELEMENTS } from "../../content";
+import { ELEMENTS, ELEMENT_LIST } from "../../affinities";
+import { formatCombatNumber } from "../ui-chrome.ts";
 
 export function FiligreeSurface({
   className = "",
@@ -24,6 +25,10 @@ export function FiligreeSurface({
   );
 }
 
+export function AffinityIcon({ element }: { element: ElementId }) {
+  return <span className="rq-affinity-icon" aria-hidden="true" style={{ ["--affinity-index" as string]: ELEMENT_LIST.indexOf(element) }} />;
+}
+
 export function ElementCrests({
   elements,
   className = "",
@@ -32,20 +37,18 @@ export function ElementCrests({
   className?: string;
 }) {
   return (
-    <div className={`rq-crests${className ? ` ${className}` : ""}`}>
-      {elements.map((el) => {
-        const def = ELEMENTS[el];
-        return (
-          <span
-            key={el}
-            className="rq-crest"
-            style={{ ["--crest-tone" as string]: def?.color ?? "#a98a55" }}
-          >
-            {def?.name ?? el}
-          </span>
-        );
-      })}
-    </div>
+    <span className={`rq-crests${className ? ` ${className}` : ""}`}>
+      {elements.map((element) => (
+        <span
+          key={element}
+          className="rq-crest"
+          style={{ ["--crest-tone" as string]: ELEMENTS[element].color }}
+        >
+          <AffinityIcon element={element} />
+          {ELEMENTS[element].name}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -104,7 +107,7 @@ export function ResourceMeter({
     <div className="meter rq-meter">
       <div className="meter-head">
         <span className="meter-abbr" title={title}>{label}</span>
-        <span className="meter-frac">{value}/{max}</span>
+        <span className="meter-frac" title={`${value} / ${max}`}>{formatCombatNumber(value)}/{formatCombatNumber(max)}</span>
       </div>
       <div className="meter-track rq-meter-track">
         <div className={`meter-fill ${tone}`} style={{ width: `${pct}%` }} />

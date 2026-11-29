@@ -1,5 +1,6 @@
 import type { MapDef } from "../types.ts";
 import { house, prop, tree } from "./helpers.ts";
+import { CAIRN_VAULT, MERIDIAN_WELL } from "../world/exalted-sanctuaries.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { makeElderhallCandidate, makeElderhallCandidateInterior } from "./elderhall-candidate.ts";
 
@@ -525,6 +526,7 @@ const ashenbarrow: MapDef = {
     { id: "chest_cave", sprite: "crate", x: 15, y: 2, w: 1, h: 1, foot: 1, solid: true, interact: "chest_cave" },
     prop("ore1", "boulder", 4, 6),
     prop("ore2", "boulder", 12, 11),
+    prop("cairn_vault_entry", "cairn-hearth", 12, 12, "enter_cairn_vault"),
   ],
   npcs: [],
   warps: [
@@ -750,6 +752,7 @@ const crownpool: MapDef = {
     { id: "crownpool_echo", sprite: "shrine", x: 13, y: 5, w: 2, h: 2, foot: 1, solid: true,
       interact: "crownpool_rematch" },
     prop("pool_sign", "sign", 3, 8, "sign_crownpool"),
+    prop("meridian_well_entry", "meridian-basin", 15, 10, "enter_meridian_well"),
   ],
   npcs: [],
   warps: [{ x: 0, y: 9, to: "mirefen", tx: 18, ty: 7 }],
@@ -809,5 +812,7 @@ export const MAPS: Record<string, MapDef> = {
   elderhall_cellar,
   crownpool,
   briar_camp,
+  cairn_vault: CAIRN_VAULT,
+  meridian_well: MERIDIAN_WELL,
 };
 

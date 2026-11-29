@@ -169,6 +169,40 @@ fails on missing, drifted, or nondeterministic output; the ordinary legacy
 sprite processors do not include these five IDs, so a recook cannot silently
 replace them.
 
+## Exalted creatures and affinity crests
+
+Cairnmaw and Vesperion were generated for the Elemental Affinities and Ascension
+campaign. The 1774 × 887 ImageGen atlas used an original written brief as its
+sole input. Cairnmaw uses a stacked obsidian carapace, fossil ivory, and copper
+fractures. Vesperion uses a four-armed nocturnal silhouette, an indigo mantle,
+and an open gold star. The private visual atlas informed palette and readability
+guidance.
+
+The original generation artifact is retained in the campaign workspace.
+[`prepare-exalted-creatures.py`](../scripts/prepare-exalted-creatures.py) verifies
+its SHA-256 before cropping the cells, stripping residual transparent matte,
+reducing the palettes, and exporting to the existing 256 × 256 RGBA format.
+Both sprites are drawn on a common baseline for the renderer's existing feet
+alignment and ground shadows. The nearest-neighbor export preserves the 128-pixel
+source grid.
+
+[`draw-affinity-crests.py`](../scripts/draw-affinity-crests.py) draws 18 original
+symbols from hand-placed pixel grids. Each 12 × 12 cell pairs a distinct shape
+with its own palette and is intended for use beside the readable affinity name.
+[`draw-exalted-landmarks.py`](../scripts/draw-exalted-landmarks.py) draws the
+ash-stone hearth of Cairn Vault and the tidal mirror of Meridian Well on blank
+48 × 48 canvases. Their 96 × 96 exports retain the native pixel grid. Each
+silhouette is weighted toward the bottom for its three-tile-wide placement
+and remains identifiable at 32 pixels.
+
+The five PNGs add 52,434 bytes to the offline public asset pack before
+protocol compression.
+
+The [artwork manifest](../assets/sprites/reliquary-exalted/manifest.json) records
+source and runtime hashes, bounds, sizes, and the crest order. The ordinary
+Node integrity check verifies the runtime hashes and RGBA dimensions. The
+repository license applies to distribution of the runtime assets.
+
 ## Legacy art inventory
 
 | Path/category | Likely source | Transformation | Status/confidence | Action |

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(fileURLToPath(new URL("..", import.meta.url)));
 const tintSource = readFileSync(join(root, "scripts/tint-new-sprites.mjs"), "utf8");
-const protectedIds = ["gutterrat", "gravegnaw", "dewslime", "bogslime", "slime_king"];
+const protectedIds = ["gutterrat", "gravegnaw", "dewslime", "bogslime", "slime_king", "cairnmaw", "vesperion"];
 
 test("release creature art is protected from legacy tint recooking", () => {
   for (const id of protectedIds) {

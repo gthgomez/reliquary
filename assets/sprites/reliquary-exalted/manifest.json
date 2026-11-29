@@ -1,0 +1,57 @@
+{
+  "generation": 1,
+  "artwork": {
+    "creatures": {
+      "rights": "Original-ImageGen-Art",
+      "sourceSha256": "d86198f4c679703329a0f1491cf9d7692b0e54eb499c6d0ac95bedb2bee4715d",
+      "sourceDimensions": [1774, 887],
+      "recipe": "scripts/prepare-exalted-creatures.py"
+    },
+    "crests": {
+      "rights": "Original-Project-Art",
+      "recipe": "scripts/draw-affinity-crests.py",
+      "tileDimensions": [12, 12],
+      "layout": ["Fire", "Water", "Grass", "Earth", "Wind", "Lightning", "Ice", "Neutral", "Metal", "Poison", "Blood", "Light", "Dark", "Spirit", "Arcane", "Void", "Dragon", "Celestial"]
+    },
+    "landmarks": {
+      "rights": "Original-Project-Art",
+      "recipe": "scripts/draw-exalted-landmarks.py"
+    }
+  },
+  "assets": {
+    "cairnmaw": {
+      "path": "public/game/sprites/cairnmaw.png",
+      "sha256": "0dc227c1e214aff96d265f1baa7e56e56414b1a114c39d2109e8b9a106698c82",
+      "bytes": 22739,
+      "dimensions": [256, 256],
+      "alphaBounds": [10, 72, 246, 250]
+    },
+    "vesperion": {
+      "path": "public/game/sprites/vesperion.png",
+      "sha256": "c1e779463125cf38850e7e1db25ce5a88233e50c8d707acc4b4fa01afb99582c",
+      "bytes": 25062,
+      "dimensions": [256, 256],
+      "alphaBounds": [20, 14, 234, 250]
+    },
+    "affinity-crests": {
+      "path": "public/game/ui/affinity-crests.png",
+      "sha256": "a06841feb14cc3ac6417b41602c4b5ba571693ff24b6783de31d704d8f896806",
+      "bytes": 1849,
+      "dimensions": [216, 12]
+    },
+    "cairn-hearth": {
+      "path": "public/game/props/cairn-hearth.png",
+      "sha256": "2485839a229e097e10ef8fe6a6d576b860d747bc131f08062f7c9b7059d4810d",
+      "bytes": 1322,
+      "dimensions": [96, 96],
+      "alphaBounds": [4, 26, 92, 96]
+    },
+    "meridian-basin": {
+      "path": "public/game/props/meridian-basin.png",
+      "sha256": "249e5a651369847df27bb14ba770646d3b503c3c2662d74e6208054192d1d3fd",
+      "bytes": 1462,
+      "dimensions": [96, 96],
+      "alphaBounds": [4, 28, 92, 94]
+    }
+  }
+}

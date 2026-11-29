@@ -1,6 +1,7 @@
 import { currentStats } from "../content.ts";
 import type { Beast } from "../types.ts";
 import type { RandomSource } from "../rng.ts";
+import { isAdverseStatus } from "./status.ts";
 
 export function captureChance(
   foe: Beast,
@@ -9,7 +10,7 @@ export function captureChance(
   mastery = 0,
 ): number {
   const maxHp = currentStats(foe).hp;
-  const statusBonus = foe.status ? 1.4 : 1;
+  const statusBonus = isAdverseStatus(foe.status) ? 1.4 : 1;
   const raw = (3 * maxHp - 2 * foe.hp) * catchRate * stoneBonus * statusBonus / (3 * maxHp);
   return Math.min(1, Math.max(0, Math.min(.95, raw / 255) + mastery));
 }
