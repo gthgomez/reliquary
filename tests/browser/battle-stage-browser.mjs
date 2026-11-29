@@ -339,6 +339,17 @@ try {
       await page.getByRole("button", { name: "Details for Rootgrasp" }).tap();
       await panel.waitFor({ state: "visible" });
       assert.match(await panel.innerText(), /rootgrasp/i);
+      const detailGeometry = await panel.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const title = element.querySelector(".battle-details-title").getBoundingClientRect();
+        const copy = element.querySelector(".battle-details-copy").getBoundingClientRect();
+        return {
+          titleFits: title.top >= bounds.top && title.bottom <= bounds.bottom,
+          copyStartsBelowTitle: copy.top >= title.bottom && copy.top < bounds.bottom,
+          fitsWidth: element.scrollWidth <= element.clientWidth + 1,
+        };
+      });
+      assert.deepEqual(detailGeometry, { titleFits: true, copyStartsBelowTitle: true, fitsWidth: true });
       await page.keyboard.press("Escape");
       await panel.waitFor({ state: "hidden" });
       await page.getByRole("button", { name: "Back", exact: true }).tap();

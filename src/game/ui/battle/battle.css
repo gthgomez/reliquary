@@ -1272,8 +1272,14 @@
     background: var(--color-forest);
     box-shadow: var(--bq-shadow);
   }
+  .battle-detail-expansion-body .battle-details {
+    flex-direction: column;
+    align-items: stretch;
+  }
   .battle-detail-expansion-body .battle-details-title {
+    max-width: 100%;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
   .battle-detail-expansion-body .battle-details-copy,
   .battle-detail-expansion-body .battle-details-note {
@@ -1283,6 +1289,11 @@
   }
   .battle-detail-expansion-body .battle-details-meta {
     display: flex;
+  }
+  .battle-detail-expansion-body .battle-details-meta-row {
+    min-width: 0;
+    flex-wrap: wrap;
+    white-space: normal;
   }
   .battle-command-panel {
     padding: 2px;
