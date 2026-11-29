@@ -10,7 +10,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { MAPS } from "../../src/game/maps.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
-import { startStaticServer, withBrowser } from "./helpers.mjs";
+import { startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
 
 const output = process.env.RELIQUARY_NATURAL_STARTER_EVIDENCE ?? "qa-evidence/natural-starters";
 await mkdir(output, { recursive: true });
@@ -29,7 +29,6 @@ async function saveLocation(page) {
   assert.ok(record?.mapId, "normal Save should produce a location record");
   return record;
 }
-const mapName = (page) => page.locator(".hud-place");
 const screenshot = async (page, id, name, shots) => {
   const file = join(output, `${id}-${name}.png`);
   const bytes = await page.screenshot({ path: file, animations: "disabled" });
@@ -58,11 +57,11 @@ async function walkKnown(page, mapId, start, target, starterChosen, expectedMap)
       // A boundary warp can consume the first key during the final eased
       // movement frame on slower CI hosts; one ordinary retry is still user
       // input, not a state/probe shortcut.
-      if (!(await mapName(page).getByText(expectedMap, { exact: true }).isVisible().catch(() => false))) {
+      if (!(await worldMap(page, expectedMap).isVisible().catch(() => false))) {
         await page.keyboard.press(step.key, { delay: 85 });
         await settle(page, 800);
       }
-      try { await mapName(page).getByText(expectedMap, { exact: true }).waitFor(); }
+      try { await worldMap(page, expectedMap).waitFor(); }
       catch (error) {
         await page.screenshot({ path: join(output, "route-failure.png"), animations: "disabled" });
         throw error;
@@ -72,7 +71,7 @@ async function walkKnown(page, mapId, start, target, starterChosen, expectedMap)
   }
   if (expectedMap) {
     try {
-      await mapName(page).getByText(expectedMap, { exact: true }).waitFor();
+      await worldMap(page, expectedMap).waitFor();
     } catch (error) {
       console.error(`[natural-starters] route ${mapId} ended at save`, await save(page));
       throw error;
@@ -86,23 +85,23 @@ async function reachGrove(page) {
   // collision and candidate Elderhall footprints without reading game state.
   const home = await saveLocation(page);
   assert.equal(home.mapId, "home");
-  await walkKnown(page, "home", { x: home.x, y: home.y }, { x: 5, y: 8 }, false, "Elderhall");
+  await walkKnown(page, "home", { x: home.x, y: home.y }, { x: 5, y: 8 }, false, "elderhall");
   const elderhall = await saveLocation(page);
   assert.equal(elderhall.mapId, "elderhall");
-  await walkKnown(page, "elderhall", { x: elderhall.x, y: elderhall.y }, { x: 0, y: 10 }, false, "Binding Grove");
+  await walkKnown(page, "elderhall", { x: elderhall.x, y: elderhall.y }, { x: 0, y: 10 }, false, "grove");
 }
 
 async function reachRoadFromGrove(page, from) {
-  await walkKnown(page, "grove", from, { x: 15, y: 7 }, true, "Elderhall");
+  await walkKnown(page, "grove", from, { x: 15, y: 7 }, true, "elderhall");
   const elderhall = await saveLocation(page);
   assert.equal(elderhall.mapId, "elderhall");
-  await walkKnown(page, "elderhall", { x: elderhall.x, y: elderhall.y }, { x: 10, y: 0 }, true, "Briar Road");
+  await walkKnown(page, "elderhall", { x: elderhall.x, y: elderhall.y }, { x: 10, y: 0 }, true, "briar_road");
 }
 
 async function bindStarter(page, id, start) {
   const station = MAPS.grove.objects.find((object) => object.sprite === id);
   assert.ok(station, `missing station for ${id}`);
-  await walkKnown(page, "grove", start, { x: station.x, y: station.y + 1 }, false, "Binding Grove");
+  await walkKnown(page, "grove", start, { x: station.x, y: station.y + 1 }, false, "grove");
   // Face the station without trying to walk through its solid footprint.
   await page.keyboard.down("KeyW");
   await settle(page, 220);
@@ -117,16 +116,16 @@ async function bindStarter(page, id, start) {
   await prompt.waitFor();
   await prompt.getByRole("button", { name: /^Keep / }).tap();
   // Rowan's two post-pact pages must be advanced through ordinary input
-  // before the Grove HUD becomes active again.
+  // before the world becomes active again.
   for (let i = 0; i < 2; i += 1) { await next.waitFor(); await next.tap(); }
-  await page.locator(".hud-companion-name").waitFor();
+  await worldMap(page, "grove").waitFor();
   return { x: station.x, y: station.y + 1 };
 }
 
 async function findEncounter(page, starter) {
   const current = await saveLocation(page);
   assert.equal(current.mapId, "briar_road");
-  const approach = await walkKnown(page, "briar_road", current, { x: 10, y: 22 }, true, "Briar Road");
+  const approach = await walkKnown(page, "briar_road", current, { x: 10, y: 22 }, true, "briar_road");
   if (approach.battle) return;
   const settled = await saveLocation(page);
   assert.deepEqual([settled.x, settled.y], [10, 22], "the visible Save action confirms the trail position");
@@ -136,11 +135,11 @@ async function findEncounter(page, starter) {
     const encounter = [0.01, encounterChoice, 0.01];
     Math.random = () => encounter.shift() ?? 0.01;
   }, starter === "briarling" ? 0.98 : 0.01);
-  await walkKnown(page, "briar_road", settled, { x: 4, y: 22 }, true, "Briar Road");
+  await walkKnown(page, "briar_road", settled, { x: 4, y: 22 }, true, "briar_road");
   await page.locator(".battle-controls").waitFor();
 }
 
-async function winEncounter(page) {
+async function winEncounter(page, starter) {
   const controls = page.locator(".battle-controls");
   await controls.waitFor();
   await page.locator(".battler.foe").waitFor();
@@ -152,7 +151,16 @@ async function winEncounter(page) {
       await settle(page, 250);
       continue;
     }
-    await page.getByRole("button", { name: "Strike", exact: true }).tap();
+    // Explore the starter's usable techniques through the same touch menus
+    // as a player. Mirewhelp is stronger casting Torrent than using Strike.
+    const mana = Number(await page.locator('.battler.me [role="meter"]').nth(1).getAttribute("aria-valuenow"));
+    if (starter === "mirewhelp" && mana >= 6) {
+      await page.getByRole("button", { name: "Skill", exact: true }).tap();
+      await page.locator("[data-battle-row]").filter({ hasText: /Torrent/ }).tap();
+      await page.locator(".battle-submenu-apply").tap();
+    } else {
+      await page.getByRole("button", { name: "Strike", exact: true }).tap();
+    }
     await page.waitForFunction(() => ["command", "win", "lose"].includes(document.querySelector(".battle-controls")?.getAttribute("data-battle-phase")));
   }
   throw new Error("wild encounter did not resolve");
@@ -177,11 +185,12 @@ try {
       const afterPact = await save(page);
       assert.equal(afterPact.party[0].speciesId, id);
       await screenshot(page, id, "after-pact", shots);
+      await page.evaluate(() => { Math.random = () => 0.99; });
       await reachRoadFromGrove(page, await saveLocation(page));
       await findEncounter(page, id);
       const foe = await page.locator(".battler.foe").innerText();
       await screenshot(page, id, "encounter", shots);
-      await winEncounter(page);
+      await winEncounter(page, id);
       const reward = page.locator(".rq-progression-panel");
       await reward.waitFor();
       const visibleReward = await reward.innerText();
@@ -189,6 +198,9 @@ try {
       assert.match(visibleReward, /EXP/);
       await screenshot(page, id, "reward", shots);
       await reward.getByRole("button", { name: "Continue", exact: true }).tap();
+      await worldMap(page, "briar_road").waitFor();
+      assert.equal(await page.locator(".location-arrival-banner").count(), 0,
+        "returning to the same map after battle does not announce a new arrival");
       const beforeReload = await save(page);
       assert.equal(beforeReload.party[0].speciesId, id);
       assert.ok(beforeReload.party[0].exp > 0);

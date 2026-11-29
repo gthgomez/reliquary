@@ -2,15 +2,17 @@
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
-import { dirname, join, extname } from "node:path";
+import { dirname, join, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const serveOnly = args[0] === "--serve-only";
+const prebuilt = args.includes("--prebuilt");
 const port = serveOnly ? Number(args[1] ?? 8081) : 0;
 
-const staticDir = join(root, ".vercel/output/static");
+const defaultStaticDir = join(root, ".vercel/output/static");
+const staticDir = resolve(serveOnly || prebuilt ? process.env.RELIQUARY_STATIC_ROOT ?? defaultStaticDir : defaultStaticDir);
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -54,19 +56,18 @@ if (serveOnly) {
     if (result.status !== 0) process.exit(result.status ?? 1);
   }
 
-  console.log("[browser] building client with browser-test probes");
-  run(process.execPath, [join(root, "scripts/build-web-test.mjs")]);
-  const gameWorldFlag = existsSync(join(staticDir, "game/elderhall/manifest.json")) ? "1" : "0";
-  console.log("[browser] building dedicated AGES preview bundle");
   const agesPreviewEnv = { ...process.env, VITE_ELDERHALL_CANDIDATE: "0" };
-  run(process.execPath, [join(root, "scripts/build-ages-preview.mjs")], agesPreviewEnv);
-
   const gameShell = join(staticDir, "public-game.html");
   const indexShell = join(staticDir, "index.html");
-  if (existsSync(gameShell)) {
-    copyFileSync(gameShell, indexShell);
+  if (!prebuilt) {
+    console.log("[browser] building client with browser-test probes");
+    run(process.execPath, [join(root, "scripts/build-web-test.mjs")]);
+    console.log("[browser] building dedicated AGES preview bundle");
+    run(process.execPath, [join(root, "scripts/build-ages-preview.mjs")], agesPreviewEnv);
+    if (existsSync(gameShell)) copyFileSync(gameShell, indexShell);
   }
 
+  const gameWorldFlag = existsSync(join(staticDir, "game/elderhall/manifest.json")) ? "1" : "0";
   const indexHtml = readFileSync(indexShell, "utf8");
   if (!indexHtml.includes("/assets/index-") || !indexHtml.includes(".js")) {
     console.error("[browser] index.html does not reference a client bundle — run npm run build:web");
@@ -110,6 +111,7 @@ if (serveOnly) {
     ppc: ["ages-ppc.mjs", "ages-ppc-creatures.mjs"],
     "ppc-creatures": ["ages-ppc-creatures.mjs"],
     layout: ["layout.mjs"],
+    exploration: ["journey.mjs", "phone-playtest.mjs", "touch-arbitration.mjs", "explore-enter-focus.mjs", "layout.mjs"],
     contrast: ["contrast.mjs"],
     a11y: ["modal-a11y.mjs", "modal-focus-trap.mjs", "explore-enter-focus.mjs", "unified-ui-and-morphology.mjs"],
     startup: ["startup-recovery.mjs", "modal-focus-trap.mjs"],
@@ -133,12 +135,12 @@ if (serveOnly) {
   for (const file of files) {
     console.log(`[browser] running ${file}`);
     const env = file.startsWith("ages-") ? agesPreviewEnv
-      : { ...process.env, VITE_ELDERHALL_CANDIDATE: gameWorldFlag };
+      : { ...process.env, VITE_ELDERHALL_CANDIDATE: gameWorldFlag, RELIQUARY_STATIC_ROOT: staticDir };
     run(process.execPath, [join(root, "tests/browser", file)], env);
   }
   if (renderOverlap && existsSync(join(root, "scripts/battle-sprite-overlap.mjs"))) {
     console.log("[browser] running battle-sprite-overlap.mjs (renderer integration)");
-    run(process.execPath, [join(root, "scripts/battle-sprite-overlap.mjs")]);
+    run(process.execPath, [join(root, "scripts/battle-sprite-overlap.mjs"), staticDir]);
   }
   console.log(`[browser] suite=${suite} passed`);
 }

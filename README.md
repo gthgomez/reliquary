@@ -116,6 +116,9 @@ Reliquary. See [LICENSE](LICENSE).
 
 ## Contribution policy
 
+For game interface work, read the [immersive exploration contract](docs/implementation/IMMERSIVE_EXPLORATION.md). Keep the default playfield free of permanent informational cards. Use the current engine state for prompts and preserve save recovery, keyboard, touch and enlarged-text behavior.
+
+
 Outside contributions are not currently accepted as a license or permission to
 use the game. Please do not open a pull request expecting rights to reuse the
 code, art, lore, names, or creatures. Contact the copyright owner for a

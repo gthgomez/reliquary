@@ -9,7 +9,7 @@ import { buildPwa } from "../../scripts/build-pwa.mjs";
 import { startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "../..");
-const built = join(root, ".vercel/output/static");
+const built = process.env.RELIQUARY_STATIC_ROOT ?? join(root, ".vercel/output/static");
 const work = mkdtempSync(join(tmpdir(), "reliquary-pwa-update-"));
 
 async function makeBuild(name) {
@@ -125,11 +125,12 @@ try {
       const reg = await navigator.serviceWorker.getRegistration();
       await reg?.update();
     });
-    await page.waitForTimeout(8_000);
+    const blocked = page.locator('.app-status[data-notice-kind="save"]').getByRole("alert");
+    await blocked.waitFor({ timeout: 30_000 });
     assert.equal(await buildOf(page), "A", "a failed flush must veto the update reload");
     assert.equal(navigations, 1, "no navigation happened");
-    const blocked = await page.locator(".app-status").innerText();
-    assert.match(blocked, /Update paused/, `a persistent, usable warning must be visible, got: ${blocked}`);
+    assert.match(await blocked.innerText(), /Update paused/, "the failed flush has a visible persistent warning");
+    assert.equal(await page.getByRole("button", { name: "Export backup", exact: true }).isVisible(), true);
     const liveAfterVeto = await page.evaluate(() => window.__controlsTest.getPos());
     assert.equal(liveAfterVeto.map, livePos.map, "the live map survives the veto");
     assert.equal(liveAfterVeto.x, livePos.x, "the live x coordinate survives the veto");
@@ -145,6 +146,7 @@ try {
       Storage.prototype.setItem = window.__origSetItem;
       delete window.__origSetItem;
     });
+    await page.getByRole("button", { name: "Retry save", exact: true }).click();
     await page.waitForFunction(
       () => document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") === "B",
       null,

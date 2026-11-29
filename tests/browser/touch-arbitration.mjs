@@ -67,6 +67,8 @@ try {
     }));
     assert.equal(worldChrome.explore, true, "walk pad returns in overworld");
     assert.equal(worldChrome.dpad, true);
+    assert.equal(await page.getByRole("button", { name: "B — Cancel", exact: true }).count(), 0,
+      "default exploration omits an idle Cancel action");
 
     // Direction buttons accept native keyboard activation and a screen-reader-
     // shaped synthetic click, each requesting one step without a pointer hold.
@@ -178,8 +180,11 @@ try {
       modal: document.querySelector(".game-root")?.classList.contains("is-ui-modal"),
     }));
     assert.equal(menuClassic.modal, true);
-    assert.equal(menuClassic.explore, true, "classic mode keeps exploration pad in modal");
-    await page.evaluate(() => window.__reliquary?.cancel?.());
+    assert.equal(menuClassic.explore, false, "modal takes exclusive ownership even in Classic controller mode");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.locator(".touch-full .dpad").waitFor();
+    assert.equal(await page.getByRole("button", { name: "A — Interact", exact: true }).count(), 1,
+      "closing the modal restores the Classic controls");
   });
   console.log("[touch-arbitration] classic localStorage=1 runtime ok");
 

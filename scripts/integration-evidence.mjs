@@ -23,7 +23,7 @@ if (!existsSync(join(process.env.RELIQUARY_STATIC_ROOT, "index.html"))) {
   if (build.status !== 0) process.exit(build.status ?? 1);
 }
 
-const { startStaticServer, withBrowser, waitForGameBoot } = await import("../tests/browser/helpers.mjs");
+const { startStaticServer, selectClassicHud, withBrowser, waitForGameBoot } = await import("../tests/browser/helpers.mjs");
 
 const outDir = process.env.OUT_DIR ?? join(dirname(fileURLToPath(import.meta.url)), "..", ".local/integration-evidence");
 mkdirSync(outDir, { recursive: true });
@@ -367,6 +367,7 @@ try {
   }, { textScale: 2, context: { reducedMotion: "reduce" } });
 
   await withBrowser(async (page) => {
+    await selectClassicHud(page);
     await page.setViewportSize({ width: 320, height: 568 });
     await loadFixtureWorld(page, baseUrl, fixture);
     await page.evaluate(() => window.__controlsTest?.warp?.("home", 5, 1));

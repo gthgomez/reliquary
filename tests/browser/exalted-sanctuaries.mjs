@@ -11,7 +11,7 @@ import { makeBeast } from "../../src/game/content.ts";
 import { MAPS } from "../../src/game/maps.ts";
 import { isNight } from "../../src/game/world/world-time.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
-import { measureTargetVisibility, startStaticServer, withBrowser } from "./helpers.mjs";
+import { measureTargetVisibility, startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
 
 const output = process.env.RELIQUARY_SANCTUARY_EVIDENCE ?? "qa-evidence/exalted-sanctuaries";
 const assetPaths = [
@@ -62,7 +62,6 @@ const save = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("reli
 const button = (page, name) => page.getByRole("button", { name, exact: typeof name === "string" });
 const phase = (page, name) => page.locator(`.battle-controls[data-battle-phase="${name}"]`);
 const dialogue = (page) => page.locator(".dialog");
-const locateMap = (page, name) => page.locator(".hud-place").getByText(name, { exact: true });
 
 async function shot(page, name) {
   const file = `${name}.png`;
@@ -117,7 +116,7 @@ async function loadFixture(page, record) {
     });
   }
   await button(page, "Continue").tap();
-  await locateMap(page, MAPS[record.mapId].name).waitFor();
+  await worldMap(page, record.mapId).waitFor();
   assert.equal(await page.evaluate(() => Boolean(window.__controlsTest || window.__reliquary?.startBattleWith || window.__reliquary?.setBattlePhase)), false,
     "sanctuary qualification uses a build without test controls");
 }
@@ -157,7 +156,7 @@ async function walk(page, mapId, target, exitMapId) {
     if (!warp) return position;
     assert.ok(exitMapId, `walking toward a warp requires an expected destination in ${mapId}`);
 
-    const destination = locateMap(page, MAPS[exitMapId].name);
+        const destination = worldMap(page, exitMapId);
     await page.keyboard.down(warp.key);
     let arrived;
     try {
@@ -257,7 +256,7 @@ try {
 
     await walk(page, "ashenbarrow", { x: 12, y: 13 });
     await interact(page);
-    await locateMap(page, "Cairn Vault").waitFor();
+    await worldMap(page, "cairn_vault").waitFor();
     await shot(page, "cairn-vault");
 
     await walk(page, "cairn_vault", { x: 7, y: 4 });
@@ -337,7 +336,7 @@ try {
     await page.keyboard.press("KeyW", { delay: 85 });
     await page.waitForTimeout(220);
     await page.keyboard.press("KeyZ");
-    await locateMap(page, "Meridian Well").waitFor();
+    await worldMap(page, "meridian_well").waitFor();
     await shot(page, "meridian-well-day");
 
     await walk(page, "meridian_well", { x: 6, y: 7 });
@@ -382,7 +381,7 @@ try {
     await context.setOffline(true);
     await page.reload({ waitUntil: "domcontentloaded" });
     await button(page, "Continue").tap();
-    await locateMap(page, "Meridian Well").waitFor();
+    await worldMap(page, "meridian_well").waitFor();
     const reopened = await persistLocation(page);
     assert.equal(reopened.party[0].uid, fixture.party[0].uid);
     assert.equal(creature(reopened, "cairnmaw").uid, creature(cairn, "cairnmaw").uid);

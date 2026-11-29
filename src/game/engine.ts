@@ -128,6 +128,7 @@ import type {
   EvolutionPresentation,
   ExperienceAward,
   GameSave,
+  LocationArrival,
   MapDef,
   Mode,
   Skill,
@@ -136,6 +137,7 @@ import type {
   Snapshot,
   SpeciesRecord,
   Stats,
+  WorldInteraction,
 } from "./types.ts";
 
 export const TILE = 32;
@@ -249,6 +251,8 @@ export class ReliquaryGame {
 	private encounterSteps = 0;
 	private merchantId = "elderhall:calder";
 	private blockedStep: string | null = null;
+	private locationArrival?: LocationArrival;
+	private locationArrivalSequence = 0;
 	private evolutionPresentation: EvolutionPresentation | null = null;
 	private progressionReward: BattleReward | null = null;
 	private progressionSaved = true;
@@ -306,6 +310,7 @@ export class ReliquaryGame {
 	private pendingCaptureNameUid: string | null = null;
 	private safeCheckpoint: GameSave | null = null;
 	private saveWriteAllowed = true;
+	private saveIssue: Snapshot["saveIssue"] = null;
 	private readonly readOnlySaveSource?: Pick<SaveStorage, "getItem">;
 	journeySlot: JourneySlotId = "main";
 	private slotStorage: SaveStorage | undefined;
@@ -359,6 +364,8 @@ export class ReliquaryGame {
 	};
 	getSnapshot = (): Snapshot => this.snap;
 	private emit(): void {
+		if (this.mode !== "world" || this.menu || this.dialog || this.namePrompt ||
+			this.transition || this.progressionReward || this.evolutionPresentation) this.keys.clear();
 		this.snap = this.buildSnap();
 		this.listeners.forEach((f) => f());
 	}
@@ -381,8 +388,9 @@ export class ReliquaryGame {
 			cssH: this.cssH,
 			mapName: MAPS[this.mapId]?.name ?? "",
 			region: MAPS[this.mapId]?.region ?? "",
+			locationArrival: this.locationArrival,
 			objective: currentObjective(this.flags),
-			interactionHint: this.currentInteractionHint(),
+			interaction: this.currentInteraction(),
 			gold: this.gold,
 			playTime: this.playTime,
 			party: this.party,
@@ -402,6 +410,7 @@ export class ReliquaryGame {
 			evolutionPresentation: this.evolutionPresentation,
 			progressionReward: this.progressionReward,
 			progressionSaved: this.progressionSaved,
+			saveIssue: this.saveIssue,
 			battleSpeed: this.battleSpeed,
 			dialog: this.dialog ? {
 				revision: this.dialogRevision,
@@ -951,6 +960,7 @@ export class ReliquaryGame {
 		this.moving = false;
 		this.encounterLock = false;
 		this.mode = "world";
+		this.presentLocationArrival(true);
 		if (this.openingJourney) this.persist();
 		this.openDialog("", [
 			...(notice ? [notice] : []),
@@ -1014,6 +1024,7 @@ export class ReliquaryGame {
 		this.evolutionPresentation = s.evolutionPresentation ?? null;
 		this.progressionReward = s.progressionReward ?? null;
 		this.progressionSaved = true;
+		this.presentLocationArrival(true);
 	}
 	/** The live state as a save. Single source of truth for persisting and exporting. */
 	currentSave(): GameSave {
@@ -1108,6 +1119,7 @@ export class ReliquaryGame {
 			this.emit();
 			return false;
 		}
+		this.saveIssue = null;
 		this.applySave(save);
 		if (!this.progressionReward && !this.evolutionPresentation) this.restoreNamePrompt(false);
 		this.prepareEvolutionArtwork();
@@ -1122,7 +1134,8 @@ export class ReliquaryGame {
 	}
 	setSaveWriteAllowed(allowed: boolean, message?: string): void {
 		this.saveWriteAllowed = allowed && !this.readOnlySaveSource;
-		if (!allowed && message) this.toastMsg(message);
+		if (this.saveWriteAllowed && this.saveIssue === "read-only") this.saveIssue = null;
+		if (!allowed && message) this.noteSaveIssue("read-only");
 		this.emit();
 	}
 	get canWriteSave(): boolean {
@@ -1130,14 +1143,27 @@ export class ReliquaryGame {
 	}
 	persist(): boolean {
 		if (!this.saveWriteAllowed) {
-			this.toastMsg("Another window holds your save. This tab is read-only.");
+			this.noteSaveIssue("read-only");
 			return false;
 		}
 		const saved = writeSave(this.currentSave(), this.slotStorage);
 		if (saved) {
 			this.hasSave = true;
+			this.saveIssue = null;
 			this.emit();
-		} else this.toastMsg("Could not save. Keep this window open and retry.");
+		} else this.noteSaveIssue("storage");
+		return saved;
+	}
+	private noteSaveIssue(issue: NonNullable<Snapshot["saveIssue"]>): void {
+		if (this.saveIssue === issue) return;
+		this.saveIssue = issue;
+		this.emit();
+	}
+	retrySaveWrite(): boolean {
+		if (this.mode !== "world" || this.battle || this.dialog || this.namePrompt || this.transition ||
+			this.progressionReward || this.evolutionPresentation) return false;
+		const saved = this.persist();
+		if (saved) this.toastMsg("The lantern is written.");
 		return saved;
 	}
 	private recordChronicle(event: ChronicleEvent): void {
@@ -1195,11 +1221,13 @@ export class ReliquaryGame {
 		this.battleNumbers = [];
 		this.battleDiscoveryBaseline = { ...this.caught };
 		this.safeCheckpoint = cloneSave(this.currentSave());
-		if (!this.saveWriteAllowed) return false;
-		const saved = writeSave(this.safeCheckpoint, this.slotStorage);
-		if (!saved) {
-			this.toastMsg("Could not write a pre-battle save. Keep this window open and finish quickly.");
+		if (!this.saveWriteAllowed) {
+			this.noteSaveIssue("read-only");
+			return false;
 		}
+		const saved = writeSave(this.safeCheckpoint, this.slotStorage);
+		if (saved) this.saveIssue = null;
+		else this.noteSaveIssue("storage");
 		return saved;
 	}
 	private wantDir(): Dir | null {
@@ -1270,7 +1298,7 @@ export class ReliquaryGame {
 			this.walkFrame = 0;
 			const wasLatched = this.autoEnterLatch;
 			this.autoEnterLatch = false;
-			if (wasLatched) this.refreshInteractionHint();
+			if (wasLatched) this.refreshInteraction();
 			return;
 		}
 		this.dir = d;
@@ -1298,7 +1326,7 @@ export class ReliquaryGame {
 				this.blockedStep = blocked;
 				this.recordChronicle({ type: "blockedStep", committed: true });
 			}
-			this.refreshInteractionHint();
+			this.refreshInteraction();
 			return;
 		}
 		this.blockedStep = null;
@@ -1308,7 +1336,7 @@ export class ReliquaryGame {
 		this.fromY = this.py;
 		this.toX = nx * TILE;
 		this.toY = ny * TILE;
-		this.refreshInteractionHint();
+		this.refreshInteraction();
 	}
 	private afterStep(): void {
 		const previousHour = Math.floor(this.worldMinutes / 60);
@@ -1336,7 +1364,7 @@ export class ReliquaryGame {
 			if (rolled) this.startWildFrom(rolled.species, rolled.level, wildRandom);
 		}
 		if (checkpointDue && !this.battle && !this.transition) this.persist();
-		this.refreshInteractionHint();
+		this.refreshInteraction();
 		this.prepareNearby();
 	}
 	private resetWorldCameraRelief(): void {
@@ -1353,12 +1381,13 @@ export class ReliquaryGame {
 		const map = MAPS[to];
 		if (!map) return;
 		this.enterWhenReady(sceneAssetKeys(map, this.flags), map.name, () => {
-			this.applyWarp(to, x, y, dir);
+			this.applyWarp(to, x, y, dir, !arrived);
 			arrived?.();
 			this.prepareNearby();
 		}, !arrived);
 	}
-	private applyWarp(to: string, x: number, y: number, dir: Dir): void {
+	private applyWarp(to: string, x: number, y: number, dir: Dir, announce = true): void {
+		const changedLocation = this.mapId !== to;
 		this.autoEnterLatch = true;
 		this.resetWorldCameraRelief();
 		this.mapId = to;
@@ -1369,8 +1398,24 @@ export class ReliquaryGame {
 		this.py = y * TILE;
 		this.dir = dir;
 		this.moving = false;
+		if (changedLocation) {
+			if (announce) this.presentLocationArrival(false);
+			else this.locationArrival = undefined;
+		}
 		sfxPlay.step();
 		this.emit();
+	}
+	private presentLocationArrival(initial: boolean): void {
+		const { id, name, region, arrivalDiscovery } = MAPS[this.mapId]!;
+		let discovered = false;
+		if (arrivalDiscovery && !this.chronicle.counters[`discovery:${id}:location`]) {
+			const alreadyKnown = initial || this.flags[arrivalDiscovery.priorEvidenceFlag];
+			// A historical save already inside the site is evidence of the visit.
+			// Leave its stored bytes alone until the next ordinary save.
+			this.recordChronicle({ type: "discovery", committed: true, locationId: id, discoveryId: "location" });
+			discovered = !alreadyKnown && this.canWriteSave && this.persist();
+		}
+		this.locationArrival = { sequence: ++this.locationArrivalSequence, mapId: id, name, region, discovered, initial };
 	}
 	// ---- UI command surface -------------------------------------------------
 	// Overlays drive the game through these methods instead of assigning
@@ -1759,56 +1804,66 @@ export class ReliquaryGame {
 		sfxPlay.menu();
 		this.emit();
 	}
+	private facingInteractionTarget() {
+		const map = this.map();
+		return selectInteractionTarget(
+			map.npcs,
+			visibleObjects(map.objects, this.flags),
+			this.tx + DIRS[this.dir].x,
+			this.ty + DIRS[this.dir].y,
+			this.dir,
+		);
+	}
 	private interact(): void {
-		const fx = this.tx + DIRS[this.dir].x;
-		const fy = this.ty + DIRS[this.dir].y;
-		const m = this.map();
-		const target = selectInteractionTarget(m.npcs, visibleObjects(m.objects, this.flags), fx, fy, this.dir);
+		const target = this.facingInteractionTarget();
 		if (target?.kind === "npc") {
-			const npc = m.npcs.find((candidate) => candidate.id === target.id)!;
-			this.recordChronicle({ type: "interaction", committed: true, locationId: m.id, npcId: npc.id });
+			const map = this.map();
+			const npc = map.npcs.find((candidate) => candidate.id === target.id)!;
+			this.recordChronicle({ type: "interaction", committed: true, locationId: map.id, npcId: npc.id });
 			this.talk(npc.talk, npc.name, { npcId: npc.id, sprite: npc.sprite });
 			return;
 		}
 		if (target?.kind === "object") this.handleInteract(target.object.interact!);
 	}
-	private currentInteractionHint(): string | null {
-		if (this.mode !== "world" || this.moving || this.dialog || this.menu || this.namePrompt || this.autoEnterLatch) return null;
-		const m = this.map();
-		const target = selectInteractionTarget(
-			m.npcs,
-			visibleObjects(m.objects, this.flags),
-			this.tx + DIRS[this.dir].x,
-			this.ty + DIRS[this.dir].y,
-			this.dir,
-		);
+	private currentInteraction(): WorldInteraction | null {
+		if (this.mode !== "world" || this.moving || this.dialog || this.menu || this.namePrompt ||
+			this.autoEnterLatch || this.transition || this.evolutionPresentation || this.progressionReward) return null;
+		const target = this.facingInteractionTarget();
 		if (!target) return null;
-		let action = "Interact";
-		if (target.kind === "npc") action = `Talk to ${target.name}`;
-		else {
-			const id = target.object.interact!;
-			const warp = WARP_TABLE[id];
-			if (id === "enter_cellar") action = "Open cellar hatch";
-			else if (warp) action = `Enter ${MAPS[warp.to]?.name ?? "building"}`;
-			else if (id === "hollowmere_lantern") action = "Inspect watch lamp";
-			else if (SIGN_TEXTS[id]) action = "Read sign";
-			else if (CHEST_LOOT[id]) action = "Open chest";
-			else {
-				const special = SPECIAL_INTERACTIONS[id];
-				if (special?.kind === "starter") {
-					const name = SPECIES[special.speciesId]?.name ?? "creature";
-					action = `${this.flags.starter ? "Observe" : "Inspect"} ${name}`;
-				}
-				else if (special?.kind === "shrine") action = "Rest and heal";
-				else if (special?.kind === "rest") action = "Rest";
-				else if (special?.kind === "books") action = "Read ledger";
-				else if (special?.kind === "encounter") action = "Speak with challenger";
+		const id = target.kind === "npc" ? target.id : target.object.interact!;
+		const key = `${this.mapId}:${this.tx}:${this.ty}:${this.dir}:${target.kind}:${id}`;
+		const action = (verb: string, label = verb): WorldInteraction => ({ key, verb, label });
+		if (target.kind === "npc") return action("Speak", `Speak with ${target.name}`);
+		if (id === "enter_cellar") return action("Open", "Open cellar hatch");
+		if (id === HOLLOWMERE_LANTERN_OBJECT_ID) return action("Inspect", "Inspect watch lamp");
+		const warp = WARP_TABLE[id];
+		if (warp) return action("Enter", `Enter ${MAPS[warp.to]?.name ?? "building"}`);
+		if (SIGN_TEXTS[id]) return action("Read", "Read sign");
+		if (CHEST_LOOT[id]) return action("Open", "Open chest");
+		const special = SPECIAL_INTERACTIONS[id];
+		switch (special?.kind) {
+			case "starter": {
+				const verb = this.flags.starter ? "Observe" : "Inspect";
+				return action(verb, `${verb} ${SPECIES[special.speciesId]?.name ?? "creature"}`);
 			}
+			case "shrine": return action("Rest", "Rest and heal");
+			case "rest": return action("Rest");
+			case "books": return action("Read", "Read ledger");
+			case "affinity-inscription": return action("Read", `Read ${special.speaker}`);
+			case "wait-for-night": return action("Inspect", "Inspect Meridian Well");
+			case "encounter": return action("Inspect", special.speaker ? `Inspect ${special.speaker}` : "Inspect the pool");
+			default: return action("Interact");
 		}
-		return `${action} · Interact: Z or Enter; tap A`;
 	}
-	private refreshInteractionHint(): void {
-		if (this.currentInteractionHint() !== this.snap.interactionHint) this.emit();
+	/** Ignore a delayed tap after movement or after another surface took ownership. */
+	activateWorldInteraction = (key: string): void => {
+		if (this.currentInteraction()?.key !== key) return;
+		unlockAudio();
+		this.interact();
+	};
+	private refreshInteraction(): void {
+		const interaction = this.currentInteraction();
+		if (interaction?.key !== this.snap.interaction?.key || interaction?.label !== this.snap.interaction?.label) this.emit();
 	}
 	private handleInteract(id: string): void {
 		if (id === "hollowmere_lantern") {

@@ -315,6 +315,8 @@ export interface MapDef {
   id: string;
   name: string;
   region: string;
+  /** Entering this authored hidden site is a Chronicle discovery. The flag supplies evidence for earlier saves. */
+  arrivalDiscovery?: { priorEvidenceFlag: string };
   ground: string[];
   /** Optional visual treatment for dirt paths; does not change collision. */
   terrainPathStyle?: "soft";
@@ -494,6 +496,21 @@ export interface SceneArtStatus {
   remaining: import("./asset-scheduler.ts").AssetDiagnostic[];
 }
 
+export interface WorldInteraction {
+  key: string;
+  verb: string;
+  label: string;
+}
+
+export interface LocationArrival {
+  sequence: number;
+  mapId: string;
+  name: string;
+  region: string;
+  discovered: boolean;
+  initial: boolean;
+}
+
 export interface Snapshot {
   mode: Mode;
   titleArt: (SceneArtStatus & { kind: "new" | "saved"; location: string }) | null;
@@ -504,8 +521,9 @@ export interface Snapshot {
   cssH: number;
   mapName: string;
   region: string;
+  locationArrival?: LocationArrival;
   objective: string | null;
-  interactionHint: string | null;
+  interaction: WorldInteraction | null;
   gold: number;
   party: Beast[];
   box: Beast[];
@@ -521,6 +539,7 @@ export interface Snapshot {
   menuIndex: number;
   battle: BattleState | null;
   toast: string | null;
+  saveIssue: "storage" | "read-only" | null;
   namePrompt: NamePromptView | null;
   evolutionNotice: EvolutionNotice | null;
   evolutionPresentation: EvolutionPresentation | null;

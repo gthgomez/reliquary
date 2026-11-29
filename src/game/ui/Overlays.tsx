@@ -1,4 +1,6 @@
-import type { MouseEvent, PointerEvent, RefObject } from "react";
+import { useKeyboardInteractionHint } from "./interaction-input";
+import type { WorldInteraction } from "../types";
+import type { MouseEvent, PointerEvent } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   currentStats,
@@ -13,7 +15,8 @@ import { ROOT_MENU, STARTER_PACT_REWARD } from "../engine";
 import type { DialogView, NamePromptView, Snapshot } from "../types";
 import { OverlayPanel } from "./OverlayPanel";
 import { DialogScene } from "./DialogScene";
-import { OfflineMenuStatus, TitleOfflineProgress } from "./AppStatus";
+import { OfflineMenuStatus, SaveRecoveryStatus, TitleOfflineProgress } from "./AppStatus";
+import { ExplorationHudSettings } from "./exploration/ExplorationHudSettings";
 import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 import { shopBuyAffordability } from "./ui-chrome.ts";
 import { objectiveHint, objectivePreview } from "../systems/objective.ts";
@@ -26,7 +29,7 @@ import { JourneySlotsPanel } from "./components/JourneySlotsPanel.tsx";
 import type { JourneySlotId } from "../systems/journeys.ts";
 import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
 import { getMovementMultiplier } from "../systems/chronicle.ts";
-import { isNight, worldClockLabel } from "../world/world-time.ts";
+import { worldClockLabel } from "../world/world-time.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
 import { CompanionDetailOverlay, PartyPanel, StoragePanel } from "./components/CompanionPanels.tsx";
 import { FiligreeSurface, PortraitCrest } from "./components/ReliquaryPrimitives.tsx";
@@ -176,97 +179,6 @@ export function VictoryScreen({ game }: { game: ReliquaryGame }) {
   );
 }
 
-export function Hud({
-  snap,
-  mapId,
-  onMenu,
-  onObjectiveMenu,
-  onHudFocus,
-  menuButtonRef,
-  dormant = false,
-}: {
-  snap: Snapshot;
-  mapId: string;
-  onMenu: (event: MouseEvent<HTMLButtonElement>) => void;
-  onObjectiveMenu: (event: MouseEvent<HTMLButtonElement>) => void;
-  onHudFocus?: (button: HTMLButtonElement) => void;
-  menuButtonRef?: RefObject<HTMLButtonElement | null>;
-  dormant?: boolean;
-}) {
-  const lead = snap.party[0];
-  const st = lead ? currentStats(lead) : null;
-  const companionCritical = lead && st ? lead.hp > 0 && lead.hp * 4 <= st.hp : false;
-  const companionFainted = lead ? lead.hp <= 0 : false;
-  const hpRatio = lead && st && st.hp > 0 ? Math.max(0, Math.min(1, lead.hp / st.hp)) : 0;
-  const preview = objectivePreview(snap.flags, mapId);
-  return (
-    <div
-      className={`hud${dormant ? " hud-dormant" : ""}`}
-      aria-hidden={dormant}
-      inert={dormant}
-    >
-      <div className="hud-row">
-        <div className="hud-chip hud-chip-grow">
-          <div className="hud-location">
-            <span className="hud-sigil" aria-hidden="true">
-              <svg viewBox="0 0 32 38" focusable="false">
-                <path d="M2 1h28v27l-14 8L2 28z" fill="currentColor" />
-                <path d="M16 27V12m0 9-7-5m7 2 7-6M9 16l-2-4m16 0 2-4M16 12l-3-5m3 5 4-6M10 28h12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                <circle cx="7" cy="11" r="1.6" /><circle cx="13" cy="6" r="1.6" /><circle cx="20" cy="5" r="1.6" /><circle cx="25" cy="7" r="1.6" />
-              </svg>
-            </span>
-            <div className="hud-location-copy">
-              <span className="hud-place">{snap.mapName}</span>
-              {mapId === "elderhall" && isNight(snap.worldMinutes) ? <span role="img" className="hud-watch" aria-label="Night watch">☾</span> : null}
-              <span className="hud-region-sep" aria-hidden="true">·</span>
-              <span className="hud-muted hud-region">{mapId === "elderhall" && isNight(snap.worldMinutes) ? "Night watch" : snap.region}</span>
-            </div>
-          </div>
-          {snap.objective ? (
-            <div className="hud-objective-slot">
-              <button
-                type="button"
-                className="hud-objective-btn"
-                aria-haspopup="dialog"
-                aria-label={`Objective: ${preview}. Open full directions in Lantern`}
-                onFocus={(event) => onHudFocus?.(event.currentTarget)}
-                onClick={onObjectiveMenu}
-              >
-                <span className="hud-objective-label">Objective</span>
-                <span className="hud-objective-preview">{preview}</span>
-                <svg className="hud-objective-chevron" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M4 12 12 4M5 4h7v7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-            </div>
-          ) : null}
-          <div className="hud-stats">
-            <span className="hud-gold"><span className="hud-coin" aria-hidden="true">◉</span> {snap.gold} cr</span>
-            {lead && st ? (
-              <span
-                className={`hud-muted hud-companion${companionCritical ? " hud-companion-critical" : ""}${companionFainted ? " hud-companion-fainted" : ""}`}
-                aria-label={`Lead companion ${lead.nickname}, health ${lead.hp} of ${st.hp}${companionFainted ? ", fainted" : companionCritical ? ", critically wounded" : ""}`}
-              >
-                <span className="hud-companion-name">{lead.nickname}</span>
-                <span className="hud-companion-hp">{lead.hp}/{st.hp} HP</span>
-                {companionCritical ? <span className="hud-companion-alert" aria-hidden="true">!</span> : null}
-                <span className="hud-companion-meter" aria-hidden="true">
-                  <span style={{ width: `${Math.round(hpRatio * 100)}%` }} />
-                </span>
-              </span>
-            ) : (
-              <span className="hud-muted hud-companion">No pact yet</span>
-            )}
-          </div>
-        </div>
-        <button type="button" className="hud-menu" ref={menuButtonRef} onFocus={(event) => onHudFocus?.(event.currentTarget)} onClick={onMenu} aria-label="Menu">
-          <span className="hud-menu-icon" aria-hidden="true">☰</span><span className="hud-menu-label">Menu</span>
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function DialogBox({ dialog, game }: { dialog: DialogView; game: ReliquaryGame }) {
   return <DialogScene
     dialog={dialog}
@@ -411,6 +323,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
     const movement = getMovementMultiplier(snap.chronicle);
     return <OverlayPanel title="Journey settings" onClose={() => game.cancel()} closeLabel="Back">
       {snap.journeySeed !== null ? <p className="sheet-sub">Encounter seed {snap.journeySeed.toLocaleString()}</p> : null}
+      <ExplorationHudSettings onDismiss={() => game.cancel()} />
       <ul className="menu-list">
         <li><button type="button" aria-pressed={haste} onClick={() => game.setJourneyPreference("traversal_haste", !haste)}>
           <strong>Travel pace</strong><small>{haste ? "Earned pace" : "Standard pace"} · ×{movement.toFixed(2)} earned</small>
@@ -422,6 +335,8 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
             : "Defeat a story boss to unlock"}</small>
         </button></li>
       </ul>
+      <OfflineMenuStatus game={game} />
+      <SaveRecoveryStatus game={game} snap={snap} />
     </OverlayPanel>;
   }
 
@@ -460,13 +375,14 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
     const itemCount = Object.values(snap.inventory).reduce((sum, q) => sum + (q > 0 ? q : 0), 0);
     const lead = snap.party[0];
     const leadStats = lead ? currentStats(lead) : null;
+    const routeHint = objectiveHint(snap.flags, snap.mapName);
     const destinationMeta: Record<string, string> = {
       Party: `${snap.party.length}/4 active`,
       Storage: `${snap.box.length} stored`,
       Reliquary: `${boundCount}/${totalSpecies} bound`,
       Pack: `${itemCount} carried`,
       Chronicle: snap.chronicle.displayTitle,
-      Settings: "Battle, travel and training",
+      Settings: "Display, travel and offline play",
       Save: "Write record",
       Export: "JSON backup",
       Import: "Load JSON",
@@ -476,9 +392,6 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
       <OverlayPanel
         wide
         title="Lantern"
-        subtitle={snap.objective
-          ? `Objective — ${snap.objective}${objectiveHint(snap.flags, snap.mapName) ? `\n\n${objectiveHint(snap.flags, snap.mapName)}` : ""}`
-          : undefined}
         closeLabel="Close"
         onClose={() => {
           setBestiaryLink(null);
@@ -503,6 +416,14 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
             ) : null}
           </div>
         </FiligreeSurface>
+        {snap.objective ? (
+          <section className="lantern-objective" aria-label="Current objective">
+            <h3>{objectivePreview(snap.flags, game.mapId) ?? "Current objective"}</h3>
+            <p className="sheet-sub">{snap.objective}</p>
+            {routeHint ? <p className="sheet-sub">{routeHint}</p> : null}
+          </section>
+        ) : null}
+        <SaveRecoveryStatus game={game} snap={snap} onlyIssues />
         <ul className="menu-list rq-lantern-grid">
           {ROOT_MENU.slice(0, -1).map((it, i) => {
             const label = it === "Sound" ? (snap.soundOff ? "Sound: off" : "Sound: on") : it;
@@ -528,7 +449,6 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
             );
           })}
         </ul>
-        <OfflineMenuStatus />
       </OverlayPanel>
     );
   }
@@ -838,15 +758,22 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   );
 }
 
-export function TouchPad({ game, variant = "full", dialog }: {
+export function TouchPad({ game, variant = "full", dialog, interaction, classic, suspended }: {
   game: ReliquaryGame;
   variant?: "full" | "dialog";
   dialog: DialogView | null;
+  interaction: WorldInteraction | null;
+  classic: boolean;
+  suspended: boolean;
 }) {
   const dialogActive = Boolean(dialog);
+  const keyboard = useKeyboardInteractionHint();
+  const worldAction = !suspended && !dialog ? interaction : null;
+  const inert = suspended && !dialog;
   const heldRef = useRef<Map<string, Set<HoldId>>>(new Map());
-  const accessibleStops = useRef(new Set<() => void>());
-  const accessibleSequence = useRef(0);
+  const pressedRef = useRef(new Map<number, { time: number; map: string; x: number; y: number }>());
+  const stepStops = useRef(new Set<() => void>());
+  const stepSequence = useRef(0);
   const hold = (code: string, pointerId: HoldId, on: boolean) => {
     const transition = updateTouchHold(heldRef.current, code, pointerId, on);
     if (transition !== null) game.holdKey(code, transition);
@@ -857,10 +784,12 @@ export function TouchPad({ game, variant = "full", dialog }: {
   // its full pad mounted during dialogue, but a prior movement hold must end.
   useEffect(() => {
     const held = heldRef.current;
-    const stops = accessibleStops.current;
+    const pressed = pressedRef.current;
+    const stops = stepStops.current;
     const release = () => {
       for (const stop of stops) stop();
       stops.clear();
+      pressed.clear();
       for (const code of clearTouchHolds(held)) game.holdKey(code, false);
     };
     const orientation = window.matchMedia("(orientation: portrait)");
@@ -876,48 +805,70 @@ export function TouchPad({ game, variant = "full", dialog }: {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       release();
     };
-  }, [game, variant, dialogActive]);
+  }, [game, variant, dialogActive, suspended]);
+  const requestSingleStep = (code: string) => {
+    const id = `step-${++stepSequence.current}`;
+    const stopRef: { current?: () => void } = {};
+    let done = false;
+    const stop = requestAccessibleStep(
+      () => ({
+        canMove: game.mode === "world" && !game.dialog && !game.menu,
+        moving: game.moving,
+        map: game.mapId,
+        x: game.tx,
+        y: game.ty,
+      }),
+      (on) => hold(code, id, on),
+      {
+        frame: (fn) => requestAnimationFrame(fn),
+        cancelFrame: (handle) => cancelAnimationFrame(handle),
+        timeout: (fn, ms) => window.setTimeout(fn, ms),
+        cancelTimeout: (handle) => window.clearTimeout(handle),
+      },
+      () => { done = true; if (stopRef.current) stepStops.current.delete(stopRef.current); },
+    );
+    stopRef.current = stop;
+    if (!done) stepStops.current.add(stop);
+  };
   const dir = (code: string) => ({
-    onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      (e.currentTarget as HTMLButtonElement).setPointerCapture(e.pointerId);
-      hold(code, e.pointerId, true);
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      if (!game.moving && heldRef.current.size === 0) {
+        pressedRef.current.set(event.pointerId, {
+          time: event.timeStamp, map: game.mapId, x: game.tx, y: game.ty,
+        });
+      }
+      hold(code, event.pointerId, true);
     },
-    onPointerUp: (e: PointerEvent<HTMLButtonElement>) => hold(code, e.pointerId, false),
-    onPointerCancel: (e: PointerEvent<HTMLButtonElement>) => hold(code, e.pointerId, false),
-    onLostPointerCapture: (e: PointerEvent<HTMLButtonElement>) => hold(code, e.pointerId, false),
-    onClick: (e: MouseEvent<HTMLButtonElement>) => {
-      // Pointer presses already drive a hold. Keyboard and screen-reader
-      // activation generate a detail=0 click; request one discrete step.
-      if (e.detail !== 0) return;
-      const id = `accessible-${++accessibleSequence.current}`;
-      const stopRef: { current?: () => void } = {};
-      let done = false;
-      const stop = requestAccessibleStep(
-        () => ({
-          canMove: game.mode === "world" && !game.dialog && !game.menu,
-          moving: game.moving,
-          map: game.mapId,
-          x: game.tx,
-          y: game.ty,
-        }),
-        (on) => hold(code, id, on),
-        {
-          frame: (fn) => requestAnimationFrame(fn),
-          cancelFrame: (handle) => cancelAnimationFrame(handle),
-          timeout: (fn, ms) => window.setTimeout(fn, ms),
-          cancelTimeout: (handle) => window.clearTimeout(handle),
-        },
-        () => { done = true; if (stopRef.current) accessibleStops.current.delete(stopRef.current); },
-      );
-      stopRef.current = stop;
-      if (!done) accessibleStops.current.add(stop);
+    onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {
+      const press = pressedRef.current.get(event.pointerId);
+      pressedRef.current.delete(event.pointerId);
+      hold(code, event.pointerId, false);
+      if (!press || event.timeStamp - press.time > 140 || heldRef.current.size ||
+          game.moving || game.mapId !== press.map || game.tx !== press.x || game.ty !== press.y) return;
+      const target = event.currentTarget.getBoundingClientRect();
+      if (event.clientX < target.left || event.clientX > target.right ||
+          event.clientY < target.top || event.clientY > target.bottom) return;
+      // A fast tap can end before the engine samples the held direction.
+      requestSingleStep(code);
+    },
+    onPointerCancel: (event: PointerEvent<HTMLButtonElement>) => {
+      pressedRef.current.delete(event.pointerId);
+      hold(code, event.pointerId, false);
+    },
+    onLostPointerCapture: (event: PointerEvent<HTMLButtonElement>) => {
+      pressedRef.current.delete(event.pointerId);
+      hold(code, event.pointerId, false);
+    },
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      if (event.detail === 0) requestSingleStep(code);
     },
   });
   return (
-    <div className={`touch touch-${variant}`} role="group" aria-label={dialogActive ? "Dialog controls" : "Movement controls"}>
+    <div className={`touch touch-${variant}`} inert={inert} role="group" aria-label={dialogActive ? "Dialog controls" : "Movement controls"}>
       {variant === "full" ? (
-        <div className="dpad">
+        <div className="dpad" inert={dialogActive}>
           <button type="button" className="d up" aria-label="North" {...dir("KeyW")}>
             <span aria-hidden="true" />
           </button>
@@ -937,23 +888,27 @@ export function TouchPad({ game, variant = "full", dialog }: {
         </p>
       )}
       <div className="ab">
-        {(!dialogActive || dialog?.secondaryLabel) ? (
+        {(dialog?.secondaryLabel || (classic && !dialog)) ? (
           <button type="button" className="b-btn" aria-label={`B — ${dialog ? dialog.secondaryLabel : "Cancel"}`}
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => game.activateDialogueAction(dialog?.revision ?? null, "cancel")}>
             B
           </button>
-        ) : <span className="b-btn-placeholder" aria-hidden="true" />}
-        <button type="button" className="a-btn" aria-label={`A — ${dialog?.primaryLabel ?? "Interact"}`}
-          onPointerDown={(e) => e.preventDefault()}
-          onClick={() => game.activateDialogueAction(dialog?.revision ?? null, "confirm")}>
-          A
-        </button>
+        ) : dialog ? <span className="b-btn-placeholder" aria-hidden="true" /> : null}
+        {(dialog || classic || worldAction) ? (
+          <button type="button" className={`a-btn${!classic && worldAction ? " a-btn-context" : ""}`}
+            aria-label={dialog ? `A — ${dialog.primaryLabel}` : worldAction ? worldAction.label : "A — Interact"}
+            aria-keyshortcuts={worldAction ? "Z Enter" : undefined}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (worldAction) game.activateWorldInteraction(worldAction.key);
+              else game.activateDialogueAction(dialog?.revision ?? null, "confirm");
+            }}>
+            {!classic && worldAction ? worldAction.verb : "A"}
+            {!classic && worldAction && keyboard ? <kbd aria-hidden="true">Z</kbd> : null}
+          </button>
+        ) : null}
       </div>
     </div>
   );
-}
-
-export function Toast({ text, className }: { text: string; className?: string }) {
-  return <div role="status" className={className ? `toast ${className}` : "toast"}>{text}</div>;
 }

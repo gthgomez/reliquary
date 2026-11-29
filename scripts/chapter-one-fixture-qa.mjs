@@ -5,7 +5,7 @@
  * Covered: learn/decline choice persistence, a lost battle's whiteout, the
  * Cael advisory for a weak party, and the Warden trial from a prepared party.
  */
-import { launchQaChrome } from "../tests/browser/helpers.mjs";
+import { launchQaChrome, openLantern, worldMap } from "../tests/browser/helpers.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SAVE_VERSION } from "../src/game/save.ts";
@@ -165,8 +165,7 @@ try {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
     assertEq(saved.gold, 170, "gold after loss");
     assertEq(saved.mapId, "elderhall", "whiteout destination");
-    const hud = await page.locator(".hud").innerText();
-    assert(/Elderhall/.test(hud), hud);
+    await worldMap(page, "elderhall").waitFor();
     const dialog = await page.locator(".dialog").innerText();
     assert(/You wake in Elderhall/.test(dialog), dialog);
   });
@@ -260,7 +259,7 @@ try {
         rounds++;
         extend();
         assert(rounds < 240, `trial did not conclude within ${rounds} rounds`);
-        const phase = await page.locator(".battle-controls").getAttribute("data-battle-phase").catch(() => null);
+        const phase = await page.locator(".battle-controls").evaluateAll(([controls]) => controls?.dataset.battlePhase ?? null);
         const cmd = phase === "command" ? await page.locator(".battle-action").count() : 0;
         const wake = await page.getByRole("button", { name: "Wake", exact: true }).count();
         const cont = await page.getByRole("button", { name: "Continue", exact: true }).count();
@@ -279,7 +278,7 @@ try {
           continue;
         }
         if (rounds % 10 === 0) {
-          const battleHud = await page.locator(".battle-ui").innerText().catch(() => "");
+          const battleHud = (await page.locator(".battle-ui").allInnerTexts())[0] ?? "";
           const rowTexts = await page.locator(".battle-controls-body ul.cmd button").allInnerTexts().catch(() => []);
           console.log(`[warden-trial] round ${rounds}: cmd=${cmd} cont=${cont} dialog=${dialog} phase=${phase} rows=${JSON.stringify(rowTexts)} hud=${battleHud.slice(0, 80).replace(/\s+/g, " ")}`);
           if (rounds % 50 === 0) await page.screenshot({ path: join(output, `warden-trial-stuck-${rounds}.png`) });
@@ -334,14 +333,14 @@ try {
       await page.waitForTimeout(300);
       await page.reload({ waitUntil: "load" });
       await page.getByRole("button", { name: "Continue", exact: true }).click();
-      const objective = await page.locator(".hud-objective-preview").innerText();
+      const lantern = await openLantern(page);
+      const objectiveRegion = lantern.getByRole("region", { name: "Current objective", exact: true });
+      const objective = await objectiveRegion.getByRole("heading").innerText();
       assert(/Rest or travel beyond the ash/.test(objective), `post-trial objective summary wrong: ${objective}`);
-      await page.locator(".hud-objective-btn").click();
-      const objectiveRegion = page.getByRole("dialog", { name: "Lantern", exact: true });
-      const fullObjective = (await objectiveRegion.locator(".sheet-sub").first().textContent()).split("\n\n");
+      const fullObjective = (await objectiveRegion.locator(".sheet-sub").allTextContents()).flatMap((text) => text.split("\n\n"));
       assert(fullObjective.length === 1 && /Hollow Crown/.test(fullObjective[0]),
         `post-trial full objective wrong: ${fullObjective.join(" | ")}`);
-      await objectiveRegion.getByRole("button", { name: "Close", exact: true }).click();
+      await lantern.getByRole("button", { name: "Close", exact: true }).click();
       await page.screenshot({ path: join(output, "after-trial.png") });
       report.scenarios.push("warden-trial: won, Thorn Mark granted, objective advanced");
     },

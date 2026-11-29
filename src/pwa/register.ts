@@ -111,6 +111,12 @@ function tryApplyUpdate(): boolean {
   return true;
 }
 
+/** A confirmed manual save can clear the warning while the update waits for a safe moment. */
+export function retryReliquaryUpdate(saveRecovered = false): boolean {
+  if (saveRecovered && updatePending && status === "blocked") setStatus("updating");
+  return tryApplyUpdate();
+}
+
 function onNewVersionActive(): void {
   if (updatePending) return;
   updatePending = true;

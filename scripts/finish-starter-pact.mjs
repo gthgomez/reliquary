@@ -7,7 +7,7 @@
  * 3. Starter confirmation ("Bind <Species>").
  * 4. Naming prompt (nickname input or "Keep <Species>").
  * 5. Elder Maren conclusion dialogue.
- * 6. HUD companion and objective update.
+ * 6. The named, living starter is committed in the journey record.
  */
 export async function finishStarterPact(page, options = {}) {
   const timeout = options.timeout ?? 15_000;
@@ -21,15 +21,13 @@ export async function finishStarterPact(page, options = {}) {
 
     // 1. If neither dialog nor name prompt is visible, check if starter pact is settled
     if (!(await dialog.isVisible()) && !(await namePrompt.isVisible())) {
-      const companion = page.locator(".hud-companion-name");
-      if (await companion.isVisible()) {
-        const text = await companion.textContent();
-        const expected = nickname ?? expectedSpecies;
-        if (text && text.includes(expected)) {
-          await page.waitForSelector(".hud-companion-hp", { timeout: 3000 });
-          return;
-        }
-      }
+      const expected = { name: nickname ?? expectedSpecies, speciesId: expectedSpecies.toLowerCase() };
+      const committed = await page.evaluate(({ name, speciesId }) => {
+        const record = JSON.parse(localStorage.getItem("reliquary.save.v3") ?? "null");
+        const companion = record?.party?.find((beast) => beast.speciesId === speciesId && beast.nickname === name);
+        return Boolean(companion?.hp > 0 && record.flags?.starter && !record.flags?.[`name_offer_starter:${companion.uid}`]);
+      }, expected);
+      if (committed) return;
     }
 
     // 2. Check if name prompt is open
@@ -70,7 +68,7 @@ export async function finishStarterPact(page, options = {}) {
   const diag = await page.evaluate(() => ({
     dialog: document.querySelector(".dialog")?.textContent ?? null,
     namePrompt: document.querySelector(".name-prompt")?.textContent ?? null,
-    companion: document.querySelector(".hud-companion")?.textContent ?? null,
+    map: document.querySelector("[data-world-map]")?.getAttribute("data-world-map") ?? null,
     buttons: [...document.querySelectorAll("button")].map((b) => b.textContent?.trim()),
   }));
   throw new Error(`Starter pact failed to complete within ${timeout}ms: ${JSON.stringify(diag)}`);

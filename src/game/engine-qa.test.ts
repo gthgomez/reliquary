@@ -183,7 +183,29 @@ test("failed persistence never advertises an available save", async () => {
     assert.equal(game.hasSave, false);
     game.persist();
     assert.equal(game.hasSave, false);
-    assert.match(game.getSnapshot().toast ?? "", /save.*fail|could not.*save|couldn't.*save/i);
+    assert.equal(game.getSnapshot().saveIssue, "storage");
+  });
+});
+
+test("a failed save remains actionable after a toast expires and clears only after a successful retry", async () => {
+  await withGame((game, frame) => {
+    game.mode = "world";
+    game.toastMsg("The grass stills.");
+    assert.equal(game.persist(), false);
+    assert.equal(game.getSnapshot().saveIssue, "storage");
+    for (let ts = 100; ts <= 2600; ts += 100) frame(ts);
+    assert.equal(game.getSnapshot().toast, null);
+    assert.equal(game.getSnapshot().saveIssue, "storage");
+
+    const stored = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    });
+    assert.equal(game.retrySaveWrite(), true);
+    assert.equal(game.getSnapshot().saveIssue, null);
+    assert.ok(loadSave());
   });
 });
 

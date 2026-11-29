@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { MAPS } from "../../src/game/maps.ts";
 import { withElderhallRevisited } from "../../src/game/world/elderhall-revisited.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
-import { measureTargetVisibility, startStaticServer, withBrowser } from "./helpers.mjs";
+import { measureTargetVisibility, startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
 
 const dir = process.env.RELIQUARY_REVISIT_EVIDENCE ?? "qa-evidence/elderhall-revisited";
 await mkdir(dir, { recursive: true });
@@ -28,7 +28,7 @@ try {
     const shot = async (label) => {
       const path = join(dir, label + ".png");
       if (label.startsWith("0") && !label.includes("discovery") && !label.includes("chronicle")) {
-        await page.locator(".toast").waitFor({ state: "hidden", timeout: 4000 }).catch(() => {});
+        await page.locator('[data-notice-kind="activity"]').waitFor({ state: "hidden", timeout: 4000 }).catch(() => {});
       }
       await page.screenshot({ path, animations: "disabled" });
       evidence.captures.push(path);
@@ -69,7 +69,7 @@ try {
     const daylight = await walk("elderhall", { x: 16, y: 5 });
     await shot("01-daylight-inn");
     await key("KeyW");
-    await page.locator(".hud-place").getByText("The Quiet Lantern", { exact: true }).waitFor();
+    await worldMap(page, "inn_in").waitFor();
     await walk("inn_in", { x: 4, y: 5 });
     await key("KeyW");
     await page.keyboard.press("KeyZ");
@@ -82,7 +82,10 @@ try {
     evidence.steps.push({ duskRest: rested.worldMinutes, gold: rested.gold });
 
     await walk("inn_in", { x: 6, y: 9 }, "elderhall");
-    await page.getByText("Night watch", { exact: true }).waitFor({ state: "attached" });
+    await name("Menu").click();
+    const lantern = page.getByRole("dialog", { name: "Lantern", exact: true });
+    assert.match(await lantern.locator(".rq-lantern-meta").innerText(), /Elderhall.*PM/);
+    await lantern.getByRole("button", { name: "Close", exact: true }).click();
     await shot("02-dusk-inn");
     const lamp = await walk("elderhall", { x: 20, y: 14 });
     await shot("03-watch-lamp");

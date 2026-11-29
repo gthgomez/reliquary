@@ -1,25 +1,100 @@
 .app-status.app-status-backed {
-  padding: 0.3rem 0.6rem;
+  position: absolute;
+  z-index: 9;
+  inset-block-start: max(calc(44px + 0.95rem), calc(var(--ui-safe-top-px, 0) * 1px + 0.35rem));
+  inset-inline: 0;
+  width: fit-content;
+  max-width: min(26rem, calc(100% - 1rem));
+  margin-inline: auto;
+  padding: 0.35rem 0.55rem;
   border: 1px solid var(--color-parchment-dim);
-  border-radius: 0.4rem;
+  border-radius: 0.45rem;
   background: var(--color-ink);
   color: var(--color-parchment);
+  text-wrap: pretty;
+  pointer-events: none;
 }
+
+.app-status[data-notice-kind="save"] {
+  border-color: var(--color-copper);
+}
+
+.viewport:has(.location-arrival-banner) .app-status:not([data-notice-kind="save"]) {
+  visibility: hidden;
+}
+
+.viewport:has(.app-status[data-notice-kind="save"]) .location-arrival {
+  visibility: hidden;
+}
+
+.app-status p,
+.offline-menu-status p,
+.save-recovery-status p {
+  margin: 0;
+}
+
 .title-offline-progress {
-  min-block-size: 2lh;
-  margin: 0.55rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem;
+  margin-block-start: 0.55rem;
   color: var(--color-parchment);
   font-size: 0.82rem;
   line-height: 1.35;
   text-shadow: 0 1px 4px var(--color-ink), 0 1px 10px var(--color-ink);
 }
-.offline-menu-status {
-  margin: 0 0 0.5rem;
+
+.offline-menu-status,
+.save-recovery-status,
+.lantern-objective {
+  display: grid;
+  gap: 0.35rem;
+  margin-block-end: 0.6rem;
   padding: 0.45rem 0.65rem;
+  border: 1px solid var(--rq-border-soft, #6e6044);
   border-radius: 7px;
   background: rgba(18, 28, 22, 0.88);
-  border: 1px solid #6e6044;
-  color: #cbb996;
+  color: var(--rq-muted, #cbb996);
   font-size: 0.8rem;
   line-height: 1.35;
+}
+
+.offline-menu-status h3,
+.save-recovery-status h3,
+.lantern-objective h3 {
+  margin: 0;
+  color: var(--rq-text, #f3ead8);
+  font-size: 0.92rem;
+}
+
+.lantern-objective .sheet-sub {
+  margin: 0;
+}
+
+.save-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+  margin-block-start: 0.35rem;
+}
+
+.save-recovery-status .save-recovery-actions {
+  justify-content: flex-start;
+}
+
+.save-recovery-export {
+  flex-basis: 100%;
+}
+
+.save-recovery-actions button,
+.offline-menu-status button,
+.title-offline-progress button {
+  min-height: 44px;
+}
+
+.app-status .save-recovery-actions button {
+  pointer-events: auto;
 }

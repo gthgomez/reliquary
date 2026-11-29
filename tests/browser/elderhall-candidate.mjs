@@ -88,7 +88,7 @@ async function prepareWorld(page, observations) {
   }
   observations.naturalEntry = await page.evaluate(() => window.__controlsTest.getPos());
   assert.equal(observations.naturalEntry.map, "elderhall", "keyboard exit reaches the village");
-  await page.waitForFunction(() => document.querySelector(".hud-place")?.textContent?.includes("Elderhall"), null, { timeout: 10_000 });
+  await page.locator('[data-world-map="elderhall"]').waitFor({ timeout: 10_000 });
   const villageKeys = new Set(sceneAssetKeys(MAPS.elderhall, {}));
   observations.runtimeVillageAssets = collectGameAssets()
     .filter(({ key, url }) => villageKeys.has(key) && observations.assetUrls.includes(url))

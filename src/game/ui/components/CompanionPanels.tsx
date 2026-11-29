@@ -35,6 +35,7 @@ import {
 import type { Beast, ElementId, Snapshot, Stats } from "../../types";
 import type { DevelopedBeast } from "../../systems/companion-development";
 import { formatCombatNumber } from "../ui-chrome";
+import { companionHealthCondition } from "../exploration/use-companion-health-notice.ts";
 import "./companion-development.css";
 import {
   ElementCrests,
@@ -183,19 +184,27 @@ export function PartyPanel({
           const stats = currentStats(b);
           const nextExp = expToNext(b.level);
           const status = b.status ? STATUS_NAMES[b.status] : null;
+          const health = companionHealthCondition(b.hp, stats.hp);
+          const healthLabel = health === "fainted" ? "Fainted" : health === "critical" ? "Low HP" : null;
           return (
             <button
               key={b.uid}
               type="button"
               className={`rq-party-row${index === snap.menuIndex ? " is-selected" : ""}`}
               onClick={() => game.openCardMenu(b.uid)}
-              aria-label={`Inspect ${b.nickname}, level ${b.level}. HP ${b.hp} of ${stats.hp}. MP ${b.mp} of ${stats.mp}.${index === 0 ? " Party lead." : ""}${status ? ` Status ${status}.` : ""}`}
+              aria-label={`Inspect ${b.nickname}, level ${b.level}. HP ${b.hp} of ${stats.hp}. MP ${b.mp} of ${stats.mp}.${index === 0 ? " Party lead." : ""}${status ? ` Status ${status}.` : ""}${healthLabel ? ` ${healthLabel}.` : ""}`}
             >
               <span className="rq-party-portrait"><PortraitCrest speciesId={b.speciesId} alt="" size="sm" /></span>
               <span className="rq-party-main">
                 <span className="rq-party-head"><strong>{b.nickname}</strong><small>Lv {b.level} · {species.name}</small></span>
                 <span className="rq-party-meta"><ElementCrests elements={species.elements} />{index === 0 ? <ReliquaryBadge tone="gold">Lead</ReliquaryBadge> : null}<ReliquaryBadge>{RARITIES[species.rarity]}</ReliquaryBadge>{evolutionTarget(b) ? <ReliquaryBadge tone="gold">Evolution ready</ReliquaryBadge> : null}{b.pendingSkills?.length ? <ReliquaryBadge tone="bronze">Skill ready</ReliquaryBadge> : null}{status ? <ReliquaryBadge tone="warning">{status}</ReliquaryBadge> : null}</span>
-                <span className="rq-party-resources"><span>HP {formatCombatNumber(b.hp)}/{formatCombatNumber(stats.hp)}</span><span>MP {formatCombatNumber(b.mp)}/{formatCombatNumber(stats.mp)}</span><span className="rq-party-extra">{b.level >= MAX_LEVEL ? "MAX" : `EXP ${b.exp}/${nextExp}`}</span><span className="rq-party-extra">{b.skills.length}/4 skills</span></span>
+                <span className="rq-party-resources">
+                  <span>HP {formatCombatNumber(b.hp)}/{formatCombatNumber(stats.hp)}</span>
+                  <span>MP {formatCombatNumber(b.mp)}/{formatCombatNumber(stats.mp)}</span>
+                  {healthLabel ? <span className="rq-party-health-warning">{healthLabel}</span> : null}
+                  <span className="rq-party-extra">{b.level >= MAX_LEVEL ? "MAX" : `EXP ${b.exp}/${nextExp}`}</span>
+                  <span className="rq-party-extra">{b.skills.length}/4 skills</span>
+                </span>
               </span>
               <span className="rq-party-inspect">Inspect</span>
             </button>

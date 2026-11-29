@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { imageMatchesResource, measureTargetVisibility, startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
+import { imageMatchesResource, measureTargetVisibility, openOfflineSettings, startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
 
 const captures = process.env.RELIQUARY_DIALOGUE_CAPTURES;
 if (captures) mkdirSync(captures, { recursive: true });
@@ -135,7 +135,7 @@ async function checkLayout(page, label, shot = false) {
       ]
         .map(rect)
         .filter(Boolean),
-      statusVisible: !!one(".app-status"),
+      statusKind: one(".app-status") ? document.querySelector(".app-status")?.dataset.noticeKind : null,
       scrollWidth: document.documentElement.scrollWidth,
       scrollHeight: document.documentElement.scrollHeight,
       width: innerWidth,
@@ -181,7 +181,8 @@ async function checkLayout(page, label, shot = false) {
   );
   assert.ok(m.canReadFullText && m.text.height > 0, `${label}: the dialogue can be read to the end`);
   assert.ok(!overlaps(m.portrait, m.panel), `${label}: portrait has its own space`);
-  assert.equal(m.statusVisible, false, `${label}: status yields during dialogue`);
+  assert.ok(m.statusKind === null || m.statusKind === "activity" || m.statusKind === "save",
+    `${label}: idle offline notices do not appear during dialogue`);
   assert.ok(
     m.scrollWidth <= m.width && m.scrollHeight <= m.height,
     `${label}: no document overflow`,
@@ -224,33 +225,41 @@ try {
         );
         await page.getByRole("button", { name: "Start", exact: true }).click();
         await closePages(page);
-        await page.locator(".app-status").filter({ hasText: "Offline play not verified" }).waitFor();
-        const status = await page.locator(".app-status").textContent();
-
-        const checkToast = v.width === 390 && v.height === 844 && !v.classic;
-        if (checkToast) {
-          await page.locator(".hud-menu").click();
-          await page.getByRole("button", { name: "Save", exact: true }).click();
-          await page.locator(".top-stack .toast[role=status]").waitFor();
-        }
+        const readOfflineStatus = async () => {
+          const settings = await openOfflineSettings(page);
+          const status = settings.getByRole("region", { name: "Offline play", exact: true }).getByRole("status");
+          await status.waitFor();
+          const copy = await status.textContent();
+          await settings.getByRole("button", { name: "Back", exact: true }).click();
+          await page.getByRole("button", { name: "Close", exact: true }).click();
+          return copy;
+        };
+        const offlineStatus = /Checking offline|Download(?:ing)? (?:the chapter|Chapter One)|Offline play is unavailable|Offline play could not be verified|Reconnect to prepare|Available offline/;
+        assert.match(await readOfflineStatus(), offlineStatus);
 
         // The candidate-only manifest identifies which built map this static
         // server serves; approach the corresponding Maren fixture directly.
         const marenApproach = candidateElderhall ? [13, 11] : [7, 10];
-        await speak(page, "elderhall", ...marenApproach);
+        const checkToast = v.width === 390 && v.height === 844 && !v.classic;
         if (checkToast) {
-          const toast = page.locator(".top-stack .toast[role=status]");
-          assert.equal(await toast.count(), 1, "save status remains mounted during portrait dialogue");
-          assert.equal(await toast.evaluate((el) => !el.closest("[inert]") && !el.closest('[aria-hidden="true"]')), true,
-            "save status is not in an inaccessible HUD subtree");
-          assert.equal(await toast.evaluate((el) => getComputedStyle(el).visibility), "visible", "save status remains CSS-visible");
-          assert.equal(await toast.isVisible(), true, "save status is visible to the player");
+          await page.evaluate(([x, y]) => window.__controlsTest.warp("elderhall", x, y), marenApproach);
+          await page.locator('[data-world-map="elderhall"]').waitFor();
+          await page.locator(".hud-menu").click();
+          await page.getByRole("button", { name: "Save", exact: true }).click();
+          await page.locator('[data-notice-kind="activity"]').getByRole("status").waitFor();
+        }
+
+        await speak(page, "elderhall", ...marenApproach, "z", !checkToast);
+        if (checkToast) {
+          const notice = page.locator('[data-notice-kind="activity"]').getByRole("status");
+          assert.equal(await notice.isVisible(), true, "save confirmation remains visible during portrait dialogue");
+          assert.equal(await notice.evaluate((el) => !el.closest("[inert]") && !el.closest('[aria-hidden="true"]')), true,
+            "the announcement remains outside the dormant HUD");
         }
         const maren = await checkLayout(page, `${prefix}-maren`, true);
         assert.equal(maren.portraitKey, "elder-maren");
         assert.equal(maren.nameContent, "Elder Maren");
         assert.equal(await page.locator(".hud").evaluate((el) => el.inert), true, "hidden portrait-dialogue HUD is inert");
-        assert.equal(await page.locator(".top-stack").evaluate((el) => el.inert), false, "status toast remains outside the inert HUD subtree");
         if (v.reduced)
           assert.equal(
             await page
@@ -319,12 +328,7 @@ try {
           await page.keyboard.press("Enter");
         }
         await page.waitForSelector(".dialog", { state: "detached" });
-        assert.equal(await page.locator(".app-status").isVisible(), true);
-        assert.equal(
-          await page.locator(".app-status").textContent(),
-          status,
-          "status restored without remount/reset",
-        );
+        assert.match(await readOfflineStatus(), offlineStatus, "offline readiness remains available after portrait dialogue");
         assert.equal(await page.locator(".hud-menu").isVisible(), true);
 
         if (v.width === 390 && v.height === 844 && !v.classic) {
@@ -541,20 +545,18 @@ try {
         if (checkSignToast) {
           await page.locator(".hud-menu").click();
           await page.getByRole("button", { name: "Save", exact: true }).click();
-          await page.locator(".top-stack .toast[role=status]").waitFor();
+          await page.locator('[data-notice-kind="activity"]').getByRole("status").waitFor();
         }
         await speak(page, "elderhall", 13, 2, "z", !checkSignToast);
         assert.equal(await page.locator(".hud").evaluate((el) => el.inert), true, "text-only dialogue keeps the HUD inert");
         assert.equal(await page.locator(".hud").isVisible(), false, "text-only dialogue hides the HUD");
         if (checkSignToast) {
-          const toast = page.locator(".top-stack .toast[role=status]");
-          assert.equal(await toast.isVisible(), true, "save status stays visible during text-only dialogue");
-          assert.equal(await toast.evaluate((el) => !el.closest("[inert]") && !el.closest('[aria-hidden="true"]')), true,
-            "save status remains accessible during text-only dialogue");
-          const toastBox = await toast.boundingBox();
+          const notice = page.locator('[data-notice-kind="activity"]').getByRole("status");
+          assert.equal(await notice.isVisible(), true, "save confirmation remains visible during text-only dialogue");
+          const noticeBox = await notice.boundingBox();
           const panelBox = await page.locator(".dialog").boundingBox();
-          assert.ok(toastBox && panelBox && toastBox.y + toastBox.height <= panelBox.y + 1,
-            "live status stays clear of the sign dialogue");
+          assert.ok(noticeBox && panelBox && noticeBox.y + noticeBox.height <= panelBox.y + 1,
+            "save confirmation stays clear of the sign dialogue");
         }
         const sign = await checkLayout(page, `${prefix}-sign`, !v.mobile);
         assert.equal(sign.portraitKey, "none");

@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import { SAVE_VERSION } from "../../src/game/save.ts";
 import { makeBeast } from "../../src/game/content.ts";
-import { startStaticServer, withBrowser } from "./helpers.mjs";
+import { openOfflineSettings, startStaticServer, withBrowser } from "./helpers.mjs";
 
 const bed = "/game/props/bed.png";
 const offlineOnly = "/game/bg/bg_cave.webp";
 const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "allow" };
 const available = (page) => page.locator(".offline-menu-status").filter({ hasText: "Available offline" });
+async function awaitOfflineAvailability(page) {
+  await available(page).waitFor().catch(async (error) => {
+    const state = await page.locator(".offline-menu-status").getByRole("status").textContent({ timeout: 1_000 }).catch(() => null);
+    const worker = await page.evaluate(() => ({ online: navigator.onLine, controller: navigator.serviceWorker.controller?.state }));
+    error.message += `\nOffline Settings state: ${JSON.stringify({ state, ...worker })}`;
+    throw error;
+  });
+}
 const offlineBattleSave = {
   version: SAVE_VERSION, worldRevision: 5, playerName: "Rowan", mapId: "briar_road", x: 8, y: 21, dir: 1,
   gold: 140, playTime: 40, party: [makeBeast("emberkit", 5, { random: () => .5 })], box: [],
@@ -16,9 +24,6 @@ const offlineBattleSave = {
 
 async function finishIntro(page) {
   for (let i = 0; i < 3; i++) await page.locator(".dialog-next").click();
-}
-async function openMenu(page) {
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
 }
 async function corrupt(page, path, remove = false) {
   return page.evaluate(async ([path, remove]) => {
@@ -63,9 +68,10 @@ try {
     assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null, "an incomplete pack cannot become active");
     unblock();
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
-    await openMenu(page);
-    await available(page).waitFor();
+    const settings = await openOfflineSettings(page);
+    await awaitOfflineAvailability(page);
     assert.equal(bedRequests, 1, "offline preparation reuses already verified cottage artwork");
+    await settings.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const durable = await page.evaluate(() => localStorage.getItem("reliquary.save.v3"));
     assert.ok(durable);
@@ -74,20 +80,21 @@ try {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.locator("[data-world-map=home]").waitFor();
-    await openMenu(page);
-    await available(page).waitFor();
+    await openOfflineSettings(page);
+    await awaitOfflineAvailability(page);
 
     manifestAvailable = false;
     assert.equal(await corrupt(page, "/manifest.webmanifest", true), true);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.locator(".title-offline-progress").getByText(/Offline preparation is temporarily unavailable|Offline play not verified/).waitFor();
+    await page.locator(".title-offline-progress").getByText(/Reconnect to prepare offline play|Offline play could not be verified/).waitFor();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.locator("[data-world-map=home]").waitFor();
-    await openMenu(page);
+    await openOfflineSettings(page);
     assert.equal(await available(page).count(), 0, "a controller alone does not establish verified offline availability");
     manifestAvailable = true;
     await context.setOffline(false);
-    await available(page).waitFor();
+    await awaitOfflineAvailability(page);
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: "Close", exact: true }).click();
 
     // Store corrupt bytes under the exact revision key, then verify online recovery
@@ -101,8 +108,8 @@ try {
       return progress;
     };
     assert.deepEqual(savedProgress(await page.evaluate(() => localStorage.getItem("reliquary.save.v3"))), savedProgress(durable));
-    await openMenu(page);
-    await available(page).waitFor();
+    await openOfflineSettings(page);
+    await awaitOfflineAvailability(page);
 
     // Complete a real encounter under the installed worker, with a fixture
     // one step outside Briar Road's encounter terrain. Normal controls enter
@@ -155,8 +162,8 @@ try {
     await finishIntro(page);
     failInstall = false;
     await context.setOffline(false);
-    await openMenu(page);
-    await available(page).waitFor();
+    await openOfflineSettings(page);
+    await awaitOfflineAvailability(page);
   }, { context: mobile });
 } finally {
   interrupted.server.close();

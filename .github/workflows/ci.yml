@@ -54,6 +54,8 @@ jobs:
         run: npm run build:web
       - name: Production runtime gate
         run: npm run verify:web:runtime
+      - name: Qualify immersive exploration and offline recovery
+        run: node tests/browser/immersive-behavior.mjs
       - name: Qualify battle rewards and evolution in the production build
         run: node tests/browser/progression-campaign.mjs
         env:

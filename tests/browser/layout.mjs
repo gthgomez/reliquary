@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { measureTargetVisibility, startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
+import { measureTargetVisibility, startStaticServer, selectClassicHud, withBrowser, waitForGameBoot } from "./helpers.mjs";
 
 const artifactDir = process.env.RELIQUARY_BROWSER_ARTIFACTS
   ? resolve(process.env.RELIQUARY_BROWSER_ARTIFACTS)
@@ -44,9 +44,8 @@ async function revealCottageDoorHint(page) {
     }, x);
     await page.waitForTimeout(80);
     await page.evaluate(() => window.__controlsTest.setKeys([]));
-    const visible = await page.waitForFunction(() =>
-      document.querySelector(".world-interaction-hint")?.textContent?.startsWith("Enter Rowan's Cottage · Interact:") === true,
-    null, { timeout: 900 }).then(() => true, () => false);
+    const visible = await page.getByRole("button", { name: "Enter Rowan's Cottage", exact: true })
+      .waitFor({ timeout: 900 }).then(() => true, () => false);
     if (visible) return x;
     await page.evaluate(() => window.__controlsTest.setKeys([]));
     await page.waitForTimeout(80);
@@ -73,6 +72,7 @@ const { server, baseUrl } = await startStaticServer(0);
 try {
   for (const viewport of VIEWPORTS) {
     await withBrowser(async (page) => {
+      await selectClassicHud(page);
       await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
       await waitForGameBoot(page);
       await page.setViewportSize(viewport);
@@ -157,8 +157,8 @@ try {
       const objectiveTarget = await page.locator(".hud-objective-btn").boundingBox();
       assert.ok(objectiveTarget && objectiveTarget.height >= 44, "objective has a 44px touch target");
       if (await page.locator(".touch-full").isVisible()) {
-        assert.equal(await page.getByRole("button", { name: "A — Interact", exact: true }).count(), 1);
-        assert.equal(await page.getByRole("button", { name: "B — Cancel", exact: true }).count(), 1);
+        assert.equal(await page.getByRole("button", { name: "B — Cancel", exact: true }).count(), 0,
+          "opting into classic information leaves the default contextual controller active");
         for (const button of await page.locator(".touch-full button").all()) {
           const target = await button.boundingBox();
           assert.ok(target && target.width >= 44 && target.height >= 44, "touch control bounding boxes are at least 44px; clipped hit regions require separate verification");
@@ -197,7 +197,7 @@ try {
         const before = await page.evaluate(() => window.__controlsTest.getPos());
         await page.locator(".hud-objective-btn").click();
         const panel = page.getByRole("dialog", { name: "Lantern", exact: true });
-        const guidance = await panel.locator(".sheet-sub").first().innerText();
+        const guidance = await panel.getByRole("region", { name: "Current objective", exact: true }).innerText();
         assert.match(guidance, /Speak a pact at the Binding Grove, west of Elderhall\./);
         assert.match(guidance, inCottage ? /then follow the village path west\./ : /Binding Grove is west.*opening beside the grove sign.*optional guidance/i);
         const close = panel.getByRole("button", { name: "Close", exact: true });
@@ -219,12 +219,13 @@ try {
         || (viewport.width === 640 && viewport.height === 320)
         || (viewport.width === 390 && viewport.height === 844)) {
         const doorX = await revealCottageDoorHint(page);
-        const hintGeometry = await page.evaluate(() => {
-          const hint = document.querySelector(".world-interaction-hint")?.getBoundingClientRect();
-          const viewport = document.querySelector(".viewport")?.getBoundingClientRect();
+        const hintGeometry = await page.getByRole("button", { name: "Enter Rowan's Cottage", exact: true }).evaluate((node) => {
+          const touchParent = node.closest(".touch");
+          const hint = node.getBoundingClientRect();
+          const viewport = (touchParent ?? document.querySelector(".viewport"))?.getBoundingClientRect();
           const status = document.querySelector(".app-status")?.getBoundingClientRect();
           const objective = document.querySelector(".hud")?.getBoundingClientRect();
-          const controls = [...document.querySelectorAll(".touch-full .dpad, .touch-full .ab")]
+          const controls = [...document.querySelectorAll(".touch-full .dpad")]
             .filter((el) => el.getClientRects().length).map((el) => el.getBoundingClientRect());
           const overlaps = (a, b) => !!a && !!b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
           return {
@@ -235,6 +236,7 @@ try {
             overlapsTouch: controls.some((rect) => overlaps(hint, rect)),
             bottomEdge: !!hint && !!viewport && viewport.bottom - hint.bottom <= 16,
             rightCorner: !!hint && !!viewport && viewport.right - hint.right <= 16,
+            touch: Boolean(touchParent),
             hint: hint && { x: hint.x, y: hint.y, width: hint.width, height: hint.height },
           };
         });
@@ -242,8 +244,12 @@ try {
         assert.equal(hintGeometry.overlapsStatus, false, `interaction hint clears offline status: ${JSON.stringify(hintGeometry)}`);
         assert.equal(hintGeometry.overlapsObjective, false, `interaction hint clears the objective HUD: ${JSON.stringify(hintGeometry)}`);
         assert.equal(hintGeometry.overlapsTouch, false, `interaction hint clears touch controls: ${JSON.stringify(hintGeometry)}`);
-        assert.equal(hintGeometry.bottomEdge, true, `interaction hint stays at the bottom edge: ${JSON.stringify(hintGeometry)}`);
-        assert.equal(hintGeometry.rightCorner, true, `interaction hint stays at the right corner, away from the doorway approach: ${JSON.stringify(hintGeometry)}`);
+        if (hintGeometry.touch) {
+          assert.ok(hintGeometry.hint.width >= 44 && hintGeometry.hint.height >= 44, "contextual touch control is usable");
+        } else {
+          assert.equal(hintGeometry.bottomEdge, true, `interaction hint stays at the bottom edge: ${JSON.stringify(hintGeometry)}`);
+          assert.equal(hintGeometry.rightCorner, true, `interaction hint stays at the right corner: ${JSON.stringify(hintGeometry)}`);
+        }
         if (viewport.width === 390 && viewport.height === 844) {
           if (artifactDir) {
             await page.screenshot({ path: join(artifactDir, "interaction-hint-cottage-door-390x844.png") });
@@ -253,7 +259,7 @@ try {
       }
       await page.evaluate(() => window.__controlsTest.warp("elderhall", 2, 7));
       await page.evaluate(() => window.__controlsTest.setKeys([]));
-      await page.waitForSelector(".world-interaction-hint", { timeout: 3000 });
+      await page.locator(".world-interaction-hint:visible, .touch .a-btn:visible").waitFor({ timeout: 3000 });
       await page.keyboard.press("z");
       await page.waitForSelector(".dialog", { timeout: 3000 });
       assert.equal(await page.locator(".world-interaction-hint").count(), 0, "dialogue hides the world interaction hint");
@@ -318,6 +324,7 @@ try {
   }
   for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 640, height: 320 }]) {
     await withBrowser(async (page) => {
+      await selectClassicHud(page);
       await page.setViewportSize(viewport);
       await page.goto(baseUrl);
       await page.getByRole("button", { name: "Start", exact: true }).click();
