@@ -269,7 +269,7 @@ try {
       "expanded portrait details replace the short description");
     assert.match(await fullDetails.innerText(), /Element\s+Verdant/i);
     assert.match(await fullDetails.innerText(), /Power\s+35/i);
-    assert.match(await fullDetails.innerText(), /Accuracy\s+\d+%/i);
+    assert.match(await fullDetails.innerText(), /Accuracy\s+\d+(?:\.\d+)?%/i);
     const detailGeometry = await measureTargetVisibility(fullDetails);
     assert.ok(detailGeometry.fullyVisible && detailGeometry.hitOk,
       `expanded Details drawer must be visible and reachable ${JSON.stringify(detailGeometry)}`);
@@ -402,6 +402,16 @@ try {
       assert.ok(geometry.fullyVisible && geometry.hitOk,
         `short-landscape action remains reachable ${JSON.stringify(geometry)}`);
     }
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+    const chosenName = page.locator('[data-battle-row="1"] .cmd-skill-name');
+    await chosenName.scrollIntoViewIfNeeded();
+    const chosenGeometry = await measureTargetVisibility(chosenName);
+    assert.ok(chosenGeometry.fullyVisible && chosenGeometry.hitOk,
+      `short-landscape skill name remains readable at 200% text ${JSON.stringify(chosenGeometry)}`);
+    await accuracy.scrollIntoViewIfNeeded();
+    const enlargedAccuracy = await measureTargetVisibility(accuracy);
+    assert.ok(enlargedAccuracy.fullyVisible && enlargedAccuracy.hitOk,
+      `short-landscape Accuracy remains readable at 200% text ${JSON.stringify(enlargedAccuracy)}`);
   }, { context: { hasTouch: true } });
 
   await withBrowser(async (page) => {

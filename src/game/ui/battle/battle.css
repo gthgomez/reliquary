@@ -1457,3 +1457,28 @@
 
 
 
+
+@media (orientation: landscape) and (max-height: 390px) {
+  .battle-hud.is-touch .battle-controls:has(.battle-submenu-apply):has(.battle-back) {
+    top: 48%;
+  }
+
+  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(44px, 1fr) auto;
+    gap: 1px;
+  }
+
+  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) .battle-controls-actions {
+    flex-flow: row nowrap;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+
+  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) .battle-controls-actions button {
+    min-width: 44px;
+    padding-inline: 7px;
+    font-size: 0.76rem;
+  }
+}
