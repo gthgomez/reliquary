@@ -90,7 +90,7 @@ try {
     const lamp = await walk("elderhall", { x: 20, y: 14 });
     await shot("03-watch-lamp");
     await key("KeyW");
-    await page.keyboard.press("KeyZ");
+    await name("Inspect Watch Lamp").click();
     await page.locator(".dialog-text").getByText(/Tallow's old rumor was true/).waitFor();
     await page.locator(".dialog-next").click();
     await page.getByText(/Received a Relic Sigil and learned Restrain/).waitFor();
@@ -102,13 +102,14 @@ try {
     const discovered = await location();
     const keyId = "discovery:elderhall:hollowmere_lantern";
     assert.equal(discovered.chronicle.counters[keyId], 1);
+    assert.equal(discovered.chronicle.counters["discovery:elderhall:first-visit"], 1);
     assert.equal(discovered.inventory.relic_sigil, (lamp.inventory.relic_sigil ?? 0) + 1);
     assert.equal(discovered.flags.hollowmereLanternFound, true);
     await name("Menu").click();
     await name("Chronicle").click();
     await page.locator(".rq-chronicle-achievements").getByText("Keeper of the Watch Lamp", { exact: true }).waitFor();
     const discoveries = page.locator(".rq-chronicle-summary div").filter({ hasText: "Discoveries" });
-    assert.match(await discoveries.innerText(), /Discoveries\s+1/);
+    assert.match(await discoveries.innerText(), /Discoveries\s+2/);
     await shot("05-living-chronicle");
     await page.setViewportSize({ width: 320, height: 568 });
     const visibleTitleLabel = page.locator(".rq-chronicle-title-select > span");

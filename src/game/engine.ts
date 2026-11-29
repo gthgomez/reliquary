@@ -112,7 +112,7 @@ import {
 import {
   advanceWorldMinutes, INITIAL_WORLD_MINUTES, isNight, nightWashAlpha, restUntil, worldClockLabel,
 } from "./world/world-time.ts";
-import { elderhallNightEncounterAt, HOLLOWMERE_LANTERN_OBJECT_ID, inspectHollowmereLantern, withElderhallRevisited } from "./world/elderhall-revisited.ts";
+import { elderhallNightEncounterAt, HOLLOWMERE_LANTERN_ID, HOLLOWMERE_LANTERN_OBJECT_ID, inspectHollowmereLantern, withElderhallRevisited } from "./world/elderhall-revisited.ts";
 import { drawHollowmereBuildingLights, drawHollowmereLantern, drawHollowmereNightMotes, drawTallowHandLantern, paintHollowmereNightWash } from "./render/elderhall-revisited-art.ts";
 import { applyEvolution, awardExperience, creatureIdentity, equipKnownSkill, evolutionTarget, knownSkillIds } from "./systems/progression.ts";
 import { moveToLead, renameCreature, transferBeast } from "./systems/party.ts";
@@ -1871,7 +1871,7 @@ export class ReliquaryGame {
 				: action("Speak", `Speak with ${target.name}`);
 		}
 		if (id === "enter_cellar") return action("Open", "Open cellar hatch");
-		if (id === HOLLOWMERE_LANTERN_OBJECT_ID) return action("Inspect", "Inspect watch lamp");
+		if (id === HOLLOWMERE_LANTERN_ID) return action("Inspect", "Inspect Watch Lamp");
 		const warp = WARP_TABLE[id];
 		if (warp) return action("Enter", `Enter ${MAPS[warp.to]?.name ?? "building"}`);
 		if (SIGN_TEXTS[id]) return action("Read", "Read sign");
@@ -1902,7 +1902,7 @@ export class ReliquaryGame {
 		if (interaction?.key !== this.snap.interaction?.key || interaction?.label !== this.snap.interaction?.label) this.emit();
 	}
 	private handleInteract(id: string): void {
-		if (id === "hollowmere_lantern") {
+		if (id === HOLLOWMERE_LANTERN_ID) {
 			this.inspectWatchLamp();
 			return;
 		}
@@ -1941,7 +1941,7 @@ export class ReliquaryGame {
 			this.openDialog("Watch Lamp", ["The shutter is closed. A line of silver wax marks the hinge."]);
 			return;
 		}
-		const discovery = inspectHollowmereLantern(this.mapId, "hollowmere_lantern", Boolean(this.flags.hollowmereLanternFound));
+		const discovery = inspectHollowmereLantern(this.mapId, HOLLOWMERE_LANTERN_ID, Boolean(this.flags.hollowmereLanternFound));
 		if (!discovery) {
 			this.openDialog("Watch Lamp", ["The wardens' old watch burns again."]);
 			return;
