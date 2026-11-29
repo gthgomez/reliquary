@@ -121,42 +121,92 @@ export function drawHollowmereLantern(
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (lit) {
+    // A compact pool starts exactly at the post's ground contact, so the lamp
+    // reads as a source on the path instead of a floating beacon.
+    const pool = ctx.createRadialGradient(x, y, 0, x, y, tileSize * 1.15);
+    pool.addColorStop(0, "rgba(255, 196, 96, 0.26)");
+    pool.addColorStop(0.42, "rgba(246, 159, 78, 0.12)");
+    pool.addColorStop(1, "rgba(226, 127, 58, 0)");
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.ellipse(x, y, tileSize * 1.15, tileSize * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     const halo = ctx.createRadialGradient(
       x,
-      y - tileSize * 1.35,
+      y - tileSize * 0.72,
       1,
       x,
-      y - tileSize * 1.35,
-      tileSize * 1.18,
+      y - tileSize * 0.72,
+      tileSize * 0.78,
     );
-    halo.addColorStop(0, "rgba(255, 207, 105, 0.3)");
+    halo.addColorStop(0, "rgba(255, 207, 105, 0.23)");
     halo.addColorStop(1, "rgba(255, 181, 78, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(x, y - tileSize * 1.35, tileSize * 1.18, 0, Math.PI * 2);
+    ctx.arc(x, y - tileSize * 0.72, tileSize * 0.78, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Weathered oak post and foot, aligned to the same coarse pixels as the world sprites.
+  // The whole fixture is 25 coarse pixels tall (1.56 tiles) and all pieces
+  // overlap at their joins, keeping the iron frame visibly attached to the post.
   ctx.fillStyle = "#30251f";
-  ctx.fillRect(x - 4 * u, y - 20 * u, 8 * u, 19 * u);
+  ctx.fillRect(x - 3 * u, y - 16 * u, 6 * u, 15 * u);
   ctx.fillStyle = "#765039";
-  ctx.fillRect(x - 3 * u, y - 19 * u, 3 * u, 17 * u);
+  ctx.fillRect(x - 2 * u, y - 15 * u, 2 * u, 13 * u);
   ctx.fillStyle = "#3b2a21";
   ctx.fillRect(x - 7 * u, y - 3 * u, 14 * u, 3 * u);
-  // Iron bracket and a faceted glass chamber.
+  // Iron bracket is socketed into the top of the oak post.
   ctx.fillStyle = "#554333";
-  ctx.fillRect(x - 6 * u, y - 27 * u, 12 * u, 2 * u);
-  ctx.fillRect(x + 4 * u, y - 30 * u, 2 * u, 4 * u);
+  ctx.fillRect(x - 8 * u, y - 18 * u, 16 * u, 2 * u);
+  ctx.fillRect(x + 5 * u, y - 22 * u, 2 * u, 5 * u);
+  // Compact glass chamber, roof and lower rail form one connected fixture.
   ctx.fillStyle = "#241f20";
-  ctx.fillRect(x - 5 * u, y - 37 * u, 10 * u, 9 * u);
-  ctx.fillRect(x - 7 * u, y - 38 * u, 14 * u, 2 * u);
-  ctx.fillRect(x - 6 * u, y - 28 * u, 12 * u, 2 * u);
+  ctx.fillRect(x - 5 * u, y - 24 * u, 10 * u, 9 * u);
+  ctx.fillRect(x - 7 * u, y - 25 * u, 14 * u, 2 * u);
+  ctx.fillRect(x - 6 * u, y - 15 * u, 12 * u, 2 * u);
   ctx.fillStyle = lit ? "#ffdc87" : "#70604b";
-  ctx.fillRect(x - 3 * u, y - 35 * u, 6 * u, 5 * u);
+  ctx.fillRect(x - 3 * u, y - 22 * u, 6 * u, 5 * u);
   ctx.fillStyle = lit ? "#fff0b1" : "#8b795d";
-  ctx.fillRect(x - 1 * u, y - 34 * u, 2 * u, 3 * u);
+  ctx.fillRect(x - 1 * u, y - 21 * u, 2 * u, 3 * u);
   ctx.fillStyle = "#433128";
-  ctx.fillRect(x - 4 * u, y - 39 * u, 8 * u, 1.5 * u);
+  ctx.fillRect(x - 4 * u, y - 26 * u, 8 * u, 1.5 * u);
+  ctx.restore();
+}
+
+/** Give the named lamplighter an original hand-held light without replacing the shipped traveler sprite. */
+export function drawTallowHandLantern(
+  ctx: CanvasRenderingContext2D,
+  actorX: number,
+  actorY: number,
+  actorWidth: number,
+  actorHeight: number,
+  worldMinutes: number,
+): void {
+  if (!isNight(worldMinutes)) return;
+  const unit = Math.max(1, actorWidth / 16);
+  const x = actorX + actorWidth * 0.68;
+  const y = actorY + actorHeight * 0.58;
+  ctx.save();
+  const glow = ctx.createRadialGradient(
+    x + 3 * unit,
+    y + 4 * unit,
+    0,
+    x + 3 * unit,
+    y + 4 * unit,
+    9 * unit,
+  );
+  glow.addColorStop(0, "rgba(255, 206, 116, 0.4)");
+  glow.addColorStop(1, "rgba(255, 177, 78, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x + 3 * unit, y + 4 * unit, 9 * unit, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#382a22";
+  ctx.fillRect(x, y, 6 * unit, 8 * unit);
+  ctx.fillStyle = "#b47b3e";
+  ctx.fillRect(x + unit, y + unit, 4 * unit, 6 * unit);
+  ctx.fillStyle = "#ffe49a";
+  ctx.fillRect(x + 2 * unit, y + 2 * unit, 2 * unit, 3 * unit);
   ctx.restore();
 }
 
@@ -169,7 +219,7 @@ export function paintHollowmereNightWash(
 ): void {
   if (alpha <= 0) return;
   ctx.save();
-  ctx.fillStyle = `rgba(16, 23, 47, ${Math.min(0.55, alpha)})`;
+  ctx.fillStyle = `rgba(12, 28, 43, ${Math.min(0.5, alpha)})`;
   ctx.fillRect(0, 0, width, height);
   ctx.restore();
 }
