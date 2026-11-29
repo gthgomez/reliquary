@@ -17,6 +17,7 @@ import { OverlayPanel } from "./OverlayPanel";
 import { DialogScene } from "./DialogScene";
 import { MenuActivityStatus, OfflineMenuStatus, SaveRecoveryStatus, TitleOfflineProgress } from "./AppStatus";
 import { ExplorationHudSettings } from "./exploration/ExplorationHudSettings";
+import { companionHealthCondition } from "./exploration/companion-health.ts";
 import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 import { shopBuyAffordability } from "./ui-chrome.ts";
 import { objectiveHint, objectivePreview } from "../systems/objective.ts";
@@ -386,8 +387,16 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
     const lead = snap.party[0];
     const leadStats = lead ? currentStats(lead) : null;
     const routeHint = objectiveHint(snap.flags, snap.mapName);
+    const partyHealth = { fainted: 0, critical: 0 };
+    for (const companion of snap.party) {
+      const condition = companionHealthCondition(companion.hp, currentStats(companion).hp);
+      if (condition) partyHealth[condition]++;
+    }
+    const partySummary = [`${snap.party.length}/4 active`,
+      partyHealth.fainted && `${partyHealth.fainted} fainted`,
+      partyHealth.critical && `${partyHealth.critical} low HP`].filter(Boolean).join(" · ");
     const destinationMeta: Record<string, string> = {
-      Party: `${snap.party.length}/4 active`,
+      Party: partySummary,
       Storage: `${snap.box.length} stored`,
       Reliquary: `${boundCount}/${totalSpecies} bound`,
       Pack: `${itemCount} carried`,
@@ -442,6 +451,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
                 <button
                   type="button"
                   aria-label={label}
+                  aria-description={it === "Party" ? partySummary : undefined}
                   className={i === snap.menuIndex ? "active" : ""}
                   onFocus={() => { game.setMenuIndex(i); game.emitPublic(); }}
                   onClick={() => {
@@ -826,7 +836,7 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
     let done = false;
     const stop = requestAccessibleStep(
       () => ({
-        canMove: game.mode === "world" && !game.dialog && !game.menu,
+        canMove: game.canMoveInWorld(),
         moving: game.moving,
         map: game.mapId,
         x: game.tx,
@@ -846,6 +856,7 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
   };
   const dir = (code: string) => ({
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0 || !game.canMoveInWorld()) return;
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
       if (!game.moving && heldRef.current.size === 0) {
@@ -903,20 +914,20 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
       )}
       <div className="ab">
         {(dialog?.secondaryLabel || (classic && !dialog)) ? (
-          <button type="button" className="b-btn" aria-label={`B — ${dialog ? dialog.secondaryLabel : "Cancel"}`}
+          <button key={`back-${dialog?.revision ?? "world"}`} type="button" className="b-btn" aria-label={`B — ${dialog ? dialog.secondaryLabel : "Cancel"}`}
             onPointerDown={(e) => e.preventDefault()}
-            onClick={() => game.activateDialogueAction(dialog?.revision ?? null, "cancel")}>
+            onClick={() => { if (dialog) game.activateDialogueAction(dialog.revision, "cancel"); }}>
             B
           </button>
         ) : dialog ? <span className="b-btn-placeholder" aria-hidden="true" /> : null}
         {(dialog || classic || worldAction) ? (
-          <button type="button" className={`a-btn${!classic && worldAction ? " a-btn-context" : ""}`}
+          <button key={`action-${dialog?.revision ?? worldAction?.key ?? "world"}`} type="button" className={`a-btn${!classic && worldAction ? " a-btn-context" : ""}`}
             aria-label={dialog ? `A — ${dialog.primaryLabel}` : worldAction ? worldAction.label : "A — Interact"}
             aria-keyshortcuts={worldAction ? "Z Enter" : undefined}
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => {
               if (worldAction) game.activateWorldInteraction(worldAction.key);
-              else game.activateDialogueAction(dialog?.revision ?? null, "confirm");
+              else if (dialog) game.activateDialogueAction(dialog.revision, "confirm");
             }}>
             {!classic && worldAction ? worldAction.verb : "A"}
             {!classic && worldAction && keyboard ? <kbd aria-hidden="true">Z</kbd> : null}

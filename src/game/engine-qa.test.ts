@@ -111,6 +111,24 @@ test("keyboard repeat cannot toggle the menu repeatedly", async () => {
   });
 });
 
+test("releasing the last turn key enables a contextual action before the next frame", async () => {
+  await withGame((game, frame, events) => {
+    game.mode = "world";
+    window.__controlsTest!.warp("grove", 4, 7);
+    const sendKey = (name: string, code: string) => {
+      events.get(name)!({ code, target: null, repeat: false, preventDefault() {} } as unknown as Event);
+    };
+    sendKey("keydown", "ArrowUp");
+    frame(100);
+    assert.equal(game.mapId, "grove");
+    assert.equal(game.getSnapshot().interaction, null, "arrival gate still owns input while a direction is held");
+    sendKey("keyup", "ArrowUp");
+    assert.equal(game.getSnapshot().interaction?.label, "Inspect Emberkit");
+    sendKey("keydown", "KeyZ");
+    assert.equal(game.getSnapshot().dialog?.speciesId, "emberkit");
+  });
+});
+
 test("the Storage menu entry opens storage", async () => {
   await withGame((game) => {
     game.mode = "world";
@@ -1695,6 +1713,39 @@ test("extreme earned travel resolves one tile and one blockage through the norma
     assert.equal(game.ty, passage.y);
     assert.equal(game.chronicle.counters.movement, 3_000_001);
     assert.equal(game.chronicle.counters.blockedStep, 1);
+  });
+});
+
+test("Elderhall's dusk transition keeps committed player coordinates safe to save", async () => {
+  await withGame((game, frame) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    game.mode = "world";
+    game.mapId = "elderhall";
+    game.tx = 17; game.ty = 12;
+    game.px = game.tx * TILE; game.py = game.ty * TILE;
+    game.worldMinutes = 17 * 60 + 59;
+    assert.equal(game.persist(), true);
+
+    game.setKeys(["KeyD"]);
+    frame(16);
+    game.setKeys([]);
+    for (let ts = 32; ts <= 320; ts += 16) frame(ts);
+    assert.deepEqual([game.tx, game.ty, game.worldMinutes], [17, 12, 1079]);
+    assert.equal(game.persist(), true);
+
+    game.setKeys(["KeyW"]);
+    frame(336);
+    game.setKeys([]);
+    for (let ts = 352; ts <= 640; ts += 16) frame(ts);
+    assert.deepEqual([game.tx, game.ty, game.worldMinutes], [17, 11, 1080]);
+    assert.equal(game.persist(), true);
+    const saved = loadSave();
+    assert.ok(saved);
+    assert.deepEqual([saved.x, saved.y, saved.worldMinutes], [17, 11, 1080]);
   });
 });
 

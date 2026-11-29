@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ReliquaryGame } from "../engine";
 import type { Snapshot } from "../types";
 import { SAVE_RESUMED_MESSAGE } from "../save.ts";
-import { getChronicleAchievements } from "../systems/chronicle.ts";
-import { objectivePreview } from "../systems/objective.ts";
 import {
   getPwaStatus,
+  refreshReliquaryOfflineStatus,
   registerReliquaryServiceWorker,
   retryReliquaryUpdate,
   subscribePwaStatus,
   type PwaStatus,
 } from "../../pwa/register.ts";
-import { useCompanionHealthNotice } from "./exploration/use-companion-health-notice.ts";
+import { LocationArrivalBanner } from "./exploration/LocationArrivalBanner.tsx";
+import { noticeMessage, useExplorationNotice } from "./exploration/use-exploration-notice.ts";
 import "./app-status.css";
 
 const offlineLabels: Record<PwaStatus, string> = {
@@ -39,64 +39,6 @@ function saveWarning(issue: Snapshot["saveIssue"], pwa: PwaStatus): string | nul
 }
 
 type NoticeProps = { game: ReliquaryGame; snap: Snapshot };
-type JourneyNotice = { kind: "achievement" | "objective" | "offline"; message: string };
-
-function useJourneyNotice(snap: Snapshot, mapId: string, pwa: PwaStatus, visible: boolean) {
-  const previous = useRef<{
-    mode: Snapshot["mode"];
-    objective: Snapshot["objective"];
-    chronicle: Snapshot["chronicle"];
-    initialArrival: number | null;
-    achievementIds: ReadonlySet<string>;
-    pwa: PwaStatus;
-  } | null>(null);
-  const shown = useRef<JourneyNotice | null>(null);
-  const [notice, setNotice] = useState<JourneyNotice | null>(null);
-  const { mode, objective, flags, chronicle, locationArrival } = snap;
-  const initialArrival = locationArrival?.initial ? locationArrival.sequence : null;
-  const preview = objective ? objectivePreview(flags, mapId) : null;
-  useEffect(() => {
-    const before = previous.current;
-    const achievements = before?.chronicle === chronicle ? null : getChronicleAchievements(chronicle);
-    const achievementIds = achievements
-      ? new Set(achievements.map(({ id }) => id))
-      : before!.achievementIds;
-    previous.current = { mode, objective, chronicle, initialArrival, achievementIds, pwa };
-    // A load or import initializes the presentation baseline with earned progress.
-    if (!before || mode === "title" || mode === "boot" ||
-      (initialArrival !== null && before.initialArrival !== initialArrival)) {
-      setNotice(null);
-      return;
-    }
-    const unlocked = achievements?.filter(({ id }) => !before.achievementIds.has(id));
-    if (unlocked?.length) {
-      setNotice({
-        kind: "achievement",
-        message: unlocked.length === 1
-          ? `Chronicle unlocked ${unlocked[0]!.title}.`
-          : `${unlocked.length} Chronicle achievements unlocked.`,
-      });
-    } else if (before.mode !== "title" && before.mode !== "boot" && before.objective !== objective) {
-      setNotice((current) => current?.kind === "achievement" ? current : {
-        kind: "objective", message: preview ? `Objective updated. ${preview}.` : "Objective completed.",
-      });
-    } else if (before.pwa === "downloading" && pwa === "ready") {
-      setNotice((current) => current ?? { kind: "offline", message: offlineLabels.ready });
-    }
-  }, [mode, objective, preview, pwa, chronicle, initialArrival]);
-  useEffect(() => {
-    if (!notice) return;
-    const dismiss = () => setNotice((current) => current === notice ? null : current);
-    if (!visible) {
-      if (shown.current === notice) dismiss();
-      return;
-    }
-    shown.current = notice;
-    const timeout = window.setTimeout(dismiss, 3_600);
-    return () => window.clearTimeout(timeout);
-  }, [visible, notice]);
-  return visible ? notice : null;
-}
 
 function SaveRecoveryActions({ game, pwa, readOnly, inSettings = false }: {
   game: ReliquaryGame;
@@ -127,33 +69,29 @@ function SaveRecoveryActions({ game, pwa, readOnly, inSettings = false }: {
   );
 }
 
-/** One transient message at a time. A durable-save failure takes precedence until recovery. */
-export function AppStatus({ game, snap, locationNotice = false, showTransientHealth = true }: NoticeProps & {
-  locationNotice?: boolean;
+/** Keep exploration feedback in one slot. Menus and battles retain their own status. */
+export function AppStatus({ game, snap, showTransientHealth = true }: NoticeProps & {
   showTransientHealth?: boolean;
 }) {
   const pwa = usePwaStatus();
   const warning = saveWarning(snap.saveIssue, pwa);
-  const menuOwnsStatus = Boolean(snap.menu || snap.mode === "shop");
   const world = snap.mode === "world";
   const busy = Boolean(snap.menu || snap.dialog || snap.namePrompt || snap.transitionArt ||
-    snap.progressionReward || snap.evolutionPresentation || snap.mode === "battle");
-  const activity = !locationNotice && snap.mode !== "battle" && !snap.transitionArt && !snap.namePrompt &&
-    !snap.progressionReward && !snap.evolutionPresentation ? snap.toast : null;
-  const health = useCompanionHealthNotice(snap, showTransientHealth && world && !busy && !warning && !locationNotice);
-  const update = !busy && !locationNotice && pwa === "updating" ? offlineLabels.updating : null;
-  const journeyNotice = useJourneyNotice(
-    snap, game.mapId, pwa, world && !busy && !warning && !health && !activity && !update && !locationNotice,
-  );
-  if (menuOwnsStatus || snap.mode === "boot" || snap.mode === "title" || snap.mode === "battle") return null;
-  if (!snap.progressionSaved && (snap.progressionReward || snap.evolutionPresentation)) return null;
-  const message = warning ?? health ?? activity ?? update ?? journeyNotice?.message;
+    snap.progressionReward || snap.evolutionPresentation);
+  const playable = world && !busy;
+  const notice = useExplorationNotice(snap, game.mapId, pwa, playable && !warning, showTransientHealth);
+  if (!world || snap.menu || (!snap.progressionSaved && (snap.progressionReward || snap.evolutionPresentation))) return null;
+  if (notice && "arrival" in notice) {
+    return <LocationArrivalBanner arrival={notice.arrival} durationMs={notice.remainingMs} />;
+  }
+  const update = playable && pwa === "updating" ? offlineLabels.updating : null;
+  const message = warning ?? (notice ? noticeMessage(notice) : null) ?? update;
   if (!message) return null;
-  const kind = warning ? "save" : health ? "health" : activity ? "activity" : update ? "update" : journeyNotice?.kind;
+  const kind = warning ? "save" : notice?.kind ?? "update";
   return (
     <div className="app-status app-status-backed" data-notice-kind={kind}>
       <p role={warning ? "alert" : "status"}>{message}</p>
-      {warning && world && !busy ? (
+      {warning && playable ? (
         <SaveRecoveryActions game={game} pwa={pwa} readOnly={!game.canWriteSave} />
       ) : null}
     </div>
@@ -194,6 +132,7 @@ export function TitleOfflineProgress({ worldReady, seed }: { worldReady: boolean
 
 export function OfflineMenuStatus({ game }: { game: ReliquaryGame }) {
   const status = usePwaStatus();
+  useEffect(() => { void refreshReliquaryOfflineStatus(); }, []);
   return (
     <section aria-label="Offline play" className="offline-menu-status">
       <h3>Offline play</h3>

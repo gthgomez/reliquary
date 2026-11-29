@@ -315,8 +315,6 @@ export interface MapDef {
   id: string;
   name: string;
   region: string;
-  /** Entering this authored hidden site is a Chronicle discovery. The flag supplies evidence for earlier saves. */
-  arrivalDiscovery?: { priorEvidenceFlag: string };
   ground: string[];
   /** Optional visual treatment for dirt paths; does not change collision. */
   terrainPathStyle?: "soft";
@@ -502,12 +500,14 @@ export interface WorldInteraction {
   label: string;
 }
 
+export type LocationDiscoveryKind = "settlement" | "route" | "region" | "hidden";
+
 export interface LocationArrival {
   sequence: number;
   mapId: string;
   name: string;
   region: string;
-  discovered: boolean;
+  discoveryKind?: LocationDiscoveryKind;
   initial: boolean;
 }
 
@@ -522,6 +522,7 @@ export interface Snapshot {
   mapName: string;
   region: string;
   locationArrival?: LocationArrival;
+  locationDiscoveries: readonly LocationArrival[];
   objective: string | null;
   interaction: WorldInteraction | null;
   gold: number;

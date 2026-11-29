@@ -35,7 +35,7 @@ import {
 import type { Beast, ElementId, Snapshot, Stats } from "../../types";
 import type { DevelopedBeast } from "../../systems/companion-development";
 import { formatCombatNumber } from "../ui-chrome";
-import { companionHealthCondition } from "../exploration/use-companion-health-notice.ts";
+import { companionHealthCondition } from "../exploration/companion-health.ts";
 import "./companion-development.css";
 import {
   ElementCrests,

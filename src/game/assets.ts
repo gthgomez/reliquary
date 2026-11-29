@@ -126,7 +126,7 @@ export function adjacentScenes(map: MapDef, flags: Record<string, boolean>, x: n
   const exits = [...map.warps];
   for (const object of visibleObjects(map.objects, flags)) {
     const warp = object.interact && WARP_TABLE[object.interact];
-    if (warp) exits.push({ to: warp.to, x: object.x, y: object.y + object.h - 1, tx: warp.x, ty: warp.y });
+    if (warp && (!warp.gate || flags[warp.gate.flag])) exits.push({ to: warp.to, x: object.x, y: object.y + object.h - 1, tx: warp.x, ty: warp.y });
   }
   const distance = (point: { x: number; y: number }) => Math.abs(point.x - x) + Math.abs(point.y - y);
   return [...new Set(exits

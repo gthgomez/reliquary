@@ -29,13 +29,13 @@ function setStatus(next: PwaStatus): void {
 }
 
 /**
- * The game tells us when a reload is safe (no battle, dialog or menu) and how
- * to flush the save first. Without a guard we treat every moment as safe.
+ * The game tells us when a reload is safe and how to flush the save first.
+ * Until that guard is installed, an update stays deferred.
  */
 export interface UpdateGuard {
   /** Calm moment: no battle, dialog, shop or menu. */
   canReloadNow(): boolean;
-  /** Acceptable when the update is overdue or the app is hidden (e.g. anything but a battle). */
+  /** Acceptable when the update is overdue or the app is hidden. */
   canForceReload(): boolean;
   /**
    * Flush the save before the page goes away. The result is the reload veto
@@ -56,7 +56,7 @@ export function setUpdateGuard(next: UpdateGuard | null): void {
 const SW_READY_MS = 45_000;
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 const SAFE_POLL_MS = 2_000;
-/** After this long, apply the update at the next non-battle moment even if a menu/dialog is open. */
+/** After this long, the game may permit a reload through a passive menu or dialogue. */
 const MAX_DEFER_MS = 10 * 60 * 1000;
 const RELOAD_GUARD_KEY = "reliquary.sw-reload-at";
 const RELOAD_GUARD_MS = 30_000;
@@ -176,9 +176,11 @@ function activateWaiting(reg: ServiceWorkerRegistration): void {
 }
 
 let initialized = false;
+let downloadRequested = false;
 let preparation: Promise<void> | null = null;
+let verification: Promise<void> | null = null;
 let seedImages: (() => Promise<void>) | undefined;
-let updateChecksStarted = false;
+let checkForUpdate: (() => void) | null = null;
 
 async function refreshOfflineStatus(worker = navigator.serviceWorker.controller): Promise<void> {
   if (!worker || updatePending) return;
@@ -186,6 +188,24 @@ async function refreshOfflineStatus(worker = navigator.serviceWorker.controller)
   if (!updatePending && worker === navigator.serviceWorker.controller) {
     setStatus(ready ? "ready" : navigator.onLine ? "failed" : "unavailable");
   }
+}
+
+/** Verify the active pack after a possible eviction, without fetching assets. */
+export function refreshReliquaryOfflineStatus(): Promise<void> {
+  if (preparation) return preparation;
+  if (verification) return verification;
+  if (updatePending || typeof window === "undefined" || !("serviceWorker" in navigator)) return Promise.resolve();
+  const worker = navigator.serviceWorker.controller;
+  if (!worker) {
+    if (!navigator.onLine) setStatus("unavailable");
+    else if (status === "unavailable") setStatus("preparing");
+    return Promise.resolve();
+  }
+  setStatus("checking");
+  verification = refreshOfflineStatus(worker).finally(() => {
+    verification = null;
+  });
+  return verification;
 }
 
 /** Check an existing installation without making network requests on the critical path. */
@@ -201,17 +221,27 @@ export function observeReliquaryOfflineStatus(): void {
   sw.addEventListener("controllerchange", () => {
     if (!sw.controller) return;
     if (hadController) onNewVersionActive();
-    else void refreshOfflineStatus(sw.controller);
+    else void refreshReliquaryOfflineStatus();
     hadController = true;
   });
   window.addEventListener("online", () => {
-    // The reconnect may arrive while the offline cache check is still active.
-    // Wait for its result before deciding whether preparation needs a retry.
-    void Promise.resolve(preparation).then(() => {
-      if (navigator.onLine && (status === "unavailable" || status === "failed")) {
+    void refreshReliquaryOfflineStatus().then(() => {
+      if (navigator.onLine && (status === "unavailable" || status === "failed" || (!sw.controller && downloadRequested))) {
         return registerReliquaryServiceWorker();
       }
     });
+  });
+  window.addEventListener("offline", () => void refreshReliquaryOfflineStatus());
+  const resume = () => {
+    void refreshReliquaryOfflineStatus();
+    checkForUpdate?.();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") resume();
+    tryApplyUpdate();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) resume();
   });
   if (!sw.controller) setStatus(navigator.onLine ? "preparing" : "unavailable");
 }
@@ -221,7 +251,8 @@ export function registerReliquaryServiceWorker(seed?: () => Promise<void>): Prom
   if (seed) seedImages = seed;
   if (status === "unsupported" || updatePending) return Promise.resolve();
   if (preparation) return preparation;
-  preparation = prepareOfflinePlay().finally(() => {
+  downloadRequested = true;
+  preparation = Promise.resolve(verification).then(prepareOfflinePlay).finally(() => {
     preparation = null;
   });
   return preparation;
@@ -229,6 +260,7 @@ export function registerReliquaryServiceWorker(seed?: () => Promise<void>): Prom
 
 async function prepareOfflinePlay(): Promise<void> {
   const sw = navigator.serviceWorker;
+  if (updatePending) return;
   if (!navigator.onLine) {
     if (sw.controller) await refreshOfflineStatus();
     else setStatus("unavailable");
@@ -248,16 +280,11 @@ async function prepareOfflinePlay(): Promise<void> {
       worker.addEventListener("statechange", activate);
       activate();
     };
-    if (!updateChecksStarted) {
-      updateChecksStarted = true;
+    if (!checkForUpdate) {
       reg.addEventListener("updatefound", () => watchInstalling(reg.installing));
-      const check = () => reg.update().catch(() => {});
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") void check();
-        tryApplyUpdate();
-      });
-      setInterval(check, UPDATE_CHECK_MS);
-      void check();
+      checkForUpdate = () => { void reg.update().catch(() => {}); };
+      setInterval(checkForUpdate, UPDATE_CHECK_MS);
+      checkForUpdate();
     }
     watchInstalling(reg.installing);
     activateWaiting(reg);

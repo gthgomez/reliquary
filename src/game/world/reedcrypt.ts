@@ -7,7 +7,6 @@ export const REEDCRYPT_INTAKE: MapDef = {
   id: "reedcrypt_intake",
   name: "Reedcrypt Intake",
   region: "Hollowmere",
-  arrivalDiscovery: { priorEvidenceFlag: REEDCRYPT_SLUICE_OPEN },
   battleBg: "cave",
   encounterRate: 0,
   encounters: [],
