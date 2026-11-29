@@ -118,16 +118,45 @@ try {
     await openOfflineSettings(page);
     await awaitOfflineAvailability(page);
 
-    // Evict the full pack under the active worker. Trigger a foreground check
-    // without unloading the running quest or touching local save storage.
-    const evicted = await page.evaluate(async () => {
+    // Receive a real successful worker reply, then deliver it only after the
+    // cache is evicted and a newer foreground check has been requested.
+    const stale = await page.evaluate(async () => {
+      const worker = navigator.serviceWorker.controller;
+      if (!worker || document.visibilityState !== "visible") {
+        throw new Error(`Expected a visible controlled page, saw ${document.visibilityState} / ${worker?.state}`);
+      }
+      const postMessage = worker.postMessage;
+      const reply = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error("No worker reply to the foreground verification")), 5_000);
+        worker.postMessage = function (message, ports) {
+          if (message.type !== "RELIQUARY_VERIFY_OFFLINE") return postMessage.call(this, message, ports);
+          delete worker.postMessage;
+          const bridge = new MessageChannel();
+          bridge.port1.onmessage = ({ data }) => {
+            clearTimeout(timeout);
+            bridge.port1.close();
+            resolve({ ready: data, port: ports[0] });
+          };
+          postMessage.call(this, message, [bridge.port2]);
+        };
+      });
+      const foreground = () => document.dispatchEvent(new Event("visibilitychange"));
+      foreground();
+      const { ready, port } = await reply;
       const name = (await caches.keys()).find((key) => key.startsWith("workbox-precache"));
-      return name && caches.delete(name);
+      const evicted = await caches.delete(name);
+      foreground();
+      foreground();
+      port.postMessage(ready);
+      port.close();
+      return { ready, evicted, online: navigator.onLine, visibility: document.visibilityState, worker: worker.state };
     });
-    assert.equal(evicted, true);
-    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    assert.deepEqual(stale, { ready: true, evicted: true, online: false, visibility: "visible", worker: "activated" });
     await page.locator(".offline-menu-status").getByText("Reconnect to prepare offline play.", { exact: true })
-      .waitFor({ timeout: 7_000 });
+      .waitFor({ timeout: 7_000 }).catch(async (error) => {
+        const state = await page.locator(".offline-menu-status").getByRole("status").textContent({ timeout: 1_000 });
+        throw new Error(`Held verification and Settings: ${JSON.stringify({ ...stale, state })}`, { cause: error });
+      });
     assert.equal(await available(page).count(), 0);
     await context.setOffline(false);
     await awaitOfflineAvailability(page);
