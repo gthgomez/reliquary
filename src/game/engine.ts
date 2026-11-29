@@ -143,6 +143,7 @@ import type {
 export const TILE = 32;
 export const STARTER_PACT_REWARD = { sigils: 3, crowns: 40 } as const;
 const STARTER_PACT_LEVEL = 5;
+const FIELD_STEP_MINUTES = 1;
 
 function nameOfferFlag(kind: NamePromptView["kind"], uid: string): string {
 	return `name_offer_${kind}:${uid}`;
@@ -1201,8 +1202,8 @@ export class ReliquaryGame {
 		this.persist();
 		this.emit();
 	}
-	private map(): MapDef {
-		return withElderhallRevisited(MAPS[this.mapId]!, isNight(this.worldMinutes));
+	private map(worldMinutes = this.worldMinutes): MapDef {
+		return withElderhallRevisited(MAPS[this.mapId]!, isNight(worldMinutes));
 	}
 	private groundAt(x: number, y: number): string {
 		const m = this.map();
@@ -1210,7 +1211,13 @@ export class ReliquaryGame {
 		return m.ground[y]![x]!;
 	}
 	private occupied(x: number, y: number): boolean {
-		return isOccupied(this.map(), this.flags, x, y);
+		const current = this.map();
+		if (isOccupied(current, this.flags, x, y)) return true;
+		if (current.id !== "elderhall") return false;
+		// The committed step also advances time. A just-arriving NPC must not
+		// make the destination invalid for saving.
+		const next = this.map(advanceWorldMinutes(this.worldMinutes, FIELD_STEP_MINUTES));
+		return next !== current && isOccupied(next, this.flags, x, y);
 	}
 	private persistBattleCheckpoint(): boolean {
 		this.battleExp.clear();
@@ -1340,7 +1347,7 @@ export class ReliquaryGame {
 	}
 	private afterStep(): void {
 		const previousHour = Math.floor(this.worldMinutes / 60);
-		this.worldMinutes = advanceWorldMinutes(this.worldMinutes, 1);
+		this.worldMinutes = advanceWorldMinutes(this.worldMinutes, FIELD_STEP_MINUTES);
 		this.recordChronicle({ type: "movement", committed: true, amount: 1 });
 		if (Math.floor(this.worldMinutes / 60) !== previousHour) this.emit();
 		const here = this.map().warps.find((w) => w.x === this.tx && w.y === this.ty);

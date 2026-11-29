@@ -1698,6 +1698,39 @@ test("extreme earned travel resolves one tile and one blockage through the norma
   });
 });
 
+test("Elderhall's dusk transition keeps committed player coordinates safe to save", async () => {
+  await withGame((game, frame) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    game.mode = "world";
+    game.mapId = "elderhall";
+    game.tx = 17; game.ty = 12;
+    game.px = game.tx * TILE; game.py = game.ty * TILE;
+    game.worldMinutes = 17 * 60 + 59;
+    assert.equal(game.persist(), true);
+
+    game.setKeys(["KeyD"]);
+    frame(16);
+    game.setKeys([]);
+    for (let ts = 32; ts <= 320; ts += 16) frame(ts);
+    assert.deepEqual([game.tx, game.ty, game.worldMinutes], [17, 12, 1079]);
+    assert.equal(game.persist(), true);
+
+    game.setKeys(["KeyW"]);
+    frame(336);
+    game.setKeys([]);
+    for (let ts = 352; ts <= 640; ts += 16) frame(ts);
+    assert.deepEqual([game.tx, game.ty, game.worldMinutes], [17, 11, 1080]);
+    assert.equal(game.persist(), true);
+    const saved = loadSave();
+    assert.ok(saved);
+    assert.deepEqual([saved.x, saved.y, saved.worldMinutes], [17, 11, 1080]);
+  });
+});
+
 
 test("a Panacea restores the full HP of a highly mastered companion", async () => {
   await withGame((game) => {
