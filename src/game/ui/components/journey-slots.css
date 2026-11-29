@@ -1,8 +1,6 @@
 .journey-slots {
   width: min(100%, 620px);
-  max-height: min(78dvh, 710px);
-  overflow: auto;
-  padding: clamp(20px, 4vw, 34px);
+  padding: clamp(12px, 3vw, 24px);
   color: #eee7d7;
   border: 1px solid #b8a36a66;
   border-radius: 15px;
@@ -36,10 +34,39 @@
 .journey-slot-actions { display: flex; justify-content: flex-end; min-height: 46px; margin-top: 20px; }
 .journey-slot-actions p { align-self: center; margin: 0; color: #c1c3ba; font: .85rem system-ui, sans-serif; }
 @media (max-width: 540px) {
-  .journey-slots { max-height: 84dvh; padding: 19px 15px; }
+  .journey-slots { padding: 12px; }
   .journey-slot { min-height: 70px; padding: 10px; gap: 9px; }
   .journey-slot-copy span { white-space: normal; }
   .journey-slot-time { display: none; }
   .journey-slot-actions .btn-primary { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .journey-slot { transition: none; } }
+
+.journey-dialog {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+  background: #081210bd;
+  color: #eee7d7;
+}
+.journey-dialog-sheet { position: relative; width: min(100%, 36rem); margin: auto 0; }
+.journey-dialog .journey-back { position: absolute; z-index: 2; inset: 12px 12px auto auto; }
+.journey-dialog .journey-slots-header { padding-inline-end: 5rem; margin-bottom: 12px; }
+.journey-feedback { margin: 8px 0 0; }
+@media (max-height: 430px) {
+  .journey-dialog-sheet { margin-block: 0 auto; }
+  .journey-slot-list { gap: 4px; }
+  .journey-slot { min-height: 40px; padding-block: 5px; }
+  .journey-slot-actions { margin-top: 10px; }
+  .journey-slot-mark { flex-basis: 28px; width: 28px; height: 28px; }
+}
+
+.journey-seed { margin-block-start: 10px; font: .85rem/1.4 system-ui, sans-serif; }
+.journey-seed summary { cursor: pointer; color: #e3cc88; }
+.journey-seed label { display: grid; gap: 5px; margin-block: 8px; }
+.journey-seed input { min-height: 40px; min-width: 0; padding: 4px 8px; border: 1px solid #b8a36a; border-radius: 5px; color: inherit; background: #101917; font: inherit; }

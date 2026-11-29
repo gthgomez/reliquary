@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeBeast } from "./content.ts";
-import { SAVE_VERSION, WORLD_REVISION, parseSave, writeSave, type SaveStorage } from "./save.ts";
+import { currentStats, makeBeast } from "./content.ts";
+import { SAVE_BACKUP, SAVE_KEY, SAVE_VERSION, WORLD_REVISION, loadSave, parseSave, writeSave, type SaveStorage } from "./save.ts";
 import type { GameSave } from "./types.ts";
 
 class MemoryStorage implements SaveStorage {
@@ -111,4 +111,44 @@ test("v4 migration preserves recorded skills, morphology, records, habitats and 
 
   const badHabitatSpecies = { ...save, habitats: { missing_mon: ["Elderhall"] } };
   assert.equal(parseSave(JSON.stringify(badHabitatSpecies)), null);
+});
+
+test("v5 history migrates once to a durable v6 Chronicle with owned lineage bonuses", () => {
+  const baseline = validSave();
+  baseline.version = 5;
+  baseline.records = {
+    emberkit: { defeatedCount: 90_000, boundCount: 1 },
+    pyrefox: { defeatedCount: 10_000 },
+  };
+  const restored = parseSave(JSON.stringify(baseline));
+  assert.ok(restored);
+  assert.equal(restored.version, 6);
+  assert.equal(restored.chronicle?.lineages.emberkit?.defeats, 100_000);
+  assert.equal(restored.chronicle?.totals.captures, 1);
+  assert.equal(restored.party[0]?.uid, baseline.party[0]?.uid);
+  assert.ok(currentStats(restored.party[0]!).atk > 100 * currentStats(baseline.party[0]!).atk);
+  const store = new MemoryStorage();
+  assert.equal(writeSave(restored, store), true);
+  const again = loadSave(store);
+  assert.equal(again?.chronicle?.lineages.emberkit?.defeats, 100_000);
+  assert.equal(currentStats(again!.party[0]!).atk, currentStats(restored.party[0]!).atk);
+});
+
+test("v6 rejects a malformed Chronicle or seed and preserves an intact backup", () => {
+  const store = new MemoryStorage();
+  const record = validSave();
+  record.gold = 123;
+  record.journeySeed = 0;
+  record.encounterSteps = 3_000_000;
+  assert.equal(writeSave(record, store), true);
+  const original = store.getItem(SAVE_KEY)!;
+  store.setItem(SAVE_BACKUP, original);
+  const corrupted = JSON.parse(original);
+  corrupted.chronicle.totals.defeats = 1.5;
+  store.setItem(SAVE_KEY, JSON.stringify(corrupted));
+  assert.equal(loadSave(store)?.gold, 123);
+  assert.equal(loadSave(store)?.journeySeed, 0);
+  assert.equal(loadSave(store)?.encounterSteps, 3_000_000);
+  assert.equal(parseSave(JSON.stringify({ ...record, journeySeed: -1 })), null);
+  assert.equal(parseSave(JSON.stringify({ ...record, journeySeed: 2 ** 32 })), null);
 });

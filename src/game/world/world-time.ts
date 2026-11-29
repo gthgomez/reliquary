@@ -11,7 +11,7 @@ export type NightActivity = "quiet" | "lamps-lit" | "deep-night";
 export function advanceWorldMinutes(worldMinutes: number, amount = WORLD_STEP_MINUTES): number {
   const current = Number.isFinite(worldMinutes) ? Math.max(0, Math.floor(worldMinutes)) : 0;
   const step = Number.isFinite(amount) ? Math.max(0, Math.floor(amount)) : 0;
-  return current + step;
+  return Math.min(Number.MAX_SAFE_INTEGER, current + step);
 }
 
 /** Rest to the next requested threshold, preserving the absolute day count. */
@@ -21,7 +21,7 @@ export function restUntil(worldMinutes: number, destination: RestDestination): n
   const withinDay = current % WORLD_MINUTES_PER_DAY;
   const delta =
     (target - withinDay + WORLD_MINUTES_PER_DAY) % WORLD_MINUTES_PER_DAY || WORLD_MINUTES_PER_DAY;
-  return current + delta;
+  return Math.min(Number.MAX_SAFE_INTEGER, current + delta);
 }
 
 export function worldMinuteOfDay(worldMinutes: number): number {

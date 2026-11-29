@@ -63,3 +63,5 @@
 @media (prefers-reduced-motion: reduce) {
   .companion-development-meter span { transition: none; }
 }
+
+.rq-portrait-moonlit img { filter: hue-rotate(95deg) saturate(1.35) brightness(1.15); }

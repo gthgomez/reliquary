@@ -1,7 +1,7 @@
 // Journey selection keeps the existing main run durable and requires an
 // explicit empty slot before a fresh run can begin.
 import assert from "node:assert/strict";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { measureTargetVisibility, startStaticServer, waitForGameBoot, withBrowser } from "./helpers.mjs";
 
@@ -119,6 +119,11 @@ try {
     assert.equal((await measureTargetVisibility(begin)).fullyVisible, true, "the explicit fresh-start action is reachable");
     assert.equal((await localJourneyBytes(page)).primary, oldBytes,
       "selecting an empty slot and carrying Chronicle does not alter the source");
+    await dialog.getByText("Seeded wildlife", { exact: true }).click();
+    const seed = dialog.getByRole("textbox", { name: "Encounter seed" });
+    await seed.fill("-1");
+    assert.equal(await begin.isDisabled(), true, "invalid numeric seeds block a new seeded journey");
+    await seed.fill("314159");
     await begin.click();
     await page.locator(".dialog").waitFor({ timeout: 20_000 });
     for (let i = 0; i < 8 && await page.locator(".dialog").count(); i += 1) {
@@ -136,6 +141,8 @@ try {
     assert.equal(saved.active, "journey-2", "the selected journey becomes the remembered destination");
     assert.ok(saved.secondary, "the new journey writes only to its namespaced save key");
     const secondarySave = JSON.parse(saved.secondary);
+    assert.equal(secondarySave.journeySeed, 314159, "the opt-in seed is saved to its destination");
+    assert.equal(secondarySave.encounterSteps, 0, "no encounter draw occurs in the cottage");
     assert.equal(secondarySave.chronicle.displayTitle, "Wayfinder", "the selected Chronicle title carries over");
     assert.deepEqual(secondarySave.chronicle.lineages, chronicle.lineages, "earned lineage mastery carries over intact");
     assert.deepEqual(secondarySave.chronicle.counters, chronicle.counters, "Chronicle counters carry over intact");

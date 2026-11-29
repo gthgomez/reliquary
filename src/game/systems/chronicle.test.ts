@@ -7,11 +7,13 @@ test("committed defeats earn permanent lineage thresholds, including large incre
   assert.equal(reduceChronicle(base, { type: "defeats", lineageId: "emberkit", amount: 50, committed: false }), base);
   const earned = reduceChronicle(base, { type: "defeats", lineageId: "emberkit", amount: 50, committed: true });
   const root = getRootLineageId("pyrefox");
-  assert.equal(getLineageDamageBonus(earned, root), 0.1);
-  assert.equal(getLineageDamageMultiplier(earned, root), 1.1);
+  assert.equal(getLineageDamageBonus(earned, root), 0.03);
+  assert.equal(getLineageDamageMultiplier(earned, root), 1.03);
   assert.equal(getLineageCompanionBonus(earned, root), 0.05);
   assert.equal(Object.keys(earned.lineages).length, 1);
   assert.equal(getNextLineageDamageThreshold(earned, root), 100);
+  assert.ok(getAvailableChronicleTitles(earned).includes("Emberkit Scout"));
+  assert.ok(getAvailableChronicleTitles(earned).includes("Emberkit Hunter"));
 });
 
 test("large unbounded progression remains compact and safely represented", () => {

@@ -24,11 +24,6 @@ import { BattleRewardPanel } from "../progression/BattleRewardPanel.tsx";
 import { useOverlayFocusTrap } from "../useOverlayFocusTrap.ts";
 import "./battle.css";
 
-type BattleSkillUiGame = ReliquaryGame & {
-  battleSkillIds?: () => string[];
-  battleSkillAccuracy?: (id: string) => number | null;
-};
-
 const SUBMENU_PHASES = new Set<BattleState["phase"]>(["skills", "items", "party", "bind"]);
 const INERT_PHASES = new Set<BattleState["phase"]>(["anim", "catch", "intro"]);
 
@@ -47,11 +42,7 @@ function outcomeDetails(phase: BattleState["phase"], message: string): ActionDet
 
 export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
   const b = snap.battle;
-  const skillGame = game as BattleSkillUiGame;
-  const skillIds = useMemo(() => {
-    const active = b ? snap.party[b.playerIndex] : null;
-    return active ? skillGame.battleSkillIds?.() ?? active.skills : [];
-  }, [b, skillGame, snap.party]);
+  const skillIds = game.battleSkillIds();
   const slots = useMemo(
     () => (b ? battleCommandSlots(b) : []),
     // Commands only change when encounter permissions change.
@@ -304,9 +295,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         bindIds,
         menuIndex: b.menuIndex,
         itemEligible: (id) => game.battleItemHasEffect(id),
-        skillAccuracy: skillGame.battleSkillAccuracy
-          ? (id) => skillGame.battleSkillAccuracy?.(id) ?? null
-          : undefined,
+        skillAccuracy: (id) => game.battleSkillAccuracy(id),
       });
 
   const forcedSwitch = phase === "party" && !!me && me.hp <= 0;

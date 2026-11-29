@@ -17,6 +17,7 @@ export function starterPactFlag(speciesId: string): string {
 }
 
 export function objectHidden(obj: MapObj, flags: Record<string, boolean>): boolean {
+  if (obj.id === "crownpool_echo" && !flags.defeated_slime_king) return true;
   const hideFlag = HIDE_WHEN_FLAG[obj.id];
   if (hideFlag && flags[hideFlag]) return true;
   if (obj.interact?.startsWith(OPEN_CHEST_PREFIX) && flags[obj.interact]) return true;

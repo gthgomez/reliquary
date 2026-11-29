@@ -1,36 +1,112 @@
 import { useMemo, useState } from "react";
-import { SPECIES } from "../../content";
-import { analyzeEvolutionGraph } from "../../systems/species-progression";
-import { getAvailableChronicleTitles, getChronicleAchievements, getChronicleAnalytics, getLineageCaptureBonus, getLineageDamageBonus, getLineageEscapeBonus, getMerchantLoyaltyBonus, getMovementMultiplier, getNextLineageDamageThreshold, getNextMovementThreshold, getRootLineageId, selectChronicleTitle, type ChronicleState } from "../../systems/chronicle";
+import { SKILLS, SPECIES } from "../../content";
+import { STATUS_NAMES } from "../../systems/status";
+import {
+  getAdverseStatusDuration,
+  getAvailableChronicleTitles,
+  getChronicleAchievements,
+  getLineageCaptureBonus,
+  getLineageCompanionBonus,
+  getLineageDamageBonus,
+  getLineageEscapeBonus,
+  getMovementMultiplier,
+  getNextLineageDamageThreshold,
+  getNextMovementThreshold,
+  selectChronicleTitle,
+  type ChronicleState,
+} from "../../systems/chronicle";
 import "./chronicle.css";
 
-const LINEAGES = analyzeEvolutionGraph(SPECIES).entries;
+const count = (value: number) => value.toLocaleString();
+const percent = (value: number) => value.toLocaleString(undefined, { style: "percent", maximumFractionDigits: 2 });
+const adverseStatuses = ["burn", "soak", "bind", "daze"] as const;
 
-/** Standalone record panel; parent owns persistence and supplies the current earned state. */
-export function ChroniclePanel({ state, onStateChange }: { state: ChronicleState; onStateChange?: (state: ChronicleState) => void }) {
+export function ChroniclePanel({ state, onStateChange }: {
+  state: ChronicleState;
+  onStateChange: (state: ChronicleState) => void;
+}) {
   const [filter, setFilter] = useState("");
-  const titleOptions = getAvailableChronicleTitles(state);
+  const query = filter.trim().toLocaleLowerCase();
   const rows = useMemo(() => Object.entries(state.lineages)
-    .map(([id, record]) => ({ id, record, species: SPECIES[id], bonus: getLineageDamageBonus(state, id) }))
-    .filter((row) => !filter || (row.species?.name ?? row.id).toLocaleLowerCase().includes(filter.toLocaleLowerCase()))
-    .sort((a, b) => (b.record.defeats - a.record.defeats) || a.id.localeCompare(b.id)), [state, filter]);
-  const analytics = getChronicleAnalytics(state);
+    .filter(([id]) => (SPECIES[id]?.name ?? id).toLocaleLowerCase().includes(query))
+    .sort(([a, first], [b, second]) => second.defeats - first.defeats || a.localeCompare(b)), [state, query]);
   const achievements = getChronicleAchievements(state);
-  return <section className="rq-chronicle" aria-labelledby="rq-chronicle-title">
-    <header className="rq-chronicle-head"><p className="rq-chronicle-kicker">Field record · living history</p><h2 id="rq-chronicle-title">The Chronicle</h2><p>Every encounter leaves a mark. Your record grows as you explore, bind, learn, and return.</p></header>
-    <div className="rq-chronicle-summary" aria-label="Chronicle totals">
-      <div><strong>{analytics.defeats.toLocaleString()}</strong><span>Defeats</span></div><div><strong>{analytics.captures.toLocaleString()}</strong><span>Bindings</span></div><div><strong>{analytics.escapes.toLocaleString()}</strong><span>Escapes</span></div><div><strong>{analytics.sightings.toLocaleString()}</strong><span>Sightings</span></div><div><strong>{analytics.knowledge.toLocaleString()}</strong><span>Discoveries</span></div>
+  const steps = state.counters.movement ?? 0;
+  const trades = Object.values(state.merchants).reduce((sum, value) => Math.min(Number.MAX_SAFE_INTEGER, sum + value), 0);
+  const discovered = Object.keys(state.counters).filter((key) => key.startsWith("discovery:")).length;
+  return (
+    <div className="rq-chronicle">
+      <label className="rq-chronicle-title-select">
+        Displayed title
+        <select value={state.displayTitle} onChange={(event) => onStateChange(selectChronicleTitle(state, event.target.value))}>
+          {getAvailableChronicleTitles(state).map((title) => <option key={title}>{title}</option>)}
+        </select>
+      </label>
+      <p className="rq-chronicle-note">You keep every earned effect when you change your displayed title.</p>
+
+      <dl className="rq-chronicle-summary">
+        {([["Sightings", state.totals.sightings], ["Defeats", state.totals.defeats], ["Bindings", state.totals.captures],
+          ["Escapes", state.totals.escapes], ["Discoveries", discovered], ["Trades", trades]] as const).map(([label, value]) => (
+          <div key={label}><dt>{label}</dt><dd>{count(value)}</dd></div>
+        ))}
+      </dl>
+
+      <section className="rq-chronicle-activity">
+        <h3>Road and field</h3>
+        <p>{count(steps)} steps · ×{getMovementMultiplier(state).toFixed(2)} earned travel pace</p>
+        <p>{count(getNextMovementThreshold(state) - steps)} steps to the next pace increase</p>
+        <dl>
+          {adverseStatuses.filter((status) => state.counters[`statusTaken:${status}`]).map((status) => {
+            const duration = getAdverseStatusDuration(state, status);
+            return <div key={status}><dt>{STATUS_NAMES[status]}</dt><dd>{duration ? `${duration} turns` : "Immune"}</dd></div>;
+          })}
+          {Object.entries(state.counters).filter(([key]) => key.startsWith("skillUse:"))
+            .sort((first, second) => second[1] - first[1]).slice(0, 3).map(([key, value]) => {
+              const id = key.slice("skillUse:".length);
+              return <div key={key}><dt>{SKILLS[id]?.name ?? (id === "strike" ? "Strike" : id)}</dt><dd>{count(value)} uses</dd></div>;
+            })}
+        </dl>
+      </section>
+
+      {achievements.length ? <section className="rq-chronicle-achievements">
+        <h3>Achievements</h3>
+        <ul>{achievements.map((achievement) => <li key={achievement.id}>
+          <strong>{achievement.title}</strong><span>{achievement.description}</span>
+        </li>)}</ul>
+      </section> : null}
+
+      <section>
+        <div className="rq-chronicle-list-head">
+          <h3>Lineage records</h3>
+          <label>Find a lineage <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} /></label>
+        </div>
+        {rows.length ? (
+          <ul className="rq-chronicle-list">
+            {rows.map(([id, record]) => {
+              const next = getNextLineageDamageThreshold(state, id);
+              const damage = getLineageDamageBonus(state, id);
+              const companion = getLineageCompanionBonus(state, id);
+              const binding = getLineageCaptureBonus(state, id);
+              const escape = getLineageEscapeBonus(state, id);
+              return (
+                <li key={id}>
+                  <div>
+                    <strong>{SPECIES[id]?.name ?? id}</strong>
+                    <small>{count(record.sightings)} seen · {count(record.defeats)} defeated · {count(record.captures)} bound</small>
+                  </div>
+                  <div className="rq-chronicle-counts">
+                    {damage ? <span>+{percent(damage)} damage against this lineage</span> : null}
+                    {companion ? <span>+{percent(companion)} attributes for your companions of this lineage</span> : null}
+                    {binding ? <span>Up to +{percent(Math.min(1, binding))} binding chance</span> : null}
+                    {escape ? <span>Up to +{percent(Math.min(1, escape))} escape chance</span> : null}
+                    <span>{count(next - record.defeats)} defeats to the next damage bonus</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="rq-chronicle-note">{query ? "No known lineage matches." : "Encounter creatures to start your record."}</p>}
+      </section>
     </div>
-    <label className="rq-chronicle-title-select">Displayed title <select aria-label="Displayed Chronicle title" value={state.displayTitle} onChange={(e) => onStateChange?.(selectChronicleTitle(state, e.target.value))}>{titleOptions.map((title) => <option key={title}>{title}</option>)}</select></label>
-    <div className="rq-chronicle-divider" aria-hidden="true" />
-    <section className="rq-chronicle-activity" aria-labelledby="rq-chronicle-activity-title"><div><h3 id="rq-chronicle-activity-title">On the road</h3><p>{(analytics.activities.movement ?? 0).toLocaleString()} committed steps · next pace milestone at {getNextMovementThreshold(state).toLocaleString()} steps · movement ×{getMovementMultiplier(state).toFixed(2)}</p><p>Merchant loyalty improves buy and sell offers by {Math.round(getMerchantLoyaltyBonus(state) * 100)}%.</p></div><dl>{Object.entries(analytics.activities).filter(([, count]) => count > 0).map(([key, count]) => <div key={key}><dt>{key.replace(/([A-Z])/g, " $1")}</dt><dd>{count.toLocaleString()}</dd></div>)}</dl></section>
-    {achievements.length > 0 && <section className="rq-chronicle-achievements" aria-labelledby="rq-chronicle-achievements-title"><h3 id="rq-chronicle-achievements-title">Marks in the margin</h3><ul>{achievements.map((achievement) => <li key={achievement.id}><strong>{achievement.title}{achievement.secret ? " · secret" : ""}</strong><span>{achievement.description}</span></li>)}</ul></section>}
-    <div className="rq-chronicle-divider" aria-hidden="true" />
-    <div className="rq-chronicle-list-head"><div><h3>Lineage records</h3><p>Permanent earned effects are recorded independently of this display title.</p></div><label>Find a lineage <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search known lineages" /></label></div>
-    {rows.length ? <ul className="rq-chronicle-list">{rows.map(({ id, record, species, bonus }) => {
-      const root = getRootLineageId(id);
-      const effects = [bonus ? `+${Number((bonus * 100).toFixed(2))}% damage` : `${Math.max(0, getNextLineageDamageThreshold(state, root) - record.defeats)} defeats to next effect`, getLineageCaptureBonus(state, root) ? `+${(getLineageCaptureBonus(state, root) * 100).toFixed(1)}% capture chance` : "", getLineageEscapeBonus(state, root) ? `+${(getLineageEscapeBonus(state, root) * 100).toFixed(1)}% escape chance` : ""].filter(Boolean).join(" · ");
-      return <li key={root}><div><strong>{species?.name ?? id}</strong><small>{LINEAGES[root]?.familyIds.map((stage) => SPECIES[stage]?.name ?? stage).join(" → ")}</small></div><div className="rq-chronicle-counts"><span>{record.defeats.toLocaleString()} defeats</span><span>{record.captures.toLocaleString()} bindings</span></div><div className="rq-chronicle-effect">{effects}</div></li>;
-    })}</ul> : <p className="rq-chronicle-empty">No lineage entries yet. The world has plenty of stories waiting.</p>}
-  </section>;
+  );
 }

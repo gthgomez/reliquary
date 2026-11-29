@@ -937,7 +937,7 @@ test("terrain is reused between frames and rebuilt when the map changes", async 
       drawImage() {
         visibleDraws++;
       },
-      fillRect() {},
+      fillRect() {}, save() {}, restore() {},
     };
     game.canvas = { getContext: () => screen } as unknown as HTMLCanvasElement;
     game.mode = "world";

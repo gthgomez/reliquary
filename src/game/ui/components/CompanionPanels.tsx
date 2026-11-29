@@ -25,7 +25,7 @@ import {
 } from "../../systems/species-progression";
 import { evolutionTarget, knownSkillIds } from "../../systems/progression";
 import { STATUS_NAMES } from "../../systems/status";
-import { bondAccuracyBonus, skillMasteryAccuracyBonus } from "../../systems/companion-development";
+import { bondAccuracyBonus, bondPowerBonus, skillMasteryAccuracyBonus, skillMasteryPowerBonus } from "../../systems/companion-development";
 import type { Beast, ElementId, Snapshot } from "../../types";
 import type { DevelopedBeast } from "../../systems/companion-development";
 import "./companion-development.css";
@@ -81,7 +81,7 @@ export function CompanionCard({
   return (
     <article className={`beast-card rq-card${selected ? " beast-card-active is-selected" : ""}`}>
       <div className="rq-card-aside">
-        <PortraitCrest speciesId={beast.speciesId} alt="" size="md" />
+        <PortraitCrest speciesId={beast.speciesId} alt="" size="md" moonlit={beast.palette === "moonlit"} />
         <ElementCrests elements={sp.elements} />
       </div>
       <div className="rq-card-main">
@@ -447,7 +447,7 @@ export function CompanionDetailOverlay({
 
           <section className="companion-development" aria-label="Bond and skill mastery">
             <div className="companion-development-head">
-              <div><h4 className="rq-subhead">Pact Bond</h4><p>Bond {bond}{nextBondRank ? ` · next rank ${nextBondRank}` : " · all ranks reached"}</p></div>
+              <div><h4 className="rq-subhead">Pact Bond</h4><p>Bond {bond}{nextBondRank ? ` · next rank ${nextBondRank}` : ` · next power increase at ${(Math.floor(bond / 100) + 1) * 100}`}</p></div>
               <ReliquaryBadge tone={developed.palette === "moonlit" ? "rare" : "bronze"}>
                 {developed.palette === "moonlit" ? "Moonlit palette" : "Standard palette"}
               </ReliquaryBadge>
@@ -455,13 +455,14 @@ export function CompanionDetailOverlay({
             <div className="companion-development-meter" role="meter" aria-label={`Pact bond ${bond}`} aria-valuenow={bond} aria-valuemin={0} aria-valuemax={nextBondRank ?? Math.max(500, bond)}>
               <span style={{ width: `${nextBondRank ? Math.min(100, (bond / nextBondRank) * 100) : 100}%` }} />
             </div>
-            <p className="rq-data-line">Pact Bond grants up to +{bondAccuracyBonus(bond)} accuracy points to this companion’s skills.</p>
+            <p className="rq-data-line">Bond grants +{bondAccuracyBonus(bond)} accuracy points and +{(bondPowerBonus(bond) * 100).toLocaleString()}% damage.</p>
             <h4 className="rq-subhead">Skill Mastery</h4>
             <ul className="companion-mastery-list">
               {skillLibrary.map((skillId) => {
                 const uses = Math.max(0, Math.floor(developed.skillUses?.[skillId] ?? 0));
                 const bonus = skillMasteryAccuracyBonus(uses);
-                return <li key={`mastery-${skillId}`}><span>{SKILLS[skillId]?.name ?? skillId}</span><span>{uses} uses · +{bonus} accuracy</span></li>;
+                const power = skillMasteryPowerBonus(uses);
+                return <li key={`mastery-${skillId}`}><span>{SKILLS[skillId]?.name ?? skillId}</span><span>{uses} uses · +{bonus} accuracy{power ? ` · +${(power * 100).toLocaleString()}% damage` : ""}</span></li>;
               })}
               {skillLibrary.length === 0 ? <li className="companion-mastery-empty">Skills used in battle gain mastery over time.</li> : null}
             </ul>

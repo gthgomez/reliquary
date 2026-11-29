@@ -1,5 +1,6 @@
 import {
   currentStats,
+  setLineageStatBonus,
   ELEMENTS,
   healFull,
   ITEMS,
@@ -16,6 +17,8 @@ import {
 } from "./content.ts";
 import { MAPS } from "./maps.ts";
 import { resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
+import { CROWNPOOL_REMATCH } from "./world/crownpool-rematch.ts";
+import { journeyEncounterRandom, MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 import { FIXED_ENCOUNTERS } from "./encounters.ts";
 import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
 import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted } from "./audio.ts";
@@ -80,8 +83,8 @@ import { chapterRouteRows, drawChapterRouteMaterial, drawWoodlandMaterial, drawW
 import { snapWorldCameraForPlayer, type WorldCameraSnapState } from "./render/world-transform.ts";
 import { compareWorldDepth, paintActorBehindPost, paintPropWithLocalFade, paintWorldActorShadow, paintWorldPropShadow, PLAYER_HEIGHT_TILES, playerHeadCanvasYForCamera, resolvePlayerDrawFootprint, resolvePlayerScreenFootprint, resolveWorldPropLayout, shouldFadePropForPlayer, worldPropCullBounds, worldPropOverhang } from "./render/world-actors.ts";
 import { elderhallCandidateObject, elderhallGateRenderRegions, elderhallTerrainAtlas, paintCandidateGateFallback, paintCandidateBenchFallback, paintCandidateTerrainJunctions } from "./render/elderhall-visual.ts";
-import { captureChance, captureSucceeds, storeCapturedBeast } from "./systems/capture.ts";
-import { healBeast, playerActsFirst, spendSkillMp } from "./systems/combat.ts";
+import { captureChance, storeCapturedBeast } from "./systems/capture.ts";
+import { healBeast, playerActsFirst, skillHitChance, spendSkillMp } from "./systems/combat.ts";
 import { applySkillEvents, basicStrike, chooseFoeSkill, resolveSkillUse } from "./systems/battle-engine.ts";
 import { combatant, combatantName, combatEventMessage, type CombatEvent } from "./systems/combat-events.ts";
 import {
@@ -93,7 +96,19 @@ import {
   recordSpeciesHabitat,
 } from "./systems/morphology.ts";
 
-import { purchaseItem, sellItem } from "./systems/economy.ts";
+import { purchaseItem, quoteTrade, sellItem } from "./systems/economy.ts";
+import {
+  createChronicleState, getAdverseStatusDuration, getLineageCaptureBonus, getLineageCompanionBonus, getLineageDamageMultiplier,
+  getLineageEscapeBonus, getMerchantPriceMultiplier, getMovementMultiplier, getRootLineageId,
+  reduceChronicle, selectChronicleTitle, type ChronicleEvent,
+} from "./systems/chronicle.ts";
+import { isJourneySlotId, journeySlotStorage, listJourneySlots, type JourneySlotId } from "./systems/journeys.ts";
+import { awardBond, bondAccuracyBonus, bondPowerBonus, paletteForEncounter, recordSkillUse, skillMasteryAccuracyBonus, skillMasteryPowerBonus } from "./systems/companion-development.ts";
+import {
+  advanceWorldMinutes, INITIAL_WORLD_MINUTES, isNight, nightWashAlpha, restUntil, worldClockLabel,
+} from "./world/world-time.ts";
+import { elderhallNightEncounterAt, HOLLOWMERE_LANTERN_OBJECT_ID, inspectHollowmereLantern, withElderhallRevisited } from "./world/elderhall-revisited.ts";
+import { drawHollowmereBuildingLights, drawHollowmereLantern, drawHollowmereNightMotes, drawTallowHandLantern, paintHollowmereNightWash } from "./render/elderhall-revisited-art.ts";
 import { applyEvolution, awardExperience, creatureIdentity, equipKnownSkill, evolutionTarget, knownSkillIds } from "./systems/progression.ts";
 import { moveToLead, renameCreature, transferBeast } from "./systems/party.ts";
 import { currentObjective, marenLandmark } from "./systems/objective.ts";
@@ -128,7 +143,7 @@ export const VIEW_W = 12;
 export const VIEW_H = 9;
 export const VIEW_W_PORT = 10;
 export const VIEW_H_PORT = 16;
-export const ROOT_MENU = ["Party", "Storage", "Reliquary", "Pack", "Save", "Export", "Import", "Sound", "Close"] as const;
+export const ROOT_MENU = ["Party", "Storage", "Reliquary", "Pack", "Chronicle", "Settings", "Save", "Export", "Import", "Sound", "Close"] as const;
 
 type Dialog = {
 	speaker: string;
@@ -185,6 +200,7 @@ const YAW: Record<Dir, number> = {
 	3: Math.PI
 };
 const WALK_MS = 160;
+const ACTIVE_JOURNEY_KEY = "reliquary.journey.active";
 const CONTROL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD", "KeyZ", "KeyX", "KeyC", "KeyM", "Enter", "Space", "Escape", "ShiftLeft"]);
 type TitleArt = { kind: "new" | "saved"; mapId: string; keys: string[] };
 type SceneTransition = { label: string; keys: string[]; enter: () => void; loading: boolean; canCancel: boolean; run: number };
@@ -220,6 +236,12 @@ export class ReliquaryGame {
 	habitats: Record<string, string[]> = {};
 	records: Record<string, SpeciesRecord> = {};
 	milestones: Record<string, boolean> = {};
+	chronicle = createChronicleState();
+	worldMinutes = INITIAL_WORLD_MINUTES;
+	private journeySeed: number | null = null;
+	private encounterSteps = 0;
+	private merchantId = "elderhall:calder";
+	private blockedStep: string | null = null;
 	private evolutionPresentation: EvolutionPresentation | null = null;
 	private progressionReward: BattleReward | null = null;
 	private progressionSaved = true;
@@ -276,8 +298,9 @@ export class ReliquaryGame {
 	private safeCheckpoint: GameSave | null = null;
 	private saveWriteAllowed = true;
 	private readonly readOnlySaveSource?: Pick<SaveStorage, "getItem">;
-	readonly hasNewerSave: boolean;
-	readonly hasArchivedSave: boolean;
+	journeySlot: JourneySlotId = "main";
+	private slotStorage: SaveStorage | undefined;
+	private openingJourney = false;
 	lifecycle: "constructed" | "booted" | "stopped" = "constructed";
 	private readonly random: RandomSource;
 	private bootToken = 0;
@@ -308,11 +331,18 @@ export class ReliquaryGame {
 	constructor(options: { random?: RandomSource; readOnlySaveSource?: Pick<SaveStorage, "getItem"> } = {}) {
 		this.random = options.random ?? mathRandom;
 		this.readOnlySaveSource = options.readOnlySaveSource;
-		this.hasNewerSave = findNewerSave(this.readOnlySaveSource) !== null;
-		this.hasArchivedSave = findArchivedSave(this.readOnlySaveSource) !== null;
+		if (!this.readOnlySaveSource) {
+			try {
+				const recent = localStorage.getItem(ACTIVE_JOURNEY_KEY);
+				if (recent && isJourneySlotId(recent)) {
+					this.journeySlot = recent;
+					this.slotStorage = journeySlotStorage(localStorage, recent);
+				}
+			} catch { /* Use the original slot when preferences are unavailable. */ }
+		}
 		this.saveWriteAllowed = !this.readOnlySaveSource;
 		this.snap = this.buildSnap();
-		this.hasSave = hasSave(this.readOnlySaveSource);
+		this.hasSave = hasSave(this.saveSource);
 	}
 	subscribe = (fn: () => void): (() => void) => {
 		this.listeners.add(fn);
@@ -355,6 +385,10 @@ export class ReliquaryGame {
 			habitats: this.habitats,
 			records: this.records,
 			milestones: this.milestones,
+			chronicle: this.chronicle,
+			worldMinutes: this.worldMinutes,
+			journeySeed: this.journeySeed,
+			merchantId: this.merchantId,
 			evolutionNotice: this.evolutionPresentation?.phase === "applied" ? this.evolutionPresentation.notice : null,
 			evolutionPresentation: this.evolutionPresentation,
 			progressionReward: this.progressionReward,
@@ -481,7 +515,7 @@ export class ReliquaryGame {
 		void this.prepareTitle(null);
 	}
 	prepareContinue(): void {
-		void this.prepareTitle(loadSave(this.readOnlySaveSource));
+		void this.prepareTitle(loadSave(this.saveSource));
 	}
 	private prepareNearby(): void {
 		if (!this.art || this.mode !== "world" || this.transition) return;
@@ -582,7 +616,7 @@ export class ReliquaryGame {
 			} catch { /* use the default if storage is unavailable */ }
 			this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		}
-		const save = loadSave(this.readOnlySaveSource);
+		const save = loadSave(this.saveSource);
 		this.hasSave = Boolean(save);
 		await this.prepareTitle(save);
 	}
@@ -593,7 +627,7 @@ export class ReliquaryGame {
 			return;
 		}
 		if (this.mode !== "title" || !this.titleArt || !this.artStatus(this.titleArt.keys).failed) return;
-		await this.prepareTitle(this.titleArt.kind === "saved" ? loadSave(this.readOnlySaveSource) : null, true);
+		await this.prepareTitle(this.titleArt.kind === "saved" ? loadSave(this.saveSource) : null, true);
 	}
 	destroy(): void {
 		this.bootToken += 1;
@@ -798,8 +832,69 @@ export class ReliquaryGame {
 			});
 		});
 	}
-	startNew(notice?: string): void {
+	private get saveSource() {
+		return this.readOnlySaveSource ?? this.slotStorage;
+	}
+	get hasNewerSave(): boolean {
+		return findNewerSave(this.saveSource) !== null;
+	}
+	get hasArchivedSave(): boolean {
+		return findArchivedSave(this.saveSource) !== null;
+	}
+	journeySlots() {
+		if (this.readOnlySaveSource) return [];
+		try { return listJourneySlots(localStorage); } catch { return []; }
+	}
+	get canOpenJourneys(): boolean {
+		return !this.readOnlySaveSource;
+	}
+	legacySource() {
+		if (this.readOnlySaveSource) return null;
+		try {
+			const source = loadSave(journeySlotStorage(localStorage, this.journeySlot));
+			return source?.chronicle ? { title: source.chronicle.displayTitle, detail: "Titles and earned mastery", chronicle: source.chronicle } : null;
+		} catch { return null; }
+	}
+	async openJourney(slot: JourneySlotId, action: "start" | "continue", carry = false, seed?: number): Promise<boolean> {
+		if (this.mode !== "title" || this.readOnlySaveSource || this.openingJourney) return false;
+		if (seed !== undefined && (!Number.isSafeInteger(seed) || seed < 0 || seed > MAX_JOURNEY_SEED_VALUE)) return false;
+		const summary = this.journeySlots().find((item) => item.id === slot);
+		if (action === "start" ? summary?.state !== "empty" || !this.saveWriteAllowed : summary?.state !== "occupied") return false;
+		const previousSlot = this.journeySlot;
+		const previousStorage = this.slotStorage;
+		const legacy = carry ? this.legacySource()?.chronicle : undefined;
+		this.openingJourney = true;
+		try {
+			this.journeySlot = slot;
+			this.slotStorage = journeySlotStorage(localStorage, slot);
+			const save = action === "continue" ? loadSave(this.slotStorage) : null;
+			if (action === "continue" && !save) return false;
+			if (!await this.prepareTitle(save) || this.mode !== "title") return false;
+			if (action === "start" && this.journeySlots().find((item) => item.id === slot)?.state !== "empty") return false;
+			this.hasSave = Boolean(save);
+			if (action === "start") {
+				if (!this.saveWriteAllowed) return false;
+				this.startNew(undefined, legacy, seed);
+			} else this.continueGame();
+			if (this.mode === "title") return false;
+			try {
+				if (this.saveWriteAllowed) localStorage.setItem(ACTIVE_JOURNEY_KEY, slot);
+			} catch { /* The save remains accessible from the slot selector. */ }
+			return true;
+		} finally {
+			this.openingJourney = false;
+			if (this.mode === "title") {
+				this.journeySlot = previousSlot;
+				this.slotStorage = previousStorage;
+				this.hasSave = hasSave(this.saveSource);
+				void this.prepareTitle(loadSave(this.saveSource));
+			}
+		}
+	}
+	startNew(notice?: string, legacy?: GameSave["chronicle"], seed?: number): void {
 		if (this.mode !== "title" || !this.art?.isReady(sceneAssetKeys(MAPS.home!, {}))) return;
+		if (this.hasSave || this.hasNewerSave || this.hasArchivedSave ||
+			this.journeySlots().some((slot) => slot.id === this.journeySlot && slot.state !== "empty")) return;
 		this.titleArt = null;
 		unlockAudio();
 		startMusic();
@@ -833,6 +928,11 @@ export class ReliquaryGame {
 		this.habitats = {};
 		this.records = {};
 		this.milestones = {};
+		this.chronicle = legacy ? structuredClone(legacy) : createChronicleState();
+		this.worldMinutes = INITIAL_WORLD_MINUTES;
+		this.journeySeed = seed ?? null;
+		this.encounterSteps = 0;
+		this.blockedStep = null;
 		this.evolutionPresentation = null;
 		this.progressionReward = null;
 		this.progressionSaved = true;
@@ -842,6 +942,7 @@ export class ReliquaryGame {
 		this.moving = false;
 		this.encounterLock = false;
 		this.mode = "world";
+		if (this.openingJourney) this.persist();
 		this.openDialog("", [
 			...(notice ? [notice] : []),
 			"A lantern ticks on the sill. Morning in Elderhall smells of peat and bread.",
@@ -852,7 +953,7 @@ export class ReliquaryGame {
 	}
 	continueGame(): void {
 		if (this.mode !== "title" || !this.art) return;
-		const s = loadSave(this.readOnlySaveSource);
+		const s = loadSave(this.saveSource);
 		if (!s) {
 			if (!this.hasSave) return;
 			this.hasSave = false;
@@ -896,6 +997,11 @@ export class ReliquaryGame {
 		this.habitats = s.habitats ? { ...s.habitats } : {};
 		this.records = s.records ? { ...s.records } : {};
 		this.milestones = s.milestones ? { ...s.milestones } : {};
+		this.chronicle = s.chronicle ?? createChronicleState();
+		this.worldMinutes = s.worldMinutes ?? INITIAL_WORLD_MINUTES;
+		this.journeySeed = s.journeySeed ?? null;
+		this.encounterSteps = s.encounterSteps ?? 0;
+		this.blockedStep = null;
 		this.evolutionPresentation = s.evolutionPresentation ?? null;
 		this.progressionReward = s.progressionReward ?? null;
 		this.progressionSaved = true;
@@ -918,6 +1024,9 @@ export class ReliquaryGame {
 			flags: this.flags,
 			seen: this.seen,
 			caught: this.caught,
+			chronicle: this.chronicle,
+			worldMinutes: this.worldMinutes,
+			...(this.journeySeed !== null ? { journeySeed: this.journeySeed, encounterSteps: this.encounterSteps } : {}),
 			...(Object.keys(this.habitats).length ? { habitats: this.habitats } : {}),
 			...(Object.keys(this.records).length ? { records: this.records } : {}),
 			...(Object.keys(this.milestones).length ? { milestones: this.milestones } : {}),
@@ -946,7 +1055,7 @@ export class ReliquaryGame {
 	}
 	exportRecoverySave(archived = false): boolean {
 		if (this.mode !== "title") return false;
-		const text = archived ? findArchivedSave(this.readOnlySaveSource) : findNewerSave(this.readOnlySaveSource);
+		const text = archived ? findArchivedSave(this.saveSource) : findNewerSave(this.saveSource);
 		return text !== null && (this.exportFile?.(archived ? "reliquary-archived-save.json" : "reliquary-newer-save.json", text) ?? false);
 	}
 	/** Ask the shell to open a file picker; the chosen text comes back to importGame. */
@@ -983,7 +1092,7 @@ export class ReliquaryGame {
 		return this.enterWhenReady(keys, map.name, () => this.importPreparedSave(save));
 	}
 	private importPreparedSave(save: GameSave): boolean {
-		if (!this.saveWriteAllowed || !writeSave(save)) {
+		if (!this.saveWriteAllowed || !writeSave(save, this.slotStorage)) {
 			this.openDialog("The lantern", [
 				"This browser refused the record. Your last save is untouched."
 			]);
@@ -1015,15 +1124,50 @@ export class ReliquaryGame {
 			this.toastMsg("Another window holds your save. This tab is read-only.");
 			return false;
 		}
-		const saved = writeSave(this.currentSave());
+		const saved = writeSave(this.currentSave(), this.slotStorage);
 		if (saved) {
 			this.hasSave = true;
 			this.emit();
 		} else this.toastMsg("Could not save. Keep this window open and retry.");
 		return saved;
 	}
+	private recordChronicle(event: ChronicleEvent): void {
+		const previous = this.chronicle;
+		this.chronicle = reduceChronicle(previous, event);
+		if (!("lineageId" in event) || !event.lineageId || this.chronicle === previous) return;
+		const before = getLineageCompanionBonus(previous, event.lineageId);
+		const after = getLineageCompanionBonus(this.chronicle, event.lineageId);
+		if (before === after) return;
+		for (const beast of [...this.party, ...this.box]) {
+			if (getRootLineageId(beast.speciesId) !== event.lineageId) continue;
+			this.refreshLineageStats(beast);
+		}
+	}
+	private refreshLineageStats(beast: Beast): void {
+		const previous = currentStats(beast);
+		setLineageStatBonus(beast, getLineageCompanionBonus(this.chronicle, getRootLineageId(beast.speciesId)));
+		const next = currentStats(beast);
+		if (beast.hp > 0) beast.hp = Math.min(next.hp, beast.hp + next.hp - previous.hp);
+		beast.mp = Math.min(next.mp, beast.mp + next.mp - previous.mp);
+	}
+	chooseChronicleTitle(titleId: string | null): void {
+		if (this.mode !== "world" || this.menu !== "chronicle" || this.battle) return;
+		this.chronicle = selectChronicleTitle(this.chronicle, titleId ?? "Wanderer");
+		this.persist();
+		this.emit();
+	}
+	canSharePartyExperience(): boolean {
+		return Object.values(FIXED_ENCOUNTERS).some((encounter) => encounter.kind === "boss" && this.flags[encounter.onceFlag]);
+	}
+	setJourneyPreference(key: "party_exp_share" | "traversal_haste", enabled: boolean): void {
+		if (this.mode !== "world" || this.menu !== "settings" || this.battle) return;
+		if (key === "party_exp_share" && !this.canSharePartyExperience()) return;
+		this.flags[key] = enabled;
+		this.persist();
+		this.emit();
+	}
 	private map(): MapDef {
-		return MAPS[this.mapId]!;
+		return withElderhallRevisited(MAPS[this.mapId]!, isNight(this.worldMinutes));
 	}
 	private groundAt(x: number, y: number): string {
 		const m = this.map();
@@ -1041,7 +1185,7 @@ export class ReliquaryGame {
 		this.battleDiscoveryBaseline = { ...this.caught };
 		this.safeCheckpoint = cloneSave(this.currentSave());
 		if (!this.saveWriteAllowed) return false;
-		const saved = writeSave(this.safeCheckpoint);
+		const saved = writeSave(this.safeCheckpoint, this.slotStorage);
 		if (!saved) {
 			this.toastMsg("Could not write a pre-battle save. Keep this window open and finish quickly.");
 		}
@@ -1094,7 +1238,8 @@ export class ReliquaryGame {
 	private tickMove(dt: number): void {
 		if (this.moving) {
 			this.moveT += dt * 1e3;
-			const t = Math.min(1, this.moveT / WALK_MS);
+			const stride = this.flags.traversal_haste ? getMovementMultiplier(this.chronicle) : 1;
+			const t = Math.min(1, this.moveT * stride / WALK_MS);
 			this.px = this.fromX + (this.toX - this.fromX) * t;
 			this.py = this.fromY + (this.toY - this.fromY) * t;
 			this.walkFrame = Math.floor(t * 4) % 4;
@@ -1110,6 +1255,7 @@ export class ReliquaryGame {
 		}
 		const d = this.wantDir();
 		if (d == null) {
+			this.blockedStep = null;
 			this.walkFrame = 0;
 			const wasLatched = this.autoEnterLatch;
 			this.autoEnterLatch = false;
@@ -1136,9 +1282,15 @@ export class ReliquaryGame {
 			}
 		}
 		if (this.occupied(nx, ny)) {
+			const blocked = `${this.mapId}:${nx}:${ny}`;
+			if (this.blockedStep !== blocked) {
+				this.blockedStep = blocked;
+				this.recordChronicle({ type: "blockedStep", committed: true });
+			}
 			this.refreshInteractionHint();
 			return;
 		}
+		this.blockedStep = null;
 		this.moving = true;
 		this.moveT = 0;
 		this.fromX = this.px;
@@ -1148,22 +1300,31 @@ export class ReliquaryGame {
 		this.refreshInteractionHint();
 	}
 	private afterStep(): void {
+		const previousHour = Math.floor(this.worldMinutes / 60);
+		this.worldMinutes = advanceWorldMinutes(this.worldMinutes, 1);
+		this.recordChronicle({ type: "movement", committed: true, amount: 1 });
+		if (Math.floor(this.worldMinutes / 60) !== previousHour) this.emit();
 		const here = this.map().warps.find((w) => w.x === this.tx && w.y === this.ty);
 		if (here) {
 			this.warp(here.to, here.tx, here.ty, here.dir ?? this.dir);
 			return;
 		}
 		if (this.quietBell > 0) this.quietBell -= 1;
-		this.settledSteps += 1;
-		if (this.settledSteps >= 8) {
+		const checkpointDue = ++this.settledSteps >= 8;
+		if (checkpointDue) {
 			this.settledSteps = 0;
-			this.persist();
+			for (const beast of this.party) if (beast.hp > 0) awardBond(beast, 1);
 		}
-		const def = encounterAt(this.map(), this.tx, this.ty);
-		if (def && this.party.length && this.quietBell <= 0 && !this.encounterLock) {
-			const rolled = rollEncounter(def, this.random);
-			if (rolled) this.startWildFrom(rolled.species, rolled.level);
+		const def = elderhallNightEncounterAt(this.mapId, this.tx, this.ty, this.worldMinutes) ?? encounterAt(this.map(), this.tx, this.ty);
+		if (def && def.rate > 0 && def.encounters.length && this.party.some((beast) => beast.hp > 0) && this.quietBell <= 0 && !this.encounterLock) {
+			const eligibleStep = this.encounterSteps;
+			const wildRandom = this.journeySeed === null ? this.random :
+				journeyEncounterRandom({ mode: "seeded", runSeed: this.journeySeed, eligibleStep: eligibleStep >>> 0 });
+			if (this.journeySeed !== null) this.encounterSteps = Math.min(Number.MAX_SAFE_INTEGER, eligibleStep + 1);
+			const rolled = rollEncounter(def, wildRandom);
+			if (rolled) this.startWildFrom(rolled.species, rolled.level, wildRandom);
 		}
+		if (checkpointDue && !this.battle && !this.transition) this.persist();
 		this.refreshInteractionHint();
 		this.prepareNearby();
 	}
@@ -1190,6 +1351,7 @@ export class ReliquaryGame {
 		this.autoEnterLatch = true;
 		this.resetWorldCameraRelief();
 		this.mapId = to;
+		this.blockedStep = null;
 		this.tx = x;
 		this.ty = y;
 		this.px = x * TILE;
@@ -1428,7 +1590,7 @@ export class ReliquaryGame {
 	updateCreatureNameDraft(value: string): void {
 		if (!this.namePrompt || value.length > 40 || value === this.namePrompt.draft) return;
 		this.namePrompt = { ...this.namePrompt, draft: value };
-		if (this.saveWriteAllowed) writeNameDraft(this.namePrompt.uid, value);
+		if (this.saveWriteAllowed) writeNameDraft(this.namePrompt.uid, value, this.slotStorage);
 	}
 	/** Empty, too long, or unchanged text keeps the creature's current name. */
 	submitCreatureName(value: string | null): void {
@@ -1437,10 +1599,7 @@ export class ReliquaryGame {
 		this.namePrompt = null;
 		const beast = this.party.concat(this.box).find((item) => item.uid === prompt.uid);
 		const renamed = beast && value != null ? renameCreature(beast, value) : null;
-		if (renamed) {
-			this.party = this.party.map((item) => item.uid === prompt.uid ? renamed : item);
-			this.box = this.box.map((item) => item.uid === prompt.uid ? renamed : item);
-		}
+		if (renamed && beast) Object.assign(beast, renamed);
 		const nickname = renamed?.nickname ?? beast?.nickname ?? prompt.speciesName;
 		const saved = this.settleNameOffer(prompt.kind, prompt.uid);
 		if (prompt.kind === "starter") {
@@ -1457,16 +1616,15 @@ export class ReliquaryGame {
 	private settleNameOffer(kind: NamePromptView["kind"], uid: string): boolean {
 		delete this.flags[nameOfferFlag(kind, uid)];
 		const saved = this.persist();
-		if (saved) writeNameDraft(uid, null);
+		if (saved) writeNameDraft(uid, null, this.slotStorage);
 		return saved;
 	}
 	renamePartyCreature(uid: string, value: string): void {
 		if (this.mode !== "world" || (this.menu !== "party" && this.menu !== "storage") || this.battle || this.dialog) return;
 		const original = this.party.concat(this.box).find((beast) => beast.uid === uid);
 		const renamed = original && renameCreature(original, value);
-		if (!renamed) return;
-		this.party = this.party.map((beast) => beast.uid === uid ? renamed : beast);
-		this.box = this.box.map((beast) => beast.uid === uid ? renamed : beast);
+		if (!renamed || !original) return;
+		Object.assign(original, renamed);
 		this.persist();
 		this.emit();
 	}
@@ -1537,7 +1695,7 @@ export class ReliquaryGame {
 		const b = this.battle!;
 		if (!b) return 0;
 		if (b.phase === "command") return battleCommands(b).length;
-		if (b.phase === "skills") return this.party[b.playerIndex]?.skills.length ?? 0;
+		if (b.phase === "skills") return this.battleSkillIds().length;
 		if (b.phase === "items") return this.usableItems().length;
 		if (b.phase === "bind") return BATTLE_SIGILS.filter((s) => (this.inventory[s] ?? 0) > 0).length;
 		if (b.phase === "party") return this.party.length;
@@ -1558,6 +1716,7 @@ export class ReliquaryGame {
 		const target = selectInteractionTarget(m.npcs, visibleObjects(m.objects, this.flags), fx, fy, this.dir);
 		if (target?.kind === "npc") {
 			const npc = m.npcs.find((candidate) => candidate.id === target.id)!;
+			this.recordChronicle({ type: "interaction", committed: true, locationId: m.id, npcId: npc.id });
 			this.talk(npc.talk, npc.name, { npcId: npc.id, sprite: npc.sprite });
 			return;
 		}
@@ -1581,6 +1740,7 @@ export class ReliquaryGame {
 			const warp = WARP_TABLE[id];
 			if (id === "enter_cellar") action = "Open cellar hatch";
 			else if (warp) action = `Enter ${MAPS[warp.to]?.name ?? "building"}`;
+			else if (id === "hollowmere_lantern") action = "Inspect watch lamp";
 			else if (SIGN_TEXTS[id]) action = "Read sign";
 			else if (CHEST_LOOT[id]) action = "Open chest";
 			else {
@@ -1601,6 +1761,10 @@ export class ReliquaryGame {
 		if (this.currentInteractionHint() !== this.snap.interactionHint) this.emit();
 	}
 	private handleInteract(id: string): void {
+		if (id === "hollowmere_lantern") {
+			this.inspectWatchLamp();
+			return;
+		}
 		const warp = WARP_TABLE[id];
 		if (warp) {
 			this.warp(warp.to, warp.x, warp.y, 3);
@@ -1631,6 +1795,22 @@ export class ReliquaryGame {
 		}
 	}
 
+	private inspectWatchLamp(): void {
+		if (!isNight(this.worldMinutes)) {
+			this.openDialog("Watch Lamp", ["The shutter is closed. A line of silver wax marks the hinge."]);
+			return;
+		}
+		const discovery = inspectHollowmereLantern(this.mapId, "hollowmere_lantern", Boolean(this.flags.hollowmereLanternFound));
+		if (!discovery) {
+			this.openDialog("Watch Lamp", ["The wardens' old watch burns again."]);
+			return;
+		}
+		this.flags.hollowmereLanternFound = true;
+		this.give(discovery.reward.item, discovery.reward.count);
+		this.recordChronicle({ type: "discovery", committed: true, locationId: this.mapId, discoveryId: discovery.id });
+		const saved = this.persist();
+		this.openDialog(discovery.title, [discovery.rumor, `Received a Relic Sigil and learned Restrain. Look for it under Skills when facing a bindable wild creature.${saved ? "" : " Save again to keep this discovery."}`]);
+	}
 	private runSpecialInteraction(special: SpecialInteraction): void {
 		if (special.kind === "shrine") {
 			this.party.forEach(healFull);
@@ -1640,21 +1820,22 @@ export class ReliquaryGame {
 			return;
 		}
 		if (special.kind === "rest") {
-			this.party.forEach(healFull);
-			this.persist();
-			sfxPlay.heal();
-			this.openDialog("", ["You rest. The lantern ticks. Dawn, again."]);
+			this.restAtLodge();
 			return;
 		}
 		if (special.kind === "books") {
-			this.openDialog("Ledger", ["Pactwardens do not own beasts. They keep them. The Reliquary is a promise, not a cage."]);
+			const entry = "A Pactwarden keeps faith with each companion, on the road and at home.";
+			const canOpenLodge = this.mapId === "home" && this.flags.starter;
+			this.openDialog("Lodge Ledger", [entry], canOpenLodge ? () => this.openMenuSection("lodge") : undefined,
+				null, canOpenLodge ? "Open the lodge ledger" : undefined);
 			return;
 		}
 		if (special.kind === "starter") {
 			this.chooseStarter(special.speciesId);
 			return;
 		}
-		const done = this.flags[`defeated_${special.encounterId}`];
+		const definition = FIXED_ENCOUNTERS[special.encounterId];
+		const done = definition && !definition.repeatable && this.flags[definition.onceFlag];
 		if (done) {
 			this.openDialog(special.speaker, special.doneLines);
 			return;
@@ -1672,14 +1853,35 @@ export class ReliquaryGame {
 			if (!this.startEncounter(special.encounterId)) this.openDialog(special.speaker, [special.gateLine]);
 		}, null, special.commitLabel);
 	}
+	restAtLodge(): void {
+		if (this.mapId !== "home" || this.mode !== "world" || this.dialog || this.battle) return;
+		let caredFor = 0;
+		for (const beast of this.party) {
+			const stats = currentStats(beast);
+			if (beast.hp < stats.hp || beast.mp < stats.mp || beast.status) {
+				awardBond(beast, 1);
+				caredFor += 1;
+			}
+			healFull(beast);
+		}
+		this.worldMinutes = restUntil(this.worldMinutes, "dawn");
+		this.menu = null;
+		const saved = this.persist();
+		sfxPlay.heal();
+		const care = caredFor ? ` ${caredFor} companions were tended and grew closer to you.` : "";
+		this.openDialog("Rowan's Cottage", [`You rest until dawn.${care}${saved ? "" : " Save again to keep the changes."}`]);
+	}
 	private talk(id: string, name: string, npc?: DialogSpeaker): void {
 		const dialog = NPC_DIALOGS[id];
 		if (!dialog) return;
 		if (dialog.kind === "action") {
 			if (dialog.action === "inn") {
-				this.openDialog(name, ["Fifteen crowns for a clean bed and a whole lantern."], () => this.offerInn(name, npc), npc, "Rest for 15 crowns");
+				const until = isNight(this.worldMinutes) ? "dawn" : "dusk";
+				const rumor = until === "dusk" ? "If you stay till dusk, find Tallow by the old watch lamp on the east verge." : "Tallow is on watch by the lamp on the east verge.";
+				this.openDialog(name, [`Fifteen crowns for a clean bed and a whole lantern. Rest until ${until}. ${rumor}`], () => this.offerInn(until, name, npc), npc, "Rest for 15 crowns");
 			} else if (dialog.action === "shop") {
 				this.mode = "shop";
+				this.merchantId = `${this.mapId}:${npc?.npcId ?? id}`;
 				this.shopMode = "buy";
 				this.shopIndex = 0;
 				sfxPlay.menu();
@@ -1702,16 +1904,17 @@ export class ReliquaryGame {
 		const pages = dialog.pages({ flags: this.flags, strongestLevel: this.party.reduce((max, beast) => Math.max(max, beast.level), 0) });
 		if (pages.length) this.openDialog(name, pages, undefined, npc);
 	}
-	private offerInn(name = "Innmother Cald", npc?: DialogSpeaker): void {
+	private offerInn(until: "dawn" | "dusk", name = "Innmother Cald", npc?: DialogSpeaker): void {
 		if (this.gold < 15) {
 			this.openDialog(name, ["Crowns first, kindness second. Come back when the purse is less embarrassed."], undefined, npc);
 			return;
 		}
 		this.gold -= 15;
+		this.worldMinutes = restUntil(this.worldMinutes, until);
 		this.party.forEach(healFull);
 		this.persist();
 		sfxPlay.heal();
-		this.openDialog(name, ["Sleep. The road will still be there. Unfortunately."], undefined, npc);
+		this.openDialog(name, [`Sleep comes easily. You wake at ${worldClockLabel(this.worldMinutes)} with your companions rested.`], undefined, npc);
 	}
 	private chooseStarter(id: string): void {
 		const sp = SPECIES[id];
@@ -1750,7 +1953,7 @@ export class ReliquaryGame {
 		this.flags.starter = true;
 		this.flags[starterPactFlag(id)] = true;
 		this.give("common_sigil", STARTER_PACT_REWARD.sigils);
-		this.gold += STARTER_PACT_REWARD.crowns;
+		this.gold = Math.min(Number.MAX_SAFE_INTEGER, this.gold + STARTER_PACT_REWARD.crowns);
 		sfxPlay.catch();
 		this.flags[nameOfferFlag("starter", beast.uid)] = true;
 		this.showNamePrompt(beast, "starter");
@@ -1769,8 +1972,8 @@ export class ReliquaryGame {
 			const kind = this.flags[nameOfferFlag("starter", beast.uid)] && this.flags[starterPactFlag(beast.speciesId)]
 				? "starter" : this.flags[nameOfferFlag("tame", beast.uid)] ? "tame" : null;
 			if (!kind) continue;
-			if (!recoverDraft && this.saveWriteAllowed) writeNameDraft(beast.uid, null);
-			this.showNamePrompt(beast, kind, recoverDraft ? readNameDraft(beast.uid, this.readOnlySaveSource) : undefined);
+			if (!recoverDraft && this.saveWriteAllowed) writeNameDraft(beast.uid, null, this.slotStorage);
+			this.showNamePrompt(beast, kind, recoverDraft ? readNameDraft(beast.uid, this.saveSource) : undefined);
 			break;
 		}
 	}
@@ -1782,8 +1985,10 @@ export class ReliquaryGame {
 			this.showNamePrompt(beast, "tame");
 		}, undefined, "Give a name", undefined, () => this.settleNameOffer("tame", uid));
 	}
-	private give(id: string, n: number): void {
-		this.inventory[id] = (this.inventory[id] ?? 0) + n;
+	private give(id: string, n: number): number {
+		const previous = this.inventory[id] ?? 0;
+		this.inventory[id] = Math.min(Number.MAX_SAFE_INTEGER, previous + n);
+		return this.inventory[id] - previous;
 	}
 	openDialog(speaker: string, pages: string[], onDone?: () => void, npc?: DialogSpeaker | null, doneLabel?: string, speciesId?: string, onCancel?: () => void): void {
 		this.dialogRevision += 1;
@@ -1819,12 +2024,16 @@ export class ReliquaryGame {
 		const keys = battleAssetKeys(this.map(), bg, [...opponents.map(({ speciesId }) => speciesId), ...this.party.map(({ speciesId }) => speciesId)]);
 		return this.enterWhenReady(keys, "encounter", enter);
 	}
-	private startWildFrom(speciesId: string, level: number): void {
-		this.prepareBattle(this.map().battleBg, [{ speciesId, level }], () => this.beginWild(speciesId, level));
+	private startWildFrom(speciesId: string, level: number, random = this.random): void {
+		this.prepareBattle(this.map().battleBg, [{ speciesId, level }], () => this.beginWild(speciesId, level, random));
 	}
-	private beginWild(speciesId: string, level: number): void {
+	private beginWild(speciesId: string, level: number, random = this.random): void {
 		this.resetWorldCameraRelief();
-		const foe = makeBeast(speciesId, level, { random: this.random });
+		const foe = makeBeast(speciesId, level, { random });
+		const paletteSeed = this.journeySeed === null ?
+			`${this.mapId}:${this.tx}:${this.ty}:${this.chronicle.totals.sightings}` :
+			`${this.journeySeed}:${this.encounterSteps}`;
+		foe.palette = paletteForEncounter(paletteSeed, speciesId);
 		this.recordSeenBeast(foe, this.map().name);
 		this.encounterLock = true;
 		this.persistBattleCheckpoint();
@@ -1866,18 +2075,16 @@ export class ReliquaryGame {
 		const def = FIXED_ENCOUNTERS[id];
 		if (!def || def.mapId !== this.mapId) return false;
 		if (def.requiredFlags.some((flag) => !this.flags[flag])) return false;
-		if (this.flags[def.onceFlag]) return false;
+		if (!def.repeatable && this.flags[def.onceFlag]) return false;
 		return this.prepareBattle(this.map().battleBg, def.foes, () => this.beginFixed(id, def));
 	}
 	private beginFixed(id: string, def: (typeof FIXED_ENCOUNTERS)[string]): void {
 		const foes = def.foes.map((f) => makeBeast(f.speciesId, f.level, { random: this.random }));
-		foes.forEach((f) => {
-			this.recordSeenBeast(f);
-		});
+		foes.forEach((f, index) => this.recordSeenBeast(f, undefined, index === 0));
 		this.persistBattleCheckpoint();
 		sfxPlay.encounter();
 		const trainer =
-			id === "goblin_scout" ? "Goblin Scout" : id === "goblin_king" ? "Goblin King" : undefined;
+			id === "goblin_scout" ? "Goblin Scout" : id === "goblin_king" ? "Goblin King" : id === CROWNPOOL_REMATCH.id ? "Echo of the Pool" : undefined;
 		const leadIdx = this.firstAble();
 		this.battle = {
 			kind: "fixed",
@@ -1914,9 +2121,7 @@ export class ReliquaryGame {
 	}
 	private beginWarden(team: { speciesId: string; level: number }[]): void {
 		const foes = team.map(({ speciesId, level }) => makeBeast(speciesId, level, { random: this.random }));
-		foes.forEach((f) => {
-			this.recordSeenBeast(f);
-		});
+		foes.forEach((f, index) => this.recordSeenBeast(f, undefined, index === 0));
 		this.persistBattleCheckpoint();
 		sfxPlay.encounter();
 		const leadIdx = this.firstAble();
@@ -1971,6 +2176,14 @@ export class ReliquaryGame {
 	private addCombatEvent(event: CombatEvent): void {
 		if (!this.battle) return;
 		(this.battle.events ??= []).push(event);
+		if (event.kind === "damage" && event.target.side === "foe" && event.amount > 0) {
+			this.recordChronicle({ type: "damage", committed: true, amount: event.amount });
+		} else if (event.kind === "healing" && event.target.side === "player" && event.amount > 0) {
+			this.recordChronicle({ type: "healing", committed: true, amount: event.amount });
+		} else if (event.kind === "status" && event.target.side === "player" && event.changed !== "expired" &&
+			event.status !== "ward" && event.status !== "bless") {
+			this.recordChronicle({ type: "statusTaken", committed: true, statusId: event.status });
+		}
 		const message = combatEventMessage(event);
 		if (message) this.logBattle(message);
 		if (this.battleSpeed === "instant") return;
@@ -1984,6 +2197,20 @@ export class ReliquaryGame {
 				value: event.kind === "healing" ? `+${event.amount}` : `−${event.amount}`,
 			});
 		}
+	}
+	battleSkillIds(): string[] {
+		const b = this.battle;
+		const skills = b ? this.party[b.playerIndex]?.skills ?? [] : [];
+		return b?.kind === "wild" && b.canBind && this.flags.hollowmereLanternFound && !skills.includes("restrain")
+			? [...skills, "restrain"]
+			: skills;
+	}
+	battleSkillAccuracy(id: string): number | null {
+		const active = this.battle ? this.party[this.battle.playerIndex] : null;
+		const skill = SKILLS[id];
+		if (!active || !skill) return null;
+		const bonus = bondAccuracyBonus(active.bond) + skillMasteryAccuracyBonus(active.skillUses?.[id]);
+		return skillHitChance(skill, active, bonus);
 	}
 	private battleConfirm(): void {
 		const b = this.battle!;
@@ -2027,7 +2254,7 @@ export class ReliquaryGame {
 		}
 		if (b.phase === "skills") {
 			const me = this.party[b.playerIndex]!;
-			const sid = me.skills[b.menuIndex];
+			const sid = this.battleSkillIds()[b.menuIndex];
 			if (!sid) return;
 			const sk = SKILLS[sid];
 			if (sk && me.mp < sk.mp) {
@@ -2107,12 +2334,16 @@ export class ReliquaryGame {
 		}
 		// Mirror the capture cap: extreme speed gaps can never make fleeing
 		// certain or impossible.
-		const chance = Math.min(.95, Math.max(.05, .4 + (me.spd - foe.spd) / 200));
+		const lineageId = getRootLineageId(b.foes[b.foeIndex]!.speciesId);
+		const baseChance = Math.min(.95, Math.max(.05, .4 + (me.spd - foe.spd) / 200));
+		const chance = Math.min(1, baseChance + getLineageEscapeBonus(this.chronicle, lineageId));
 		if (this.random() < chance) {
 			this.logBattle("You break from the grass.");
 			this.addCombatEvent({ kind: "completed", outcome: "fled" });
+			this.recordChronicle({ type: "escapes", committed: true, lineageId });
 			b.escaped = true;
 			b.phase = "win";
+			this.persist();
 			sfxPlay.confirm();
 		} else {
 			this.logBattle("The beast cuts off the path.");
@@ -2208,9 +2439,20 @@ export class ReliquaryGame {
 		const hpBefore = atk.hp;
 		const previousStatus = def.status;
 		const attackerStatus = atk.status;
-		const events = resolveSkillUse(atk, def, skill, this.random);
-		applySkillEvents(atk, def, skill, events);
+		const accuracyBonus = foeSide ? 0 : bondAccuracyBonus(atk.bond ?? 0) + skillMasteryAccuracyBonus(atk.skillUses?.[skill.id] ?? 0);
+		const damageMultiplier = foeSide ? 1 :
+			getLineageDamageMultiplier(this.chronicle, getRootLineageId(def.speciesId)) * (1 + bondPowerBonus(atk.bond) + skillMasteryPowerBonus(atk.skillUses?.[skill.id]));
+		const events = resolveSkillUse(atk, def, skill, this.random, { accuracyBonus, damageMultiplier });
+		if (!foeSide) {
+			recordSkillUse(atk, skill.id);
+			this.recordChronicle({ type: "skillUse", committed: true, skillId: skill.id });
+			if (events[0]?.kind === "miss") this.recordChronicle({ type: "skillMiss", committed: true });
+		}
 		const event = events[0]!;
+		const incomingAdverseStatus = foeSide && atk !== def && "status" in event &&
+			event.status !== "ward" && event.status !== "bless" ? event.status : null;
+		const statusTurns = incomingAdverseStatus ? getAdverseStatusDuration(this.chronicle, incomingAdverseStatus) : 3;
+		applySkillEvents(atk, def, skill, events, statusTurns);
 		this.addCombatEvent({ kind: "action", actor, action: skill.name });
 		if (event.kind === "miss") this.addCombatEvent({ kind: "miss", actor });
 		else if (event.kind === "heal") this.addCombatEvent({ kind: "healing", target: actor, amount: atk.hp - hpBefore });
@@ -2220,7 +2462,7 @@ export class ReliquaryGame {
 				if (event.critical) this.addCombatEvent({ kind: "critical", actor });
 				if (event.multiplier !== 1) this.addCombatEvent({ kind: "effectiveness", target, multiplier: event.multiplier });
 			}
-			if (event.status) {
+			if (event.status && statusTurns > 0) {
 				const self = event.kind === "status-only" && event.side === "attacker";
 				const previous = self ? attackerStatus : previousStatus;
 				this.addCombatEvent({
@@ -2235,6 +2477,7 @@ export class ReliquaryGame {
 			b.log = [`${outcome}${event.critical ? " Critical hit!" : ""}${modifier}`];
 		}
 
+		if (incomingAdverseStatus && statusTurns === 0) this.logBattle(`${def.nickname} resisted ${skill.name}.`);
 		if (this.battlePreview && this.battleSpeed !== "instant" && logIt && skill.kind !== "heal" && skill.power > 0 &&
 			(event.kind === "damage" || event.kind === "miss")) {
 			this.battlePreview.attack(b, {
@@ -2260,7 +2503,10 @@ export class ReliquaryGame {
 			this.logBattle(`${combatantName(this.battleActor(foe, "foe"))}'s grip fumbles — it cannot find its line.`);
 			return null;
 		}
-		const best = chooseFoeSkill(foe, me);
+		const soak = SKILLS.soak!;
+		const opensWithSoak = this.battle?.encounterId === CROWNPOOL_REMATCH.id &&
+			foe.speciesId === "bogslime" && this.battleTurn === 1 && foe.mp >= soak.mp;
+		const best = opensWithSoak ? soak : chooseFoeSkill(foe, me);
 		if (best.mp) foe.mp = Math.max(0, foe.mp - best.mp);
 		return this.useSkill(foe, best.kind === "heal" || best.kind === "ward" ? foe : me, true, best, true);
 	}
@@ -2273,8 +2519,9 @@ export class ReliquaryGame {
 		if (before !== b.hp) this.addCombatEvent({ kind: "damage", target, amount: before - b.hp });
 		if (!b.status) this.addCombatEvent({ kind: "status", target, status, turns: 0, changed: "expired" });
 	}
-	private recordSeenBeast(beast: Beast, wildMapName?: string): void {
+	private recordSeenBeast(beast: Beast, wildMapName?: string, entersBattle = true): void {
 		this.seen[beast.speciesId] = true;
+		if (entersBattle) this.recordChronicle({ type: "sightings", committed: true, lineageId: getRootLineageId(beast.speciesId) });
 		const sp = SPECIES[beast.speciesId];
 		if (sp) {
 			const sizeCm = describeMorphology(beast, sp).sizeCm;
@@ -2284,7 +2531,13 @@ export class ReliquaryGame {
 			this.habitats = recordSpeciesHabitat(this.habitats, beast.speciesId, wildMapName);
 		}
 	}
-	private recordBoundBeast(beast: Beast): void {
+	private recordBoundBeast(beast: Beast, evolved = false): void {
+		if (!evolved) {
+			const lineageId = getRootLineageId(beast.speciesId);
+			this.recordChronicle({ type: "captures", committed: true, lineageId });
+			this.recordChronicle({ type: "knowledge", committed: true, lineageId });
+		}
+		this.refreshLineageStats(beast);
 		this.caught[beast.speciesId] = true;
 		this.seen[beast.speciesId] = true;
 		const sp = SPECIES[beast.speciesId];
@@ -2302,7 +2555,7 @@ export class ReliquaryGame {
 			if (boundCount >= r.count && !this.milestones[r.key]) {
 				this.milestones[r.key] = true;
 				this.give(r.item, r.qty);
-				this.gold += r.gold;
+				this.gold = Math.min(Number.MAX_SAFE_INTEGER, this.gold + r.gold);
 				this.toastMsg(r.label);
 			}
 		}
@@ -2339,7 +2592,9 @@ export class ReliquaryGame {
 		}
 		const unlockedReliquary = !this.caught[step.toSpeciesId];
 		this.evolutionPresentation = { phase: "applied", notice: { ...growth, unlockedReliquary } };
-		this.recordBoundBeast(beast);
+		beast.evolutionHistory = [...(beast.evolutionHistory ?? []), growth.fromSpeciesId];
+		this.recordBoundBeast(beast, true);
+		this.recordChronicle({ type: "evolve", committed: true, lineageId: getRootLineageId(beast.speciesId) });
 		this.retryProgressionSave();
 		sfxPlay.evolve();
 	}
@@ -2371,6 +2626,7 @@ export class ReliquaryGame {
 		for (const [uid, amount] of this.battleExp) {
 			const beast = this.creatureByUid(uid);
 			if (!beast) continue;
+			if (b.participants?.includes(uid)) awardBond(beast, outcome === "bound" ? 2 : 3);
 			const reward = awardExperience(beast, amount);
 			experience.push(reward);
 			this.addCombatEvent({ kind: "experience", award: reward });
@@ -2392,11 +2648,13 @@ export class ReliquaryGame {
 		const foe = b.foes[b.foeIndex]!;
 		this.addCombatEvent({ kind: "defeat", actor: this.battleActor(foe, "foe") });
 		this.records = recordSpeciesDefeat(this.records, foe.speciesId);
+		this.recordChronicle({ type: "defeats", committed: true, lineageId: getRootLineageId(foe.speciesId) });
 		sfxPlay.faint();
 		this.distributeBattleExp(foe, 1);
 		const next = b.foes.findIndex((f, i) => i > b.foeIndex && f.hp > 0);
 		if (next >= 0) {
 			b.foeIndex = next;
+			this.recordSeenBeast(b.foes[next]!);
 			this.addCombatEvent({ kind: "switch", actor: this.battleActor(b.foes[next]!, "foe") });
 			b.animCue = null;
 			b.animElapsedMs = 0;
@@ -2407,22 +2665,32 @@ export class ReliquaryGame {
 		const gold = b.kind === "fixed" && b.encounterId
 			? FIXED_ENCOUNTERS[b.encounterId]?.rewards.gold ?? 0
 			: 8 + foe.level * 3 + (b.kind === "trial" ? 80 : 0);
-		this.gold += gold;
+		const goldBefore = this.gold;
+		this.gold = Math.min(Number.MAX_SAFE_INTEGER, this.gold + gold);
 		b.phase = "win";
 		let items: Record<string, number> = {};
 		if (b.kind === "trial") {
 			this.flags.trial = true;
 			this.flags.ending = true;
+			this.recordChronicle({ type: "questComplete", committed: true });
 			items = { thorn_sigil: 3, greater_tonic: 2 };
 		} else if (b.kind === "fixed" && b.encounterId) {
 			const def = FIXED_ENCOUNTERS[b.encounterId];
-			if (def && !this.flags[def.onceFlag]) {
-				this.flags[def.onceFlag] = true;
+			if (def) {
 				items = { ...def.rewards.items };
+				if (!this.flags[def.onceFlag]) {
+					this.flags[def.onceFlag] = true;
+					this.recordChronicle({ type: "questComplete", committed: true });
+					for (const [id, count] of Object.entries(def.firstWinItems ?? {})) items[id] = (items[id] ?? 0) + count;
+				}
 			}
 		}
-		for (const [id, count] of Object.entries(items)) this.give(id, count);
-		this.settleBattleReward("victory", foe, gold, items);
+		const grantedItems: Record<string, number> = {};
+		for (const [id, count] of Object.entries(items)) {
+			const granted = this.give(id, count);
+			if (granted > 0) grantedItems[id] = granted;
+		}
+		this.settleBattleReward("victory", foe, this.gold - goldBefore, grantedItems);
 		this.emit();
 	}
 	private distributeBattleExp(foe: Beast, shareMultiplier: number): void {
@@ -2438,7 +2706,14 @@ export class ReliquaryGame {
 			const beast = this.party[i]!;
 			if (beast.hp <= 0) continue;
 			const isActive = i === b.playerIndex;
-			if (!isActive && !participants.has(beast.uid)) continue;
+			const participated = participants.has(beast.uid);
+			if (!isActive && !participated) {
+				if (this.flags.party_exp_share && this.canSharePartyExperience()) {
+					const reserveXp = Math.max(1, Math.floor(baseXp / 3));
+					this.battleExp.set(beast.uid, (this.battleExp.get(beast.uid) ?? 0) + reserveXp);
+				}
+				continue;
+			}
 			recipients.push({ beast, weight: isActive ? 1.5 : 1 });
 		}
 		if (!recipients.length) return;
@@ -2476,8 +2751,12 @@ export class ReliquaryGame {
 		const foe = b?.foes[b.foeIndex];
 		const bonus = ITEMS[stone]?.stone;
 		return b?.canBind && foe && bonus && (this.inventory[stone] ?? 0) > 0
-			? captureChance(foe, SPECIES[foe.speciesId]!.catchRate, bonus)
+			? this.captureChanceFor(foe, bonus)
 			: null;
+	}
+	private captureChanceFor(foe: Beast, stoneBonus: number): number {
+		const knowledge = getLineageCaptureBonus(this.chronicle, getRootLineageId(foe.speciesId));
+		return captureChance(foe, SPECIES[foe.speciesId]!.catchRate, stoneBonus, knowledge);
 	}
 	private tryCatch(stone: string): void {
 		const b = this.battle!;
@@ -2490,17 +2769,17 @@ export class ReliquaryGame {
 		}
 		if ((this.inventory[stone] ?? 0) <= 0) return;
 		this.inventory[stone] -= 1;
-		const foe = b.foes[0];
-		const sp = SPECIES[foe.speciesId];
-		const stoneB = ITEMS[stone]?.stone ?? 1;
-		const chance = captureChance(foe, sp.catchRate, stoneB);
+		const foe = b.foes[b.foeIndex]!;
+		const chance = this.captureChanceFor(foe, ITEMS[stone]?.stone ?? 1);
 		sfxPlay.catch();
 		b.catchStone = stone;
 		b.phase = "catch";
 		b.shake = 0;
 		this.emit();
 		const shakes = chance > .7 ? 3 : chance > .4 ? 2 : 1;
-		const succeed = captureSucceeds(foe, sp.catchRate, stoneB, this.random);
+		const succeed = this.random() < chance;
+		this.recordChronicle({ type: "itemUse", committed: true, itemId: stone });
+		if (!succeed) this.recordChronicle({ type: "bindingFailure", committed: true, lineageId: getRootLineageId(foe.speciesId) });
 		const target = this.battleActor(foe, "foe");
 		this.addCombatEvent({ kind: "bind-attempt", target, sigil: ITEMS[stone]!.name });
 		if (succeed) {
@@ -2510,10 +2789,10 @@ export class ReliquaryGame {
 			const stored = storeCapturedBeast(this.party, this.box, foe);
 			this.party = stored.party;
 			this.box = stored.box;
-			healFull(foe);
 			this.pendingCaptureNameUid = foe.uid;
 			this.flags[nameOfferFlag("tame", foe.uid)] = true;
 			this.recordBoundBeast(foe);
+			healFull(foe);
 			const items = Object.fromEntries(Object.entries(this.inventory)
 				.map(([id, count]) => [id, count - (inventoryBefore[id] ?? 0)] as const)
 				.filter(([, count]) => count > 0));
@@ -2574,6 +2853,7 @@ export class ReliquaryGame {
 			else this.toastMsg("That item would have no effect.");
 			return;
 		}
+		this.recordChronicle({ type: "itemUse", committed: true, itemId: id });
 		if (def.kind === "field") {
 			this.inventory[id] -= 1;
 			this.quietBell = def.power ?? 80;
@@ -2643,6 +2923,7 @@ export class ReliquaryGame {
 
 	private whiteOut(): void {
 		this.pendingCaptureNameUid = null;
+		this.recordChronicle({ type: "battleLost", committed: true });
 		this.party.forEach(healFull);
 		this.gold = Math.max(0, Math.floor(this.gold * .85));
 		this.battle = null;
@@ -2659,18 +2940,24 @@ export class ReliquaryGame {
 		this.animWait = sec;
 		this.animFn = fn;
 	}
+	shopQuote(itemId: string, side = this.shopMode) {
+		const item = ITEMS[itemId];
+		if (!item) return null;
+		return quoteTrade(item, side, getMerchantPriceMultiplier(this.chronicle, this.merchantId, itemId, side));
+	}
 	shopConfirm(): void {
 		if (this.shopMode === "buy") {
 			const id = SHOP_STOCK[this.shopIndex];
 			if (!id) return;
 			const it = ITEMS[id]!;
-			const result = purchaseItem(this.gold, this.inventory, it, SHOP_STOCK);
+			const result = purchaseItem(this.gold, this.inventory, it, SHOP_STOCK, this.shopQuote(id, "buy")!);
 			if (!result.ok) {
 				this.toastMsg("Not enough crowns.");
 				sfxPlay.fail();
 			} else {
 				this.gold = result.gold;
 				this.inventory = result.inventory;
+				this.recordChronicle({ type: "purchase", committed: true, merchantId: this.merchantId, itemId: id });
 				sfxPlay.confirm();
 				// Checkpoint policy: a completed purchase is an important
 				// transaction. Persist it now, through the writer authorization,
@@ -2683,10 +2970,11 @@ export class ReliquaryGame {
 			const id = Object.keys(this.inventory).filter((id) => (this.inventory[id] ?? 0) > 0 && ITEMS[id])[this.shopIndex];
 			if (!id) return;
 			const it = ITEMS[id]!;
-			const result = sellItem(this.gold, this.inventory, it);
+			const result = sellItem(this.gold, this.inventory, it, this.shopQuote(id, "sell")!);
 			if (!result.ok) return;
 			this.gold = result.gold;
 			this.inventory = result.inventory;
+			this.recordChronicle({ type: "sale", committed: true, merchantId: this.merchantId, itemId: id });
 			// Keep the selection on a real row after the list shrinks; selling
 			// the last owned item lands the selection back on the first row.
 			const remaining = Object.keys(this.inventory).filter((k) => (this.inventory[k] ?? 0) > 0 && ITEMS[k]).length;
@@ -2734,7 +3022,7 @@ export class ReliquaryGame {
 		sfxPlay.menu();
 		this.emit();
 	}
-	openMenuSection(section: "party" | "storage" | "reliquary" | "items", cardUid?: string | null): void {
+	openMenuSection(section: "party" | "storage" | "reliquary" | "items" | "chronicle" | "lodge", cardUid?: string | null): void {
 		if (this.mode !== "world" || this.battle || this.dialog || this.namePrompt) return;
 		this.menu = section;
 		this.cardAction = cardUid ? { uid: cardUid } : null;
@@ -2754,6 +3042,8 @@ export class ReliquaryGame {
 			else if (c === "Storage") this.menu = "storage";
 			else if (c === "Reliquary") this.menu = "reliquary";
 			else if (c === "Pack") this.menu = "items";
+			else if (c === "Chronicle") this.menu = "chronicle";
+			else if (c === "Settings") this.menu = "settings";
 			else if (c === "Save") {
 				if (this.persist()) {
 					sfxPlay.save();
@@ -3118,6 +3408,7 @@ export class ReliquaryGame {
 		const visibleBottom = Math.min(mh * TILE, renderCamY + this.ch());
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
+		const nightAlpha = m.id === "elderhall" ? nightWashAlpha(this.worldMinutes) : 0;
 		const list: { y: number; priority: number; id: string; draw: () => void }[] = [];
 		const playerFoot = resolvePlayerDrawFootprint(this.px, this.py, TILE);
 		const playerFrame = this.moving ? this.walkFrame : 0;
@@ -3125,6 +3416,19 @@ export class ReliquaryGame {
 		// Completed props (opened chests, defeated bosses) share one predicate
 		// with collision and interaction: they must not keep looking actionable.
 		for (const o of visibleObjects(m.objects, this.flags)) {
+			if (o.id === HOLLOWMERE_LANTERN_OBJECT_ID) {
+				const x = (o.x + 0.5) * TILE;
+				const y = (o.y + o.h) * TILE;
+				if (x + TILE < renderCamX || x - TILE > renderCamX + this.cw() ||
+					y <= visibleTop || y - 3 * TILE >= visibleBottom) continue;
+				list.push({
+					y,
+					priority: 0,
+					id: o.id,
+					draw: () => drawHollowmereLantern(ctx, x - renderCamX, y - renderCamY, TILE, this.worldMinutes),
+				});
+				continue;
+			}
 			const candidateObject = elderhallCandidateObject(m.id, o, elderhallCandidate);
 			const art = candidateObject !== o && this.images[`prop_${candidateObject.sprite}`] ? candidateObject : o;
 			const visual = resolveWorldPropLayout(art, TILE);
@@ -3195,6 +3499,7 @@ export class ReliquaryGame {
 				if (img) {
 					paintWorldActorShadow(ctx, dx, dy + dh - 4, dw);
 					ctx.drawImage(img, dx, dy, dw, dh);
+					if (n.id === "tallow") drawTallowHandLantern(ctx, dx, dy, dw, dh, this.worldMinutes);
 				}
 			}
 		});
@@ -3247,7 +3552,24 @@ export class ReliquaryGame {
 			});
 		}
 		list.sort(compareWorldDepth);
-		for (const s of list) s.draw();
+		const villageLights: (() => void)[] = [];
+		for (const sprite of list) {
+			if (sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID) continue;
+			sprite.draw();
+			const building = nightAlpha > 0 && m.objects.find((object) => object.id === sprite.id && object.id.startsWith("h_"));
+			if (building) {
+				const art = elderhallCandidateObject(m.id, building, elderhallCandidate);
+				const layout = resolveWorldPropLayout(this.images[`prop_${art.sprite}`] ? art : building, TILE);
+				villageLights.push(() => drawHollowmereBuildingLights(ctx, building.id, layout.x - renderCamX,
+					layout.y - renderCamY, layout.width, layout.height, this.worldMinutes));
+			}
+		}
+		if (nightAlpha > 0) {
+			paintHollowmereNightWash(ctx, this.cw(), this.ch(), nightAlpha);
+			for (const light of villageLights) light();
+			drawHollowmereNightMotes(ctx, renderCamX, renderCamY, TILE, this.worldMinutes);
+		}
+		list.find((sprite) => sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID)?.draw();
 	}
 	setBattleStatusBottomRatio(ratio: number | null): void {
 		this.battleStatusBottomRatio = ratio;
@@ -3307,6 +3629,7 @@ export class ReliquaryGame {
 			if (img || paint) {
 				ctx.save();
 				if (!foeFainting) ctx.globalAlpha *= foeOpacity;
+				if (foe.palette === "moonlit") ctx.filter = "hue-rotate(95deg) saturate(1.35) brightness(1.15)";
 				drawBattleFoeSprite(
 					ctx,
 					img,
@@ -3329,6 +3652,7 @@ export class ReliquaryGame {
 			if (img || paint) {
 				ctx.save();
 				if (!playerFainting) ctx.globalAlpha *= playerOpacity;
+				if (me.palette === "moonlit") ctx.filter = "hue-rotate(95deg) saturate(1.35) brightness(1.15)";
 				drawBattlePlayerSprite(
 					ctx,
 					img,

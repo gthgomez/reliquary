@@ -1,5 +1,5 @@
 import type { Encounter, MapDef, MapObj, MapNpc } from "../types.ts";
-import { hollowmereLanternDiscovery, isNight } from "./world-time.ts";
+import { elderhallNightEncounters, hollowmereLanternDiscovery, isNight } from "./world-time.ts";
 
 /** Content overlays keep the approved Elderhall map geometry and collision digest intact. */
 export const HOLLOWMERE_LANTERN_ID = "hollowmere_lantern";
@@ -75,10 +75,7 @@ export function elderhallNightEncounterAt(
     return null;
   return {
     rate: 0.12,
-    encounters: [
-      { species: "mothwisp", min: 3, max: 5, w: 8 },
-      { species: "hollowowl", min: 4, max: 6, w: 1 },
-    ],
+    encounters: elderhallNightEncounters(worldMinutes).map(({ weight, ...entry }) => ({ ...entry, w: weight })),
   };
 }
 

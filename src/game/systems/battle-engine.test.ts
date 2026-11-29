@@ -91,3 +91,29 @@ test("shared battle AI chooses low-HP heal, STAB type advantage, or basic strike
   river.mp = 0;
   assert.equal(chooseFoeSkill(river, ember).id, basicStrike(river).id);
 });
+
+test("Restrain keeps 1 HP even when mastery would otherwise knock out its target", () => {
+  const attacker = makeBeast("gutterrat", 40, { random: () => 0.5 });
+  const defender = makeBeast("mothwisp", 4, { random: () => 0.5 });
+  const technique = SKILLS.restrain!;
+  const resolved = resolveSkillUse(attacker, defender, technique, () => 0.5, { damageMultiplier: 1000 });
+  applySkillEvents(attacker, defender, technique, resolved);
+  assert.equal(defender.hp, 1);
+  applySkillEvents(attacker, defender, technique, resolveSkillUse(attacker, defender, technique, () => 0.5));
+  assert.equal(defender.hp, 1);
+});
+
+test("status-only techniques respect their advertised odds and learned duration", () => {
+  const attacker = makeBeast("mothwisp", 6, { random: () => 0.5 });
+  const defender = makeBeast("gutterrat", 6, { random: () => 0.5 });
+  const technique = SKILLS.howl!;
+  const miss = resolveSkillUse(attacker, defender, technique, () => 0.6);
+  applySkillEvents(attacker, defender, technique, miss);
+  assert.equal(defender.status, null);
+  const hit = resolveSkillUse(attacker, defender, technique, () => 0.2);
+  applySkillEvents(attacker, defender, technique, hit, 0);
+  assert.equal(defender.status, null);
+  applySkillEvents(attacker, defender, technique, hit, 1);
+  assert.equal(defender.status, "daze");
+  assert.equal(defender.statusTurns, 1);
+});

@@ -11,6 +11,10 @@ const release = JSON.parse(readFileSync(join(root, "scripts/elderhall-release.js
 const worldRevision = selectElderhallWorld(release, process.env);
 const candidateBuild = worldRevision === 5;
 const sourcePack = join(root, "assets/elderhall-candidate");
+const localCandidate = process.argv.includes("--candidate");
+if (localCandidate && (process.env.VERCEL_ENV || process.env.CI || process.env.VITE_RELIQUARY_BROWSER_TEST === "1")) {
+  throw new Error("Local candidate packaging requires a local, probe-free build.");
+}
 if (process.env.VERCEL_ENV === "production" && process.env.VITE_RELIQUARY_BROWSER_TEST === "1") {
   throw new Error("Production cannot enable browser-test controls");
 }
@@ -95,7 +99,8 @@ if (!existsSync(indexShell)) {
 assertElderhallArtifact(staticDir, worldRevision, sourcePack);
 if (release.revision === 5 && process.env.VITE_RELIQUARY_BROWSER_TEST !== "1") {
   const actual = elderhallArtifactDigest(staticDir);
-  if (actual !== release.approval.artifactSha256) {
+  if (localCandidate) console.log(`[build:web] local candidate artifact sha256 ${actual}`);
+  else if (actual !== release.approval.artifactSha256) {
     throw new Error(`Elderhall runtime artifact differs from the accepted build (${actual})`);
   }
 }

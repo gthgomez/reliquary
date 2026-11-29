@@ -50,11 +50,20 @@ export function skillMasteryAccuracyBonus(uses: number | undefined): number {
   return 8;
 }
 
+/** Technique power continues to grow beyond the early proficiency milestones. */
+export function skillMasteryPowerBonus(uses: number | undefined): number {
+  return Math.floor(boundedCount(uses, Number.MAX_SAFE_INTEGER) / 50) * .01;
+}
+
 /** Bond grants a small, ongoing accuracy benefit at visible relationship ranks. */
 export function bondAccuracyBonus(bond: number | undefined): number {
   const normalized = boundedCount(bond, Number.MAX_SAFE_INTEGER);
   if (normalized < 25) return 0;
   return Math.min(8, 1 + Math.floor((normalized - 25) / 50));
+}
+
+export function bondPowerBonus(bond: number | undefined): number {
+  return Math.floor(boundedCount(bond, Number.MAX_SAFE_INTEGER) / 100) * .01;
 }
 
 /** FNV-1a 32-bit hash, intentionally isolated from any mutable gameplay RNG stream. */

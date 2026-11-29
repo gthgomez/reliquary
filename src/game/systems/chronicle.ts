@@ -1,4 +1,5 @@
 import { SPECIES } from "../content.ts";
+import type { StatusId } from "../types.ts";
 import { analyzeEvolutionGraph } from "./species-progression.ts";
 
 export interface LineageChronicle {
@@ -8,7 +9,6 @@ export interface LineageChronicle {
   sightings: number;
   knowledge: number;
 }
-type ChronicleCounter = keyof LineageChronicle;
 
 export interface ChronicleState {
   version: 1;
@@ -31,6 +31,7 @@ export type ChronicleEvent = ({
   itemId?: string;
   skillId?: string;
   npcId?: string;
+  statusId?: string;
 } | {
   type: "purchase" | "sale";
   merchantId: string;
@@ -48,6 +49,23 @@ export interface ChronicleLegacyHistory {
 
 const EMPTY_COUNTS = (): LineageChronicle => ({ defeats: 0, captures: 0, escapes: 0, sightings: 0, knowledge: 0 });
 const GRAPH = analyzeEvolutionGraph(SPECIES).entries;
+const COUNTERS = ["defeats", "captures", "escapes", "sightings", "knowledge"] as const;
+
+const DAMAGE_MILESTONES = [
+  { at: 10, bonus: .01, title: (family: string) => `${family} Scout` },
+  { at: 30, bonus: .02, title: (family: string) => `${family} Tracker` },
+  { at: 50, bonus: .03, title: (family: string) => `${family} Hunter` },
+  { at: 100, bonus: .04, title: (family: string) => `${family} Stalker` },
+  { at: 250, bonus: .05, title: (family: string) => `${family} Slayer` },
+  { at: 500, bonus: .07, title: (family: string) => `${family} Bane` },
+  { at: 1_000, bonus: .10, title: (family: string) => `Scourge of ${family}` },
+  { at: 10_000, bonus: .20, title: (family: string) => `Watch of the ${family}` },
+  { at: 100_000, bonus: 1, title: (family: string) => `Living Legend of ${family}` },
+] as const;
+
+const MAX_COUNT = Number.MAX_SAFE_INTEGER;
+const addCount = (current: number, amount: number) => Math.min(MAX_COUNT, current + amount);
+const isRoot = (id: string) => Object.hasOwn(SPECIES, id) && getRootLineageId(id) === id;
 
 export function createChronicleState(): ChronicleState {
   return { version: 1, lineages: {}, totals: EMPTY_COUNTS(), counters: {}, merchants: {}, merchantItems: {}, displayTitle: "Wanderer" };
@@ -58,114 +76,101 @@ export function getRootLineageId(speciesId: string, entries = GRAPH): string {
 }
 
 function count(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
-}
-
-function normalizeCounts(raw: unknown): LineageChronicle {
-  const input = raw && typeof raw === "object" ? raw as Partial<LineageChronicle> : {};
-  return {
-    defeats: count(input.defeats), captures: count(input.captures), escapes: count(input.escapes),
-    sightings: count(input.sightings), knowledge: count(input.knowledge),
-  };
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.min(MAX_COUNT, Math.floor(value)) : 0;
 }
 
 /** Upgrade persisted data and fold old species keyed history into root lineages. */
 export function migrateChronicleState(raw: unknown, legacy: ChronicleLegacyHistory = {}): ChronicleState {
+  if (isChronicleState(raw)) return raw;
   const state = createChronicleState();
-  const input = raw && typeof raw === "object" ? raw as Partial<ChronicleState> : {};
-  if (input.lineages && typeof input.lineages === "object") {
-    for (const [id, values] of Object.entries(input.lineages)) {
-      if (!id) continue;
-      const rootId = getRootLineageId(id);
-      const target = state.lineages[rootId] ?? (state.lineages[rootId] = EMPTY_COUNTS());
-      const source = normalizeCounts(values);
-      for (const key of Object.keys(target) as ChronicleCounter[]) target[key] += source[key];
-    }
-  }
-  for (const field of ["counters", "merchants", "merchantItems"] as const) {
-    const values = input[field];
-    if (values && typeof values === "object") {
-      for (const [key, value] of Object.entries(values)) state[field][key] = count(value);
-    }
-  }
-  if (typeof input.displayTitle === "string") state.displayTitle = input.displayTitle;
-  // Older saves tracked discoveries, but not encounter quantities. Preserve one
-  // sighting/capture per known species and never invent battle defeats.
-  for (const [speciesId, seen] of Object.entries(legacy.seen ?? {})) if (seen) state.lineages[getRootLineageId(speciesId)] ??= EMPTY_COUNTS();
-  for (const [speciesId, caught] of Object.entries(legacy.caught ?? {})) {
-    if (!caught) continue;
-    state.lineages[getRootLineageId(speciesId)] ??= EMPTY_COUNTS();
-  }
-  for (const [speciesId, record] of Object.entries(legacy.records ?? {})) {
-    const target = state.lineages[getRootLineageId(speciesId)] ?? (state.lineages[getRootLineageId(speciesId)] = EMPTY_COUNTS());
-    const defeated = count(record.defeatedCount);
-    const bound = count(record.boundCount);
-    target.defeats = Math.min(Number.MAX_SAFE_INTEGER, target.defeats + defeated);
-    target.captures = Math.min(Number.MAX_SAFE_INTEGER, target.captures + bound);
-    if (defeated === 0 && legacy.seen?.[speciesId]) target.sightings = Math.max(1, target.sightings);
-    if (bound === 0 && legacy.caught?.[speciesId]) target.captures = Math.max(1, target.captures);
-  }
-  for (const [speciesId, seen] of Object.entries(legacy.seen ?? {})) if (seen && count(legacy.records?.[speciesId]?.defeatedCount) === 0) {
-    const target = state.lineages[getRootLineageId(speciesId)]!;
-    target.sightings = Math.max(1, target.sightings);
-  }
-  for (const [speciesId, caught] of Object.entries(legacy.caught ?? {})) if (caught && count(legacy.records?.[speciesId]?.boundCount) === 0) {
-    state.lineages[getRootLineageId(speciesId)]!.captures = Math.max(1, state.lineages[getRootLineageId(speciesId)]!.captures);
+  const speciesIds = new Set([
+    ...Object.keys(legacy.seen ?? {}), ...Object.keys(legacy.caught ?? {}), ...Object.keys(legacy.records ?? {}),
+  ]);
+  for (const speciesId of speciesIds) {
+    if (!Object.hasOwn(SPECIES, speciesId)) continue;
+    const root = getRootLineageId(speciesId);
+    const record = legacy.records?.[speciesId];
+    const target = state.lineages[root] ?? (state.lineages[root] = EMPTY_COUNTS());
+    target.defeats = addCount(target.defeats, count(record?.defeatedCount));
+    target.captures = addCount(target.captures, record?.boundCount === undefined ? Number(Boolean(legacy.caught?.[speciesId])) : count(record.boundCount));
+    target.sightings = addCount(target.sightings, Number(Boolean(legacy.seen?.[speciesId])));
   }
   for (const record of Object.values(state.lineages)) {
-    for (const key of Object.keys(state.totals) as ChronicleCounter[]) state.totals[key] += record[key];
+    for (const key of COUNTERS) state.totals[key] = addCount(state.totals[key], record[key]);
   }
   return state;
 }
 
 export function reduceChronicle(state: ChronicleState, event: ChronicleEvent): ChronicleState {
-  if (!event.committed) return state;
-  const amount = Math.min(Number.MAX_SAFE_INTEGER, count(event.amount ?? 1));
-  if (amount === 0) return state;
-  const next = migrateChronicleState(state);
-  if (["defeats", "captures", "escapes", "sightings", "knowledge"].includes(event.type) && "lineageId" in event && event.lineageId) {
-    const record = next.lineages[event.lineageId] ?? (next.lineages[event.lineageId] = EMPTY_COUNTS());
-    record[event.type as keyof LineageChronicle] = Math.min(Number.MAX_SAFE_INTEGER, record[event.type as keyof LineageChronicle] + amount);
-    next.totals[event.type as keyof LineageChronicle] = Math.min(Number.MAX_SAFE_INTEGER, next.totals[event.type as keyof LineageChronicle] + amount);
-  } else if (event.type === "purchase" || event.type === "sale") {
-    if (!event.merchantId || !event.itemId) return state;
-    const key = `${event.merchantId}:${event.itemId}:${event.type}`;
-    next.merchantItems[key] = Math.min(Number.MAX_SAFE_INTEGER, (next.merchantItems[key] ?? 0) + amount);
-    next.merchants[event.merchantId] = Math.min(Number.MAX_SAFE_INTEGER, (next.merchants[event.merchantId] ?? 0) + amount);
-  } else {
-    const key = event.type === "bindingFailure" ? `bindingFailure:${"lineageId" in event ? event.lineageId : "unknown"}` :
-      event.type === "itemUse" ? `itemUse:${event.itemId ?? "unknown"}` :
-      event.type === "skillUse" ? `skillUse:${event.skillId ?? "unknown"}` :
-      event.type === "discovery" ? `discovery:${event.locationId ?? "unknown"}:${event.discoveryId ?? "unknown"}` :
-      event.type === "interaction" ? `interaction:${event.locationId ?? "unknown"}:${event.npcId ?? "unknown"}` : event.type;
-    next.counters[key] = Math.min(Number.MAX_SAFE_INTEGER, (next.counters[key] ?? 0) + amount);
+  const amount = count(event.amount ?? 1);
+  if (!event.committed || !amount) return state;
+  switch (event.type) {
+    case "defeats":
+    case "captures":
+    case "escapes":
+    case "sightings":
+    case "knowledge": {
+      if (!isRoot(event.lineageId)) return state;
+      const record = state.lineages[event.lineageId] ?? EMPTY_COUNTS();
+      return {
+        ...state,
+        lineages: { ...state.lineages, [event.lineageId]: { ...record, [event.type]: addCount(record[event.type], amount) } },
+        totals: { ...state.totals, [event.type]: addCount(state.totals[event.type], amount) },
+      };
+    }
+    case "purchase":
+    case "sale": {
+      if (!event.merchantId || !event.itemId) return state;
+      const key = `${event.merchantId}:${event.itemId}:${event.type}`;
+      return {
+        ...state,
+        merchantItems: { ...state.merchantItems, [key]: addCount(state.merchantItems[key] ?? 0, amount) },
+        merchants: { ...state.merchants, [event.merchantId]: addCount(state.merchants[event.merchantId] ?? 0, amount) },
+      };
+    }
+    default: {
+      const key = event.type === "bindingFailure" ? `bindingFailure:${event.lineageId}` :
+        event.type === "itemUse" ? `itemUse:${event.itemId ?? "unknown"}` :
+        event.type === "skillUse" ? `skillUse:${event.skillId ?? "unknown"}` :
+        event.type === "discovery" ? `discovery:${event.locationId ?? "unknown"}:${event.discoveryId ?? "unknown"}` :
+        event.type === "interaction" ? `interaction:${event.locationId ?? "unknown"}:${event.npcId ?? "unknown"}` :
+        event.type === "statusTaken" ? `statusTaken:${event.statusId ?? "unknown"}` : event.type;
+      return { ...state, counters: { ...state.counters, [key]: addCount(state.counters[key] ?? 0, amount) } };
+    }
   }
-  return next;
 }
 
 export function isChronicleState(value: unknown): value is ChronicleState {
   if (!value || typeof value !== "object") return false;
   const state = value as ChronicleState;
   if (state.version !== 1 || !state.lineages || typeof state.lineages !== "object" || !state.totals || !state.counters || !state.merchants || !state.merchantItems || typeof state.displayTitle !== "string") return false;
-  const validCounts = (counts: unknown) => !!counts && typeof counts === "object" && !Array.isArray(counts) && Object.keys(counts).length === 5 &&
-    ["defeats", "captures", "escapes", "sightings", "knowledge"].every((key) => Number.isSafeInteger((counts as Record<string, unknown>)[key]) && (counts as Record<string, number>)[key] >= 0);
-  const validMap = (map: Record<string, number>) => !!map && typeof map === "object" && !Array.isArray(map) && Object.entries(map).every(([key, n]) => !!key && Number.isSafeInteger(n) && n >= 0);
-  return validCounts(state.totals) && Object.values(state.lineages).every(validCounts) && Object.keys(state.lineages).every(Boolean) &&
-    validMap(state.counters) && validMap(state.merchants) && validMap(state.merchantItems) && getAvailableChronicleTitles(state).includes(state.displayTitle);
+  const validCounts = (counts: unknown) => !!counts && typeof counts === "object" && !Array.isArray(counts) &&
+    Object.keys(counts).length === COUNTERS.length && COUNTERS.every((key) => {
+      const n = (counts as Record<string, number>)[key];
+      return Number.isSafeInteger(n) && n >= 0;
+    });
+  const validMap = (map: Record<string, number>) => !!map && typeof map === "object" && !Array.isArray(map) &&
+    Object.entries(map).every(([key, n]) => Boolean(key) && Number.isSafeInteger(n) && n >= 0);
+  if (!validCounts(state.totals) || Array.isArray(state.lineages) ||
+    !Object.entries(state.lineages).every(([id, counters]) => isRoot(id) && validCounts(counters)) ||
+    !validMap(state.counters) || !validMap(state.merchants) || !validMap(state.merchantItems)) return false;
+  const records = Object.values(state.lineages);
+  return COUNTERS.every((key) => records.reduce((sum, record) => addCount(sum, record[key]), 0) === state.totals[key]) &&
+    getAvailableChronicleTitles(state).includes(state.displayTitle);
 }
 
 export function getLineageDamageBonus(state: ChronicleState, lineageId: string): number {
   const defeats = state.lineages[lineageId]?.defeats ?? 0;
-  let bonus = (defeats >= 10 ? 0.01 : 0) + (defeats >= 30 ? 0.03 : 0) + (defeats >= 50 ? 0.06 : 0);
-  for (const [threshold, reward] of [[100, .01], [500, .02], [1_000, .03], [10_000, .04], [100_000, .05]] as const) if (defeats >= threshold) bonus += reward;
-  if (defeats > 100_000) bonus += Math.floor((defeats - 100_000) / 1_000) * .001;
-  return bonus;
+  let early: number = 0;
+  for (const milestone of DAMAGE_MILESTONES) if (defeats >= milestone.at) early = milestone.bonus;
+  return early + Math.max(0, Math.floor((defeats - 100_000) / 1_000)) * .01;
 }
 export function getNextLineageDamageThreshold(state: ChronicleState, lineageId: string): number {
   const n = state.lineages[lineageId]?.defeats ?? 0;
-  const thresholds = [10, 30, 50, 100, 500, 1_000, 10_000, 100_000];
-  return thresholds.find((threshold) => threshold > n) ?? (Math.floor(n / 1_000) + 1) * 1_000;
+  return DAMAGE_MILESTONES.find((milestone) => milestone.at > n)?.at ??
+    Math.min(MAX_COUNT, (Math.floor(n / 1_000) + 1) * 1_000);
 }
+
 export function getLineageDamageMultiplier(state: ChronicleState, lineageId: string): number {
   return 1 + getLineageDamageBonus(state, lineageId);
 }
@@ -176,22 +181,21 @@ export function getMovementBonus(state: ChronicleState): number {
   return Math.floor(steps / 1_000) * .01;
 }
 export function getMovementMultiplier(state: ChronicleState): number { return 1 + getMovementBonus(state); }
-export function getNextMovementThreshold(state: ChronicleState): number { return (Math.floor((state.counters.movement ?? 0) / 1_000) + 1) * 1_000; }
-/** General merchant loyalty based on committed purchases and sales. */
-export function getMerchantLoyaltyBonus(state: ChronicleState): number {
-  const trades = Object.values(state.merchants).reduce((a, b) => a + b, 0);
-  return 0.1 * (trades / (trades + 50));
-}
+export function getNextMovementThreshold(state: ChronicleState): number { return Math.min(MAX_COUNT, (Math.floor((state.counters.movement ?? 0) / 1_000) + 1) * 1_000); }
 export function getLineageCompanionBonus(state: ChronicleState, lineageId: string): number {
   return Math.min(Number.MAX_SAFE_INTEGER, state.lineages[lineageId]?.defeats ?? 0) * 0.001;
 }
+export function getAdverseStatusDuration(state: ChronicleState, status: StatusId): number {
+  const exposures = state.counters[`statusTaken:${status}`] ?? 0;
+  return exposures >= 100 ? 0 : exposures >= 50 ? 1 : exposures >= 25 ? 2 : 3;
+}
 export function getLineageCaptureBonus(state: ChronicleState, lineageId: string): number {
   const knowledge = state.lineages[lineageId]?.knowledge ?? 0;
-  return 0.25 * (knowledge / (knowledge + 100));
+  return knowledge * .001;
 }
 export function getLineageEscapeBonus(state: ChronicleState, lineageId: string): number {
   const escapes = state.lineages[lineageId]?.escapes ?? 0;
-  return 0.1 * (escapes / (escapes + 50));
+  return escapes * .002 + (state.lineages[lineageId]?.sightings ?? 0) * .0005;
 }
 /** Buying discounts stop at 20% while resale rewards increase with earned merchant rank. */
 export function getMerchantPriceMultiplier(state: ChronicleState, merchantId: string, itemId: string, side: "buy" | "sell"): number {
@@ -210,28 +214,29 @@ export function getChronicleAchievements(state: ChronicleState): ChronicleAchiev
   const a = getChronicleAnalytics(state);
   const results: ChronicleAchievement[] = [];
   if (a.defeats >= 100) results.push({ id: "first-century", title: "A Hundred Little Lessons", description: "Defeat 100 creatures in the field." });
-  if (a.defeats >= 100_000) results.push({ id: "last-counter", title: "The Counter Gives Up", description: "Reach 100,000 defeats in a lineage. The record keeps counting." });
+  if (Object.values(state.lineages).some((record) => record.defeats >= 100_000)) results.push({ id: "last-counter", title: "The Counter Gives Up", description: "Reach 100,000 defeats in a lineage. The record keeps counting." });
   if (a.activities.movement >= 3_000_000) results.push({ id: "long-way-home", title: "You Could Have Taken the Gate", description: "Walk three million committed steps.", secret: true });
   if (a.activities.blockedStep >= 1_000) results.push({ id: "wall-scholar", title: "The Wall Knows Your Name", description: "Test a thousand blocked steps.", secret: true });
   if (a.activities.skillMiss >= 100) results.push({ id: "dramatic-miss", title: "A Warning Shot", description: "Miss one hundred skill attempts.", secret: true });
+  if (a.activities["discovery:elderhall:hollowmere_lantern"]) results.push({ id: "night-watch", title: "Keeper of the Watch Lamp", description: "Find the Wardens’ Lamp after dusk." });
+  if (Object.entries(a.activities).some(([key, n]) => key.startsWith("bindingFailure:") && n >= 10)) results.push({ id: "ten-tries", title: "Third Time Was Optimistic", description: "Fail ten binding attempts against the same lineage.", secret: true });
   if (a.activities.questComplete >= 20) results.push({ id: "errand-keeper", title: "A Person of Your Word", description: "Complete twenty quests." });
   return results;
-}
-
-export function getChronicleTitle(state: ChronicleState): string {
-  if (state.displayTitle !== "Wanderer") return state.displayTitle;
-  const { defeats, captures, escapes, sightings, knowledge } = state.totals;
-  const score = defeats + captures * 2 + escapes + sightings + knowledge;
-  if (score >= 1000) return "Keeper of the Living Chronicle";
-  if (score >= 250) return "Chronicler of the Wilds";
-  if (score >= 50) return "Wayfinder";
-  return "Wanderer";
 }
 
 export function getAvailableChronicleTitles(state: ChronicleState): string[] {
   const { defeats, captures, escapes, sightings, knowledge } = state.totals;
   const score = defeats + captures * 2 + escapes + sightings + knowledge;
-  return ["Wanderer", ...(score >= 50 ? ["Wayfinder"] : []), ...(score >= 250 ? ["Chronicler of the Wilds"] : []), ...(score >= 1000 ? ["Keeper of the Living Chronicle"] : [])];
+  const titles = ["Wanderer"];
+  if (score >= 50) titles.push("Wayfinder");
+  if (score >= 250) titles.push("Chronicler of the Wilds");
+  if (score >= 1000) titles.push("Keeper of the Living Chronicle");
+  for (const [root, history] of Object.entries(state.lineages)) {
+    for (const milestone of DAMAGE_MILESTONES) {
+      if (history.defeats >= milestone.at) titles.push(milestone.title(SPECIES[root]?.name ?? root));
+    }
+  }
+  return [...titles, ...getChronicleAchievements(state).map((achievement) => achievement.title)];
 }
 export function selectChronicleTitle(state: ChronicleState, title: string): ChronicleState {
   if (!getAvailableChronicleTitles(state).includes(title)) return state;

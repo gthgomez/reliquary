@@ -1,6 +1,21 @@
 import type { FixedEncounterDef } from "./types.ts";
+import { CROWNPOOL_REMATCH } from "./world/crownpool-rematch.ts";
 
 export const FIXED_ENCOUNTERS: Record<string, FixedEncounterDef> = {
+  [CROWNPOOL_REMATCH.id]: {
+    id: CROWNPOOL_REMATCH.id,
+    kind: "boss",
+    mapId: CROWNPOOL_REMATCH.mapId,
+    foes: [...CROWNPOOL_REMATCH.foes],
+    canBind: false,
+    canFlee: true,
+    requiredFlags: [...CROWNPOOL_REMATCH.requiredFlags],
+    onceFlag: CROWNPOOL_REMATCH.uniqueReward.flag,
+    repeatable: true,
+    rewards: CROWNPOOL_REMATCH.rewards,
+    firstWinItems: CROWNPOOL_REMATCH.uniqueReward.items,
+    intro: [...CROWNPOOL_REMATCH.intro],
+  },
   slime_king: {
     id: "slime_king",
     kind: "boss",

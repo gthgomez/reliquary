@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootWithTestArtwork } from "./test-artwork.ts";
-import { ReliquaryGame } from "./engine.ts";
+import { ReliquaryGame, ROOT_MENU } from "./engine.ts";
 import { currentStats, makeBeast } from "./content.ts";
 import { parseSave, SAVE_BACKUP, SAVE_KEY, serializeSave } from "./save.ts";
 import type { GameSave } from "./types.ts";
@@ -322,10 +322,10 @@ test("S16: the Sound menu row toggles mute and persists the preference", async (
     withLocalStorage(store.storage, () => {
       game.mode = "world";
       game.menu = "root";
-      game.menuIndex = 7; // Party Storage Reliquary Pack Save Export Import Sound Close
+      game.menuIndex = ROOT_MENU.indexOf("Sound");
       game.menuConfirm();
       assert.equal(game.menu, "root", "the Sound toggle stays in the menu");
-      assert.equal(game.menuIndex, 7, "the Sound row stays selected for repeated toggles");
+      assert.equal(game.menuIndex, ROOT_MENU.indexOf("Sound"), "the Sound row stays selected for repeated toggles");
       assert.equal(game.getSnapshot().soundOff, true);
       assert.equal(store.data.get("reliquary-muted"), "1");
       game.menuConfirm(); // repeat toggle without re-navigation

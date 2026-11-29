@@ -58,6 +58,7 @@ export const TEMPERAMENTS: Record<
 };
 
 export const SKILLS: Record<string, Skill> = {
+  restrain: { id: "restrain", name: "Restrain", element: "steel", kind: "strike", power: 32, accuracy: 100, mp: 2, nonlethal: true, desc: "A measured strike that leaves the wild creature with at least 1 HP." },
   nip: { id: "nip", name: "Nip", element: "steel", kind: "strike", power: 40, accuracy: 100, mp: 0, desc: "A quick bite." },
   slash: { id: "slash", name: "Slash", element: "steel", kind: "strike", power: 55, accuracy: 100, mp: 0, desc: "A clean claw." },
   ram: { id: "ram", name: "Ram", element: "stone", kind: "strike", power: 50, accuracy: 95, mp: 0, desc: "A heavy shoulder." },
@@ -371,7 +372,7 @@ export function calcStats(
     if (k === t.down) v = Math.floor(v * 0.9);
     const morphMul = m[k];
     if (morphMul !== undefined) v = Math.floor(v * morphMul);
-    out[k] = Math.max(1, v);
+    out[k] = Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, v));
   }
   return out;
 }
@@ -423,8 +424,23 @@ export function makeBeast(
   };
 }
 
+// The Chronicle owns the earned state. This projection follows the live creature
+// object so wild enemies never inherit bonuses for an owned lineage.
+const lineageStatBonus = new WeakMap<Beast, number>();
+
+export function setLineageStatBonus(beast: Beast, bonus: number): void {
+  if (bonus > 0) lineageStatBonus.set(beast, bonus);
+  else lineageStatBonus.delete(beast);
+}
+
 export function currentStats(b: Beast): Stats {
-  return calcStats(SPECIES[b.speciesId]!, b.level, b.ivs, b.temperament, b.morphology);
+  const stats = calcStats(SPECIES[b.speciesId]!, b.level, b.ivs, b.temperament, b.morphology);
+  const bonus = lineageStatBonus.get(b);
+  if (!bonus) return stats;
+  for (const key of STAT_KEYS) {
+    stats[key] = Math.min(Number.MAX_SAFE_INTEGER, Math.floor(stats[key] * (1 + bonus)));
+  }
+  return stats;
 }
 
 export function healFull(b: Beast): void {

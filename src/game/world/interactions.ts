@@ -92,6 +92,17 @@ export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
 	shrine: { kind: "shrine" },
 	bed: { kind: "rest" },
 	books: { kind: "books" },
+	crownpool_rematch: {
+		kind: "encounter",
+		encounterId: "crownpool_rematch",
+		speaker: "Echo of the Pool",
+		doneLines: [],
+		lines: ["The crown's reflection breaks into two ripples. Something has come to stand beside the king."],
+		offerLine: "Call the two echoes from the water?",
+		commitLabel: "Call the echoes",
+		needsFlag: "defeated_slime_king",
+		gateLine: "Only the king's first defeat can wake an echo.",
+	},
 	slime_king: {
 		kind: "encounter",
 		encounterId: "slime_king",
