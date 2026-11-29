@@ -73,3 +73,15 @@ test("valid lineage totals stay serializable at the integer representation bound
   assert.equal(played.lineages.mothwisp?.defeats, 1);
   assert.equal(isChronicleState(played), true);
 });
+
+
+test("a secret combination grants its permanent effect independently of the displayed title", () => {
+  let state = reduceChronicle(createChronicleState(), { type: "discovery", locationId: "elderhall", discoveryId: "hollowmere_lantern", committed: true });
+  state = reduceChronicle(state, { type: "escapes", lineageId: "hollowowl", amount: 3, committed: true });
+  assert.equal(getLineageCaptureBonus(state, "hollowowl"), 0);
+  state = reduceChronicle(state, { type: "captures", lineageId: "hollowowl", committed: true });
+  assert.equal(getLineageCaptureBonus(state, "hollowowl"), .02);
+  assert.ok(getChronicleAchievements(state).some((achievement) => achievement.id === "silent-watch" && achievement.secret));
+  const displayed = selectChronicleTitle(state, "A Silent Watch");
+  assert.equal(getLineageCaptureBonus(displayed, "hollowowl"), getLineageCaptureBonus(state, "hollowowl"));
+});

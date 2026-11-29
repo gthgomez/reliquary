@@ -189,9 +189,14 @@ export function getAdverseStatusDuration(state: ChronicleState, status: StatusId
   const exposures = state.counters[`statusTaken:${status}`] ?? 0;
   return exposures >= 100 ? 0 : exposures >= 50 ? 1 : exposures >= 25 ? 2 : 3;
 }
+function hasSilentWatch(state: ChronicleState): boolean {
+  const owl = state.lineages.hollowowl;
+  return Boolean(state.counters["discovery:elderhall:hollowmere_lantern"] && owl && owl.escapes >= 3 && owl.captures >= 1);
+}
+
 export function getLineageCaptureBonus(state: ChronicleState, lineageId: string): number {
   const knowledge = state.lineages[lineageId]?.knowledge ?? 0;
-  return knowledge * .001;
+  return knowledge * .001 + (lineageId === "hollowowl" && hasSilentWatch(state) ? .02 : 0);
 }
 export function getLineageEscapeBonus(state: ChronicleState, lineageId: string): number {
   const escapes = state.lineages[lineageId]?.escapes ?? 0;
@@ -218,6 +223,7 @@ export function getChronicleAchievements(state: ChronicleState): ChronicleAchiev
   if (a.activities.movement >= 3_000_000) results.push({ id: "long-way-home", title: "You Could Have Taken the Gate", description: "Walk three million committed steps.", secret: true });
   if (a.activities.blockedStep >= 1_000) results.push({ id: "wall-scholar", title: "The Wall Knows Your Name", description: "Test a thousand blocked steps.", secret: true });
   if (a.activities.skillMiss >= 100) results.push({ id: "dramatic-miss", title: "A Warning Shot", description: "Miss one hundred skill attempts.", secret: true });
+  if (hasSilentWatch(state)) results.push({ id: "silent-watch", title: "A Silent Watch", description: "The watch lamp and your patience with Hollowowls earned +2% binding chance for their lineage.", secret: true });
   if (a.activities["discovery:elderhall:hollowmere_lantern"]) results.push({ id: "night-watch", title: "Keeper of the Watch Lamp", description: "Find the Wardens’ Lamp after dusk." });
   if (Object.entries(a.activities).some(([key, n]) => key.startsWith("bindingFailure:") && n >= 10)) results.push({ id: "ten-tries", title: "Third Time Was Optimistic", description: "Fail ten binding attempts against the same lineage.", secret: true });
   if (a.activities.questComplete >= 20) results.push({ id: "errand-keeper", title: "A Person of Your Word", description: "Complete twenty quests." });

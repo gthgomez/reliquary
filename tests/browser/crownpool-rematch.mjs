@@ -89,7 +89,7 @@ try {
     assert.equal(echo.gold, first.gold + 35);
     assert.ok(echo.progressionReward.experience.some((award) => award.uid === fixture.party[1].uid && award.amount > 0));
     await shot("first-echo-reward");
-    result.battles.push({ kind: "echo", gold: echo.gold, relicSigils: echo.inventory.relic_sigil, reserve: echo.progressionReward.experience[1] });
+    result.battles.push({ kind: "echo", gold: echo.gold, relicSigils: echo.inventory.relic_sigil, reserve: echo.progressionReward.experience.find((award) => award.uid === fixture.party[1].uid) });
 
     await page.reload();
     await button("Continue").click();
