@@ -199,7 +199,13 @@ export function observeReliquaryOfflineStatus(): void {
     hadController = true;
   });
   window.addEventListener("online", () => {
-    if (status === "unavailable" || status === "failed") void registerReliquaryServiceWorker();
+    // The reconnect may arrive while the offline cache check is still active.
+    // Wait for its result before deciding whether preparation needs a retry.
+    void Promise.resolve(preparation).then(() => {
+      if (navigator.onLine && (status === "unavailable" || status === "failed")) {
+        return registerReliquaryServiceWorker();
+      }
+    });
   });
   if (!sw.controller) setStatus(navigator.onLine ? "preparing" : "unavailable");
 }
