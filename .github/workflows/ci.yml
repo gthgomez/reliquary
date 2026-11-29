@@ -232,13 +232,16 @@ jobs:
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: |
           failed=0
-          for journey in elderhall-revisited crownpool-rematch lodge-ledger merchant-loyalty seeded-wildlife exalted-sanctuaries development-ascension reedcrypt; do
+          for journey in elderhall-revisited crownpool-rematch lodge-ledger merchant-loyalty seeded-wildlife exalted-sanctuaries development-ascension reedcrypt briar-survey living-wilds-world; do
             node "tests/browser/$journey.mjs" || failed=1
           done
           exit "$failed"
         env:
           RELIQUARY_QA_CHANNEL: chrome
           RELIQUARY_LODGE_EVIDENCE: qa-evidence/lodge-ledger
+          RELIQUARY_BRIAR_EVIDENCE: qa-evidence/briar-survey
+          RELIQUARY_REEDCRYPT_EVIDENCE: qa-evidence/reedcrypt
+          RELIQUARY_WORLD_EVIDENCE: qa-evidence/living-wilds-world
       - name: Qualify v5, v6 and v7 save upgrades and rollback
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: |
