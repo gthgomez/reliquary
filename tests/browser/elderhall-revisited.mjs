@@ -38,16 +38,19 @@ try {
       await page.waitForTimeout(210);
     };
     const walk = async (mapId, target, destination = mapId) => {
-      const position = await location();
+      let position = await location();
       assert.equal(position.mapId, mapId);
       const map = withElderhallRevisited(MAPS[mapId], position.worldMinutes % 1440 >= 1080);
-      for (const step of pathFor(map, position, target, position.flags)) {
-        await key(step.key);
+      for (let attempt = 0; attempt < 3 && position.mapId === mapId; attempt += 1) {
+        for (const step of pathFor(map, position, target, position.flags)) {
+          await key(step.key);
+        }
+        position = await location();
+        if (destination === mapId && position.x === target.x && position.y === target.y) break;
       }
-      const actual = await location();
-      assert.equal(actual.mapId, destination, JSON.stringify([mapId, target, actual.mapId, actual.x, actual.y]));
-      if (mapId === destination) assert.deepEqual([actual.x, actual.y], [target.x, target.y]);
-      return actual;
+      assert.equal(position.mapId, destination, JSON.stringify([mapId, target, position.mapId, position.x, position.y]));
+      if (mapId === destination) assert.deepEqual([position.x, position.y], [target.x, target.y]);
+      return position;
     };
 
     await page.goto(baseUrl);

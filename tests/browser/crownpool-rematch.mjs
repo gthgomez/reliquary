@@ -106,6 +106,31 @@ try {
     assert.equal(repeat.inventory.panacea, 2);
     result.battles.push({ kind: "repeat", gold: repeat.gold, relicSigils: repeat.inventory.relic_sigil });
   }, { context: { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" } });
+
+  await withBrowser(async (page) => {
+    const scouting = {
+      ...fixture, party: [makeBeast("ironnewt", 13, { random: () => 0.5 })],
+      flags: { starter: true, defeated_slime_king: true }, seen: { ironnewt: true }, caught: { ironnewt: true },
+    };
+    await page.addInitScript((save) => {
+      localStorage.setItem("reliquary.save.v3", JSON.stringify(save));
+      localStorage.setItem("reliquary.battle-speed", "instant");
+      Math.random = () => 0.05;
+    }, scouting);
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    await page.goto(baseUrl);
+    await button("Continue").click();
+    await button("Menu").waitFor();
+    await page.keyboard.press("KeyZ");
+    await button("Next").click();
+    await button("Call the echoes").click();
+    await button("Strike").click();
+    await button("Battle log").click();
+    const history = page.getByRole("dialog", { name: "Battle log" });
+    assert.match(await history.innerText(), /Bogslime[^\n]*Soak/);
+    await page.screenshot({ path: join(output, "bogslime-soak-opening.png") });
+    result.tacticalOpening = "Bogslime used Soak on the first turn";
+  }, { context: { viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" } });
 } finally {
   server.close();
   await writeFile(join(output, "report.json"), JSON.stringify(result, null, 2) + "\n");

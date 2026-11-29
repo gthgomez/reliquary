@@ -3,12 +3,12 @@
  * Usage: node scripts/battle-sprite-overlap.mjs [staticDir]
  */
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { computeBattleLayout, stableBattleUiReserveTop } from "../src/game/render/battle-scene.ts";
+import { launchQaChrome } from "../tests/browser/helpers.mjs";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const staticDir = process.argv[2] ?? join(root, ".vercel/output/static");
@@ -65,7 +65,7 @@ const VIEWPORTS = [
 ];
 
 const { server, baseUrl } = await startServer(staticDir);
-const browser = await chromium.launch({ headless: true });
+const browser = await launchQaChrome();
 const report = { staticDir, viewports: [] };
 
 try {
