@@ -179,7 +179,8 @@ test("resolves reaction and faint clip aliases", () => {
   assert.equal(resolveFaintClip({}), undefined);
 });
 
-test("plays a one-shot faint clip after the impact delay and holds it", async () => {
+test("plays a one-shot faint clip after the impact delay and holds it", () => {
+  let now = 0;
   let report: Record<string, string> = {};
   const battle = {} as BattleState;
   const view = createBattlePreview(
@@ -192,6 +193,7 @@ test("plays a one-shot faint clip after the impact delay and holds it", async ()
     (data) => {
       report = data;
     },
+    { now: () => now },
   );
   view.beginFrame(battle, false);
   view.faint("foe", "emberkit");
@@ -203,7 +205,7 @@ test("plays a one-shot faint clip after the impact delay and holds it", async ()
   assert.ok(early);
   view.overlay(ctx, layoutFixture());
   assert.notEqual(report.foeClip, "faint");
-  await new Promise((resolve) => setTimeout(resolve, FAINT_DELAY_MS + 40));
+  now = FAINT_DELAY_MS + 40;
   view.beginFrame(battle, false);
   const paint = view.sprite("foe", "emberkit");
   assert.ok(paint);
@@ -212,6 +214,11 @@ test("plays a one-shot faint clip after the impact delay and holds it", async ()
   assert.equal(report.foeClip, "faint");
   assert.equal(report.foeFrame, "0");
   assert.equal(draws.length, 1);
+  now += 1_000;
+  view.beginFrame(battle, false);
+  assert.ok(view.sprite("foe", "emberkit"));
+  view.overlay(ctx, layoutFixture());
+  assert.equal(report.foeFrame, "2");
 });
 
 test("a hit on the subject plays a reaction after the attacker clip", async () => {
