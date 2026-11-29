@@ -735,7 +735,7 @@ export function Meter({
   longLabel?: string;
 }) {
   const pct = max <= 0 ? 0 : Math.max(0, Math.min(100, (value / max) * 100));
-  const resolvedLabel = longLabel ?? (kind === "hp" ? "Health" : "Skill points");
+  const resolvedLabel = longLabel ?? (kind === "hp" ? "Health" : "Mana");
   return (
     <div className="meter" role="group" aria-label={`${resolvedLabel} ${value} of ${max}`}>
       <div className="meter-head">

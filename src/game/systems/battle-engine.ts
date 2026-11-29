@@ -71,7 +71,7 @@ export function resolveSkillUse(
     return [{ kind: "status-only", side: "attacker", status: null, log: null, sfx: "menu" }];
   }
   const amount = Math.min(def.hp, applyCombatContextModifiers(resolved.damage, atk, def));
-  let log = `${atk.nickname} uses ${skill.name}! ${amount} harm.`;
+  let log = `${atk.nickname} uses ${skill.name}! ${amount} damage.`;
   if (resolved.multiplier > 1) log += " It bites deep.";
   else if (resolved.multiplier < 1) log += " It glances.";
   if (resolved.critical) log += " A true cut.";

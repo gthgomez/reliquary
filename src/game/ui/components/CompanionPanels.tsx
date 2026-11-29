@@ -112,10 +112,10 @@ export function CompanionCard({
             </div>
             <div className="meter-track" aria-hidden><div className="meter-fill hp" style={{ width: `${hpPct}%` }} /></div>
           </div>
-          <div className="meter" role="group" aria-label={`Skill points ${beast.mp} of ${st.mp}`}>
+          <div className="meter" role="group" aria-label={`Mana ${beast.mp} of ${st.mp}`}>
             <div className="meter-head">
               <span className="meter-kicker">MP</span>
-              <span className="meter-frac"><abbr title="Skill points" className="meter-abbr">MP</abbr> {beast.mp}/{st.mp}</span>
+              <span className="meter-frac"><abbr title="Mana" className="meter-abbr">MP</abbr> {beast.mp}/{st.mp}</span>
             </div>
             <div className="meter-track" aria-hidden><div className="meter-fill mp" style={{ width: `${mpPct}%` }} /></div>
           </div>

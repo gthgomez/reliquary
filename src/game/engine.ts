@@ -393,9 +393,9 @@ export class ReliquaryGame {
 								const st = currentStats(beast);
 								const def = ITEMS[this.packTarget!.item]!;
 								const note = def.kind === "heal"
-									? `heals about ${def.power ?? 40} vitality`
+									? `restores up to ${def.power ?? 40} HP`
 									: def.kind === "ether"
-										? `restores about ${def.power ?? 30} mist`
+										? `restores up to ${def.power ?? 30} MP`
 										: def.kind === "status"
 											? `soothes ${beast.status ?? "an ailment"}`
 											: "wakes the fallen";

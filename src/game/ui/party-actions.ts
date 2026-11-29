@@ -10,7 +10,7 @@ export function leadActionHint(index: number, beast: Beast): string | null {
 export function practiceActionHint(beast: Beast, gold: number): string | null {
   if (beast.hp <= 0) return "Training needs a companion on their feet.";
   if (beast.level >= MAX_LEVEL) return "Already at the level cap.";
-  if (gold < PRACTICE_COST) return `Need ${PRACTICE_COST} cr to practice (you have ${gold}).`;
+  if (gold < PRACTICE_COST) return `Training costs ${PRACTICE_COST} Crowns. You have ${gold}.`;
   return null;
 }
 
