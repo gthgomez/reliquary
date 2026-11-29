@@ -1482,3 +1482,18 @@
     font-size: 0.76rem;
   }
 }
+
+@media (orientation: portrait) and (max-width: 480px) {
+  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) .battle-controls-actions {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) .battle-controls-actions button {
+    flex: 1 1 0;
+    min-width: 44px;
+    margin: 0;
+    padding: 0 4px;
+    font-size: 0.76rem;
+  }
+}
