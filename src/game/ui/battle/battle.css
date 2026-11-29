@@ -1508,3 +1508,18 @@
     font-size: 0.76rem;
   }
 }
+
+.battle-affinity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18em;
+  margin-inline-start: 0.35em;
+}
+.battle-intent {
+  color: #ffda9d;
+  white-space: normal;
+}
+.cmd-skill-name .rq-affinity-icon {
+  margin-inline-end: 0.28em;
+  vertical-align: -0.11em;
+}

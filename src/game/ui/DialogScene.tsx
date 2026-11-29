@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { DialogView } from "../types.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { PORTRAITS, portraitSource } from "../portraits.ts";
+import { SPECIES } from "../content.ts";
+import { ElementCrests } from "./components/ReliquaryPrimitives";
 import "./dialogue.css";
 
 export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
@@ -24,7 +26,8 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
     && dialog.primaryLabel === "Close"
     && dialog.secondaryLabel === "Close";
   const secondaryLabel = duplicateNonCommittingClose ? null : dialog.secondaryLabel;
-  const starterInspection = Boolean(dialog.speciesId && dialog.commits);
+  const starterSpecies = dialog.speciesId && dialog.commits ? SPECIES[dialog.speciesId] : undefined;
+  const starterInspection = Boolean(starterSpecies);
   const speciesArt = dialog.speciesId
     ? <img className="dialog-species" src={imageSource?.(`sprite_${dialog.speciesId}`) ?? `/game/sprites/${dialog.speciesId}.png`} alt="" draggable={false} />
     : null;
@@ -70,7 +73,12 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
         </div>
       ) : null}
       <div className={`dialog${showPortrait ? " dialog-panel" : ""}`} data-portrait={dialog.portraitKey ?? "none"}>
-        {starterInspection ? <div className="dialog-starter-heading">{speciesArt}{nameplate}</div> : null}
+        {starterSpecies ? (
+          <div className="dialog-starter-heading">
+            {speciesArt}
+            <div>{nameplate}<ElementCrests elements={starterSpecies.elements} /></div>
+          </div>
+        ) : null}
         <div
           className="dialog-content"
           ref={content}

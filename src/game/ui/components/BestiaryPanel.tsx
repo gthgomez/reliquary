@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ELEMENTS, MAX_LEVEL, SKILLS, SPECIES } from "../../content";
+import { ELEMENTS, ELEMENT_LIST, MAX_LEVEL, SKILLS, SPECIES } from "../../content";
 import {
   analyzeEvolutionGraph,
   CATEGORY_LABELS,
@@ -10,7 +10,9 @@ import {
   formatSizeCm,
   formatWeightKg,
 } from "../../systems/morphology";
-import type { ElementId, Snapshot } from "../../types";
+import { CLASSIFICATIONS, RARITIES } from "../../creature-classification.ts";
+import { AFFINITY_REACTIONS } from "../../systems/affinity-reactions.ts";
+import type { ElementId, NaturalRarity, Snapshot } from "../../types";
 import {
   ElementCrests,
   FiligreeSurface,
@@ -58,6 +60,7 @@ export function BestiaryPanel({
   const [selectedId, setSelectedId] = useState<string | null>(firstKnown);
   const [filter, setFilter] = useState<FilterKind>("all");
   const [elementFilter, setElementFilter] = useState<ElementId | "all">("all");
+  const [rarityFilter, setRarityFilter] = useState<NaturalRarity | "all">("all");
   const [sort, setSort] = useState<SortKind>("number");
   const [pageView, setPageView] = useState<"split" | "entry">(initialSpeciesId ? "entry" : "split");
 
@@ -77,6 +80,7 @@ export function BestiaryPanel({
       if (filter === "single_stage" && prog?.category !== "single_stage") return false;
       if (filter === "variant" && prog?.category !== "variant") return false;
       if (filter === "exceptional" && prog?.category !== "exceptional") return false;
+      if (rarityFilter !== "all" && (k === "undiscovered" || sp.rarity !== rarityFilter)) return false;
       if (elementFilter !== "all") {
         if (k === "undiscovered" || !sp.elements.includes(elementFilter)) return false;
       }
@@ -91,8 +95,8 @@ export function BestiaryPanel({
         return na.localeCompare(nb);
       }
       if (sort === "element") {
-        const ea = ka === "undiscovered" ? "~" : (a.elements[0] ?? "~");
-        const eb = kb === "undiscovered" ? "~" : (b.elements[0] ?? "~");
+        const ea = ka === "undiscovered" || !a.elements[0] ? "~" : ELEMENTS[a.elements[0]].name;
+        const eb = kb === "undiscovered" || !b.elements[0] ? "~" : ELEMENTS[b.elements[0]].name;
         return ea.localeCompare(eb) || a.collectionNumber - b.collectionNumber;
       }
       if (sort === "status") {
@@ -206,6 +210,7 @@ export function BestiaryPanel({
                   {activeSp.epithet} · {CATEGORY_LABELS[activeProg.category]}
                 </p>
                 <ElementCrests elements={activeSp.elements} />
+                <p className="rq-data-line">{RARITIES[activeSp.rarity]} · {CLASSIFICATIONS[activeSp.classification]}</p>
                 {activeKnowledge === "full" ? (
                   <p className="rq-lore-copy">{activeSp.description}</p>
                 ) : (
@@ -254,6 +259,9 @@ export function BestiaryPanel({
                       ? `Observed habitats: ${observedHabitats.join(", ")}`
                       : "No wild habitat recorded yet."}
                   </p>
+                  {activeSp.elements.map((element) => (
+                    <p className="rq-data-line" key={element}>{ELEMENTS[element].name} · {ELEMENTS[element].description}</p>
+                  ))}
                   {activeMatchups ? (
                     <p className="rq-data-line">
                       {activeMatchups.strongAgainst.length ? `Hits hard: ${activeMatchups.strongAgainst.join(", ")} · ` : ""}
@@ -261,6 +269,9 @@ export function BestiaryPanel({
                       {activeMatchups.resistsAgainst.join(", ") || "None"}
                     </p>
                   ) : null}
+                  {Object.values(AFFINITY_REACTIONS).filter(({ element }) => activeSp.elements.includes(element)).map((reaction) => (
+                    <p className="rq-data-line" key={reaction.name}><strong>{reaction.name}</strong> · {reaction.description}</p>
+                  ))}
                 </div>
 
                 <div className="rq-info-block rq-span-2">
@@ -400,8 +411,17 @@ export function BestiaryPanel({
                   onChange={(e) => setElementFilter(e.target.value as ElementId | "all")}
                 >
                   <option value="all">All elements</option>
-                  {(Object.keys(ELEMENTS) as ElementId[]).map((el) => (
+                  {ELEMENT_LIST.map((el) => (
                     <option key={el} value={el}>{ELEMENTS[el]!.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="rq-inline-select">
+                <span>Rarity</span>
+                <select aria-label="Filter by rarity" value={rarityFilter} onChange={(event) => setRarityFilter(event.target.value as NaturalRarity | "all")}>
+                  <option value="all">All rarities</option>
+                  {(Object.keys(RARITIES) as NaturalRarity[]).map((rarity) => (
+                    <option key={rarity} value={rarity}>{RARITIES[rarity]}</option>
                   ))}
                 </select>
               </label>

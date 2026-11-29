@@ -13,8 +13,9 @@
 import { ITEMS } from "../content.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { marenLandmark } from "../systems/objective.ts";
-import type { MapDef } from "../types.ts";
+import type { ElementId, MapDef } from "../types.ts";
 import { ELDERHALL_REVISITED_INTERACT_IDS } from "./elderhall-revisited.ts";
+import { CAIRN_COMPLETE, CAIRN_INSCRIPTION, MERIDIAN_INSCRIPTION } from "./exalted-sanctuaries.ts";
 
 /** A talk/interact context: world state the pages may read. */
 export interface DialogContext {
@@ -26,6 +27,8 @@ export interface DialogContext {
 export type WarpTarget = { to: string; x: number; y: number };
 
 export const WARP_TABLE: Record<string, WarpTarget> = {
+	enter_cairn_vault: { to: "cairn_vault", x: 7, y: 9 },
+	enter_meridian_well: { to: "meridian_well", x: 7, y: 9 },
 	enter_home: { to: "home", x: 5, y: 6 },
 	enter_guild: { to: "guild_in", x: 6, y: 8 },
 	enter_inn: { to: "inn_in", x: 6, y: 7 },
@@ -48,7 +51,9 @@ export const SIGN_TEXTS: Record<string, string> = {
 	sign_wildwood: "WILDWOOD — Ashenbarrow in the stone. Thornkeep beyond the trees.",
 	sign_mire: "MIREFEN — watch your step. The peat is older than the keep.",
 	sign_keep: "THORNKEEP — Warden Cael holds the first Mark.",
-	sign_crownpool: "CROWNPOOL — relic basin. Slimes gather where the crown cracked.",
+	sign_cairn_exit: "ASHENBARROW — follow the passage south to return.",
+	sign_meridian_exit: "CROWNPOOL — follow the passage south to return.",
+	sign_crownpool: "CROWNPOOL — relic basin. The southeast cairn shelters the old meridian stair.",
 };
 
 export const CHEST_LOOT: Record<string, { item: string; count: number }> = {
@@ -64,6 +69,8 @@ export type SpecialInteraction =
 	| { kind: "shrine" }
 	| { kind: "rest" }
 	| { kind: "books" }
+	| { kind: "wait-for-night" }
+	| { kind: "affinity-inscription"; speaker: string; affinity: ElementId; flag: string; needsFlag: string; gateLine: string; lines: string[] }
 	| { kind: "starter"; speciesId: string }
 	| {
 			kind: "encounter";
@@ -81,11 +88,62 @@ export type SpecialInteraction =
 			needsStarter?: boolean;
 			/** Requires a specific flag (e.g. "trial") before dueling. */
 			needsFlag?: string;
+			needsNight?: boolean;
+			nightLine?: string;
 			/** Refusal line when the gate is not met. */
 			gateLine: string;
 	  };
 
 export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
+	cairn_inscription: {
+		kind: "affinity-inscription",
+		speaker: "Cairn Inscription",
+		affinity: "dragon",
+		flag: CAIRN_INSCRIPTION,
+		needsFlag: "trial",
+		gateLine: "The letters match the empty outline of a Thorn Mark.",
+		lines: [
+			"The Thorn Mark settles into the carving. The names on the stone are the builders' and the beast's, side by side.",
+			"Dragon breath pours through armor. Ice cools the old blood. The hearth answers to a name spoken freely.",
+		],
+	},
+	meridian_inscription: {
+		kind: "affinity-inscription",
+		speaker: "Meridian Inscription",
+		affinity: "celestial",
+		flag: MERIDIAN_INSCRIPTION,
+		needsFlag: CAIRN_COMPLETE,
+		gateLine: "Half the lettering has burned away. The last line points to the buried hearth in Ashenbarrow.",
+		lines: [
+			"You finish the line with the name learned in the vault. A star answers in the water.",
+			"Void cuts through starlight. Wait at the marker on the east bank if there is still daylight.",
+		],
+	},
+	meridian_wait: { kind: "wait-for-night" },
+	cairnmaw_trial: {
+		kind: "encounter",
+		encounterId: "cairnmaw_trial",
+		speaker: "Buried Hearth",
+		doneLines: [],
+		lines: ["A current of hot air rises through the cairn. Cold magic can cool the earth around it."],
+		offerLine: "Speak the keeper's name and challenge it?",
+		commitLabel: "Call the keeper",
+		needsFlag: CAIRN_INSCRIPTION,
+		gateLine: "The hearth stays cold. Try the inscription by the path with a Thorn Mark.",
+	},
+	vesperion_trial: {
+		kind: "encounter",
+		encounterId: "vesperion_trial",
+		speaker: "Meridian Basin",
+		doneLines: [],
+		lines: ["Something stirs below the stars reflected in the basin."],
+		offerLine: "Answer the reflection and challenge it?",
+		commitLabel: "Answer the star",
+		needsFlag: MERIDIAN_INSCRIPTION,
+		needsNight: true,
+		nightLine: "Daylight washes out the reflection. The marker on the east bank is a good place to wait.",
+		gateLine: "The surface is still. The inscription by the shore may explain why.",
+	},
 	starter_emberkit: { kind: "starter", speciesId: "emberkit" },
 	starter_mirewhelp: { kind: "starter", speciesId: "mirewhelp" },
 	starter_briarling: { kind: "starter", speciesId: "briarling" },
@@ -167,8 +225,8 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 				];
 			}
 			return [
-				"The Thorn Sigil sits well on you. The Hollow Crown is still a rumor with teeth — but that is a later road.",
-				"Rest. Bind. Walk. That is the work.",
+				"The Thorn Mark sits well on you. A warm stair in southern Ashenbarrow leads to a vault the old wardens sealed.",
+				"Follow the cairn’s inscriptions. The old wardens kept the names of their companions beside their own.",
 			];
 		},
 	},

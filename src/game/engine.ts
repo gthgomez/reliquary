@@ -85,7 +85,7 @@ import { compareWorldDepth, paintActorBehindPost, paintPropWithLocalFade, paintW
 import { elderhallCandidateObject, elderhallGateRenderRegions, elderhallTerrainAtlas, paintCandidateGateFallback, paintCandidateBenchFallback, paintCandidateTerrainJunctions } from "./render/elderhall-visual.ts";
 import { captureChance, storeCapturedBeast } from "./systems/capture.ts";
 import { healBeast, playerActsFirst, skillHitChance, spendSkillMp } from "./systems/combat.ts";
-import { applySkillEvents, basicStrike, chooseFoeSkill, resolveSkillUse } from "./systems/battle-engine.ts";
+import { applySkillEvents, basicStrike, chooseFoeSkill, plannedFoeSkill, resolveSkillUse } from "./systems/battle-engine.ts";
 import { combatant, combatantName, combatEventMessage, type CombatEvent } from "./systems/combat-events.ts";
 import {
   describeMorphology,
@@ -99,11 +99,15 @@ import {
 import { purchaseItem, quoteTrade, sellItem } from "./systems/economy.ts";
 import {
   createChronicleState, getAdverseStatusDuration, getLineageCaptureBonus, getLineageCompanionBonus, getLineageDamageMultiplier,
-  getLineageEscapeBonus, getMerchantPriceMultiplier, getMovementMultiplier, getRootLineageId,
+  getAffinityProgress, getLegendaryFeatDamageBonus, getLineageEscapeBonus, getMerchantPriceMultiplier, getMovementMultiplier, getRootLineageId,
   reduceChronicle, selectChronicleTitle, type ChronicleEvent,
 } from "./systems/chronicle.ts";
 import { isJourneySlotId, journeySlotStorage, listJourneySlots, type JourneySlotId } from "./systems/journeys.ts";
-import { awardBond, bondAccuracyBonus, bondPowerBonus, paletteForEncounter, recordSkillUse, skillMasteryAccuracyBonus, skillMasteryPowerBonus } from "./systems/companion-development.ts";
+import {
+  ascendCompanion, ASCENSION_PATHS, ascensionDamageTakenMultiplier, ascensionHealingMultiplier, ascensionPhysicalMultiplier,
+  awardBond, bondAccuracyBonus, bondPowerBonus, paletteForEncounter, recordAttributeTraining, recordCompanionDeed,
+  recordSkillUse, skillMasteryAccuracyBonus, skillMasteryPowerBonus, TRAINING_ATTRIBUTES, TRAINING_MARKS_PER_POINT, type AscensionPath,
+} from "./systems/companion-development.ts";
 import {
   advanceWorldMinutes, INITIAL_WORLD_MINUTES, isNight, nightWashAlpha, restUntil, worldClockLabel,
 } from "./world/world-time.ts";
@@ -112,11 +116,12 @@ import { drawHollowmereBuildingLights, drawHollowmereLantern, drawHollowmereNigh
 import { applyEvolution, awardExperience, creatureIdentity, equipKnownSkill, evolutionTarget, knownSkillIds } from "./systems/progression.ts";
 import { moveToLead, renameCreature, transferBeast } from "./systems/party.ts";
 import { currentObjective, marenLandmark } from "./systems/objective.ts";
-import { dazeFumbles, tickStatus as tickBeastStatus } from "./systems/status.ts";
+import { canApplyOwnSkillStatus, conditionStopsAction, isAdverseStatus, tickStatus as tickBeastStatus } from "./systems/status.ts";
 import type {
   BattleBg,
   BattleState,
   Beast,
+  ElementId,
   Dir,
   BattleReward,
   BattleSpeed,
@@ -130,6 +135,7 @@ import type {
   SceneArtStatus,
   Snapshot,
   SpeciesRecord,
+  Stats,
 } from "./types.ts";
 
 export const TILE = 32;
@@ -140,6 +146,7 @@ const FIELD_STEP_MINUTES = 1;
 function nameOfferFlag(kind: NamePromptView["kind"], uid: string): string {
 	return `name_offer_${kind}:${uid}`;
 }
+function firstPactFlag(uid: string): string { return `first_pact_uid:${uid}`; }
 export const VIEW_W = 12;
 export const VIEW_H = 9;
 export const VIEW_W_PORT = 10;
@@ -249,6 +256,8 @@ export class ReliquaryGame {
 	private battleSpeed: BattleSpeed = "normal";
 	private battleExp = new Map<string, number>();
 	private battleTurn = 0;
+	private battleAffinities = new Set<ElementId>();
+	private battleLastHitBy = new Map<string, string>();
 	private battleDefeats: Partial<Record<BattleAnimSide, { uid: string; at: number }>> = {};
 	private battleNumbers: { target: "player" | "foe"; value: string; color: string; at: number }[] = [];
 	private battleDiscoveryBaseline: Record<string, boolean> = {};
@@ -1148,8 +1157,8 @@ export class ReliquaryGame {
 		const previous = currentStats(beast);
 		setLineageStatBonus(beast, getLineageCompanionBonus(this.chronicle, getRootLineageId(beast.speciesId)));
 		const next = currentStats(beast);
-		if (beast.hp > 0) beast.hp = Math.min(next.hp, beast.hp + next.hp - previous.hp);
-		beast.mp = Math.min(next.mp, beast.mp + next.mp - previous.mp);
+		if (beast.hp > 0) beast.hp = Math.min(next.hp, beast.hp + (next.hp - previous.hp));
+		beast.mp = Math.min(next.mp, beast.mp + (next.mp - previous.mp));
 	}
 	chooseChronicleTitle(titleId: string | null): void {
 		if (this.mode !== "world" || this.menu !== "chronicle" || this.battle) return;
@@ -1187,6 +1196,8 @@ export class ReliquaryGame {
 	private persistBattleCheckpoint(): boolean {
 		this.battleExp.clear();
 		this.battleTurn = 0;
+		this.battleAffinities.clear();
+		this.battleLastHitBy.clear();
 		this.battleDefeats = {};
 		this.battleNumbers = [];
 		this.battleDiscoveryBaseline = { ...this.caught };
@@ -1657,6 +1668,45 @@ export class ReliquaryGame {
 		this.retryProgressionSave();
 		if (reward.experience[0]!.levels.length) sfxPlay.level();
 	}
+	private applyTrainingMark(beast: Beast, attribute: keyof Stats, marks = 1): boolean {
+		const changesResources = attribute === "hp" || attribute === "mp";
+		const before = changesResources ? currentStats(beast) : null;
+		if (!recordAttributeTraining(beast, attribute, marks)) return false;
+		if (before) {
+			const after = currentStats(beast);
+			if (beast.hp > 0) beast.hp = Math.min(after.hp, beast.hp + (after.hp - before.hp));
+			beast.mp = Math.min(after.mp, beast.mp + (after.mp - before.mp));
+		}
+		return true;
+	}
+	private developmentTarget(uid: string): Beast | undefined {
+		if (this.mode !== "world" || this.cardAction?.uid !== uid ||
+			(this.menu !== "party" && this.menu !== "storage") || this.battle || this.dialog ||
+			this.namePrompt || this.progressionReward || this.evolutionPresentation) return undefined;
+		return this.creatureByUid(uid);
+	}
+	trainCompanionAttribute(uid: string, attribute: keyof Stats): void {
+		const beast = this.developmentTarget(uid);
+		if (!beast || beast.hp <= 0 || this.gold < PRACTICE_COST || !this.applyTrainingMark(beast, attribute, TRAINING_MARKS_PER_POINT)) return;
+		this.gold -= PRACTICE_COST;
+		const saved = this.persist();
+		this.toastMsg(`${beast.nickname} gained 1 ${TRAINING_ATTRIBUTES[attribute]}.${saved ? "" : " Save again to keep the training."}`);
+		this.emit();
+	}
+	ascendOwnedCompanion(uid: string, path: AscensionPath): void {
+		const beast = this.developmentTarget(uid);
+		if (!beast) return;
+		const before = currentStats(beast);
+		if (!ascendCompanion(beast, path, Boolean(this.flags.trial))) return;
+		const after = currentStats(beast);
+		beast.hp = Math.min(after.hp, beast.hp + (after.hp - before.hp));
+		beast.mp = Math.min(after.mp, beast.mp + (after.mp - before.mp));
+		this.recordChronicle({ type: "ascension", committed: true });
+		const saved = this.persist();
+		sfxPlay.level();
+		this.toastMsg(`${beast.nickname} ascended as a ${ASCENSION_PATHS[path].name}.${saved ? "" : " Save again to keep Ascension."}`);
+		this.emit();
+	}
 	equipSkill(uid: string, skillId: string, slot: number): void {
 		if (this.mode !== "world" || this.dialog || this.battle || this.evolutionPresentation || this.progressionReward) return;
 		const beast = this.creatureByUid(uid);
@@ -1816,7 +1866,7 @@ export class ReliquaryGame {
 		this.give(discovery.reward.item, discovery.reward.count);
 		this.recordChronicle({ type: "discovery", committed: true, locationId: this.mapId, discoveryId: discovery.id });
 		const saved = this.persist();
-		this.openDialog(discovery.title, [discovery.rumor, `Received a Relic Sigil and learned Restrain. Look for it under Skills when facing a bindable wild creature.${saved ? "" : " Save again to keep this discovery."}`]);
+		this.openDialog(discovery.title, [discovery.rumor, `Received a Relic Sigil and learned Restrain. Look for it under Skills when facing a bindable creature.${saved ? "" : " Save again to keep this discovery."}`]);
 	}
 	private runSpecialInteraction(special: SpecialInteraction): void {
 		if (special.kind === "shrine") {
@@ -1841,6 +1891,34 @@ export class ReliquaryGame {
 			this.chooseStarter(special.speciesId);
 			return;
 		}
+		if (special.kind === "wait-for-night") {
+			if (isNight(this.worldMinutes)) {
+				this.openDialog("Meridian Well", ["The stars are already reflected in the well."]);
+				return;
+			}
+			this.openDialog("Meridian Well", ["Wait for night at the Meridian Well?"], () => {
+				this.worldMinutes = restUntil(this.worldMinutes, "dusk");
+				const saved = this.persist();
+				this.toastMsg(saved ? "The stars rise over the well." : "The stars rise over the well. Save again to keep the time.");
+				this.emit();
+			}, null, "Wait for night");
+			return;
+		}
+		if (special.kind === "affinity-inscription") {
+			if (!this.flags[special.needsFlag]) {
+				this.openDialog(special.speaker, [special.gateLine]);
+				return;
+			}
+			let saved = true;
+			if (!this.flags[special.flag]) {
+				this.flags[special.flag] = true;
+				this.researchAffinity(special.affinity);
+				this.recordChronicle({ type: "discovery", committed: true, locationId: this.mapId, discoveryId: special.flag });
+				saved = this.persist();
+			}
+			this.openDialog(special.speaker, saved ? special.lines : [...special.lines, "Save again to keep this discovery."]);
+			return;
+		}
 		const definition = FIXED_ENCOUNTERS[special.encounterId];
 		const done = definition && !definition.repeatable && this.flags[definition.onceFlag];
 		if (done) {
@@ -1853,6 +1931,10 @@ export class ReliquaryGame {
 		}
 		if (special.needsFlag && !this.flags[special.needsFlag]) {
 			this.openDialog(special.speaker, [special.gateLine]);
+			return;
+		}
+		if (special.needsNight && !isNight(this.worldMinutes)) {
+			this.openDialog(special.speaker, [special.nightLine ?? special.gateLine]);
 			return;
 		}
 		const lines = special.lines.length ? special.lines : [];
@@ -1936,7 +2018,7 @@ export class ReliquaryGame {
 			return skill ? `${skill.name} (${skill.mp} MP)` : id;
 		}).join(", ");
 		const strikeElement = ELEMENTS[sp.elements[0]!];
-		const favored = strikeElement?.strong.map((id) => ELEMENTS[id].name).join(" and ");
+		const favored = strikeElement?.strong.length ? new Intl.ListFormat("en").format(strikeElement.strong.map((id) => ELEMENTS[id].name)) : "";
 		const matchup = favored ? ` ${strikeElement.name} is strong against ${favored}.` : "";
 		const threats = (Object.keys(ELEMENTS) as (keyof typeof ELEMENTS)[])
 			.filter((element) => typeMod(element, sp.elements) > 1)
@@ -1960,6 +2042,7 @@ export class ReliquaryGame {
 		this.recordBoundBeast(beast);
 		this.flags.starter = true;
 		this.flags[starterPactFlag(id)] = true;
+		this.flags[firstPactFlag(beast.uid)] = true;
 		this.give("common_sigil", STARTER_PACT_REWARD.sigils);
 		this.gold = Math.min(Number.MAX_SAFE_INTEGER, this.gold + STARTER_PACT_REWARD.crowns);
 		sfxPlay.catch();
@@ -2082,17 +2165,18 @@ export class ReliquaryGame {
 		if (!this.party.some((beast) => beast.hp > 0)) return false;
 		const def = FIXED_ENCOUNTERS[id];
 		if (!def || def.mapId !== this.mapId) return false;
+		if (def.requiresNight && !isNight(this.worldMinutes)) return false;
 		if (def.requiredFlags.some((flag) => !this.flags[flag])) return false;
 		if (!def.repeatable && this.flags[def.onceFlag]) return false;
 		return this.prepareBattle(this.map().battleBg, def.foes, () => this.beginFixed(id, def));
 	}
 	private beginFixed(id: string, def: (typeof FIXED_ENCOUNTERS)[string]): void {
 		const foes = def.foes.map((f) => makeBeast(f.speciesId, f.level, { random: this.random }));
-		foes.forEach((f, index) => this.recordSeenBeast(f, undefined, index === 0));
+		foes.forEach((f, index) => this.recordSeenBeast(f, def.canBind ? this.map().name : undefined, index === 0));
 		this.persistBattleCheckpoint();
 		sfxPlay.encounter();
-		const trainer =
-			id === "goblin_scout" ? "Goblin Scout" : id === "goblin_king" ? "Goblin King" : id === CROWNPOOL_REMATCH.id ? "Echo of the Pool" : undefined;
+		const trainer = def.trainerName ??
+			(id === "goblin_scout" ? "Goblin Scout" : id === "goblin_king" ? "Goblin King" : id === CROWNPOOL_REMATCH.id ? "Echo of the Pool" : undefined);
 		const leadIdx = this.firstAble();
 		this.battle = {
 			kind: "fixed",
@@ -2101,7 +2185,7 @@ export class ReliquaryGame {
 			foes,
 			foeIndex: 0,
 			trainerName: trainer,
-			log: [...def.intro, `${SPECIES[foes[0]!.speciesId].name} is sent out.`],
+			log: [...def.intro, `${SPECIES[foes[0]!.speciesId].name} ${trainer ? "is sent out" : "answers your call"}.`],
 			recap: [],
 			phase: "command",
 			menuIndex: 0,
@@ -2111,7 +2195,7 @@ export class ReliquaryGame {
 			catchStone: null,
 			escaped: false,
 			canFlee: def.canFlee,
-			canBind: def.canBind,
+			canBind: def.canBind && !(def.uniqueBinding && this.caught[foes[0]!.speciesId]),
 			encounterId: id,
 			participants: this.firstParticipantList(leadIdx),
 		};
@@ -2163,6 +2247,7 @@ export class ReliquaryGame {
 		return i < 0 ? 0 : i;
 	}
 	private static readonly BATTLE_RECAP_CAP = 8;
+	private static readonly BATTLE_HISTORY_CAP = 512;
 	/**
 	 * Display the latest battle event AND retain a bounded, ordered recap of
 	 * the current turn (S06): the one-line log alone replaces each earlier
@@ -2174,6 +2259,9 @@ export class ReliquaryGame {
 		b.log = lines;
 		b.history ??= [];
 		b.history.push(...lines.filter(Boolean));
+		if (b.history.length > ReliquaryGame.BATTLE_HISTORY_CAP) {
+			b.history.splice(0, b.history.length - ReliquaryGame.BATTLE_HISTORY_CAP);
+		}
 		for (const line of lines) {
 			if (line) b.recap = [...b.recap, line].slice(-ReliquaryGame.BATTLE_RECAP_CAP);
 		}
@@ -2183,13 +2271,15 @@ export class ReliquaryGame {
 	}
 	private addCombatEvent(event: CombatEvent): void {
 		if (!this.battle) return;
-		(this.battle.events ??= []).push(event);
+		const events = this.battle.events ??= [];
+		events.push(event);
+		if (events.length > ReliquaryGame.BATTLE_HISTORY_CAP) events.shift();
 		if (event.kind === "damage" && event.target.side === "foe" && event.amount > 0) {
 			this.recordChronicle({ type: "damage", committed: true, amount: event.amount });
 		} else if (event.kind === "healing" && event.target.side === "player" && event.amount > 0) {
 			this.recordChronicle({ type: "healing", committed: true, amount: event.amount });
 		} else if (event.kind === "status" && event.target.side === "player" && event.changed !== "expired" &&
-			event.status !== "ward" && event.status !== "bless") {
+			isAdverseStatus(event.status)) {
 			this.recordChronicle({ type: "statusTaken", committed: true, statusId: event.status,
 				lineageId: event.source?.side === "foe" ? getRootLineageId(event.source.speciesId) : undefined });
 		}
@@ -2210,16 +2300,25 @@ export class ReliquaryGame {
 	battleSkillIds(): string[] {
 		const b = this.battle;
 		const skills = b ? this.party[b.playerIndex]?.skills ?? [] : [];
-		return b?.kind === "wild" && b.canBind && this.flags.hollowmereLanternFound && !skills.includes("restrain")
-			? [...skills, "restrain"]
-			: skills;
+		if (!b) return skills;
+		const options = [...skills];
+		if (this.flags.starter && SKILLS.brace && !skills.includes("brace")) options.push("brace");
+		if (b.canBind && this.flags.hollowmereLanternFound && !skills.includes("restrain")) options.push("restrain");
+		return options;
 	}
 	battleSkillAccuracy(id: string): number | null {
 		const active = this.battle ? this.party[this.battle.playerIndex] : null;
 		const skill = SKILLS[id];
 		if (!active || !skill) return null;
 		const bonus = bondAccuracyBonus(active.bond) + skillMasteryAccuracyBonus(active.skillUses?.[id]);
-		return skillHitChance(skill, active, bonus);
+		const foe = this.battle?.foes[this.battle.foeIndex];
+		return skillHitChance(skill, active, bonus, foe);
+	}
+	battleFoeIntent(): Skill | undefined {
+		const b = this.battle;
+		if (!b || b.phase === "win" || b.phase === "lose" || b.phase === "catch" || b.phase === "anim") return undefined;
+		const foe = b.foes[b.foeIndex];
+		return foe && foe.hp > 0 && foe.status !== "freeze" ? plannedFoeSkill(foe, this.battleTurn + 1, b.encounterId) : undefined;
 	}
 	private battleConfirm(): void {
 		const b = this.battle!;
@@ -2268,6 +2367,12 @@ export class ReliquaryGame {
 			const sk = SKILLS[sid];
 			if (sk && me.mp < sk.mp) {
 				this.logBattle(`${me.nickname} doesn't have enough Mana.`);
+				sfxPlay.fail();
+				this.emit();
+				return;
+			}
+			if (sk?.kind === "ward" && !canApplyOwnSkillStatus(me, sk)) {
+				this.logBattle("Clear the harmful condition before taking this stance.");
 				sfxPlay.fail();
 				this.emit();
 				return;
@@ -2365,15 +2470,18 @@ export class ReliquaryGame {
 		this.addCombatEvent({ kind: "turn", turn: ++this.battleTurn });
 		let me = this.party[b.playerIndex]!;
 		const foe = b.foes[b.foeIndex]!;
-		const playerFirst = playerActsFirst(me, foe, this.random) || act.type === "item" || act.type === "switch" || act.type === "bind";
+		const playerFirst = playerActsFirst(me, foe, this.random) || act.type === "item" || act.type === "switch" ||
+			act.type === "bind" || Boolean(me.status !== "bind" && act.skill && SKILLS[act.skill]?.priority);
 		let fumbleNotice: string | null = null;
 		let strikeAnim: BattleAnimCue | null = null;
 		const doPlayer = () => {
 			if (me.hp <= 0) return;
 			if (act.type === "strike" || act.type === "skill") {
 				const name = act.type === "skill" ? SKILLS[act.skill!]?.name ?? act.skill : "Strike";
-				if (dazeFumbles(me, this.random)) {
-					fumbleNotice = `${combatantName(this.battleActor(me, "player"))}'s ${name} falters — it cannot find its bearings.`;
+				if (conditionStopsAction(me, this.random)) {
+					const actorName = combatantName(this.battleActor(me, "player"));
+					fumbleNotice = me.status === "freeze" ? `${actorName} is frozen and cannot use ${name}.` :
+						`${actorName}'s ${name} falters — it cannot find its bearings.`;
 					this.logBattle(fumbleNotice);
 					return;
 				}
@@ -2449,46 +2557,76 @@ export class ReliquaryGame {
 		const previousStatus = def.status;
 		const attackerStatus = atk.status;
 		const accuracyBonus = foeSide ? 0 : bondAccuracyBonus(atk.bond ?? 0) + skillMasteryAccuracyBonus(atk.skillUses?.[skill.id] ?? 0);
+		const affinityPower = foeSide ? 0 : getAffinityProgress(this.chronicle, skill.element).bonus;
+		const practicedPower = 1 + bondPowerBonus(atk.bond) + skillMasteryPowerBonus(atk.skillUses?.[skill.id]);
 		const damageMultiplier = foeSide ? 1 :
-			getLineageDamageMultiplier(this.chronicle, getRootLineageId(def.speciesId)) * (1 + bondPowerBonus(atk.bond) + skillMasteryPowerBonus(atk.skillUses?.[skill.id]));
-		const events = resolveSkillUse(atk, def, skill, this.random, { accuracyBonus, damageMultiplier });
+			getLineageDamageMultiplier(this.chronicle, getRootLineageId(def.speciesId)) * practicedPower * (1 + affinityPower) *
+			(1 + getLegendaryFeatDamageBonus(this.chronicle)) *
+			(skill.kind === "strike" ? ascensionPhysicalMultiplier(atk) : 1);
+		const events = resolveSkillUse(atk, def, skill, this.random, {
+			accuracyBonus,
+			damageMultiplier,
+			defenseMultiplier: foeSide ? ascensionDamageTakenMultiplier(def) : 1,
+			healMultiplier: foeSide ? 1 : ascensionHealingMultiplier(atk) * practicedPower * (1 + affinityPower),
+			statusDuration: (status, nominal) => {
+				if (!foeSide) return nominal;
+				const learned = getAdverseStatusDuration(this.chronicle, status, getRootLineageId(atk.speciesId));
+				return learned === 0 ? 0 : Math.max(0, nominal - (3 - learned));
+			},
+		});
+		const event = events[0]!;
 		if (!foeSide) {
 			recordSkillUse(atk, skill.id);
 			this.recordChronicle({ type: "skillUse", committed: true, skillId: skill.id });
-			if (events[0]?.kind === "miss") this.recordChronicle({ type: "skillMiss", committed: true });
+			this.recordChronicle({ type: "affinityUse", committed: true, affinityId: skill.element });
+			if (event.kind === "miss") this.recordChronicle({ type: "skillMiss", committed: true });
 		}
-		const event = events[0]!;
-		const incomingAdverseStatus = foeSide && atk !== def && "status" in event &&
-			!(event.kind === "status-only" && event.side === "attacker") &&
-			event.status !== "ward" && event.status !== "bless" ? event.status : null;
-		const statusTurns = incomingAdverseStatus
-			? getAdverseStatusDuration(this.chronicle, incomingAdverseStatus, getRootLineageId(atk.speciesId)) : 3;
-		applySkillEvents(atk, def, skill, events, statusTurns);
+		applySkillEvents(atk, def, skill, events);
 		this.addCombatEvent({ kind: "action", actor, action: skill.name });
 		if (event.kind === "miss") this.addCombatEvent({ kind: "miss", actor });
-		else if (event.kind === "heal") this.addCombatEvent({ kind: "healing", target: actor, amount: atk.hp - hpBefore });
 		else {
+			let training: keyof Stats | undefined;
+			if (event.kind === "heal") {
+				const restored = atk.hp - hpBefore;
+				this.addCombatEvent({ kind: "healing", target: actor, amount: restored });
+				if (restored > 0) training = "mp";
+			}
 			if (event.kind === "damage") {
 				this.addCombatEvent({ kind: "damage", target, amount: event.amount, element: skill.element });
 				if (event.critical) this.addCombatEvent({ kind: "critical", actor });
 				if (event.multiplier !== 1) this.addCombatEvent({ kind: "effectiveness", target, multiplier: event.multiplier });
+				const restored = atk.hp - hpBefore;
+				if (restored > 0) this.addCombatEvent({ kind: "healing", target: actor, amount: restored });
+				if (event.amount > 0) {
+					training = skill.kind === "strike" ? "atk" : "mag";
+					if (!foeSide) this.battleLastHitBy.set(def.uid, atk.uid);
+				}
 			}
-			if (event.status && statusTurns > 0) {
-				const self = event.kind === "status-only" && event.side === "attacker";
+			if (event.reaction) {
+				this.addCombatEvent({ kind: "reaction", actor, target: event.consumes === "attacker" ? actor : target, reaction: event.reaction });
+				if (!foeSide) this.recordChronicle({ type: "reaction", committed: true, reactionId: event.reaction });
+			}
+			if (event.status) {
+				const self = event.statusSide === "attacker" || (event.kind === "status-only" && event.side === "attacker");
 				const previous = self ? attackerStatus : previousStatus;
 				this.addCombatEvent({
 					kind: "status", target: self ? actor : target, source: actor, status: event.status,
 					turns: (self ? atk : def).statusTurns, changed: previous ? "changed" : "applied",
 				});
+				if (!training) training = self ? (event.status === "ward" ? "def" : "res") : "lck";
+			}
+			if (event.resistedStatus) this.logBattle(`${def.nickname} resisted ${skill.name}.`);
+			if (!foeSide && training) {
+				this.applyTrainingMark(atk, training);
+				this.battleAffinities.add(skill.element);
 			}
 		}
-		if (event.kind === "damage") {
+		if (event.kind === "damage" && !event.reaction && !event.resistedStatus) {
 			const outcome = combatEventMessage({ kind: "damage", target, amount: event.amount });
 			const modifier = event.multiplier > 1 ? " Effective." : event.multiplier < 1 ? " Resisted." : "";
 			b.log = [`${outcome}${event.critical ? " Critical hit!" : ""}${modifier}`];
 		}
 
-		if (incomingAdverseStatus && statusTurns === 0) this.logBattle(`${def.nickname} resisted ${skill.name}.`);
 		if (this.battlePreview && this.battleSpeed !== "instant" && logIt && skill.kind !== "heal" && skill.power > 0 &&
 			(event.kind === "damage" || event.kind === "miss")) {
 			this.battlePreview.attack(b, {
@@ -2510,14 +2648,12 @@ export class ReliquaryGame {
 		return null;
 	}
 	private foeTurn(foe: Beast, me: Beast): BattleAnimCue | null {
-		if (dazeFumbles(foe, this.random)) {
-			this.logBattle(`${combatantName(this.battleActor(foe, "foe"))}'s grip fumbles — it cannot find its line.`);
+		if (conditionStopsAction(foe, this.random)) {
+			const name = combatantName(this.battleActor(foe, "foe"));
+			this.logBattle(foe.status === "freeze" ? `${name} is frozen and cannot act.` : `${name}'s grip fumbles — it cannot find its line.`);
 			return null;
 		}
-		const soak = SKILLS.soak!;
-		const opensWithSoak = this.battle?.encounterId === CROWNPOOL_REMATCH.id &&
-			foe.speciesId === "bogslime" && this.battleTurn === 1 && foe.mp >= soak.mp;
-		const best = opensWithSoak ? soak : chooseFoeSkill(foe, me);
+		const best = plannedFoeSkill(foe, this.battleTurn, this.battle?.encounterId) ?? chooseFoeSkill(foe, me);
 		if (best.mp) foe.mp = Math.max(0, foe.mp - best.mp);
 		return this.useSkill(foe, best.kind === "heal" || best.kind === "ward" ? foe : me, true, best, true);
 	}
@@ -2535,6 +2671,7 @@ export class ReliquaryGame {
 		if (entersBattle) this.recordChronicle({ type: "sightings", committed: true, lineageId: getRootLineageId(beast.speciesId) });
 		const sp = SPECIES[beast.speciesId];
 		if (sp) {
+			if (entersBattle) this.recordChronicle({ type: "specimenSighted", committed: true, rarity: sp.rarity, classification: sp.classification });
 			const sizeCm = describeMorphology(beast, sp).sizeCm;
 			this.records = recordSpeciesEncounter(this.records, beast.speciesId, sizeCm);
 		}
@@ -2542,11 +2679,17 @@ export class ReliquaryGame {
 			this.habitats = recordSpeciesHabitat(this.habitats, beast.speciesId, wildMapName);
 		}
 	}
+	private researchAffinity(affinityId: ElementId): void {
+		this.recordChronicle({ type: "affinityResearch", committed: true, affinityId });
+	}
 	private recordBoundBeast(beast: Beast, evolved = false): void {
 		if (!evolved) {
 			const lineageId = getRootLineageId(beast.speciesId);
 			this.recordChronicle({ type: "captures", committed: true, lineageId });
 			this.recordChronicle({ type: "knowledge", committed: true, lineageId });
+			const species = SPECIES[beast.speciesId]!;
+			this.recordChronicle({ type: "specimenBound", committed: true, rarity: species.rarity, classification: species.classification });
+			for (const affinity of species.elements) this.researchAffinity(affinity);
 		}
 		this.refreshLineageStats(beast);
 		this.caught[beast.speciesId] = true;
@@ -2634,6 +2777,17 @@ export class ReliquaryGame {
 		const b = this.battle!;
 		if (b.reward) return;
 		const experience: ExperienceAward[] = [];
+		if (outcome === "victory") {
+			for (const affinityId of this.battleAffinities) this.recordChronicle({ type: "affinityVictory", committed: true, affinityId });
+			if (b.participants?.some((uid) => this.flags[firstPactFlag(uid)])) this.recordChronicle({ type: "firstPactVictory", committed: true });
+		}
+		for (const uid of b.participants ?? []) {
+			const beast = this.creatureByUid(uid);
+			if (beast && beast.hp > 0) {
+				recordCompanionDeed(beast);
+				this.applyTrainingMark(beast, outcome === "bound" ? "lck" : "hp");
+			}
+		}
 		for (const [uid, amount] of this.battleExp) {
 			const beast = this.creatureByUid(uid);
 			if (!beast) continue;
@@ -2660,6 +2814,16 @@ export class ReliquaryGame {
 		this.addCombatEvent({ kind: "defeat", actor: this.battleActor(foe, "foe") });
 		this.records = recordSpeciesDefeat(this.records, foe.speciesId);
 		this.recordChronicle({ type: "defeats", committed: true, lineageId: getRootLineageId(foe.speciesId) });
+		const species = SPECIES[foe.speciesId]!;
+		this.recordChronicle({ type: "specimenDefeated", committed: true, rarity: species.rarity, classification: species.classification });
+		const finisherUid = this.battleLastHitBy.get(foe.uid);
+		const finisher = finisherUid ? this.creatureByUid(finisherUid) : undefined;
+		if (finisher && SPECIES[getRootLineageId(finisher.speciesId)]?.rarity === "common") {
+			if (species.rarity === "legendary" || species.rarity === "mythic") {
+				this.recordChronicle({ type: "commonLegendaryVictory", committed: true });
+			}
+			if (species.elements.includes("celestial")) this.recordChronicle({ type: "commonCelestialVictory", committed: true });
+		}
 		sfxPlay.faint();
 		this.distributeBattleExp(foe, 1);
 		const next = b.foes.findIndex((f, i) => i > b.foeIndex && f.hp > 0);
@@ -2772,13 +2936,13 @@ export class ReliquaryGame {
 	private tryCatch(stone: string): void {
 		const b = this.battle!;
 		if (b.reward || b.phase === "catch") return;
-		if (!b.canBind || b.kind !== "wild") {
+		if (!b.canBind) {
 			this.logBattle("You cannot bind this foe.");
 			b.phase = "command";
 			this.emit();
 			return;
 		}
-		if ((this.inventory[stone] ?? 0) <= 0) return;
+		if (ITEMS[stone]?.kind !== "sigil" || (this.inventory[stone] ?? 0) <= 0) return;
 		this.inventory[stone] -= 1;
 		const foe = b.foes[b.foeIndex]!;
 		const chance = this.captureChanceFor(foe, ITEMS[stone]?.stone ?? 1);
@@ -2803,6 +2967,12 @@ export class ReliquaryGame {
 			this.pendingCaptureNameUid = foe.uid;
 			this.flags[nameOfferFlag("tame", foe.uid)] = true;
 			this.recordBoundBeast(foe);
+			const fixed = b.encounterId ? FIXED_ENCOUNTERS[b.encounterId] : undefined;
+			if (fixed && !this.flags[fixed.onceFlag]) {
+				this.flags[fixed.onceFlag] = true;
+				this.recordChronicle({ type: "questComplete", committed: true });
+				for (const [id, count] of Object.entries(fixed.firstWinItems ?? {})) this.give(id, count);
+			}
 			healFull(foe);
 			const items = Object.fromEntries(Object.entries(this.inventory)
 				.map(([id, count]) => [id, count - (inventoryBefore[id] ?? 0)] as const)
@@ -2854,7 +3024,7 @@ export class ReliquaryGame {
 		if (target.hp <= 0) return false;
 		if (def.kind === "heal") return target.hp < currentStats(target).hp;
 		if (def.kind === "ether") return target.mp < currentStats(target).mp;
-		if (def.kind === "status") return target.status !== null && ["burn", "soak", "bind", "daze"].includes(target.status);
+		if (def.kind === "status") return isAdverseStatus(target.status);
 		return false;
 	}
 	private useItem(id: string, target: Beast, inBattle: boolean): void {
@@ -3419,7 +3589,7 @@ export class ReliquaryGame {
 		const visibleBottom = Math.min(mh * TILE, renderCamY + this.ch());
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
-		const nightAlpha = m.id === "elderhall" ? nightWashAlpha(this.worldMinutes) : 0;
+		const nightAlpha = m.id === "elderhall" || m.id === "meridian_well" ? nightWashAlpha(this.worldMinutes) : 0;
 		const list: { y: number; priority: number; id: string; draw: () => void }[] = [];
 		const playerFoot = resolvePlayerDrawFootprint(this.px, this.py, TILE);
 		const playerFrame = this.moving ? this.walkFrame : 0;
@@ -3607,6 +3777,7 @@ export class ReliquaryGame {
 		const road = this.mapId === "briar_road" ? this.images.bg_briar_road : undefined;
 		const bg = road || this.images[`bg_${b.bg}`] || this.images.bg_grass;
 		paintBattleBackdrop(ctx, cw, ch, layout, b.bg, bg ?? null, road ? "roadside" : "scenic");
+		if (this.mapId === "meridian_well") paintHollowmereNightWash(ctx, cw, ch, nightWashAlpha(this.worldMinutes));
 		const anchors = { player: layout.player, foe: { cx: layout.foe.cx, cy: layout.foe.cy } };
 		const motion = b.animCue
 			? sampleBattleAnim(b.animCue, b.animElapsedMs, geometryBase.animCorridor, anchors, {

@@ -228,14 +228,14 @@ jobs:
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: |
           failed=0
-          for journey in elderhall-revisited crownpool-rematch lodge-ledger merchant-loyalty seeded-wildlife; do
+          for journey in elderhall-revisited crownpool-rematch lodge-ledger merchant-loyalty seeded-wildlife exalted-sanctuaries development-ascension; do
             node "tests/browser/$journey.mjs" || failed=1
           done
           exit "$failed"
         env:
           RELIQUARY_QA_CHANNEL: chrome
           RELIQUARY_LODGE_EVIDENCE: qa-evidence/lodge-ledger
-      - name: Qualify v5 to v6 upgrade and rollback
+      - name: Qualify v5 and v6 save upgrades and rollback
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: |
           previous="$RUNNER_TEMP/reliquary-v5"
@@ -244,6 +244,13 @@ jobs:
           npm ci --prefix "$previous"
           (cd "$previous" && VERCEL_ENV=production npm run build:web)
           RELIQUARY_V5_STATIC_ROOT="$previous/.vercel/output/static" node tests/browser/save-v6-transition.mjs
+          ascendant="$RUNNER_TEMP/reliquary-v6"
+          git fetch --depth=1 origin 810e6174d0680bf07458e20bc9660b75d141b496
+          git worktree add --detach "$ascendant" FETCH_HEAD
+          npm ci --prefix "$ascendant"
+          (cd "$ascendant" && npm run build:web)
+          RELIQUARY_PREVIOUS_STATIC_ROOT="$ascendant/.vercel/output/static" \
+            RELIQUARY_PREVIOUS_SAVE_VERSION=6 node tests/browser/save-v6-transition.mjs
         env:
           RELIQUARY_QA_CHANNEL: chrome
       - name: Upload Ascendant gameplay evidence

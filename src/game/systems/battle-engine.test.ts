@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SKILLS, makeBeast, currentStats } from "../content.ts";
 import { sequenceRandom } from "../rng.ts";
-import { applyStatus } from "./status.ts";
+import * as conditions from "./status.ts";
+import * as battle from "./battle-engine.ts";
 import { applySkillEvents, basicStrike, chooseFoeSkill, resolveSkillUse } from "./battle-engine.ts";
+import { skillHitChance } from "./combat.ts";
+import type { ElementId, Skill, StatusId } from "../types.ts";
 
 function pair() {
   return { atk: makeBeast("emberkit", 12), def: makeBeast("mothwisp", 12) };
@@ -46,8 +49,8 @@ test("zero-power hex applies its status to the defender without damage", () => {
 
 test("a damaging skill applies context modifiers and the full log line", () => {
   const { atk, def } = pair();
-  applyStatus(def, "ward");
-  applyStatus(atk, "bless");
+  conditions.applyStatus(def, "ward");
+  conditions.applyStatus(atk, "bless");
   // Guaranteed hit, no crit, max variance.
   const events = resolveSkillUse(atk, def, SKILLS.slash, sequenceRandom([0.5, 0.99, 0.5]));
   const event = events[0]!;
@@ -116,4 +119,151 @@ test("status-only techniques respect their advertised odds and learned duration"
   applySkillEvents(attacker, defender, technique, hit, 1);
   assert.equal(defender.status, "daze");
   assert.equal(defender.statusTurns, 1);
+});
+
+const spark: Skill = { ...SKILLS.cinder!, id: "test-spark", element: "lightning", status: undefined };
+
+test("Conduct uses a previous Soak exactly once and amplified damage has no extra rolls", () => {
+  const { atk, def } = pair();
+  const dry = structuredClone(def);
+  conditions.applyStatus(def, "soak");
+  const draws = [0.99, 0.5];
+  const [ordinary] = resolveSkillUse(atk, dry, spark, sequenceRandom(draws));
+  const [conducted] = resolveSkillUse(atk, def, spark, sequenceRandom(draws));
+  assert.equal(ordinary?.kind, "damage");
+  assert.equal(conducted?.kind, "damage");
+  if (ordinary?.kind !== "damage" || conducted?.kind !== "damage") return;
+  assert.equal(conducted.reaction, "conduct");
+  assert.equal(conducted.amount, Math.floor(ordinary.amount * 1.4));
+  applySkillEvents(atk, def, spark, [conducted]);
+  assert.equal(def.status, "daze");
+  assert.equal(def.statusTurns, 2);
+  const [second] = resolveSkillUse(atk, def, spark, sequenceRandom(draws));
+  assert.equal(second?.kind === "damage" && second.reaction, undefined);
+});
+
+test("a miss leaves the reaction setup in place, and immunity applies to the replacement status", () => {
+  const { atk, def } = pair();
+  conditions.applyStatus(def, "soak");
+  const r = resolveSkillUse(atk, def, { ...spark, accuracy: 1 }, sequenceRandom([0.99]));
+  applySkillEvents(atk, def, spark, r);
+  assert.equal(r[0]?.kind, "miss");
+  assert.equal(def.status, "soak");
+  const hit = resolveSkillUse(atk, def, spark, sequenceRandom([0.99, 0.5]), { statusDuration: () => 0 });
+  applySkillEvents(atk, def, spark, hit);
+  assert.equal(hit[0]?.kind === "damage" && hit[0].reaction, "conduct");
+  assert.equal(def.status, null);
+  assert.equal(def.statusTurns, 0);
+});
+
+test("Phase evasion uses the same probability for previews and guarantees, while Freeze spends no RNG", () => {
+  const { atk, def } = pair();
+  conditions.applyStatus(def, "phase");
+  assert.ok(skillHitChance(spark, atk, 0, def) < 100);
+  assert.equal(resolveSkillUse(atk, def, spark, sequenceRandom([0.99]))[0]?.kind, "miss");
+  conditions.applyStatus(atk, "freeze", 2);
+  assert.equal(conditions.conditionStopsAction(atk, () => { throw Error("Freeze must not roll."); }), true);
+  assert.equal(atk.status, "freeze");
+  conditions.tickStatus(atk);
+  conditions.tickStatus(atk);
+  assert.equal(atk.status, null);
+  assert.equal(atk.statusTurns, 0);
+});
+
+test("extreme earned power still resolves a safe, meaningful HP deduction", () => {
+  const { atk, def } = pair();
+  def.hp = Number.MAX_SAFE_INTEGER;
+  const [event] = resolveSkillUse(atk, def, SKILLS.slash!, sequenceRandom([0.99, 0.5]), { damageMultiplier: Number.MAX_VALUE });
+  assert.equal(event?.kind, "damage");
+  if (event?.kind === "damage") assert.equal(event.amount, Number.MAX_SAFE_INTEGER);
+});
+
+test("the Crownpool intent and executed opener share a deterministic plan", () => {
+  const bog = makeBeast("bogslime", 20);
+  assert.equal(battle.plannedFoeSkill?.(bog, 1, "crownpool_rematch")?.id, "soak");
+  assert.equal(battle.plannedFoeSkill?.(bog, 2, "crownpool_rematch"), undefined);
+  bog.mp = 0;
+  assert.equal(battle.plannedFoeSkill?.(bog, 1, "crownpool_rematch"), undefined);
+});
+
+test("all thirteen reactions require a live condition and resolve one deterministic outcome", () => {
+  const combinations: [ElementId, StatusId, string, StatusId | null, number, ("attacker" | "defender")?][] = [
+    ["lightning", "soak", "conduct", "daze", 2],
+    ["ice", "soak", "freeze", "freeze", 2],
+    ["ember", "bind", "ignite", "burn", 4],
+    ["stone", "freeze", "shatter", "exposed", 2],
+    ["gale", "burn", "wildfire", "burn", 4],
+    ["blood", "poison", "bloodrot", "curse", 3],
+    ["steel", "soak", "corrosion", "exposed", 3],
+    ["light", "curse", "eclipse", null, 0],
+    ["arcane", "phase", "resonance", null, 0],
+    ["void", "ward", "unravel", null, 0],
+    ["dragon", "burn", "dragonflame", "burn", 5],
+    ["celestial", "exposed", "singularity", null, 0],
+    ["celestial", "bless", "astral-concord", "ward", 4, "attacker"],
+  ];
+  for (const [element, condition, reaction, replacement, duration, side = "defender"] of combinations) {
+    const { atk, def } = pair();
+    const subject = side === "attacker" ? atk : def;
+    const technique = { ...spark, element, power: 10 };
+    const normal = resolveSkillUse(atk, def, technique, () => 0.5);
+    assert.equal(normal[0]?.kind === "damage" && normal[0].reaction, undefined, reaction);
+    conditions.applyStatus(subject, condition);
+    const events = resolveSkillUse(atk, def, technique, () => 0.5);
+    assert.equal(events.length, 1, reaction);
+    assert.equal(events[0]?.kind === "damage" && events[0].reaction, reaction);
+    applySkillEvents(atk, def, technique, events);
+    assert.equal(subject.status, replacement, reaction);
+    assert.equal(subject.statusTurns, duration, reaction);
+  }
+});
+
+test("penetration, mana drain and lifesteal use live armor, remaining mana, and actual damage", () => {
+  const { atk, def } = pair();
+  atk.hp = 1;
+  def.mp = 3;
+  const base = { ...SKILLS.slash!, power: 20 };
+  const technique = { ...base, penetration: .3, mpDrain: 8, drain: .5 };
+  const normal = resolveSkillUse(atk, def, base, () => .5);
+  const events = resolveSkillUse(atk, def, technique, () => .5);
+  const expected = normal[0];
+  const actual = events[0];
+  assert.equal(expected?.kind, "damage");
+  assert.equal(actual?.kind, "damage");
+  if (expected?.kind !== "damage" || actual?.kind !== "damage") return;
+  assert.ok(actual.amount > expected.amount);
+  assert.equal(actual.restoredHp, Math.floor(actual.amount * .5));
+  assert.equal(actual.drainedMp, 3);
+  applySkillEvents(atk, def, technique, events);
+  assert.equal(atk.hp, 1 + actual.restoredHp);
+  assert.equal(def.mp, 0);
+});
+
+test("free Brace cannot erase an adverse condition, while a purifying ward may replace it", () => {
+  const { atk, def } = pair();
+  conditions.applyStatus(atk, "soak", 2);
+  const brace = SKILLS.brace!;
+  applySkillEvents(atk, def, brace, resolveSkillUse(atk, def, brace, () => .5));
+  assert.equal(atk.status, "soak");
+  assert.equal(atk.statusTurns, 2);
+  const shelter = SKILLS.star_shelter!;
+  applySkillEvents(atk, def, shelter, resolveSkillUse(atk, def, shelter, () => .5));
+  assert.equal(atk.status, "bless");
+  assert.equal(atk.statusTurns, 3);
+});
+
+test("legendary signature intent matches cadence, equipped technique, mana and ability to act", () => {
+  for (const [species, id, first] of [["cairnmaw", "cairn-breath", 1], ["vesperion", "star-decree", 2]] as const) {
+    const foe = makeBeast(species, 40, { random: () => .5 });
+    const player = makeBeast("emberkit", 40, { random: () => .5 });
+    assert.equal(battle.plannedFoeSkill(foe, first)?.id, id);
+    assert.equal(battle.plannedFoeSkill(foe, first + 1), undefined);
+    assert.notEqual(chooseFoeSkill(foe, player).id, id);
+    assert.equal(battle.plannedFoeSkill(foe, first + 3)?.id, id);
+    conditions.applyStatus(foe, "freeze");
+    assert.equal(battle.plannedFoeSkill(foe, first + 3), undefined);
+    conditions.clearStatus(foe);
+    foe.mp = 0;
+    assert.equal(battle.plannedFoeSkill(foe, first), undefined);
+  }
 });

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { currentStats, makeBeast } from "./content.ts";
-import { SAVE_BACKUP, SAVE_KEY, SAVE_VERSION, WORLD_REVISION, loadSave, parseSave, writeSave, type SaveStorage } from "./save.ts";
+import { SAVE_BACKUP, SAVE_KEY, SAVE_VERSION, WORLD_REVISION, loadSave, parseSave, serializeSave, writeSave, type SaveStorage } from "./save.ts";
+import { createChronicleState, reduceChronicle } from "./systems/chronicle.ts";
+import { starterPactFlag } from "./world/object-state.ts";
 import type { GameSave } from "./types.ts";
 
 class MemoryStorage implements SaveStorage {
@@ -113,7 +115,7 @@ test("v4 migration preserves recorded skills, morphology, records, habitats and 
   assert.equal(parseSave(JSON.stringify(badHabitatSpecies)), null);
 });
 
-test("v5 history migrates once to a durable v6 Chronicle with owned lineage bonuses", () => {
+test("v5 history migrates once to a durable Chronicle with owned lineage bonuses", () => {
   const baseline = validSave();
   baseline.version = 5;
   baseline.records = {
@@ -122,7 +124,7 @@ test("v5 history migrates once to a durable v6 Chronicle with owned lineage bonu
   };
   const restored = parseSave(JSON.stringify(baseline));
   assert.ok(restored);
-  assert.equal(restored.version, 6);
+  assert.equal(restored.version, SAVE_VERSION);
   assert.equal(restored.chronicle?.lineages.emberkit?.defeats, 100_000);
   assert.equal(restored.chronicle?.totals.captures, 1);
   assert.equal(restored.party[0]?.uid, baseline.party[0]?.uid);
@@ -134,7 +136,7 @@ test("v5 history migrates once to a durable v6 Chronicle with owned lineage bonu
   assert.equal(currentStats(again!.party[0]!).atk, currentStats(restored.party[0]!).atk);
 });
 
-test("v6 rejects a malformed Chronicle or seed and preserves an intact backup", () => {
+test("current saves reject a malformed Chronicle or seed and preserve an intact backup", () => {
   const store = new MemoryStorage();
   const record = validSave();
   record.gold = 123;
@@ -151,4 +153,76 @@ test("v6 rejects a malformed Chronicle or seed and preserves an intact backup", 
   assert.equal(loadSave(store)?.encounterSteps, 3_000_000);
   assert.equal(parseSave(JSON.stringify({ ...record, journeySeed: -1 })), null);
   assert.equal(parseSave(JSON.stringify({ ...record, journeySeed: 2 ** 32 })), null);
+});
+
+test("v6 retains companion history and v7 round-trips individual development and expanded statuses", () => {
+  const save = validSave();
+  const firstPact = save.party[0]!;
+  firstPact.bond = 511;
+  firstPact.skillUses = { cinder: 2513, strike: 110 };
+  firstPact.evolutionHistory = ["emberkit"];
+  firstPact.palette = "moonlit";
+  firstPact.nickname = "Fen Lantern";
+  save.chronicle = reduceChronicle(createChronicleState(), { type: "defeats", lineageId: "emberkit", committed: true, amount: 250 });
+  save.journeySeed = 321;
+  const restored = parseSave(JSON.stringify({ ...save, version: 6 }));
+  assert.ok(restored);
+  assert.equal(restored.version, SAVE_VERSION);
+  assert.deepEqual(restored.chronicle, save.chronicle);
+  assert.equal(restored.journeySeed, 321);
+  assert.deepEqual(restored.party[0], { ...firstPact, pendingSkills: undefined });
+
+  const raised = restored.party[0]!;
+  raised.ascension = "vanguard";
+  raised.training = { atk: Number.MAX_SAFE_INTEGER, def: 20 };
+  raised.deeds = 50;
+  raised.status = "freeze";
+  raised.statusTurns = 2;
+  const expectedStats = currentStats(raised);
+  const saved = serializeSave(restored);
+  assert.ok(saved);
+  const reloaded = parseSave(saved);
+  assert.deepEqual(reloaded?.party[0], raised);
+  assert.deepEqual(currentStats(reloaded!.party[0]!), expectedStats);
+  assert.equal(parseSave(JSON.stringify({ ...restored, version: 6 })), null);
+  raised.training = { defense: 82 } as typeof raised.training;
+  assert.equal(serializeSave(restored), null);
+});
+
+test("v6 companions resume on the original Crownpool approach to the Meridian Well", () => {
+  const save = { ...validSave(), version: 6, mapId: "crownpool", x: 15, y: 10 };
+  const resumed = parseSave(JSON.stringify(save));
+  assert.ok(resumed);
+  assert.equal(resumed.mapId, save.mapId);
+  assert.deepEqual([resumed.x, resumed.y], [save.x, save.y]);
+  assert.equal(resumed.party[0]?.uid, save.party[0]?.uid);
+});
+
+test("v6 recovers named and evolved founder loyalty without guessing between two lineage candidates", () => {
+  const save = { ...validSave(), version: 6, flags: { starter: true, [starterPactFlag("emberkit")]: true } as Record<string, boolean> };
+  const founder = makeBeast("pyrefox", 20, { nickname: "Wren" });
+  founder.evolutionHistory = ["emberkit"];
+  save.party = [makeBeast("briarling", 5)];
+  save.box = [founder];
+  const resumed = parseSave(JSON.stringify(save));
+  assert.ok(resumed);
+  assert.equal(resumed.flags[`first_pact_uid:${founder.uid}`], true);
+  assert.equal(resumed.box[0]?.deeds, undefined);
+  save.party.push(makeBeast("emberkit", 5));
+  const ambiguous = parseSave(JSON.stringify(save));
+  assert.ok(ambiguous);
+  assert.equal(ambiguous.flags[`first_pact_uid:${founder.uid}`], undefined);
+});
+
+test("clamping a relocating legacy save retains the owned lineage stat projection", () => {
+  const save = { ...validSave(), version: 6, worldRevision: WORLD_REVISION - 1 };
+  save.chronicle = reduceChronicle(createChronicleState(),
+    { type: "defeats", lineageId: "emberkit", amount: 1_000, committed: true });
+  const before = currentStats(save.party[0]!);
+  save.party[0]!.hp = 10_000;
+  const restored = parseSave(JSON.stringify(save));
+  assert.ok(restored);
+  const companion = restored.party[0]!;
+  assert.equal(companion.hp, before.hp * 2);
+  assert.equal(currentStats(companion).atk, before.atk * 2);
 });

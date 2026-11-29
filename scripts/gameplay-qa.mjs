@@ -183,7 +183,12 @@ try {
     });
     assert(walking.positions > 2, "walking sample did not traverse multiple tiles");
     assert(walking.renderedFrames > 0, "walking sample did not draw to the game canvas");
-    await page.evaluate(() => window.__controlsTest.startWild());
+    await page.evaluate(() => {
+      // The smoke scenario checks a completed Strike. Pin the battle draw
+      // so a faster foe cannot Daze the lead and make that turn fumble.
+      Math.random = () => 0.5;
+      window.__controlsTest.startWild();
+    });
     await page.getByRole("button", { name: "Strike", exact: true }).waitFor();
     const overlap = await page.evaluate(() => {
       const log = document.querySelector(".battle-log-text").getBoundingClientRect();
@@ -203,7 +208,10 @@ try {
     ));
     await page.getByRole("button", { name: "Battle log", exact: true }).click();
     const history = page.getByRole("dialog", { name: "Battle log", exact: true });
-    const battleText = await history.getByText(/^Your .+ used Strike/).first().innerText();
+    await history.waitFor();
+    const battleLog = await history.innerText();
+    const battleText = battleLog.split("\n").find((line) => /^Your .+ used Strike/.test(line));
+    assert(battleText, `expected the lead's Strike in the combat log: ${battleLog}`);
     const { intervals: _, ...walkingSummary } = walking;
     console.log(
       JSON.stringify({ viewport, walking: walkingSummary, maps: transitions.length, battleText }),

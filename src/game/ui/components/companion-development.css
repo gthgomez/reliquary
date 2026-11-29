@@ -65,3 +65,44 @@
 }
 
 .rq-portrait-moonlit img { filter: hue-rotate(95deg) saturate(1.35) brightness(1.15); }
+
+.companion-development-actions,
+.companion-attributes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: 0.6rem;
+}
+
+.companion-development-actions button,
+.companion-development-actions select,
+.companion-attribute-help summary {
+  min-height: 44px;
+}
+
+.companion-development-actions button {
+  padding: 0.36rem 0.5rem;
+  line-height: 1.2;
+}
+
+.companion-attributes {
+  margin: 0;
+}
+
+.companion-attributes div {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.45rem;
+  border: 1px solid var(--rq-border, #8b7344);
+  border-radius: 0.45rem;
+}
+
+.companion-attributes dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.companion-attribute-help summary {
+  cursor: pointer;
+  align-content: center;
+}

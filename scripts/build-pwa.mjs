@@ -45,9 +45,9 @@ export async function buildPwa(options = {}) {
     navigateFallback: "/index.html",
     navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
     ignoreURLParametersMatching: [/^utm_/, /^fbclid$/],
-    // New builds take over immediately; open pages reload themselves at a safe
-    // moment (see src/pwa/register.ts), so players never stay on a stale build.
-    skipWaiting: true,
+    // The imported install hook awaits skipWaiting. Workbox also accepts the
+    // SKIP_WAITING message from open tabs as a fallback.
+    skipWaiting: false,
     clientsClaim: true,
     cleanupOutdatedCaches: true,
   });

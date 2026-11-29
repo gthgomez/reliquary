@@ -3,6 +3,8 @@ import { FIXED_ENCOUNTERS } from "./encounters.ts";
 import { MAPS } from "./maps.ts";
 import { analyzeEvolutionGraph, type DerivedSpeciesProgression } from "./systems/species-progression.ts";
 import { mapIsRectangular, canStandAt } from "./systems/world.ts";
+import { CLASSIFICATIONS, RARITIES } from "./creature-classification.ts";
+import { STATUS_NAMES } from "./systems/status.ts";
 import type { Encounter } from "./types.ts";
 import { validateInteractions } from "./world/interactions.ts";
 
@@ -105,6 +107,7 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
     if (!species.combatRole || !species.combatRole.trim()) {
       errors.push(`species ${id}: missing combatRole`);
     }
+    if (!Object.hasOwn(RARITIES, species.rarity) || !Object.hasOwn(CLASSIFICATIONS, species.classification)) errors.push(`species ${id}: invalid rarity or classification`);
     const dim = species.dimensions;
     if (
       !dim ||
@@ -116,7 +119,7 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
     ) {
       errors.push(`species ${id}: invalid dimensions`);
     }
-    if (species.elements.length === 0 || species.elements.some((element) => !elements[element])) errors.push(`species ${id}: invalid elements`);
+    if (species.elements.length < 1 || species.elements.length > 2 || new Set(species.elements).size !== species.elements.length || species.elements.some((element) => !Object.hasOwn(elements, element))) errors.push(`species ${id}: invalid elements`);
     if (Object.values(species.base).some((value) => !Number.isFinite(value) || value <= 0)) errors.push(`species ${id}: invalid base stats`);
     if (species.catchRate <= 0 || species.catchRate > 255 || species.expYield <= 0) errors.push(`species ${id}: invalid catch/exp values`);
     let previousLevel = 0;
@@ -131,7 +134,7 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
   for (const [id, skill] of Object.entries(skillsTable)) {
     if (id !== skill.id) errors.push(`skill ${id}: id mismatch`);
     if (!elements[skill.element] || !SKILL_KINDS.has(skill.kind) || skill.power < 0 || skill.mp < 0 || skill.accuracy <= 0 || skill.accuracy > 100) errors.push(`skill ${id}: invalid values`);
-    if (skill.status && !["burn", "soak", "bind", "daze", "ward", "bless"].includes(skill.status)) errors.push(`skill ${id}: invalid status`);
+    if (skill.status && !Object.hasOwn(STATUS_NAMES, skill.status)) errors.push(`skill ${id}: invalid status`);
     if (skill.statusChance !== undefined && (skill.statusChance < 0 || skill.statusChance > 100)) errors.push(`skill ${id}: invalid status chance`);
   }
   for (const [id, item] of Object.entries(itemsTable)) {
@@ -156,9 +159,12 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
     for (const foe of def.foes) {
       if (!speciesIds.has(foe.speciesId)) errors.push(`encounter ${encId}: unknown species ${foe.speciesId}`);
     }
+    if (def.uniqueBinding && (!def.canBind || def.foes.length !== 1 || !def.repeatable)) errors.push(`encounter ${encId}: invalid unique pact`);
     if (def.onceFlag && typeof def.onceFlag !== "string") errors.push(`encounter ${encId}: invalid once flag`);
   }
   for (const [id, element] of Object.entries(elements)) {
+    const targets = [...element.strong, ...element.weak];
+    if (targets.some((target) => !Object.hasOwn(elements, target))) errors.push(`element ${id}: unknown relationship`);
     const clash = element.strong.filter((target) => element.weak.includes(target));
     if (clash.length) errors.push(`element ${id}: ${clash.join(", ")} listed as both strong and weak (weak is unreachable)`);
   }

@@ -2,19 +2,15 @@ import type { ChronicleState } from "./systems/chronicle.ts";
 import type { CombatEvent } from "./systems/combat-events.ts";
 import type { PortraitKey } from "./portraits.ts";
 
-export type ElementId =
-  | "ember"
-  | "tide"
-  | "verdant"
-  | "stone"
-  | "gale"
-  | "light"
-  | "umbra"
-  | "steel";
+import type { ElementId } from "./affinities.ts";
+export type { ElementId } from "./affinities.ts";
+
+export type NaturalRarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
+export type CreatureClassification = "beast" | "dragon" | "insect" | "plant" | "aquatic" | "avian" | "undead" | "construct" | "demon" | "celestial";
 
 export type SkillKind = "strike" | "spell" | "ward" | "hex" | "heal";
 
-export type StatusId = "burn" | "soak" | "bind" | "daze" | "ward" | "bless";
+export type StatusId = "burn" | "soak" | "bind" | "daze" | "ward" | "bless" | "freeze" | "poison" | "exposed" | "phase" | "curse";
 
 export type Temperament =
   | "fierce"
@@ -70,6 +66,10 @@ export interface Skill {
   statusChance?: number;
   drain?: number;
   nonlethal?: boolean;
+  penetration?: number;
+  mpDrain?: number;
+  cleanse?: boolean;
+  priority?: boolean;
 }
 
 export type MeasurementKind = "height" | "length";
@@ -172,6 +172,8 @@ export interface Species {
   epithet: string;
   collectionNumber: number;
   combatRole: CombatRole;
+  rarity: NaturalRarity;
+  classification: CreatureClassification;
   dimensions: SpeciesDimensions;
   elements: ElementId[];
   base: Stats;
@@ -204,6 +206,9 @@ export interface Beast {
   nicknameCustomized?: boolean;
   bond?: number;
   skillUses?: Record<string, number>;
+  training?: Partial<Stats>;
+  ascension?: import("./systems/companion-development.ts").AscensionPath;
+  deeds?: number;
   palette?: "standard" | "moonlit";
   evolutionHistory?: string[];
   pendingSkills?: string[];
@@ -339,6 +344,9 @@ export interface FixedEncounterDef {
   requiredFlags: string[];
   onceFlag: string;
   repeatable?: boolean;
+  uniqueBinding?: boolean;
+  requiresNight?: boolean;
+  trainerName?: string;
   firstWinItems?: Record<string, number>;
   rewards: { gold: number; items: Record<string, number> };
   intro: string[];

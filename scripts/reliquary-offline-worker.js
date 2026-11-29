@@ -36,6 +36,12 @@ async function verifyOffline(shell, repair) {
   return (await Promise.all([validate(), validate()])).every(Boolean);
 }
 
+// Keep the activation request alive through installation, including when
+// another tab still uses the old worker.
+self.addEventListener("install", (event) => {
+  event.waitUntil(self.skipWaiting());
+});
+
 self.addEventListener("message", (event) => {
   const { type, shell } = event.data ?? {};
   if (!["RELIQUARY_VERIFY_OFFLINE", "RELIQUARY_REPAIR_OFFLINE"].includes(type) || !event.ports[0]) return;

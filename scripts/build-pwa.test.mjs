@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import { PNG } from "pngjs";
 import { fileURLToPath } from "node:url";
 import { injectGrokPwaHead } from "./grok-pwa-shared.mjs";
@@ -136,4 +137,21 @@ test("real Workbox output rejects a stale bundle and accepts the cleaned build",
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+test("the installing worker waits for its explicit activation request", () => {
+  const activation = Promise.resolve();
+  const handlers = new Map();
+  const self = {
+    registration: { scope: "https://reliquary.invalid/" },
+    addEventListener: (name, handler) => handlers.set(name, handler),
+    skipWaiting: () => activation,
+  };
+  runInNewContext(readFileSync(new URL("./reliquary-offline-worker.js", import.meta.url), "utf8"), {
+    self,
+    RELIQUARY_OFFLINE_ENTRIES: [],
+  });
+  let waited;
+  handlers.get("install")?.({ waitUntil: (promise) => { waited = promise; } });
+  assert.equal(waited, activation);
 });

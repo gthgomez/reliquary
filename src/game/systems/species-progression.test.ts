@@ -39,7 +39,7 @@ test("authoritative evolution graph classifies every live species cleanly", () =
 test("ordinary species hierarchy maintains first -> second -> single-stage -> final BST budgets", () => {
   const { entries } = analyzeEvolutionGraph(SPECIES, MAX_LEVEL);
   const byCategory = (cat: string) =>
-    Object.values(entries).filter((entry) => entry.category === cat);
+    Object.values(entries).filter((entry) => entry.category === cat && !["legendary", "mythic"].includes(SPECIES[entry.id].rarity));
 
   const avg = (list: typeof entries[string][]) =>
     list.reduce((sum, entry) => sum + entry.bst, 0) / list.length;
@@ -104,8 +104,8 @@ test("habitats, element matchups, and formatted evolution lines resolve accurate
 
   assert.ok(speciesHabitats("dewslime", MAPS).includes("Briar Road"));
   assert.ok(speciesHabitats("bogslime", MAPS).includes("Crownpool"));
-  assert.deepEqual(elementMatchups(["ember"]).strongAgainst, ["Verdant", "Steel"]);
-  assert.deepEqual(elementMatchups(["ember"]).weakAgainst, ["Tide", "Stone"]);
+  assert.deepEqual(elementMatchups(["ember"]).strongAgainst, ["Grass", "Metal", "Ice"]);
+  assert.deepEqual(elementMatchups(["ember"]).weakAgainst, ["Water", "Earth", "Dragon"]);
 });
 
 test("capture chances favor early two-stage critters while requiring weakening for rare strong specialists", () => {

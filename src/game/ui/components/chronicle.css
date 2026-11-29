@@ -74,3 +74,9 @@
   .rq-chronicle-summary { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .rq-chronicle-list li { grid-template-columns: 1fr 1.35fr; }
 }
+
+details.rq-chronicle-activity summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}

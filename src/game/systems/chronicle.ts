@@ -1,5 +1,6 @@
-import { SPECIES } from "../content.ts";
-import type { StatusId } from "../types.ts";
+import { ELEMENTS, ELEMENT_LIST, SPECIES } from "../content.ts";
+import type { CreatureClassification, ElementId, NaturalRarity, StatusId } from "../types.ts";
+import { AFFINITY_REACTIONS, type ElementalReactionId } from "./affinity-reactions.ts";
 import { analyzeEvolutionGraph } from "./species-progression.ts";
 
 export interface LineageChronicle {
@@ -36,6 +37,18 @@ export type ChronicleEvent = ({
   type: "purchase" | "sale";
   merchantId: string;
   itemId: string;
+} | {
+  type: "affinityUse" | "affinityVictory" | "affinityResearch";
+  affinityId: ElementId;
+} | {
+  type: "specimenSighted" | "specimenDefeated" | "specimenBound";
+  rarity: NaturalRarity;
+  classification: CreatureClassification;
+} | {
+  type: "reaction";
+  reactionId: ElementalReactionId;
+} | {
+  type: "ascension" | "firstPactVictory" | "commonLegendaryVictory" | "commonCelestialVictory";
 }) & {
   amount?: number;
   committed: boolean;
@@ -128,6 +141,22 @@ export function reduceChronicle(state: ChronicleState, event: ChronicleEvent): C
         merchants: { ...state.merchants, [event.merchantId]: addCount(state.merchants[event.merchantId] ?? 0, amount) },
       };
     }
+    case "affinityUse":
+    case "affinityVictory":
+    case "affinityResearch":
+      return Object.hasOwn(ELEMENTS, event.affinityId)
+        ? incrementActivity(state, amount, [`${event.type}:${event.affinityId}`]) : state;
+    case "specimenSighted":
+    case "specimenDefeated":
+    case "specimenBound":
+      return incrementActivity(state, amount, [
+        `${event.type}:rarity:${event.rarity}`,
+        `${event.type}:class:${event.classification}`,
+        `${event.type}:class:${event.classification}:rarity:${event.rarity}`,
+      ]);
+    case "reaction":
+      return Object.hasOwn(AFFINITY_REACTIONS, event.reactionId)
+        ? incrementActivity(state, amount, [`reaction:${event.reactionId}`, "reaction"]) : state;
     default: {
       const key = event.type === "bindingFailure" ? `bindingFailure:${event.lineageId}` :
         event.type === "itemUse" ? `itemUse:${event.itemId ?? "unknown"}` :
@@ -143,6 +172,30 @@ export function reduceChronicle(state: ChronicleState, event: ChronicleEvent): C
       return { ...state, counters };
     }
   }
+}
+
+function incrementActivity(state: ChronicleState, amount: number, keys: string[]): ChronicleState {
+  const counters = { ...state.counters };
+  for (const key of keys) counters[key] = addCount(counters[key] ?? 0, amount);
+  return { ...state, counters };
+}
+
+/** Knowledge from committed activity benefits every eligible technique, including newly bound companions. */
+export function getAffinityProgress(state: ChronicleState, affinity: ElementId) {
+  const uses = state.counters[`affinityUse:${affinity}`] ?? 0;
+  const victories = state.counters[`affinityVictory:${affinity}`] ?? 0;
+  const research = state.counters[`affinityResearch:${affinity}`] ?? 0;
+  const ranks = Math.floor(uses / 25) + Math.floor(victories / 10) + Math.floor(research / 4);
+  const allElements = state.counters["affinityUse:ember"] !== undefined &&
+    ELEMENT_LIST.every((element) => (state.counters[`affinityUse:${element}`] ?? 0) >= 25);
+  const milestone = (uses >= 100 ? 2 : 0) + (uses >= 100_000 ? 10 : 0) + (allElements ? 2 : 0);
+  return { uses, victories, research, bonus: (ranks + milestone) * .01 };
+}
+
+export function getLegendaryFeatDamageBonus(state: ChronicleState): number {
+  return (state.counters.commonLegendaryVictory ? .01 : 0) +
+    (state.counters.commonCelestialVictory ? .02 : 0) +
+    (state.counters["specimenDefeated:rarity:mythic"] ? .01 : 0);
 }
 
 export function isChronicleState(value: unknown): value is ChronicleState {
@@ -237,6 +290,29 @@ export function getChronicleAchievements(state: ChronicleState): ChronicleAchiev
   if (a.activities["discovery:elderhall:hollowmere_lantern"]) results.push({ id: "night-watch", title: "Keeper of the Watch Lamp", description: "Find the Wardens’ Lamp after dusk." });
   if (Object.entries(a.activities).some(([key, n]) => key.startsWith("bindingFailure:") && n >= 10)) results.push({ id: "ten-tries", title: "Third Time Was Optimistic", description: "Fail ten binding attempts against the same lineage.", secret: true });
   if (a.activities.questComplete >= 20) results.push({ id: "errand-keeper", title: "A Person of Your Word", description: "Complete twenty quests." });
+  if ((a.activities["affinityUse:ember"] ?? 0) >= 100) results.push({ id: "first-flame", title: "First Flame", description: "Use 100 Fire techniques. Adds 2% Fire power." });
+  if ((a.activities["affinityUse:ember"] ?? 0) >= 100_000) results.push({ id: "eternal-flame", title: "Eternal Flame", description: "Use 100,000 Fire techniques. Adds 10% Fire power.", secret: true });
+  if ((a.activities["affinityUse:lightning"] ?? 0) >= 100) results.push({ id: "stormcaller", title: "Stormcaller", description: "Use 100 Lightning techniques. Adds 2% Lightning power." });
+  if ((a.activities["affinityUse:ice"] ?? 0) >= 100) results.push({ id: "frostborn", title: "Frostborn", description: "Use 100 Ice techniques. Adds 2% Ice power." });
+  if (a.activities["specimenDefeated:class:dragon:rarity:legendary"] || a.activities["specimenDefeated:class:dragon:rarity:mythic"]) {
+    results.push({ id: "dragon-slayer", title: "Dragon Slayer", description: "Defeat a Legendary or Mythic dragon." });
+  }
+  if (a.activities["specimenBound:class:dragon"] && a.activities["affinityResearch:dragon"]) {
+    results.push({ id: "dragon-tamer", title: "Dragon Tamer", description: "Bind a dragon and research the Dragon affinity." });
+  }
+  if ((a.activities["affinityResearch:celestial"] ?? 0) > 0) results.push({ id: "starbound", title: "Starbound", description: "Record your first research into the Celestial affinity." });
+  if (a.activities["specimenDefeated:rarity:mythic"]) results.push({ id: "godslayer", title: "Godslayer", description: "Defeat a Mythic guardian. Adds 1% technique damage." });
+  if (a.activities.commonLegendaryVictory) results.push({ id: "humble-beginnings", title: "Humble Beginnings", description: "Defeat a Legendary or Mythic foe with a companion from a Common lineage. Adds 1% technique damage." });
+  if (a.activities.commonCelestialVictory) results.push({ id: "against-heavens", title: "Against the Heavens", description: "Defeat a Celestial foe with a companion from a Common lineage. Adds 2% technique damage.", secret: true });
+  if ((a.activities.firstPactVictory ?? 0) >= 25) results.push({ id: "unbreakable-pact", title: "Unbreakable Pact", description: "Win 25 encounters with your first companion." });
+  if (a.activities.ascension) results.push({ id: "ascension", title: "The Second Promise", description: "Help a companion ascend." });
+  if ((a.activities.reaction ?? 0) >= 25) results.push({ id: "reaction", title: "Chain of Consequence", description: "Resolve 25 elemental reactions." });
+  if (ELEMENT_LIST.every((element) => (a.activities[`affinityUse:${element}`] ?? 0) >= 25)) {
+    results.push({ id: "all-elements", title: "Master of All Elements", description: "Use 25 techniques from each affinity. Adds 2% power to each affinity." });
+  }
+  if (a.activities.commonCelestialVictory && a.activities.ascension && a.defeats >= 10_000) {
+    results.push({ id: "eternal-warden", title: "The Eternal Warden", description: "Earn Ascension, defeat a Celestial foe with a Common lineage and record 10,000 defeats.", secret: true });
+  }
   return results;
 }
 

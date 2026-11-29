@@ -266,7 +266,7 @@ test("starter pact follow-up is Rowan addressing the chosen creature", async () 
 test("starter inspection shows current skills and cancel leaves the pact unchosen", async () => {
   await withGame((game) => {
     game.mode = "world";
-    for (const [id, element, skill] of [["emberkit", "Ember", "Cinder"], ["mirewhelp", "Tide", "Torrent"], ["briarling", "Verdant", "Rootgrasp"]] as const) {
+    for (const [id, element, skill] of [["emberkit", "Fire", "Cinder"], ["mirewhelp", "Water", "Torrent"], ["briarling", "Grass", "Rootgrasp"]] as const) {
       (game as unknown as { chooseStarter(id: string): void }).chooseStarter(id);
       game.confirm();
       const text = game.getSnapshot().dialog?.text ?? "";

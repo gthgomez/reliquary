@@ -28,7 +28,7 @@ const profiles = {
 };
 const selectedProfiles = (process.env.RELIQUARY_PERF_PROFILE ?? (ciMode ? "broadband" : Object.keys(profiles).join(","))).split(",").map((value) => value.trim()).filter(Boolean);
 const requireNearbyOnly = process.env.RELIQUARY_PERF_REQUIRE_NEARBY_ONLY === "1" || ciMode;
-const distantAsset = /\/game\/(?:bg\/bg_cave\.(?:jpg|webp)|sprites\/npc\/warden\.png|sprites\/(?:gravegnaw|rootwight)\.png|props\/(?:boulder|crate)\.png)$/;
+const distantAsset = /\/game\/(?:bg\/bg_cave\.(?:jpg|webp)|sprites\/npc\/warden\.png|sprites\/(?:gravegnaw|rootwight|cairnmaw|vesperion)\.png|props\/(?:boulder|crate|cairn-hearth|meridian-basin)\.png)$/;
 const seededSave = {
   version: 3, worldRevision: 1, playerName: "Rowan", mapId: "elderhall", x: 12, y: 14, dir: 0,
   gold: 137, playTime: 0,

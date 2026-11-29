@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame, ROOT_MENU, TILE } from "./engine.ts";
-import { currentStats, makeBeast, setLineageStatBonus } from "./content.ts";
+import { currentStats, ELEMENTS, ELEMENT_LIST, makeBeast, setLineageStatBonus, SPECIES, typeMod } from "./content.ts";
 import { createChronicleState, reduceChronicle } from "./systems/chronicle.ts";
 import { playerActsFirst } from "./systems/combat.ts";
 import { SAVE_BACKUP, SAVE_FORWARD_KEY, SAVE_KEY, SAVE_VERSION, WORLD_REVISION, loadSave, parseSave } from "./save.ts";
@@ -1370,18 +1370,21 @@ test("starter confirmation flow: inspect, cancel, confirm, naming, Rowan follow-
     game.cancel();
     assert.equal(game.party.length, 0, "cancel leaves party empty");
 
-    for (const [id, signature, cost, matchup, danger] of [
-      ["emberkit", "Cinder", 6, /Ember.*Verdant and Steel/, /Incoming Tide and Stone hit harder/],
-      ["mirewhelp", "Torrent", 6, /Tide.*Ember and Stone/, /Incoming Verdant hits harder/],
-      ["briarling", "Rootgrasp", 8, /Verdant.*Tide and Stone/, /Incoming Ember, Gale, and Umbra hit harder/],
+    for (const [id, signature, cost, name] of [
+      ["emberkit", "Cinder", 6, "Fire"],
+      ["mirewhelp", "Torrent", 6, "Water"],
+      ["briarling", "Rootgrasp", 8, "Grass"],
     ] as const) {
       chooseStarter(id);
       game.confirm();
       const details = game.getSnapshot().dialog!.text;
       assert.match(details, /Nip \(0 MP\)/);
       assert.ok(details.includes(`${signature} (${cost} MP)`));
-      assert.match(details, matchup);
-      assert.match(details, danger);
+      const starterAffinities = SPECIES[id]!.elements;
+      const strengths = ELEMENTS[starterAffinities[0]!].strong.map((affinity) => ELEMENTS[affinity].name);
+      const threats = ELEMENT_LIST.filter((affinity) => typeMod(affinity, starterAffinities) > 1).map((affinity) => ELEMENTS[affinity].name);
+      assert.ok(details.includes(`${name} is strong against ${new Intl.ListFormat("en").format(strengths)}.`));
+      assert.ok(details.includes(`Incoming ${new Intl.ListFormat("en").format(threats)} ${threats.length === 1 ? "hits" : "hit"} harder.`));
       game.cancel();
       game.cancel();
       assert.equal(game.party.length, 0, "comparing skills does not make a pact");
@@ -1722,5 +1725,95 @@ test("a Panacea restores the full HP of a highly mastered companion", async () =
     game.menuConfirm();
     assert.equal(beast.hp, maximum);
     assert.equal(game.inventory.panacea, 0);
+  });
+});
+
+test("attribute training and deliberate Ascension commit through an owned companion card and survive reload", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    game.mode = "world";
+    game.flags.trial = true;
+    game.flags.ending_seen = true;
+    const starter = makeBeast("pyrefox", 40, { nickname: "Hearthkin" });
+    starter.bond = 60;
+    starter.deeds = 13;
+    starter.evolutionHistory = ["emberkit"];
+    game.party = [starter];
+    game.gold = 90;
+    const before = currentStats(starter);
+    game.trainCompanionAttribute(starter.uid, "def");
+    assert.equal(game.gold, 90);
+    game.openMenuSection("party");
+    game.openCardMenu(starter.uid);
+    game.trainCompanionAttribute(starter.uid, "def");
+    assert.equal(game.gold, 45);
+    assert.equal(currentStats(starter).def, before.def + 1);
+    assert.equal(loadSave()?.party[0]?.training?.def, 4);
+    game.ascendOwnedCompanion(starter.uid, "bulwark");
+    game.ascendOwnedCompanion(starter.uid, "vanguard");
+    assert.equal(currentStats(starter).def, before.def + 13);
+    const resumed = loadSave();
+    assert.ok(resumed);
+    assert.equal(resumed.chronicle?.counters.ascension, 1);
+    const { knownSkills: resumedLibrary, ...resumedIdentity } = resumed.party[0]!;
+    const { knownSkills: sourceLibrary, ...sourceIdentity } = starter;
+    assert.deepEqual(resumedIdentity, { ...sourceIdentity, pendingSkills: undefined });
+    assert.deepEqual(new Set(resumedLibrary), new Set(sourceLibrary));
+  });
+});
+
+test("binding a fixed Legendary opponent settles once and leaves a non-bindable repeatable rematch", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    game.mode = "world";
+    game.mapId = "cairn_vault";
+    game.tx = 7;
+    game.ty = 9;
+    game.party = [makeBeast("emberkit", 25)];
+    game.setBattleSpeed("instant");
+    assert.equal(game.startEncounter("cairnmaw_trial"), false);
+    game.flags.trial = true;
+    game.flags.ending_seen = true;
+    game.flags.hollowmereLanternFound = true;
+    game.flags.cairn_inscription_read = true;
+    game.inventory.relic_sigil = 2;
+    assert.equal(game.startEncounter("cairnmaw_trial"), true);
+    const foe = game.battle!.foes[0]!;
+    assert.equal(game.battleFoeIntent()?.id, "cairn-breath");
+    assert.ok(game.battleSkillIds().includes("restrain"));
+    foe.hp = 1;
+    foe.status = "freeze";
+    foe.statusTurns = 2;
+    assert.equal(game.battleFoeIntent(), undefined);
+    assert.ok((game.battleBindChance("relic_sigil") ?? 0) > .5);
+    game.chooseBattleCommand("Bind");
+    assert.equal(game.battle!.phase, "bind");
+    const sigils = ["common_sigil", "thorn_sigil", "relic_sigil"].filter((id) => (game.inventory[id] ?? 0) > 0);
+    game.chooseBattle(sigils.indexOf("relic_sigil"));
+    const recorded = loadSave();
+    assert.equal(recorded?.progressionReward?.outcome, "bound");
+    assert.equal(recorded.flags.cairnmaw_trial_complete, true);
+    assert.equal(recorded.chronicle?.counters["specimenBound:rarity:legendary"], 1);
+    assert.equal(recorded.chronicle?.counters["affinityResearch:dragon"], 1);
+    assert.equal(recorded.chronicle?.counters.questComplete, 1);
+    assert.equal(recorded.inventory.relic_sigil, 1);
+    assert.equal(recorded.party.find((beast) => beast.speciesId === "cairnmaw")?.uid, foe.uid);
+    game.retryProgressionSave();
+    assert.equal(loadSave()?.chronicle?.counters.questComplete, 1);
+    game.confirm();
+    game.cancel();
+    assert.equal(game.startEncounter("cairnmaw_trial"), true);
+    assert.equal(game.battle!.canBind, false);
+    assert.equal(game.battleBindChance("relic_sigil"), null);
   });
 });
