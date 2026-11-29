@@ -24,6 +24,11 @@ import { BattleRewardPanel } from "../progression/BattleRewardPanel.tsx";
 import { useOverlayFocusTrap } from "../useOverlayFocusTrap.ts";
 import "./battle.css";
 
+type BattleSkillUiGame = ReliquaryGame & {
+  battleSkillIds?: () => string[];
+  battleSkillAccuracy?: (id: string) => number | null;
+};
+
 const SUBMENU_PHASES = new Set<BattleState["phase"]>(["skills", "items", "party", "bind"]);
 const INERT_PHASES = new Set<BattleState["phase"]>(["anim", "catch", "intro"]);
 
@@ -42,6 +47,11 @@ function outcomeDetails(phase: BattleState["phase"], message: string): ActionDet
 
 export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
   const b = snap.battle;
+  const skillGame = game as BattleSkillUiGame;
+  const skillIds = useMemo(() => {
+    const active = b ? snap.party[b.playerIndex] : null;
+    return active ? skillGame.battleSkillIds?.() ?? active.skills : [];
+  }, [b, skillGame, snap.party]);
   const slots = useMemo(
     () => (b ? battleCommandSlots(b) : []),
     // Commands only change when encounter permissions change.
@@ -157,7 +167,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const moveList = useCallback((delta: number) => {
     if (!b) return;
     const count = b.phase === "skills"
-      ? snap.party[b.playerIndex]?.skills.length ?? 0
+      ? skillIds.length
       : b.phase === "items"
         ? game.usableItems().length
         : b.phase === "bind"
@@ -166,13 +176,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
             ? snap.party.length
             : 0;
     if (count <= 1) return;
-    const enabled = (index: number): boolean => {
-      if (b.phase === "party") {
-        const beast = snap.party[index];
-        return !!beast && beast.hp > 0 && index !== b.playerIndex;
-      }
-      return index >= 0 && index < count;
-    };
+    const enabled = (index: number): boolean => index >= 0 && index < count;
     let next = b.menuIndex;
     for (let step = 0; step < count; step += 1) {
       next = (next + delta + count) % count;
@@ -181,7 +185,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     if (next === b.menuIndex) return;
     game.previewBattle(next);
     game.playMenuCue();
-  }, [b, game, snap]);
+  }, [b, game, skillIds, snap]);
 
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!b) return;
@@ -281,7 +285,6 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const hasRecap = retainedHistory.length > 0;
   const visibleLog = hasRecap ? retainedHistory : b.log;
 
-  const skillIds = me?.skills ?? [];
   const usableItemIds = game.usableItems();
   const bindIds = BATTLE_SIGILS.filter((id) => (snap.inventory[id] ?? 0) > 0);
   const details = phase === "win" || phase === "lose"
@@ -301,6 +304,9 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         bindIds,
         menuIndex: b.menuIndex,
         itemEligible: (id) => game.battleItemHasEffect(id),
+        skillAccuracy: skillGame.battleSkillAccuracy
+          ? (id) => skillGame.battleSkillAccuracy?.(id) ?? null
+          : undefined,
       });
 
   const forcedSwitch = phase === "party" && !!me && me.hp <= 0;
@@ -392,6 +398,17 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
             </div>
 
             <div className="battle-controls-actions">
+              {submenu && touchInput ? (
+                <button
+                  type="button"
+                  className="btn-primary battle-submenu-apply"
+                  aria-label={`${phase === "party" ? "Switch to" : phase === "bind" ? "Bind with" : "Use"} ${details.title}`}
+                  disabled={details.availability !== "ready"}
+                  onClick={() => game.chooseBattle(b.menuIndex)}
+                >
+                  {phase === "party" ? "Switch" : phase === "bind" ? "Bind" : "Use"}
+                </button>
+              ) : null}
               {showBack && phase !== "win" && phase !== "lose" ? (
                 <button type="button" className="btn-ghost battle-back" onClick={() => game.cancel()}>
                   Back

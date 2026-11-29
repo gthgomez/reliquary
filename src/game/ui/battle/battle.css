@@ -610,6 +610,9 @@
 .battle-hud .cmd button.is-inert {
   opacity: 0.48;
 }
+.battle-hud .cmd button[aria-disabled="true"] {
+  opacity: 0.48;
+}
 .battle-hud .cmd em {
   font-style: normal;
   color: #9fd8f0;
@@ -780,6 +783,13 @@
 }
 .battle-continue {
   margin-left: auto;
+}
+.battle-submenu-apply {
+  min-width: 64px;
+}
+.battle-submenu-apply:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 /* ---- Recap sheet ------------------------------------------------------- */
@@ -1050,9 +1060,20 @@
       grid-template-rows: minmax(0, 1fr);
       gap: 4px;
     }
+    .battle-command-panel {
+      padding: 0;
+      gap: 0;
+    }
+    .battle-controls-body {
+      min-height: 44px;
+    }
     .battle-controls-actions {
       flex-direction: column;
       justify-content: flex-end;
+    }
+    .battle-controls-actions .battle-submenu-apply {
+      padding: 0 8px;
+      font-size: 0.8rem;
     }
     .battle-controls-actions :is(.battle-back, .battle-continue) {
       min-width: 44px;
@@ -1064,6 +1085,13 @@
     .battle-details-panel {
       overflow-y: auto;
       touch-action: pan-y;
+    }
+    .battle-hud .cmd-party button.cmd-party-row {
+      min-height: 44px;
+      padding: 0 8px;
+    }
+    .cmd-party-meta {
+      display: none;
     }
   }
 }

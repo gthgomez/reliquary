@@ -79,6 +79,22 @@ test("skills submenu resolves the selected row, not the root command", () => {
   assert.match(details.description, /Roots hold fast/);
 });
 
+test("skill previews use engine hit chance and omit it when the engine has no estimate", () => {
+  const accurate = resolveBattleActionDetails(input({
+    phase: "skills",
+    menuIndex: 0,
+    skillAccuracy: () => 73,
+  }));
+  assert.ok(accurate.meta.some((entry) => entry.label === "Accuracy" && entry.value === "73%"));
+
+  const unknown = resolveBattleActionDetails(input({
+    phase: "skills",
+    menuIndex: 0,
+    skillAccuracy: () => null,
+  }));
+  assert.equal(unknown.meta.some((entry) => entry.label === "Accuracy"), false);
+});
+
 test("unknown or missing skill/item data fails safely", () => {
   assert.equal(skillDetails("not_a_skill", 10).availability, "unavailable");
   assert.equal(itemDetails("not_an_item", {}).availability, "unavailable");

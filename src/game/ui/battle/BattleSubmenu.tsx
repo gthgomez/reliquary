@@ -1,3 +1,4 @@
+import { useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ITEMS, SKILLS, currentStats } from "../../content.ts";
 import type { Beast, BattleState } from "../../types.ts";
 import { skillMpAffordability, skillMpHint } from "../ui-chrome.ts";
@@ -30,12 +31,32 @@ export function BattleSubmenu({
   onChoose,
 }: BattleSubmenuProps) {
   const active = party[playerIndex];
+  const lastPointerType = useRef<string | null>(null);
   const rowProps = (index: number) => ({
     "data-battle-row": index,
     tabIndex: index === menuIndex ? 0 : -1,
-    onPointerEnter: () => onPreview(index),
-    onFocus: () => onPreview(index),
+    onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
+      lastPointerType.current = event.pointerType;
+    },
+    onPointerEnter: (event: ReactPointerEvent<HTMLButtonElement>) => {
+      if (event.pointerType === "touch") return;
+      lastPointerType.current = event.pointerType;
+      onPreview(index);
+    },
+    onFocus: () => {
+      if (lastPointerType.current === "touch") return;
+      lastPointerType.current = null;
+      onPreview(index);
+    },
+    onKeyDown: () => {
+      lastPointerType.current = null;
+    },
   });
+  const touchPreviewOnly = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    const previewOnly = event.detail > 0 && lastPointerType.current === "touch";
+    lastPointerType.current = null;
+    return previewOnly;
+  };
 
   if (phase === "skills") {
     if (!skillIds.length || !active) {
@@ -55,7 +76,11 @@ export function BattleSubmenu({
                 {...rowProps(index)}
                 className={`${index === menuIndex ? "active" : ""} skill-${afford}`}
                 aria-disabled={unaffordable}
-                onClick={() => {
+                onClick={(event) => {
+                  if (touchPreviewOnly(event)) {
+                    onPreview(index);
+                    return;
+                  }
                   if (unaffordable) {
                     onPreview(index);
                     return;
@@ -90,7 +115,11 @@ export function BattleSubmenu({
                 {...rowProps(index)}
                 className={`${index === menuIndex ? "active" : ""}${eligible ? "" : " is-inert"}`}
                 aria-disabled={!eligible}
-                onClick={() => {
+                onClick={(event) => {
+                  if (touchPreviewOnly(event)) {
+                    onPreview(index);
+                    return;
+                  }
                   if (!eligible) {
                     onPreview(index);
                     return;
@@ -120,7 +149,13 @@ export function BattleSubmenu({
               type="button"
               {...rowProps(index)}
               className={index === menuIndex ? "active" : ""}
-              onClick={() => onChoose(index)}
+              onClick={(event) => {
+                if (touchPreviewOnly(event)) {
+                  onPreview(index);
+                  return;
+                }
+                onChoose(index);
+              }}
             >
               <span>{ITEMS[id]?.name ?? id}</span>
               <em>×{inventory[id] ?? 0}</em>
@@ -142,15 +177,24 @@ export function BattleSubmenu({
           const fainted = beast.hp <= 0;
           const alreadyActive = index === playerIndex;
           const inert = fainted || alreadyActive;
+          const statusLabel = fainted
+            ? "Fainted"
+            : alreadyActive
+              ? "In battle"
+              : `HP ${beast.hp}/${stats.hp} · MP ${beast.mp}/${stats.mp}`;
           return (
             <li key={beast.uid}>
               <button
                 type="button"
                 {...rowProps(index)}
-                className={`cmd-party-row${index === menuIndex ? " active" : ""}`}
-                disabled={fainted}
+                className={`cmd-party-row${index === menuIndex ? " active" : ""}${inert ? " is-inert" : ""}`}
                 aria-disabled={inert}
-                onClick={() => {
+                aria-label={`${beast.nickname}. ${statusLabel}`}
+                onClick={(event) => {
+                  if (touchPreviewOnly(event)) {
+                    onPreview(index);
+                    return;
+                  }
                   if (inert) {
                     onPreview(index);
                     return;
@@ -160,7 +204,7 @@ export function BattleSubmenu({
               >
                 <span className="cmd-party-name">{beast.nickname}</span>
                 <span className="cmd-party-meta">
-                  <em>{fainted ? "Fainted" : alreadyActive ? "In battle" : `HP ${beast.hp}/${stats.hp} · MP ${beast.mp}/${stats.mp}`}</em>
+                  <em>{statusLabel}</em>
                 </span>
               </button>
             </li>
