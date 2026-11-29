@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ReliquaryGame } from "../engine";
 import type { Snapshot } from "../types";
 import { SAVE_RESUMED_MESSAGE } from "../save.ts";
