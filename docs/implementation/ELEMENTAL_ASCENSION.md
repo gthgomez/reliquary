@@ -107,7 +107,7 @@ Rarity compares acquisition and natural potential at the species stage. Chapter 
 | `wardveil` | Light | Light | Affinity identity retained. |
 | `bless` | Light | Light | Affinity identity retained. |
 | `howl` | Gale | Wind | Affinity identity retained. |
-| `fenwork` | Umbra | Arcane | Marsh spellcraft; existing bind effect retained. |
+| `fenwork` | Umbra | Arcane | Marsh spellcraft with the established Bind effect. |
 | `sunlance` | Light | Light | Affinity identity retained. |
 
 Existing items were checked against the same inventory IDs. Salve clears harmful battle conditions. The other tonics, Etherdrop, Phoenix Ash, sigils and Quiet Bell use their established purposes and prices. Existing fixed encounters retain their IDs, flags, opponents and rewards. Their opponents use the migrated roster. The starter inspection, Maren’s post-trial advice and the Crownpool sign point to the new mechanics and routes. Legacy dialogue about Ember, the Crown and named techniques remains in lore.
@@ -160,7 +160,7 @@ A valid action checks the live pre-hit condition. An eligible, successful techni
 - Training marks from appropriate combat actions and attribute practice add one point per four marks. Targeted practice costs 45 Crowns. The conventional level cap remains 40, with earned training, affinity mastery, technique proficiency and bond continuing afterward.
 - Ascension is a permanent choice after the Thorn Mark, level 15, 40 bond and 12 settled deeds. Vanguard develops Attack, Speed and Luck with stronger physical techniques. Bulwark develops Health, Defense and Resistance with reduced incoming technique damage. Luminary develops Mana, Magic and Resistance with improved healing. The same UID, species, name, affinity, traits, techniques and evolution history continue after Ascension.
 - Affinity Chronicle tracks uses, settled victories and research. Mastery gives +1% per 25 uses, 10 qualifying victories and 4 research actions, plus milestone effects. Lineage and individual benefits remain distinct. Rarity and classification counters record sightings, defeats and bindings. Reactions, discoveries, first-pact victories and Ascension award their own committed progress. Earned benefits remain active with any displayed title.
-- Save v7 preserves prior companion, progression and title records and archives original bytes for rollback. Prior saves that had already dismissed the first-pact naming prompt did not retain the founder UID. Those journeys keep all companions and earned progress. The first-pact counter starts only where a verified UID exists.
+- Save v7 preserves prior companion, progression and title records and archives original bytes for rollback. The original companion is identified in earlier saves from a pending naming offer or one unambiguous owned member of the chosen starter lineage. Ambiguous journeys keep their companions and earned progress. First-pact victories begin when the original UID can be established from the save.
 
 ## Continuation
 
@@ -168,4 +168,4 @@ The chapter remains playable through the existing evolution lines. Branching evo
 
 Future maps should build from the two sanctuary checks. An expedition needs authored connective rooms, deterministic reachable routes, explicit retreat recovery and an offline path. Seasonal settlements, deeper lodge growth, relic loadouts and additional legacy/challenge variants need their own playable loops and saves. Sound, Time, Space, Crystal and Dream remain candidates only if one fills a mechanical gap.
 
-Release status, balancing and observed verification are tracked in the linked review and delivery evidence.
+Replayable balance trials and fixture assumptions are recorded in [ELEMENTAL_BALANCE.md](ELEMENTAL_BALANCE.md). The [candidate pull request](https://github.com/gthgomez/reliquary/pull/75) tracks hosted checks, exact commits and review evidence.

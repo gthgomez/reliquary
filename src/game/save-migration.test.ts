@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { currentStats, makeBeast } from "./content.ts";
 import { SAVE_BACKUP, SAVE_KEY, SAVE_VERSION, WORLD_REVISION, loadSave, parseSave, serializeSave, writeSave, type SaveStorage } from "./save.ts";
 import { createChronicleState, reduceChronicle } from "./systems/chronicle.ts";
+import { starterPactFlag } from "./world/object-state.ts";
 import type { GameSave } from "./types.ts";
 
 class MemoryStorage implements SaveStorage {
@@ -186,4 +187,42 @@ test("v6 retains companion history and v7 round-trips individual development and
   assert.equal(parseSave(JSON.stringify({ ...restored, version: 6 })), null);
   raised.training = { defense: 82 } as typeof raised.training;
   assert.equal(serializeSave(restored), null);
+});
+
+test("v6 companions resume on the original Crownpool approach to the Meridian Well", () => {
+  const save = { ...validSave(), version: 6, mapId: "crownpool", x: 15, y: 10 };
+  const resumed = parseSave(JSON.stringify(save));
+  assert.ok(resumed);
+  assert.equal(resumed.mapId, save.mapId);
+  assert.deepEqual([resumed.x, resumed.y], [save.x, save.y]);
+  assert.equal(resumed.party[0]?.uid, save.party[0]?.uid);
+});
+
+test("v6 recovers named and evolved founder loyalty without guessing between two lineage candidates", () => {
+  const save = { ...validSave(), version: 6, flags: { starter: true, [starterPactFlag("emberkit")]: true } as Record<string, boolean> };
+  const founder = makeBeast("pyrefox", 20, { nickname: "Wren" });
+  founder.evolutionHistory = ["emberkit"];
+  save.party = [makeBeast("briarling", 5)];
+  save.box = [founder];
+  const resumed = parseSave(JSON.stringify(save));
+  assert.ok(resumed);
+  assert.equal(resumed.flags[`first_pact_uid:${founder.uid}`], true);
+  assert.equal(resumed.box[0]?.deeds, undefined);
+  save.party.push(makeBeast("emberkit", 5));
+  const ambiguous = parseSave(JSON.stringify(save));
+  assert.ok(ambiguous);
+  assert.equal(ambiguous.flags[`first_pact_uid:${founder.uid}`], undefined);
+});
+
+test("clamping a relocating legacy save retains the owned lineage stat projection", () => {
+  const save = { ...validSave(), version: 6, worldRevision: WORLD_REVISION - 1 };
+  save.chronicle = reduceChronicle(createChronicleState(),
+    { type: "defeats", lineageId: "emberkit", amount: 1_000, committed: true });
+  const before = currentStats(save.party[0]!);
+  save.party[0]!.hp = 10_000;
+  const restored = parseSave(JSON.stringify(save));
+  assert.ok(restored);
+  const companion = restored.party[0]!;
+  assert.equal(companion.hp, before.hp * 2);
+  assert.equal(currentStats(companion).atk, before.atk * 2);
 });

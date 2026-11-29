@@ -5,6 +5,7 @@ import { MORPHOLOGY_MASS_MAX, MORPHOLOGY_MASS_MIN, MORPHOLOGY_SIZE_MAX, MORPHOLO
 import type { Beast, GameSave, Stats, StatusId } from "./types.ts";
 import { isOccupied } from "./world/movement.ts";
 import { withElderhallRevisited } from "./world/elderhall-revisited.ts";
+import { starterPactFlag } from "./world/object-state.ts";
 import { isLegacyCoordinateValid, resolveSafeSpawn } from "./world/reachability.ts";
 import { ELDERHALL_WORLD_REVISION } from "./build-flags.ts";
 import { getLineageCompanionBonus, getRootLineageId, isChronicleState, migrateChronicleState, type ChronicleState } from "./systems/chronicle.ts";
@@ -217,10 +218,10 @@ function normalizeBeasts(
       const stats = currentStats(normalizedBeast);
       if (normalizedBeast.hp > stats.hp || normalizedBeast.mp > stats.mp) {
         if (!clampOverflow) return null;
-        out.push({ ...normalizedBeast, hp: Math.min(normalizedBeast.hp, stats.hp), mp: Math.min(normalizedBeast.mp, stats.mp) });
-      } else {
-        out.push(normalizedBeast);
+        normalizedBeast.hp = Math.min(normalizedBeast.hp, stats.hp);
+        normalizedBeast.mp = Math.min(normalizedBeast.mp, stats.mp);
       }
+      out.push(normalizedBeast);
     }
     return out;
   };
@@ -250,9 +251,14 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
   const chronicle = save.chronicle ?? migrateChronicleState(undefined, save);
   const normalizedBeasts = normalizeBeasts({ ...save, chronicle }, migrate !== "none");
   if (!normalizedBeasts) return null;
-  const firstPact = [...normalizedBeasts.party, ...normalizedBeasts.box]
-    .find((beast) => save.flags[`name_offer_starter:${beast.uid}`]);
-  const flags = firstPact ? { ...save.flags, [`first_pact_uid:${firstPact.uid}`]: true } : save.flags;
+  const beasts = [...normalizedBeasts.party, ...normalizedBeasts.box];
+  let flags = save.flags;
+  if (flags.starter && !beasts.some((beast) => flags[`first_pact_uid:${beast.uid}`])) {
+    const pending = beasts.filter((beast) => flags[`name_offer_starter:${beast.uid}`]);
+    const lineage = beasts.filter((beast) => flags[starterPactFlag(getRootLineageId(beast.speciesId))]);
+    const founder = pending.length === 1 ? pending[0] : pending.length === 0 && lineage.length === 1 ? lineage[0] : undefined;
+    if (founder) flags = { ...flags, [`first_pact_uid:${founder.uid}`]: true };
+  }
   const evolution = save.evolutionPresentation;
   if (evolution) {
     const evolved = evolution.phase === "applied";

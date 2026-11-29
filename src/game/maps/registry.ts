@@ -752,7 +752,7 @@ const crownpool: MapDef = {
     { id: "crownpool_echo", sprite: "shrine", x: 13, y: 5, w: 2, h: 2, foot: 1, solid: true,
       interact: "crownpool_rematch" },
     prop("pool_sign", "sign", 3, 8, "sign_crownpool"),
-    prop("meridian_well_entry", "meridian-basin", 15, 10, "enter_meridian_well"),
+    { ...prop("meridian_well_entry", "meridian-basin", 15, 10, "enter_meridian_well"), solid: false },
   ],
   npcs: [],
   warps: [{ x: 0, y: 9, to: "mirefen", tx: 18, ty: 7 }],

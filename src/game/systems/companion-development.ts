@@ -118,7 +118,7 @@ export function awardBond(beast: DevelopedBeast, amount: number): { previous: nu
   return { previous, current, milestones: BOND_MILESTONES.filter((milestone) => previous < milestone && current >= milestone) };
 }
 
-/** Record one successful use. Repeated actions count; invalid IDs remain caller-validated. */
+/** Record one committed use, including a miss. The caller validates technique IDs. */
 export function recordSkillUse(beast: DevelopedBeast, skillId: string): { uses: number; milestones: number[] } {
   if (!skillId.trim()) throw new Error("Skill ID is required");
   const uses = Math.min(Number.MAX_SAFE_INTEGER, boundedCount(beast.skillUses?.[skillId], Number.MAX_SAFE_INTEGER) + 1);

@@ -2240,6 +2240,7 @@ export class ReliquaryGame {
 		return i < 0 ? 0 : i;
 	}
 	private static readonly BATTLE_RECAP_CAP = 8;
+	private static readonly BATTLE_HISTORY_CAP = 512;
 	/**
 	 * Display the latest battle event AND retain a bounded, ordered recap of
 	 * the current turn (S06): the one-line log alone replaces each earlier
@@ -2251,6 +2252,9 @@ export class ReliquaryGame {
 		b.log = lines;
 		b.history ??= [];
 		b.history.push(...lines.filter(Boolean));
+		if (b.history.length > ReliquaryGame.BATTLE_HISTORY_CAP) {
+			b.history.splice(0, b.history.length - ReliquaryGame.BATTLE_HISTORY_CAP);
+		}
 		for (const line of lines) {
 			if (line) b.recap = [...b.recap, line].slice(-ReliquaryGame.BATTLE_RECAP_CAP);
 		}
@@ -2260,7 +2264,9 @@ export class ReliquaryGame {
 	}
 	private addCombatEvent(event: CombatEvent): void {
 		if (!this.battle) return;
-		(this.battle.events ??= []).push(event);
+		const events = this.battle.events ??= [];
+		events.push(event);
+		if (events.length > ReliquaryGame.BATTLE_HISTORY_CAP) events.shift();
 		if (event.kind === "damage" && event.target.side === "foe" && event.amount > 0) {
 			this.recordChronicle({ type: "damage", committed: true, amount: event.amount });
 		} else if (event.kind === "healing" && event.target.side === "player" && event.amount > 0) {
@@ -3764,6 +3770,7 @@ export class ReliquaryGame {
 		const road = this.mapId === "briar_road" ? this.images.bg_briar_road : undefined;
 		const bg = road || this.images[`bg_${b.bg}`] || this.images.bg_grass;
 		paintBattleBackdrop(ctx, cw, ch, layout, b.bg, bg ?? null, road ? "roadside" : "scenic");
+		if (this.mapId === "meridian_well") paintHollowmereNightWash(ctx, cw, ch, nightWashAlpha(this.worldMinutes));
 		const anchors = { player: layout.player, foe: { cx: layout.foe.cx, cy: layout.foe.cy } };
 		const motion = b.animCue
 			? sampleBattleAnim(b.animCue, b.animElapsedMs, geometryBase.animCorridor, anchors, {

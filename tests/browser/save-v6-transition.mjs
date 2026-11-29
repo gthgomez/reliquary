@@ -1,4 +1,4 @@
-/** Natural same-origin v5 creation, current save upgrade and exact export on rollback. */
+/** Natural same-origin legacy save creation, current save upgrade and exact export on rollback. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -6,10 +6,12 @@ import { join, resolve } from "node:path";
 import { startStaticServer, withBrowser } from "./helpers.mjs";
 import { SAVE_VERSION } from "../../src/game/save.ts";
 
-const previous = process.env.RELIQUARY_V5_STATIC_ROOT;
-assert.ok(previous, "Set RELIQUARY_V5_STATIC_ROOT to the approved v5 artifact");
+const previous = process.env.RELIQUARY_PREVIOUS_STATIC_ROOT ?? process.env.RELIQUARY_V5_STATIC_ROOT;
+const previousVersion = Number(process.env.RELIQUARY_PREVIOUS_SAVE_VERSION ?? 5);
+assert.ok(previous, "Set RELIQUARY_PREVIOUS_STATIC_ROOT to the previous probe-free artifact");
+assert.ok([5, 6].includes(previousVersion) && previousVersion < SAVE_VERSION, "Select an older supported save version");
 const candidate = resolve(process.env.RELIQUARY_STATIC_ROOT ?? ".vercel/output/static");
-const evidencePath = resolve(process.env.RELIQUARY_V6_EVIDENCE ?? "qa-evidence/save-v6-transition");
+const evidencePath = resolve(process.env.RELIQUARY_V6_EVIDENCE ?? `qa-evidence/save-v${previousVersion}-to-v${SAVE_VERSION}`);
 await mkdir(evidencePath, { recursive: true });
 let active = previous;
 const { server, baseUrl } = await startStaticServer(0, { getRoot: () => active });
@@ -26,14 +28,15 @@ try {
     await page.goto(baseUrl);
     await action("Start").click();
     for (let i = 0; i < 3; i += 1) await page.locator(".dialog-next").click();
-    const v5 = await checkpoint();
-    assert.equal(v5.version, 5);
+    const legacy = await checkpoint();
+    assert.equal(legacy.version, previousVersion);
     active = candidate;
     await page.reload();
     await action("Continue").click();
     const upgraded = await checkpoint();
     assert.equal(upgraded.version, SAVE_VERSION);
-    assert.deepEqual([upgraded.worldRevision, upgraded.mapId, upgraded.x, upgraded.y, upgraded.gold], [v5.worldRevision, v5.mapId, v5.x, v5.y, v5.gold]);
+    assert.deepEqual([upgraded.worldRevision, upgraded.mapId, upgraded.x, upgraded.y, upgraded.gold],
+      [legacy.worldRevision, legacy.mapId, legacy.x, legacy.y, legacy.gold]);
     assert.equal(upgraded.chronicle.version, 1);
     await page.keyboard.press("KeyA", { delay: 85 });
     await page.waitForTimeout(240);
@@ -53,11 +56,11 @@ try {
     await action("Continue").click();
     const recovered = await checkpoint();
     assert.deepEqual([recovered.x, recovered.y, recovered.chronicle.counters.movement], [advanced.x, advanced.y, advanced.chronicle.counters.movement]);
-    Object.assign(report, { v5: v5.version, upgraded: upgraded.version, movement: recovered.chronicle.counters.movement,
+    Object.assign(report, { previousVersion: legacy.version, upgraded: upgraded.version, movement: recovered.chronicle.counters.movement,
       exactRollbackExportSha256: createHash("sha256").update(exported).digest("hex") });
   }, { context: { viewport: { width: 390, height: 844 }, acceptDownloads: true } });
 } finally {
   server.close();
   await writeFile(join(evidencePath, "report.json"), JSON.stringify(report, null, 2) + "\n");
 }
-console.log("[save-v6-transition] upgrade, exact rollback export and roll-forward passed");
+console.log(`[save-migration] v${previousVersion} to v${SAVE_VERSION}, exact rollback export and roll-forward passed`);

@@ -34,6 +34,7 @@ import {
 } from "../../systems/companion-development";
 import type { Beast, ElementId, Snapshot, Stats } from "../../types";
 import type { DevelopedBeast } from "../../systems/companion-development";
+import { formatCombatNumber } from "../ui-chrome";
 import "./companion-development.css";
 import {
   ElementCrests,
@@ -193,8 +194,8 @@ export function PartyPanel({
               <span className="rq-party-portrait"><PortraitCrest speciesId={b.speciesId} alt="" size="sm" /></span>
               <span className="rq-party-main">
                 <span className="rq-party-head"><strong>{b.nickname}</strong><small>Lv {b.level} · {species.name}</small></span>
-                <span className="rq-party-meta"><ElementCrests elements={species.elements} /><ReliquaryBadge>{RARITIES[species.rarity]}</ReliquaryBadge>{index === 0 ? <ReliquaryBadge tone="gold">Lead</ReliquaryBadge> : null}{evolutionTarget(b) ? <ReliquaryBadge tone="gold">Evolution ready</ReliquaryBadge> : null}{b.pendingSkills?.length ? <ReliquaryBadge tone="bronze">Skill ready</ReliquaryBadge> : null}{status ? <ReliquaryBadge tone="warning">{status}</ReliquaryBadge> : null}</span>
-                <span className="rq-party-resources"><span>HP {b.hp}/{stats.hp}</span><span>MP {b.mp}/{stats.mp}</span><span>{b.level >= MAX_LEVEL ? "MAX" : `EXP ${b.exp}/${nextExp}`}</span><span>{b.skills.length}/4 skills</span></span>
+                <span className="rq-party-meta"><ElementCrests elements={species.elements} />{index === 0 ? <ReliquaryBadge tone="gold">Lead</ReliquaryBadge> : null}<ReliquaryBadge>{RARITIES[species.rarity]}</ReliquaryBadge>{evolutionTarget(b) ? <ReliquaryBadge tone="gold">Evolution ready</ReliquaryBadge> : null}{b.pendingSkills?.length ? <ReliquaryBadge tone="bronze">Skill ready</ReliquaryBadge> : null}{status ? <ReliquaryBadge tone="warning">{status}</ReliquaryBadge> : null}</span>
+                <span className="rq-party-resources"><span>HP {formatCombatNumber(b.hp)}/{formatCombatNumber(stats.hp)}</span><span>MP {formatCombatNumber(b.mp)}/{formatCombatNumber(stats.mp)}</span><span className="rq-party-extra">{b.level >= MAX_LEVEL ? "MAX" : `EXP ${b.exp}/${nextExp}`}</span><span className="rq-party-extra">{b.skills.length}/4 skills</span></span>
               </span>
               <span className="rq-party-inspect">Inspect</span>
             </button>
@@ -519,7 +520,7 @@ export function CompanionDetailOverlay({
             <div className="companion-development-actions">
               <label className="rq-inline-select">
                 <span>Attribute</span>
-                <select value={trainingAttribute} onChange={(event) => setTrainingAttribute(event.target.value as keyof Stats)}>
+                <select aria-label="Attribute to train" value={trainingAttribute} onChange={(event) => setTrainingAttribute(event.target.value as keyof Stats)}>
                   {trainingAttributes.map((key) => <option key={key} value={key}>{TRAINING_ATTRIBUTES[key]}</option>)}
                 </select>
               </label>
@@ -562,7 +563,7 @@ export function CompanionDetailOverlay({
                   <div className="companion-development-actions">
                     <label className="rq-inline-select">
                       <span>Ascension path</span>
-                      <select value={ascensionPath} onChange={(event) => setAscensionPath(event.target.value as AscensionPath | "")}>
+                      <select aria-label="Ascension path" value={ascensionPath} onChange={(event) => setAscensionPath(event.target.value as AscensionPath | "")}>
                         <option value="">Choose a path</option>
                         {Object.entries(ASCENSION_PATHS).map(([id, path]) => <option key={id} value={id}>{path.name}</option>)}
                       </select>
