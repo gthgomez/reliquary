@@ -14,6 +14,7 @@ import { ITEMS } from "../content.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { marenLandmark } from "../systems/objective.ts";
 import type { MapDef } from "../types.ts";
+import { ELDERHALL_REVISITED_INTERACT_IDS } from "./elderhall-revisited.ts";
 
 /** A talk/interact context: world state the pages may read. */
 export interface DialogContext {
@@ -127,7 +128,7 @@ export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
 
 /** The set of interact ids the registry knows how to handle. */
 export function knownInteractIds(): Set<string> {
-	return new Set([...Object.keys(WARP_TABLE), ...Object.keys(SIGN_TEXTS), ...Object.keys(CHEST_LOOT), ...Object.keys(SPECIAL_INTERACTIONS)]);
+	return new Set([...Object.keys(WARP_TABLE), ...Object.keys(SIGN_TEXTS), ...Object.keys(CHEST_LOOT), ...Object.keys(SPECIAL_INTERACTIONS), ...ELDERHALL_REVISITED_INTERACT_IDS]);
 }
 
 /**
@@ -193,6 +194,13 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	reedcutter: {
 		kind: "lines",
 		pages: () => ["Fenwitch walks the peat when the mist sits low. Pale eyes. Don't follow them off the bridge."],
+	},
+	tallow: {
+		kind: "lines",
+		pages: () => [
+			"At dusk the mothwisps leave the hedge. Keep your lantern hooded and the hollowowls will watch from the old ward-lamp.",
+			"My grandmother swore that lamp was set by the first Hollowmere wardens. Touch it only when you mean to keep its watch.",
+		],
 	},
 	cael: { kind: "action", action: "warden" },
 	cael_trial: { kind: "action", action: "warden" },
