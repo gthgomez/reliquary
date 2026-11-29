@@ -691,7 +691,7 @@ export class ReliquaryGame {
 	ch(): number {
 		return this.viewH * TILE;
 	}
-	layout(stageW: number, stageH: number, devicePortrait = false, frameCottage = false): void {
+	layout(stageW: number, stageH: number, devicePortrait = false, frameCottage = false, wideWorld = false): void {
 		// Battles own their stage (16:9 at the reference size, fitted rows/columns
 		// for other aspect ratios) so the composition is not squeezed into the
 		// exploration camera. The overworld keeps its 12x9 / 10x16 behavior.
@@ -704,7 +704,12 @@ export class ReliquaryGame {
 		// Keep the service room and its exit in frame while a shop is open.
 		// The cottage's full-room composition uses the responsive shell flag.
 		const framedRoom = room && (this.mapId !== "home" || frameCottage) ? room : null;
-		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? VIEW_W_PORT : VIEW_W);
+		// Short landscape can fit more world columns without sacrificing the nine
+		// visible rows or placing the touch controls over the map.
+		const outdoorColumns = wideWorld && this.mode === "world" && stageH > 0 && !portrait
+			? Math.max(VIEW_W, Math.min(18, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * VIEW_H)))
+			: VIEW_W;
+		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? VIEW_W_PORT : outdoorColumns);
 		let vh = framedRoom?.ground.length ?? battleSize?.viewH ?? (portrait ? VIEW_H_PORT : VIEW_H);
 		// Dialogue stays on the exploration view. Snapping back to the short
 		// canvas made the playfield jump inward whenever a sign or conversation opened.

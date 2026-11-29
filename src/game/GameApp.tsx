@@ -177,7 +177,8 @@ export function GameApp() {
         ? window.matchMedia("(orientation: portrait)").matches
         : window.innerHeight >= window.innerWidth;
       const cottageFrame = cs.getPropertyValue("--fit-cottage").trim() === "1";
-      g.layout(Math.max(0, r.width - padX), Math.max(0, r.height - padY), devicePortrait, cottageFrame);
+      const wideWorld = cs.getPropertyValue("--fit-wide-world").trim() === "1";
+      g.layout(Math.max(0, r.width - padX), Math.max(0, r.height - padY), devicePortrait, cottageFrame, wideWorld);
     };
     applyLayoutRef.current = apply;
     apply();

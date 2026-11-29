@@ -4,7 +4,7 @@ import { makeBeast } from "../../src/game/content.ts";
 import { makeElderhallCandidate } from "../../src/game/maps/elderhall-candidate.ts";
 import { elderhallBase } from "../../src/game/maps/registry.ts";
 import { SAVE_VERSION } from "../../src/game/save.ts";
-import { startStaticServer, withBrowser } from "./helpers.mjs";
+import { measureTargetVisibility, startStaticServer, withBrowser } from "./helpers.mjs";
 
 const saveKey = "reliquary.save.v3";
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
@@ -31,7 +31,7 @@ async function play(position, exercise, options = {}) {
       await action(page, "Continue").click();
       await menu(page).waitFor();
       await exercise(page, context);
-    }, { context: phone, textScale: options.textScale });
+    }, { context: { ...phone, ...options.context }, textScale: options.textScale });
   } finally {
     server.close();
   }
@@ -151,4 +151,32 @@ test("a direct vendor action identifies the shop and Escape closes it", async ()
     await page.keyboard.press("Escape");
     await action(page, "Shop with Calder").waitFor();
   });
+});
+
+test("short landscape increases world framing and action toggles leave it stable", async () => {
+  await play({ mapId: "elderhall", x: 19, y: 3, dir: 0 }, async (page) => {
+    const read = action(page, "Read sign");
+    await read.waitFor();
+    const canvas = page.locator(".game-canvas");
+    const framing = () => canvas.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, backingWidth: node.width };
+    });
+    const small = await framing();
+    assert.ok(small.width >= 420 && small.height >= 315, `the 640 × 320 world frame draws ${small.width} × ${small.height}`);
+    for (const name of ["North", "South", "West", "East", "Read sign", "Menu"]) {
+      const target = await measureTargetVisibility(action(page, name));
+      assert.ok(target.hitOk && target.fullyVisible && target.box.width >= 44 && target.box.height >= 44, name);
+    }
+    const readBox = await read.boundingBox();
+    assert.ok(readBox.x >= small.x + small.width, "the contextual action stays beyond the world frame");
+    await action(page, "South").tap();
+    await read.waitFor({ state: "detached" });
+    assert.deepEqual(await framing(), small, "removing the action must preserve CSS and canvas geometry");
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => document.querySelector(".game-canvas").getBoundingClientRect().width >= 600);
+    const wide = await framing();
+    assert.ok(wide.backingWidth > small.backingWidth, "the wider handheld exposes additional in-world columns");
+    assert.equal(wide.height, 390);
+  }, { context: { viewport: { width: 640, height: 320 }, reducedMotion: "reduce" }, textScale: 2 });
 });

@@ -1937,9 +1937,9 @@
   }
 }
 
-/* Phones in landscape: put the D-pad and A/B beside the stage instead of under
-   it, so the game keeps the full height. */
-@media (orientation: landscape) and (max-height: 520px) {
+/* Short handheld landscape keeps each thumb in a rail beside the scene. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 820px),
+  (orientation: landscape) and (max-height: 520px) and (pointer: coarse) and (max-width: 1100px) {
   .game-root.has-touch .stage {
     align-items: center;
     padding: 0 132px;
@@ -1952,8 +1952,24 @@
   .game-root.has-explore-touch:not(.classic-touch) .stage {
     padding-inline: 126px;
   }
+  .game-root.has-explore-touch:not(.classic-touch):not(.is-interior) .stage {
+    --fit-wide-world: 1;
+    padding-inline: 116px 100px;
+  }
   .game-root.has-explore-touch:not(.classic-touch) .touch {
     padding-inline: 8px;
+  }
+  .game-root.has-explore-touch:not(.classic-touch):not(.is-interior) .dpad {
+    --dpad-size: 108px;
+    --dpad-center: 32px;
+    --dpad-cut: 12px;
+  }
+  .game-root.has-explore-touch:not(.classic-touch):not(.is-interior) .a-btn-context {
+    max-width: 92px;
+    padding-inline: 5px;
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
   }
   .ab .a-btn-context {
     max-width: 116px;
