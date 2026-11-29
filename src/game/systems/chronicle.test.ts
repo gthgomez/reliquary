@@ -1,22 +1,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createChronicleState, getAvailableChronicleTitles, getLineageDamageBonus, getLineageDamageMultiplier, getLineageCompanionBonus, getLineageCaptureBonus, getMerchantPriceMultiplier, getRootLineageId, isChronicleState, migrateChronicleState, reduceChronicle, selectChronicleTitle } from "./chronicle.ts";
+import { createChronicleState, getAvailableChronicleTitles, getChronicleAchievements, getLineageDamageBonus, getLineageDamageMultiplier, getLineageCompanionBonus, getLineageCaptureBonus, getMerchantPriceMultiplier, getMovementMultiplier, getNextLineageDamageThreshold, getNextMovementThreshold, getRootLineageId, isChronicleState, migrateChronicleState, reduceChronicle, selectChronicleTitle } from "./chronicle.ts";
 
 test("committed defeats earn permanent lineage thresholds, including large increments", () => {
   const base = createChronicleState();
   assert.equal(reduceChronicle(base, { type: "defeats", lineageId: "emberkit", amount: 50, committed: false }), base);
   const earned = reduceChronicle(base, { type: "defeats", lineageId: "emberkit", amount: 50, committed: true });
   const root = getRootLineageId("pyrefox");
-  assert.equal(getLineageDamageBonus(earned, root), 0.03);
-  assert.equal(getLineageDamageMultiplier(earned, root), 1.03);
+  assert.equal(getLineageDamageBonus(earned, root), 0.1);
+  assert.equal(getLineageDamageMultiplier(earned, root), 1.1);
   assert.equal(getLineageCompanionBonus(earned, root), 0.05);
   assert.equal(Object.keys(earned.lineages).length, 1);
+  assert.equal(getNextLineageDamageThreshold(earned, root), 100);
 });
 
 test("large unbounded progression remains compact and safely represented", () => {
   const state = reduceChronicle(createChronicleState(), { type: "defeats", lineageId: "mothwisp", amount: 99_999_999, committed: true });
   assert.equal(state.lineages.mothwisp?.defeats, 99_999_999);
   assert.equal(Object.keys(state.lineages).length, 1);
+});
+
+test("damage and movement continue growing past exceptional marks", () => {
+  let state = reduceChronicle(createChronicleState(), { type: "defeats", lineageId: "mothwisp", amount: 100_000, committed: true });
+  assert.ok(getLineageDamageBonus(state, "mothwisp") > 0.1);
+  assert.equal(getNextLineageDamageThreshold(state, "mothwisp"), 101_000);
+  state = reduceChronicle(state, { type: "movement", amount: 3_000_000, committed: true });
+  assert.equal(getMovementMultiplier(state), 31);
+  assert.equal(getNextMovementThreshold(state), 3_001_000);
+  assert.ok(getChronicleAchievements(state).some((achievement) => achievement.id === "long-way-home"));
 });
 
 test("legacy knowledge and record totals migrate to lineage roots", () => {
@@ -26,6 +37,7 @@ test("legacy knowledge and record totals migrate to lineage roots", () => {
   assert.equal(state.lineages[root]?.captures, 4);
   assert.equal(state.lineages[root]?.defeats, 12);
   assert.equal(isChronicleState(state), true);
+  assert.equal(isChronicleState({ ...state, lineages: { bad: { defeats: -1 } } }), false);
 });
 
 test("earned title choices are independent of mechanical effects", () => {
@@ -39,7 +51,7 @@ test("earned title choices are independent of mechanical effects", () => {
 
 test("merchant familiarity favors buying while keeping resale below acquisition", () => {
   const state = createChronicleState();
-  const traded = reduceChronicle(state, { type: "purchase", merchantId: "glen", itemId: "tonic", committed: true });
+  const traded = reduceChronicle(state, { type: "purchase", merchantId: "glen", itemId: "tonic", amount: 50, committed: true });
   assert.ok(getLineageCaptureBonus(traded, "glen") === 0);
   assert.ok(getMerchantPriceMultiplier(traded, "glen", "tonic", "buy") < 1);
   assert.ok(getMerchantPriceMultiplier(traded, "glen", "tonic", "buy") < getMerchantPriceMultiplier(traded, "glen", "tonic", "sell"));
