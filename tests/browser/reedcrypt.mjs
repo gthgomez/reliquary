@@ -84,13 +84,18 @@ async function read(page, text) {
   await panel.locator(".dialog-next").tap();
 }
 
-async function callWatch(page) {
+async function startWatch(page) {
   await button(page, "Inspect Reedcrypt Watch").tap();
   await read(page, /left supplies/);
   await button(page, "Call the waterkeepers").tap();
   const controls = page.locator(".battle-controls");
   await controls.waitFor();
   await page.locator(".battler.foe").getByText("Bogslime", { exact: true }).waitFor();
+  return controls;
+}
+
+async function callWatch(page) {
+  const controls = await startWatch(page);
   for (let turn = 0; turn < 12; turn += 1) {
     await page.waitForFunction(() => ["command", "win", "lose"].includes(document.querySelector(".battle-controls")?.dataset.battlePhase));
     const phase = await controls.getAttribute("data-battle-phase");
@@ -130,6 +135,38 @@ try {
     await read(page, /Slime King's basin/);
     assert.equal((await saved(page)).flags.reedcrypt_sluice_open, undefined);
     assert.equal(await button(page, "Open the bypass").count(), 0);
+  }, browserOptions);
+
+  await withBrowser(async (page) => {
+    const weak = makeBeast("emberkit", 5, { random: () => 0.5 });
+    weak.hp = 1;
+    await installFixture(page, {
+      ...fixture,
+      mapId: "reedcrypt_reservoir", x: 7, y: 4,
+      party: [weak], seen: { emberkit: true }, caught: { emberkit: true },
+      flags: { ...fixture.flags, reedcrypt_sluice_open: true },
+    });
+    await page.goto(baseUrl);
+    await button(page, "Continue").tap();
+    const controls = await startWatch(page);
+    for (let turn = 0; turn < 8; turn += 1) {
+      await page.waitForFunction(() => ["command", "win", "lose"].includes(document.querySelector(".battle-controls")?.dataset.battlePhase));
+      if (await controls.getAttribute("data-battle-phase") !== "command") break;
+      await button(page, "Strike").tap();
+    }
+    assert.equal(await controls.getAttribute("data-battle-phase"), "lose");
+    await button(page, "Wake").tap();
+    await worldMap(page, "elderhall").waitFor();
+    await read(page, /You wake in Elderhall/);
+    const recovered = await saved(page);
+    assert.equal(recovered.party[0].uid, weak.uid);
+    assert.ok(recovered.party[0].hp > 0);
+    assert.equal(recovered.gold, 85);
+    assert.equal(recovered.flags.reedcrypt_sluice_open, true);
+    assert.equal(recovered.flags.reedcrypt_watch_first_win, undefined);
+    assert.equal(recovered.inventory.relic_sigil, undefined);
+    assert.equal(recovered.chronicle.counters.battleLost, 1);
+    report.checkpoints.push({ fixture: "Prepared level-5 Emberkit at 1 Health", lossReturnedToElderhall: true, watchRewardUnclaimed: true });
   }, browserOptions);
 
   await withBrowser(async (page, context) => {
