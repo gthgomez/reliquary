@@ -80,4 +80,3 @@ export function stableEncounterHash(seed: string | number, speciesId: string): n
 export function paletteForEncounter(seed: string | number, speciesId: string): CompanionPalette {
   return stableEncounterHash(seed, speciesId) % RARE_PALETTE_DENOMINATOR === 0 ? "moonlit" : "standard";
 }
-

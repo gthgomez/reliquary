@@ -75,4 +75,3 @@ export function listJourneySlots(source: SaveStorage, lockedIds: readonly Journe
     };
   });
 }
-
