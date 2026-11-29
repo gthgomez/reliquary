@@ -1,13 +1,17 @@
 import { z } from "zod";
-import { currentStats, ITEMS, MAX_LEVEL, SKILLS, SPECIES } from "./content.ts";
+import { currentStats, ITEMS, MAX_LEVEL, setLineageStatBonus, SKILLS, SPECIES } from "./content.ts";
 import { MAPS } from "./maps.ts";
 import { MORPHOLOGY_MASS_MAX, MORPHOLOGY_MASS_MIN, MORPHOLOGY_SIZE_MAX, MORPHOLOGY_SIZE_MIN, NEUTRAL_MORPHOLOGY } from "./systems/morphology.ts";
 import type { Beast, GameSave } from "./types.ts";
 import { isOccupied } from "./world/movement.ts";
+import { withElderhallRevisited } from "./world/elderhall-revisited.ts";
 import { isLegacyCoordinateValid, resolveSafeSpawn } from "./world/reachability.ts";
 import { ELDERHALL_WORLD_REVISION } from "./build-flags.ts";
+import { getLineageCompanionBonus, getRootLineageId, isChronicleState, migrateChronicleState, type ChronicleState } from "./systems/chronicle.ts";
+import { INITIAL_WORLD_MINUTES, isNight } from "./world/world-time.ts";
+import { MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const SAVE_RESUMED_MESSAGE = "The lantern remembers.";
 // Preview gate posts change collision; a preview save must not be silently
 // mistaken for a compatible production-world save.
@@ -111,7 +115,7 @@ const currentBeastSchema = beastSchema.extend({
 const saveFields = {
   playerName: z.string().min(1).max(40), mapId: z.string().min(1),
   x: z.number().int(), y: z.number().int(), dir: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
-  gold: z.number().finite().int().nonnegative(), playTime: z.number().finite().nonnegative(),
+  gold: z.number().int().nonnegative(), playTime: z.number().finite().nonnegative(),
   party: z.array(beastSchema).max(4), box: z.array(beastSchema),
   inventory: z.record(z.string().min(1), z.number().int().nonnegative()),
   flags: z.record(z.string(), z.boolean()), seen: z.record(z.string(), z.boolean()), caught: z.record(z.string(), z.boolean()),
@@ -128,10 +132,25 @@ const collectionFields = {
 export const GameSaveV4Schema = z.object({
   version: z.literal(4), worldRevision: z.number().int(), ...saveFields, ...collectionFields,
 }).strict();
-export const GameSaveSchema = z.object({
-  version: z.literal(SAVE_VERSION), worldRevision: z.number().int(), ...saveFields, ...collectionFields,
+const v5Fields = {
+  worldRevision: z.number().int(), ...saveFields, ...collectionFields,
   party: z.array(currentBeastSchema).max(4), box: z.array(currentBeastSchema),
   progressionReward: rewardSchema.optional(), evolutionPresentation: evolutionSchema.optional(),
+};
+export const GameSaveV5Schema = z.object({ version: z.literal(5), ...v5Fields }).strict();
+const developedBeastSchema = currentBeastSchema.extend({
+  bond: z.number().int().nonnegative().optional(),
+  skillUses: z.record(z.string().refine((id) => id === "strike" || Boolean(SKILLS[id])), z.number().int().nonnegative()).optional(),
+  palette: z.enum(["standard", "moonlit"]).optional(),
+  evolutionHistory: z.array(creatureIdentityFields.speciesId).max(Object.keys(SPECIES).length).optional(),
+});
+export const GameSaveSchema = z.object({
+  version: z.literal(SAVE_VERSION), ...v5Fields,
+  party: z.array(developedBeastSchema).max(4), box: z.array(developedBeastSchema),
+  chronicle: z.custom<ChronicleState>(isChronicleState).optional(),
+  worldMinutes: z.number().int().nonnegative().optional(),
+  journeySeed: z.number().int().min(0).max(MAX_JOURNEY_SEED_VALUE).optional(),
+  encounterSteps: z.number().int().nonnegative().optional(),
 }).strict();
 
 function browserStorage(): SaveStorage | null {
@@ -178,6 +197,9 @@ function normalizeBeasts(
         ...beast, morphology, skills, pendingSkills, knownSkills,
         exp: beast.level === MAX_LEVEL ? 0 : beast.exp,
       };
+      if (save.chronicle) {
+        setLineageStatBonus(normalizedBeast, getLineageCompanionBonus(save.chronicle, getRootLineageId(beast.speciesId)));
+      }
       const stats = currentStats(normalizedBeast);
       if (normalizedBeast.hp > stats.hp || normalizedBeast.mp > stats.mp) {
         if (!clampOverflow) return null;
@@ -206,10 +228,13 @@ function normalizeBeasts(
  *   older world; trust it and let resolveSafeSpawn move it if the world moved.
  */
 function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy" | "relocated" }): GameSave | null {
-  const map = MAPS[save.mapId];
-  if (!map) return null;
+  const baseMap = MAPS[save.mapId];
+  if (!baseMap) return null;
+  const worldMinutes = save.worldMinutes ?? INITIAL_WORLD_MINUTES;
+  const map = withElderhallRevisited(baseMap, isNight(worldMinutes));
   const migrate = options.migrate ?? "none";
-  const normalizedBeasts = normalizeBeasts(save, migrate !== "none");
+  const chronicle = save.chronicle ?? migrateChronicleState(undefined, save);
+  const normalizedBeasts = normalizeBeasts({ ...save, chronicle }, migrate !== "none");
   if (!normalizedBeasts) return null;
   const evolution = save.evolutionPresentation;
   if (evolution) {
@@ -237,7 +262,7 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
   } else if (isOccupied(map, save.flags, x, y)) {
     return null;
   }
-  return { ...save, ...normalizedBeasts, x, y, version: SAVE_VERSION, worldRevision: WORLD_REVISION };
+  return { ...save, ...normalizedBeasts, chronicle, worldMinutes, x, y, version: SAVE_VERSION, worldRevision: WORLD_REVISION };
 }
 
 function migrateParsed(value: unknown): GameSave | null {
@@ -252,13 +277,13 @@ function migrateParsed(value: unknown): GameSave | null {
     const worldChanged = parsed.data.worldRevision < WORLD_REVISION;
     return validateSemantics(parsed.data as GameSave, { migrate: worldChanged ? "relocated" : "none" });
   }
-  if (version === 3 || version === 4) {
-    const parsed = (version === 4 ? GameSaveV4Schema : GameSaveV3Schema).safeParse(value);
+  if (version === 3 || version === 4 || version === 5) {
+    const parsed = (version === 5 ? GameSaveV5Schema : version === 4 ? GameSaveV4Schema : GameSaveV3Schema).safeParse(value);
     if (!parsed.success) return null;
     if (parsed.data.worldRevision > WORLD_REVISION) return null;
     const worldChanged = parsed.data.worldRevision < WORLD_REVISION;
     const draft = { ...parsed.data, version: SAVE_VERSION, worldRevision: WORLD_REVISION } as GameSave;
-    return validateSemantics(draft, { migrate: worldChanged ? "relocated" : "none" });
+    return validateSemantics(draft, { migrate: worldChanged || version < 6 ? "relocated" : "none" });
   }
   if (version === 2) {
     const parsed = GameSaveV2Schema.safeParse(value);

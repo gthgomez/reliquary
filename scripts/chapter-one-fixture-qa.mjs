@@ -285,11 +285,11 @@ try {
           if (rounds % 50 === 0) await page.screenshot({ path: join(output, `warden-trial-stuck-${rounds}.png`) });
         }
         // Forced-switch phase: the engine marks it data-battle-phase="party"
-        // and DISABLES fainted rows (S22: enabled-row semantics, not an HP
-        // substring). Send in an enabled beast and assert the switch happened.
+        // and marks fainted/active rows aria-disabled while keeping them
+        // inspectable. Use semantic eligibility, not HP text or native disabled alone.
         if (phase === "party") {
           const enabled = page
-            .locator(".battle-controls[data-battle-phase='party'] ul.cmd button:not([disabled])");
+            .locator(".battle-controls[data-battle-phase='party'] ul.cmd button:not([disabled]):not([aria-disabled='true'])");
           if ((await enabled.count()) > 0) {
             const chosen = (await enabled.first().innerText()).split("\n")[0].trim();
             await enabled.first().click({ timeout: 4000 });

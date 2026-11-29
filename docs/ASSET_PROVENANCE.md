@@ -287,3 +287,7 @@ cleared):**
   license and authorship are unresolved and must be decided by the owner
   (replace, relicense, or retain with recorded proof of rights) before any
   commercial release.
+
+## Hollowmere Ascendant candidate
+
+The Elderhall watch lamp, hand-lantern detail, window and doorstep light masks, and field motes are original canvas artwork in `src/game/render/elderhall-revisited-art.ts`. The windows and doorstep masks align to existing approved Elderhall building sprites. Tallow uses the existing traveler silhouette with an original hand-lantern detail. Moonlit companions recolor existing original creature sprites at render time. The alternate palette carries no inherent attribute modifier. The private 22-image reference atlas informed color and light direction. No reference imagery appears in the game pack.

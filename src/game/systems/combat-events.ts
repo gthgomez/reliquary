@@ -19,7 +19,7 @@ export type CombatEvent =
   | { kind: "healing"; target: Combatant; amount: number }
   | { kind: "critical" | "miss" | "switch" | "defeat"; actor: Combatant }
   | { kind: "effectiveness"; target: Combatant; multiplier: number }
-  | { kind: "status"; target: Combatant; status: StatusId; turns: number; changed: "applied" | "changed" | "expired" }
+  | { kind: "status"; target: Combatant; source?: Combatant; status: StatusId; turns: number; changed: "applied" | "changed" | "expired" }
   | { kind: "bind-attempt"; target: Combatant; sigil: string }
   | { kind: "bind-result"; target: Combatant; success: boolean }
   | { kind: "experience"; award: ExperienceAward }

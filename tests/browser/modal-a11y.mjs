@@ -174,13 +174,14 @@ try {
             `${enlargedViewport.width}x${enlargedViewport.height}: enlarged row must fit its scrolling body: ${JSON.stringify(visibility)}`);
         }
         await page.locator(".overlay-panel-close").focus();
-        for (let i = 0; i < await menuRows.count() + 1; i++) {
+        const focusableControls = page.locator(".overlay-panel button:visible:not([disabled]):not([tabindex='-1'])");
+        for (let i = 0; i < await focusableControls.count(); i++) {
           await page.keyboard.press("Tab");
           const focusVisibility = await measureTargetVisibility(page.locator(".overlay-panel :focus"));
           assert.ok(focusVisibility.fullyVisible && focusVisibility.hitOk,
             `Tab must reveal each enlarged control, including focus wrapping: ${JSON.stringify(focusVisibility)}`);
         }
-        await page.keyboard.press("Tab");
+        await menuRows.first().focus();
         await page.keyboard.press("Shift+Tab");
         assert.equal(await page.locator(".overlay-panel").count(), 1, "Shift+Tab must not trigger the game's cancel shortcut");
         const wrappedVisibility = await measureTargetVisibility(page.locator(".overlay-panel-close:focus"));

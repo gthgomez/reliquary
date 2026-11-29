@@ -1,0 +1,62 @@
+/** Natural same-origin v5 creation, v6 upgrade and exact export on rollback. */
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { startStaticServer, withBrowser } from "./helpers.mjs";
+
+const previous = process.env.RELIQUARY_V5_STATIC_ROOT;
+assert.ok(previous, "Set RELIQUARY_V5_STATIC_ROOT to the approved v5 artifact");
+const candidate = resolve(process.env.RELIQUARY_STATIC_ROOT ?? ".vercel/output/static");
+const evidencePath = resolve(process.env.RELIQUARY_V6_EVIDENCE ?? "qa-evidence/save-v6-transition");
+await mkdir(evidencePath, { recursive: true });
+let active = previous;
+const { server, baseUrl } = await startStaticServer(0, { getRoot: () => active });
+const report = {};
+try {
+  await withBrowser(async (page) => {
+    const action = (name) => page.getByRole("button", { name, exact: true });
+    const saveBytes = () => page.evaluate(() => localStorage.getItem("reliquary.save.v3"));
+    const checkpoint = async () => {
+      await action("Menu").click();
+      await action("Save").click();
+      return JSON.parse(await saveBytes());
+    };
+    await page.goto(baseUrl);
+    await action("Start").click();
+    for (let i = 0; i < 3; i += 1) await page.locator(".dialog-next").click();
+    const v5 = await checkpoint();
+    assert.equal(v5.version, 5);
+    active = candidate;
+    await page.reload();
+    await action("Continue").click();
+    const v6 = await checkpoint();
+    assert.equal(v6.version, 6);
+    assert.deepEqual([v6.worldRevision, v6.mapId, v6.x, v6.y, v6.gold], [v5.worldRevision, v5.mapId, v5.x, v5.y, v5.gold]);
+    assert.equal(v6.chronicle.version, 1);
+    await page.keyboard.press("KeyA", { delay: 85 });
+    await page.waitForTimeout(240);
+    const advanced = await checkpoint();
+    assert.ok(advanced.chronicle.counters.movement > 0);
+
+    active = previous;
+    await page.reload();
+    const latest = await saveBytes();
+    assert.equal(JSON.parse(latest).version, 6);
+    const [download] = await Promise.all([page.waitForEvent("download"), action("Export newer save").click()]);
+    const exported = await readFile(await download.path(), "utf8");
+    assert.equal(exported, latest);
+
+    active = candidate;
+    await page.reload();
+    await action("Continue").click();
+    const recovered = await checkpoint();
+    assert.deepEqual([recovered.x, recovered.y, recovered.chronicle.counters.movement], [advanced.x, advanced.y, advanced.chronicle.counters.movement]);
+    Object.assign(report, { v5: v5.version, upgraded: v6.version, movement: recovered.chronicle.counters.movement,
+      exactRollbackExportSha256: createHash("sha256").update(exported).digest("hex") });
+  }, { context: { viewport: { width: 390, height: 844 }, acceptDownloads: true } });
+} finally {
+  server.close();
+  await writeFile(join(evidencePath, "report.json"), JSON.stringify(report, null, 2) + "\n");
+}
+console.log("[save-v6-transition] upgrade, exact rollback export and roll-forward passed");

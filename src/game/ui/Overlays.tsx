@@ -22,54 +22,49 @@ import { SceneArtProgress } from "./SceneArtProgress.tsx";
 import { BATTLE_BACKDROP_URL, TITLE_ART_URL } from "../assets.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { portraitSource } from "../portraits.ts";
+import { JourneySlotsPanel } from "./components/JourneySlotsPanel.tsx";
+import type { JourneySlotId } from "../systems/journeys.ts";
+import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
+import { getMovementMultiplier } from "../systems/chronicle.ts";
+import { isNight, worldClockLabel } from "../world/world-time.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
 import { CompanionDetailOverlay, PartyPanel, StoragePanel } from "./components/CompanionPanels.tsx";
 import { FiligreeSurface, PortraitCrest } from "./components/ReliquaryPrimitives.tsx";
 
 export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
-  const [confirmingReplace, setConfirmingReplace] = useState(false);
+  const [showJourneys, setShowJourneys] = useState(false);
+  const [slotId, setSlotId] = useState<JourneySlotId>(game.journeySlot);
+  const [openingJourney, setOpeningJourney] = useState(false);
+  const [journeyError, setJourneyError] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const [titleSource, setTitleSource] = useState(TITLE_ART_URL);
-  const titleScreenRef = useRef<HTMLDivElement>(null);
-  const newGameRef = useRef<HTMLButtonElement>(null);
-  const keepSaveRef = useRef<HTMLButtonElement>(null);
-  const confirmationRef = useRef<HTMLDivElement>(null);
-  const confirmationWasShown = useRef(false);
+  const journeyRef = useRef<HTMLDivElement>(null);
+  const journeyButtonRef = useRef<HTMLButtonElement>(null);
+  const journeyBackRef = useRef<HTMLButtonElement>(null);
   const art = snap.titleArt;
   const ready = Boolean(art?.total && art.ready === art.total);
   const newReady = ready && art?.kind === "new";
   const continueReady = ready && art?.kind === "saved";
-  const keepSave = () => {
-    setConfirmingReplace(false);
-    game.prepareContinue();
-  };
-  useOverlayFocusTrap(confirmationRef, confirmingReplace);
-  useLayoutEffect(() => {
-    if (confirmingReplace) {
-      confirmationWasShown.current = true;
-      if (titleScreenRef.current) titleScreenRef.current.scrollTop = 0;
-      keepSaveRef.current?.focus({ preventScroll: true });
-    } else if (confirmationWasShown.current) {
-      newGameRef.current?.focus();
+  const openJourney = async (slot: JourneySlotId, action: "start" | "continue", carry = false, seed?: number) => {
+    if (openingJourney) return;
+    setOpeningJourney(true);
+    setJourneyError(false);
+    if (!await game.openJourney(slot, action, carry, seed)) {
+      setOpeningJourney(false);
+      setJourneyError(true);
     }
-  }, [confirmingReplace]);
+  };
+  const closeJourneys = () => {
+    if (openingJourney) return;
+    setShowJourneys(false);
+    requestAnimationFrame(() => journeyButtonRef.current?.focus({ preventScroll: true }));
+  };
+  useOverlayFocusTrap(journeyRef, showJourneys);
+  useLayoutEffect(() => {
+    if (showJourneys) journeyBackRef.current?.focus({ preventScroll: true });
+  }, [showJourneys]);
   return (
-    <div
-      className="title-screen title-opening"
-      ref={titleScreenRef}
-      onPointerDownCapture={(event) => {
-        if (!confirmingReplace || confirmationRef.current?.contains(event.target as Node)) return;
-        event.preventDefault();
-        keepSaveRef.current?.focus({ preventScroll: true });
-      }}
-      onClickCapture={(event) => {
-        // A second tap on the dialog text can otherwise leave focus on the
-        // document after the opener has disappeared.
-        if (confirmingReplace && event.target instanceof Element && !event.target.closest("button, summary")) {
-          keepSaveRef.current?.focus({ preventScroll: true });
-        }
-      }}
-    >
+    <div className="title-screen title-opening">
       <img src={titleSource} alt="" className="title-bg" fetchPriority="high" onError={(event) => {
         if (titleSource !== TITLE_ART_URL) return;
         event.currentTarget.style.visibility = "hidden";
@@ -78,108 +73,30 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
         });
       }} onLoad={(event) => { event.currentTarget.style.visibility = ""; }} />
       <div className="title-veil" aria-hidden="true" />
-      <div className="title-copy">
+      <div className="title-copy" inert={showJourneys}>
         <h1 className="title-word">Reliquary</h1>
         <p className="title-tag">Bind the wild. Keep the old roads.</p>
-        {!confirmingReplace ? (
-          <SceneArtProgress
-            art={art}
-            label={art?.kind === "saved" ? `Preparing your saved location · ${art.location}` : "Preparing Rowan’s cottage…"}
-            onRetry={() => void game.retryWorldAssets()}
-          />
-        ) : null}
-        {snap.hasSave && confirmingReplace ? (
-          <div
-            className="title-confirm"
-            ref={confirmationRef}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="new-game-confirm-title"
-            aria-describedby="new-game-confirm-detail"
-            onKeyDown={(event) => {
-              if (event.key === "Escape" || event.key === "Backspace") {
-                event.stopPropagation();
-                keepSave();
-              }
-            }}
-          >
-            <h2 className="title-confirm-heading" id="new-game-confirm-title">
-              Replace the saved journey?
-            </h2>
-            <p className="title-confirm-detail" id="new-game-confirm-detail">
-              A new game uses the one save slot. Your current journey stays safe until the new game
-              first saves; after that, it is replaced.
-            </p>
-            <div className="title-actions">
-              <button
-                type="button"
-                className="btn-ghost"
-                ref={keepSaveRef}
-                onClick={keepSave}
-              >
-                Keep current save
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={(event) => {
-                  // A rapid second activation can land on this button after the
-                  // first one opened the question beneath the same pointer.
-                  if (event.detail > 1) {
-                    event.preventDefault();
-                    keepSaveRef.current?.focus({ preventScroll: true });
-                    return;
-                  }
-                  setConfirmingReplace(false);
-                  game.startNew();
-                }}
-                disabled={!newReady}
-              >
-                Begin new game
-              </button>
-            </div>
-            {!newReady ? (
-              <SceneArtProgress art={art} label="Preparing Rowan’s cottage…" onRetry={() => void game.retryWorldAssets()} />
-            ) : null}
-          </div>
-        ) : (
+        <SceneArtProgress
+          art={art}
+          label={art?.kind === "saved" ? `Preparing your saved location · ${art.location}` : "Preparing Rowan’s cottage…"}
+          onRetry={() => void game.retryWorldAssets()}
+        />
+        {!showJourneys ? (
           <div className="title-actions">
-            {snap.hasSave ? (
-              <>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => game.continueGame()}
-                  disabled={!continueReady}
-                >
-                  Continue
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  ref={newGameRef}
-                  onClick={() => {
-                    setConfirmingReplace(true);
-                    game.prepareNewGame();
-                  }}
-                >
-                  New Game
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => game.startNew()}
-                disabled={!newReady}
-              >
-                Start
-              </button>
-            )}
+            {snap.hasSave ? <button type="button" className="btn-primary" onClick={() => game.continueGame()} disabled={!continueReady}>
+              Continue
+            </button> : <button type="button" className="btn-primary" onClick={() => game.startNew()} disabled={!newReady || game.hasNewerSave || game.hasArchivedSave}>
+              Start
+            </button>}
+            {game.canOpenJourneys ? <button ref={journeyButtonRef} type="button" className="btn-ghost" onClick={() => {
+              setSlotId(game.journeySlot);
+              setJourneyError(false);
+              setShowJourneys(true);
+            }}>Journeys</button> : null}
           </div>
-        )}
-        {!confirmingReplace ? <TitleOfflineProgress worldReady={ready} seed={() => game.seedOfflineArtwork()} /> : null}
-        {(game.hasNewerSave || game.hasArchivedSave) && !confirmingReplace ? (
+        ) : null}
+        {!showJourneys ? <TitleOfflineProgress worldReady={ready} seed={() => game.seedOfflineArtwork()} /> : null}
+        {(game.hasNewerSave || game.hasArchivedSave) && !showJourneys ? (
           <div className="title-save-recovery">
             {game.hasNewerSave ? <>
               <p>A journey here was saved by a newer version. Export it here and import the file in that version.</p>
@@ -197,6 +114,23 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           </div>
         ) : null}
       </div>
+      {showJourneys ? (
+        <div ref={journeyRef} className="journey-dialog" role="dialog" aria-modal="true" aria-label="Journeys"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") { event.stopPropagation(); closeJourneys(); }
+          }}>
+          <div className="journey-dialog-sheet">
+            <button ref={journeyBackRef} type="button" className="btn-ghost journey-back" disabled={openingJourney} onClick={closeJourneys}>Back</button>
+            <JourneySlotsPanel slots={game.journeySlots()} selectedSlotId={slotId} onSelect={setSlotId}
+              onContinue={(id) => void openJourney(id, "continue")}
+              onStartFresh={(id, carry, seed) => void openJourney(id, "start", carry, seed)}
+              pending={openingJourney}
+              carryPreview={game.legacySource()} />
+            {openingJourney ? <p role="status" className="journey-feedback">Preparing your journey…</p> : null}
+            {journeyError ? <p role="status" className="journey-feedback">Could not open that journey. Check storage and try again.</p> : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -283,8 +217,9 @@ export function Hud({
             </span>
             <div className="hud-location-copy">
               <span className="hud-place">{snap.mapName}</span>
+              {mapId === "elderhall" && isNight(snap.worldMinutes) ? <span role="img" className="hud-watch" aria-label="Night watch">☾</span> : null}
               <span className="hud-region-sep" aria-hidden="true">·</span>
-              <span className="hud-muted hud-region">{snap.region}</span>
+              <span className="hud-muted hud-region">{mapId === "elderhall" && isNight(snap.worldMinutes) ? "Night watch" : snap.region}</span>
             </div>
           </div>
           {snap.objective ? (
@@ -452,6 +387,44 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
 
   if (!snap.menu) return null;
 
+  if (snap.menu === "chronicle") {
+    return <OverlayPanel key="chronicle" title="Living Chronicle" wide onClose={() => game.cancel()} closeLabel="Back">
+      <ChroniclePanel state={snap.chronicle} onStateChange={(next) => game.chooseChronicleTitle(next.displayTitle)} />
+    </OverlayPanel>;
+  }
+
+  if (snap.menu === "lodge") {
+    const discoveries = Object.keys(snap.chronicle.counters).filter((key) => key.startsWith("discovery:")).length;
+    return <OverlayPanel key="lodge" title="Pactwarden Lodge" onClose={() => game.cancel()} closeLabel="Back">
+      <p className="sheet-sub">{snap.chronicle.displayTitle} · {discoveries} discoveries recorded</p>
+      <ul className="menu-list">
+        <li><button type="button" onClick={() => game.restAtLodge()}>Rest until dawn</button></li>
+        <li><button type="button" onClick={() => game.openMenuSection("storage", null)}>Manage companion storage</button></li>
+        <li><button type="button" onClick={() => game.openMenuSection("chronicle", null)}>Read the Living Chronicle</button></li>
+      </ul>
+    </OverlayPanel>;
+  }
+
+  if (snap.menu === "settings") {
+    const share = Boolean(snap.flags.party_exp_share);
+    const haste = Boolean(snap.flags.traversal_haste);
+    const movement = getMovementMultiplier(snap.chronicle);
+    return <OverlayPanel title="Journey settings" onClose={() => game.cancel()} closeLabel="Back">
+      {snap.journeySeed !== null ? <p className="sheet-sub">Encounter seed {snap.journeySeed.toLocaleString()}</p> : null}
+      <ul className="menu-list">
+        <li><button type="button" aria-pressed={haste} onClick={() => game.setJourneyPreference("traversal_haste", !haste)}>
+          <strong>Travel pace</strong><small>{haste ? "Earned pace" : "Standard pace"} · ×{movement.toFixed(2)} earned</small>
+        </button></li>
+        <li><button type="button" aria-pressed={share} disabled={!game.canSharePartyExperience()}
+          onClick={() => game.setJourneyPreference("party_exp_share", !share)}>
+          <strong>Party EXP sharing</strong><small>{game.canSharePartyExperience()
+            ? (share ? "On · Living reserves earn one third of the base award" : "Off · Participants earn EXP")
+            : "Defeat a story boss to unlock"}</small>
+        </button></li>
+      </ul>
+    </OverlayPanel>;
+  }
+
   if ((snap.menu === "party" || snap.menu === "storage") && snap.cardMenu) {
     const returnMenu = snap.menu;
     const cardBeast = [...snap.party, ...snap.box].find((b) => b.uid === snap.cardMenu!.uid);
@@ -492,6 +465,8 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
       Storage: `${snap.box.length} stored`,
       Reliquary: `${boundCount}/${totalSpecies} bound`,
       Pack: `${itemCount} carried`,
+      Chronicle: snap.chronicle.displayTitle,
+      Settings: "Battle, travel and training",
       Save: "Write record",
       Export: "JSON backup",
       Import: "Load JSON",
@@ -514,7 +489,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
         <FiligreeSurface className="rq-lantern-summary">
           <div className="rq-lantern-meta">
             <div>
-              <span className="rq-lantern-place">{snap.mapName}</span>
+              <span className="rq-lantern-place">{snap.mapName} · {worldClockLabel(snap.worldMinutes)}</span>
               <strong className="rq-lantern-purse">{snap.gold} crowns</strong>
             </div>
             {lead && leadStats ? (
@@ -765,7 +740,9 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
       : Object.keys(snap.inventory).filter((id) => (snap.inventory[id] ?? 0) > 0 && ITEMS[id]);
   const selectedId = list[snap.shopIndex];
   const selected = selectedId ? ITEMS[selectedId] : null;
-  const canAffordBuy = selected && snap.shopMode === "buy" ? snap.gold >= selected.price : true;
+  const quote = selectedId ? game.shopQuote(selectedId, snap.shopMode) : null;
+  const canAffordBuy = quote?.side === "buy" ? snap.gold >= quote.price : true;
+  const trades = snap.chronicle.merchants[snap.merchantId] ?? 0;
 
   return (
     <OverlayPanel
@@ -795,12 +772,13 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
           Sell
         </button>
       </div>
+      {trades >= 10 ? <p className="sheet-sub">Trade history · {trades.toLocaleString()} completed trades</p> : null}
       <ul className="menu-list shop-list">
         {list.map((id, i) => {
           const it = ITEMS[id]!;
-          const price = snap.shopMode === "buy" ? it.price : Math.floor(it.price / 2);
+          const { base, price } = game.shopQuote(id, snap.shopMode)!;
           const owned = snap.inventory[id] ?? 0;
-          const unaffordable = snap.shopMode === "buy" && shopBuyAffordability(snap.gold, it.price) === "unaffordable";
+          const unaffordable = snap.shopMode === "buy" && shopBuyAffordability(snap.gold, price) === "unaffordable";
           const affordable = snap.shopMode === "buy" && !unaffordable;
           return (
             <li key={id}>
@@ -819,14 +797,15 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                     {price} cr
                     {snap.shopMode === "buy" ? ` · own ×${owned}` : ` · sell ×${owned}`}
                   </em>
-                  {unaffordable ? <span className="shop-row-note">Need {it.price} cr</span> : null}
+                  {unaffordable ? <span className="shop-row-note">Need {price} cr</span> : null}
+                  {base !== price ? <span className="shop-row-note">{base - price > 0 ? `Save ${base - price} cr` : `+${price - base} cr loyalty`}</span> : null}
                 </span>
               </button>
             </li>
           );
         })}
       </ul>
-      {selected && snap.shopMode === "buy" ? (
+      {quote && snap.shopMode === "buy" ? (
         <button
           type="button"
           className="btn-primary shop-buy-btn"
@@ -834,24 +813,24 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
           onClick={() => game.shopConfirm()}
         >
           {canAffordBuy
-            ? `Buy for ${selected.price} cr`
-            : `Need ${selected.price} cr (${snap.gold} in purse)`}
+            ? `Buy for ${quote.price} cr`
+            : `Need ${quote.price} cr (${snap.gold} in purse)`}
         </button>
       ) : null}
-      {selected && snap.shopMode === "sell" ? (
+      {quote && snap.shopMode === "sell" ? (
         <button
           type="button"
           className="btn-primary shop-buy-btn"
           onClick={() => game.shopConfirm()}
         >
-          {`Sell for ${Math.floor(selected.price / 2)} cr`}
+          {`Sell for ${quote.price} cr`}
         </button>
       ) : null}
       {selected ? (
         <p className="sheet-sub shop-detail" aria-live="polite">
           {selected.desc}
           {snap.shopMode === "buy" && !canAffordBuy
-            ? ` — ${selected.price} cr required (short ${selected.price - snap.gold}).`
+            ? ` — ${quote?.price} cr required (short ${(quote?.price ?? 0) - snap.gold}).`
             : null}
         </p>
       ) : null}

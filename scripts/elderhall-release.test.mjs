@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { elderhallArtifactDigest, selectElderhallWorld } from "./elderhall-release.mjs";
+import { assertReleaseArtifactDigest, elderhallArtifactDigest, reviewArtifactMode, selectElderhallWorld } from "./elderhall-release.mjs";
 
 const legacy = { revision: 2 };
 const approved = {
@@ -50,4 +50,33 @@ test("the accepted digest binds served bytes and ignores qualification source ma
   assert.equal(elderhallArtifactDigest(directory), original);
   writeFileSync(join(directory, "sw.js"), "different offline worker");
   assert.notEqual(elderhallArtifactDigest(directory), original);
+});
+
+test("review builds qualify new bytes without authorizing their production release", () => {
+  const pullRequest = { CI: "true", GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request" };
+  const preview = { VERCEL: "1", VERCEL_ENV: "preview" };
+  const accepted = "a".repeat(64);
+  const changed = "b".repeat(64);
+  for (const env of [preview, pullRequest]) {
+    const mode = reviewArtifactMode(env);
+    assert.ok(mode);
+    assert.doesNotThrow(() => assertReleaseArtifactDigest(changed, accepted, mode));
+    assert.equal(reviewArtifactMode({ ...env, VITE_RELIQUARY_BROWSER_TEST: "1" }), null);
+  }
+  for (const env of [
+    {}, { ...preview, VERCEL_ENV: "production" },
+    { ...pullRequest, VERCEL_ENV: "production" },
+    { ...pullRequest, GITHUB_EVENT_NAME: "push" },
+    { ...pullRequest, GITHUB_EVENT_NAME: "pull_request_target" },
+    { ...pullRequest, VERCEL: "1" },
+    { VERCEL_ENV: "custom" },
+  ]) {
+    assert.equal(reviewArtifactMode(env), null);
+    assert.throws(() => assertReleaseArtifactDigest(changed, accepted, reviewArtifactMode(env)), /differs from the accepted build/);
+    assert.doesNotThrow(() => assertReleaseArtifactDigest(accepted, accepted, reviewArtifactMode(env)));
+  }
+  assert.equal(reviewArtifactMode({}, true), "local");
+  for (const env of [pullRequest, preview, { CI: "true" }, { VITE_RELIQUARY_BROWSER_TEST: "1" }, { VERCEL_ENV: "production" }]) {
+    assert.throws(() => reviewArtifactMode(env, true), /local, probe-free/);
+  }
 });

@@ -63,17 +63,19 @@ export function PortraitCrest({
   speciesId,
   alt,
   silhouette = false,
+  moonlit = false,
   imageSource,
   size = "md",
 }: {
   speciesId: string;
   alt: string;
   silhouette?: boolean;
+  moonlit?: boolean;
   imageSource?: string;
   size?: "sm" | "md" | "lg";
 }) {
   return (
-    <div className={`rq-portrait rq-portrait-${size}${silhouette ? " is-silhouette" : ""}`}>
+    <div className={`rq-portrait rq-portrait-${size}${silhouette ? " is-silhouette" : ""}${moonlit ? " rq-portrait-moonlit" : ""}`}>
       <img
         src={imageSource ?? `/game/sprites/${speciesId}.png`}
         alt={alt}

@@ -22,6 +22,33 @@ export function selectElderhallWorld(release, env) {
   return candidate ? 5 : 2;
 }
 
+/** Review artifacts are not approved production releases. Production and
+ * unknown hosted environments fail closed even with inherited PR flags. */
+export function reviewArtifactMode(env, localCandidate = false) {
+  const probes = env.VITE_RELIQUARY_BROWSER_TEST === "1";
+  if (localCandidate) {
+    if (env.VERCEL_ENV || env.VERCEL || env.CI || env.GITHUB_ACTIONS || probes) {
+      throw new Error("Local candidate packaging requires a local, probe-free build.");
+    }
+    return "local";
+  }
+  if (env.VERCEL_ENV) {
+    return env.VERCEL_ENV === "preview" && !probes ? "vercel-preview" : null;
+  }
+  if (env.VERCEL) return null;
+  if (env.GITHUB_ACTIONS === "true" && env.GITHUB_EVENT_NAME === "pull_request" && !probes) {
+    return "pull-request";
+  }
+  return null;
+}
+
+export function assertReleaseArtifactDigest(actual, accepted, mode) {
+  if (mode === "local" || mode === "vercel-preview" || mode === "pull-request") return;
+  if (actual !== accepted) {
+    throw new Error(`Elderhall runtime artifact differs from the accepted build (${actual})`);
+  }
+}
+
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 function propertyKey(node) {

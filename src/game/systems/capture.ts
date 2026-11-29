@@ -6,11 +6,12 @@ export function captureChance(
   foe: Beast,
   catchRate: number,
   stoneBonus: number,
+  mastery = 0,
 ): number {
   const maxHp = currentStats(foe).hp;
   const statusBonus = foe.status ? 1.4 : 1;
   const raw = (3 * maxHp - 2 * foe.hp) * catchRate * stoneBonus * statusBonus / (3 * maxHp);
-  return Math.min(.95, raw / 255);
+  return Math.min(1, Math.max(0, Math.min(.95, raw / 255) + mastery));
 }
 
 export function captureSucceeds(

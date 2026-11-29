@@ -1,3 +1,4 @@
+import type { ChronicleState } from "./systems/chronicle.ts";
 import type { CombatEvent } from "./systems/combat-events.ts";
 import type { PortraitKey } from "./portraits.ts";
 
@@ -68,6 +69,7 @@ export interface Skill {
   status?: StatusId;
   statusChance?: number;
   drain?: number;
+  nonlethal?: boolean;
 }
 
 export type MeasurementKind = "height" | "length";
@@ -200,6 +202,10 @@ export interface Beast {
   skills: string[];
   knownSkills?: string[];
   nicknameCustomized?: boolean;
+  bond?: number;
+  skillUses?: Record<string, number>;
+  palette?: "standard" | "moonlit";
+  evolutionHistory?: string[];
   pendingSkills?: string[];
   status: StatusId | null;
   statusTurns: number;
@@ -213,6 +219,7 @@ export interface ItemDef {
   kind: "heal" | "ether" | "status" | "revive" | "sigil" | "key" | "field";
   power?: number;
   stone?: number;
+  restoreFull?: boolean;
 }
 
 export interface MapObj {
@@ -331,6 +338,8 @@ export interface FixedEncounterDef {
   canFlee: boolean;
   requiredFlags: string[];
   onceFlag: string;
+  repeatable?: boolean;
+  firstWinItems?: Record<string, number>;
   rewards: { gold: number; items: Record<string, number> };
   intro: string[];
 }
@@ -401,6 +410,10 @@ export interface GameSave {
   milestones?: Record<string, boolean>;
   progressionReward?: BattleReward;
   evolutionPresentation?: EvolutionPresentation;
+  chronicle?: ChronicleState;
+  worldMinutes?: number;
+  journeySeed?: number;
+  encounterSteps?: number;
 }
 
 export interface DialogView {
@@ -505,6 +518,10 @@ export interface Snapshot {
   evolutionPresentation: EvolutionPresentation | null;
   progressionReward: BattleReward | null;
   progressionSaved: boolean;
+  chronicle: ChronicleState;
+  worldMinutes: number;
+  journeySeed: number | null;
+  merchantId: string;
   battleSpeed: BattleSpeed;
   selectedUid: string | null;
   shopIndex: number;

@@ -325,6 +325,35 @@ try {
       await panel.waitFor({ state: "hidden" });
       assert.equal(await page.locator(".battle-controls").getAttribute("data-battle-phase"), "command");
       await page.screenshot({ path: join(artifactDir, `battle-readouts-${viewport.width}x${viewport.height}-200.png`) });
+
+      await page.getByRole("button", { name: "Skill", exact: true }).tap();
+      const secondSkill = page.locator('[data-battle-row="1"]');
+      const fullyVisible = await secondSkill.evaluate((row) => {
+        const list = row.closest(".battle-controls-body");
+        const bounds = row.getBoundingClientRect();
+        const visible = list.getBoundingClientRect();
+        return bounds.top >= visible.top && bounds.bottom <= visible.bottom + 1;
+      });
+      assert.equal(fullyVisible, true, "the second technique fits above the action controls at 200% text");
+      await secondSkill.tap();
+      await page.getByRole("button", { name: "Details for Rootgrasp" }).tap();
+      await panel.waitFor({ state: "visible" });
+      assert.match(await panel.innerText(), /rootgrasp/i);
+      const detailGeometry = await panel.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const title = element.querySelector(".battle-details-title").getBoundingClientRect();
+        const copy = element.querySelector(".battle-details-copy").getBoundingClientRect();
+        return {
+          titleFits: title.top >= bounds.top && title.bottom <= bounds.bottom,
+          copyStartsBelowTitle: copy.top >= title.bottom && copy.top < bounds.bottom,
+          fitsWidth: element.scrollWidth <= element.clientWidth + 1,
+        };
+      });
+      assert.deepEqual(detailGeometry, { titleFits: true, copyStartsBelowTitle: true, fitsWidth: true });
+      await page.keyboard.press("Escape");
+      await panel.waitFor({ state: "hidden" });
+      await page.getByRole("button", { name: "Back", exact: true }).tap();
+      assert.equal(await page.locator(".battle-controls").getAttribute("data-battle-phase"), "command");
     }, { textScale: 2, context: { viewport, isMobile: true, hasTouch: true } });
   }
   await checkWideSilhouettes();

@@ -309,6 +309,20 @@
 .battle-detail-expansion {
   display: none;
 }
+.battle-hud.is-touch .battle-detail-expansion {
+  display: block;
+}
+.battle-hud.is-touch .battle-detail-expansion > summary[hidden] {
+  display: none;
+}
+.battle-hud.is-touch .battle-details-panel:has(.battle-detail-expansion[open]) > .battle-details .battle-details-copy {
+  display: none;
+}
+@media (orientation: landscape) {
+  .battle-hud.is-touch .battle-details-panel:has(.battle-detail-expansion[open]) > .battle-details {
+    display: none;
+  }
+}
 .battle-command-panel {
   display: flex;
   flex-direction: column;
@@ -610,6 +624,9 @@
 .battle-hud .cmd button.is-inert {
   opacity: 0.48;
 }
+.battle-hud .cmd button[aria-disabled="true"] {
+  opacity: 0.48;
+}
 .battle-hud .cmd em {
   font-style: normal;
   color: #9fd8f0;
@@ -781,6 +798,16 @@
 .battle-continue {
   margin-left: auto;
 }
+.battle-submenu-apply {
+  min-width: 64px;
+}
+.battle-submenu-details {
+  min-width: 68px;
+}
+.battle-submenu-apply:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
 
 /* ---- Recap sheet ------------------------------------------------------- */
 
@@ -943,8 +970,11 @@
     gap: 4px;
   }
   .battle-command-panel {
-    padding: 1px;
-    gap: 2px;
+    padding: 0;
+    gap: 1px;
+  }
+  .battle-controls-body {
+    min-height: 46px;
   }
   .battle-action-grid {
     gap: 3px;
@@ -1050,9 +1080,20 @@
       grid-template-rows: minmax(0, 1fr);
       gap: 4px;
     }
+    .battle-command-panel {
+      padding: 0;
+      gap: 0;
+    }
+    .battle-controls-body {
+      min-height: 46px;
+    }
     .battle-controls-actions {
       flex-direction: column;
       justify-content: flex-end;
+    }
+    .battle-controls-actions :is(.battle-submenu-apply, .battle-submenu-details) {
+      padding: 0 8px;
+      font-size: 0.8rem;
     }
     .battle-controls-actions :is(.battle-back, .battle-continue) {
       min-width: 44px;
@@ -1064,6 +1105,13 @@
     .battle-details-panel {
       overflow-y: auto;
       touch-action: pan-y;
+    }
+    .battle-hud .cmd-party button.cmd-party-row {
+      min-height: 44px;
+      padding: 0 8px;
+    }
+    .cmd-party-meta {
+      display: none;
     }
   }
 }
@@ -1200,6 +1248,9 @@
     font-size: 0.75rem;
     cursor: pointer;
   }
+  .battle-detail-expansion > summary[hidden] {
+    display: none;
+  }
   .battle-detail-expansion summary::-webkit-details-marker {
     display: none;
   }
@@ -1221,8 +1272,14 @@
     background: var(--color-forest);
     box-shadow: var(--bq-shadow);
   }
+  .battle-detail-expansion-body .battle-details {
+    flex-direction: column;
+    align-items: stretch;
+  }
   .battle-detail-expansion-body .battle-details-title {
+    max-width: 100%;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
   .battle-detail-expansion-body .battle-details-copy,
   .battle-detail-expansion-body .battle-details-note {
@@ -1232,6 +1289,11 @@
   }
   .battle-detail-expansion-body .battle-details-meta {
     display: flex;
+  }
+  .battle-detail-expansion-body .battle-details-meta-row {
+    min-width: 0;
+    flex-wrap: wrap;
+    white-space: normal;
   }
   .battle-command-panel {
     padding: 2px;
@@ -1406,3 +1468,43 @@
 
 
 
+
+@media (orientation: landscape) and (max-height: 390px) {
+  .battle-hud.is-touch .battle-controls:has(.battle-submenu-apply):has(.battle-back) {
+    top: 48%;
+  }
+
+  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(44px, 1fr) auto;
+    gap: 1px;
+  }
+
+  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) .battle-controls-actions {
+    flex-flow: row nowrap;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+
+  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) .battle-controls-actions button {
+    min-width: 44px;
+    padding-inline: 7px;
+    font-size: 0.76rem;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 480px) {
+  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) .battle-controls-actions {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) .battle-controls-actions button {
+    flex: 1 1 0;
+    min-width: 44px;
+    margin: 0;
+    padding: 0 4px;
+    font-size: 0.76rem;
+  }
+}

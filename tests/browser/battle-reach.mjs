@@ -190,10 +190,10 @@ try {
           const phase = await page.locator(".battle-controls").getAttribute("data-battle-phase");
           if (phase !== "party") break;
           assert.ok(switchGuard++ < 6, `${vp.name}: forced switching did not settle`);
-          const enabled = page.locator(".battle-controls-body ul.cmd button:not([disabled])");
+          const enabled = page.locator('.battle-controls-body ul.cmd button:not([disabled]):not([aria-disabled="true"])');
           assert.ok((await enabled.count()) > 0, `${vp.name}: forced switch with no enabled companion`);
           const lastIndex = (await enabled.count()) - 1;
-          await assertReachable(`.battle-controls-body ul.cmd button:not([disabled]) >> nth=${lastIndex}`, `forced-switch choice ${switchGuard}`, true, { scroll: true });
+          await assertReachable(`.battle-controls-body ul.cmd button:not([disabled]):not([aria-disabled="true"]) >> nth=${lastIndex}`, `forced-switch choice ${switchGuard}`, true, { scroll: true });
           await page.waitForFunction(
             () => {
               const p = document.querySelector(".battle-controls")?.getAttribute("data-battle-phase");

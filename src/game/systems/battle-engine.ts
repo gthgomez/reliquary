@@ -43,8 +43,9 @@ export function resolveSkillUse(
   def: Beast,
   skill: Skill,
   random: RandomSource,
+  modifiers: { accuracyBonus?: number; damageMultiplier?: number } = {},
 ): SkillEvent[] {
-  const resolved = resolveElementalDamage(atk, def, skill, SPECIES[atk.speciesId].elements, SPECIES[def.speciesId].elements, random);
+  const resolved = resolveElementalDamage(atk, def, skill, SPECIES[atk.speciesId].elements, SPECIES[def.speciesId].elements, random, modifiers.accuracyBonus);
   if (!resolved.hit) {
     return [{ kind: "miss", log: `${atk.nickname}'s ${skill.name} misses.`, sfx: "fail" }];
   }
@@ -57,7 +58,7 @@ export function resolveSkillUse(
     }];
   }
   if (resolved.damage === 0) {
-    if (skill.status) {
+    if (skill.status && ((skill.statusChance ?? 100) >= 100 || statusSucceeds(skill.statusChance ?? 100, random))) {
       const side = skill.kind === "ward" ? ("attacker" as const) : ("defender" as const);
       const target = side === "attacker" ? atk : def;
       return [{
@@ -70,7 +71,8 @@ export function resolveSkillUse(
     }
     return [{ kind: "status-only", side: "attacker", status: null, log: null, sfx: "menu" }];
   }
-  const amount = Math.min(def.hp, applyCombatContextModifiers(resolved.damage, atk, def));
+  const boosted = Math.floor(applyCombatContextModifiers(resolved.damage, atk, def) * (modifiers.damageMultiplier ?? 1));
+  const amount = Math.min(Math.max(0, def.hp - (skill.nonlethal ? 1 : 0)), boosted);
   let log = `${atk.nickname} uses ${skill.name}! ${amount} damage.`;
   if (resolved.multiplier > 1) log += " It bites deep.";
   else if (resolved.multiplier < 1) log += " It glances.";
@@ -88,7 +90,7 @@ export function resolveSkillUse(
  * battle-log line — null when the log should stay untouched (a zero-power
  * skill with no status). Exported so tests verify application headlessly.
  */
-export function applySkillEvents(atk: Beast, def: Beast, skill: Skill, events: SkillEvent[]): string | null {
+export function applySkillEvents(atk: Beast, def: Beast, skill: Skill, events: SkillEvent[], statusTurns = 3): string | null {
   let log: string | null = null;
   for (const event of events) {
     switch (event.kind) {
@@ -102,8 +104,8 @@ export function applySkillEvents(atk: Beast, def: Beast, skill: Skill, events: S
         break;
       }
       case "status-only": {
-        if (event.status) {
-          applyStatus(event.side === "attacker" ? atk : def, event.status);
+        if (event.status && statusTurns > 0) {
+          applyStatus(event.side === "attacker" ? atk : def, event.status, statusTurns);
           log = event.log;
         } else {
           log = null;
@@ -112,7 +114,7 @@ export function applySkillEvents(atk: Beast, def: Beast, skill: Skill, events: S
       }
       case "damage": {
         def.hp = Math.max(0, def.hp - event.amount);
-        if (event.status) applyStatus(def, event.status);
+        if (event.status && statusTurns > 0) applyStatus(def, event.status, statusTurns);
         log = event.log;
         break;
       }

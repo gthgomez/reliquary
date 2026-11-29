@@ -42,6 +42,8 @@ export type BattleDetailsInput = {
   menuIndex: number;
   /** Optional engine-owned eligibility for battle items. */
   itemEligible?: (id: string) => boolean;
+  /** Optional live hit chance; null means the engine has no estimate. */
+  skillAccuracy?: (id: string) => number | null;
 };
 
 const SKILL_KIND_LABEL: Record<SkillKind, string> = {
@@ -66,7 +68,12 @@ function titleCase(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-export function skillDetails(skillId: string, currentMp: number, foeElements: ElementId[] = []): ActionDetails {
+export function skillDetails(
+  skillId: string,
+  currentMp: number,
+  foeElements: ElementId[] = [],
+  accuracyOverride?: number | null,
+): ActionDetails {
   const skill: Skill | undefined = SKILLS[skillId];
   if (!skill) {
     return {
@@ -91,7 +98,8 @@ export function skillDetails(skillId: string, currentMp: number, foeElements: El
   if (skill.power > 0 && skill.kind !== "heal") {
     meta.push({ label: "Matchup", value: matchupLabel(matchup) });
   }
-  if (skill.accuracy < 100) meta.push({ label: "Accuracy", value: `${skill.accuracy}%` });
+  const accuracy = accuracyOverride === undefined ? skill.accuracy : accuracyOverride;
+  if (accuracy != null && accuracy < 100) meta.push({ label: "Accuracy", value: `${accuracy}%` });
   meta.push({ label: "Cost", value: skill.mp > 0 ? `${skill.mp} MP` : "—" });
   if (skill.status) {
     const chance = skill.statusChance != null ? ` · ${skill.statusChance}%` : "";
@@ -141,7 +149,8 @@ export function itemDetails(
     meta: [
       { label: "Type", value: ITEM_KIND_LABEL[item.kind] ?? titleCase(item.kind) },
       { label: "Own", value: `×${owned}` },
-      ...(item.power != null && item.kind !== "sigil" ? [{ label: effectLabel, value: String(item.power) }] : []),
+      ...(item.restoreFull ? [{ label: effectLabel, value: "All missing HP" }] :
+        item.power != null && item.kind !== "sigil" ? [{ label: effectLabel, value: String(item.power) }] : []),
     ],
     chips: [ITEM_KIND_LABEL[item.kind] ?? titleCase(item.kind)],
     availability: eligible ? "ready" : "no-effect",
@@ -367,7 +376,8 @@ export function resolveBattleActionDetails(input: BattleDetailsInput): ActionDet
         ariaLabel: "No techniques learned",
       };
     }
-    return skillDetails(skillId, active.mp, input.foeElements);
+    const accuracy = input.skillAccuracy ? input.skillAccuracy(skillId) : undefined;
+    return skillDetails(skillId, active.mp, input.foeElements, accuracy);
   }
   if (input.phase === "items") {
     const itemId = input.usableItemIds[input.menuIndex];

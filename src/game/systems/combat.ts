@@ -10,8 +10,12 @@ export type SkillResolution = {
   multiplier: number;
 };
 
-export function accuracySucceeds(skill: Skill, attacker: Beast, random: RandomSource): boolean {
-  return skill.accuracy >= 100 || random() * 100 <= skill.accuracy + currentStats(attacker).lck / 20;
+export function skillHitChance(skill: Skill, attacker: Beast, bonus = 0): number {
+  return Math.min(100, Math.max(0, skill.accuracy + bonus + currentStats(attacker).lck / 20));
+}
+
+export function accuracySucceeds(skill: Skill, attacker: Beast, random: RandomSource, accuracyBonus = 0): boolean {
+  return skill.accuracy >= 100 || random() * 100 < skillHitChance(skill, attacker, accuracyBonus);
 }
 
 /** Resolve the elemental/stab calculation used by the engine. */
@@ -22,8 +26,9 @@ export function resolveElementalDamage(
   attackerElements: ElementId[],
   defenderElements: ElementId[],
   random: RandomSource,
+  accuracyBonus = 0,
 ): SkillResolution {
-  if (!accuracySucceeds(skill, attacker, random)) {
+  if (!accuracySucceeds(skill, attacker, random, accuracyBonus)) {
     return { hit: false, critical: false, damage: 0, multiplier: 1 };
   }
   if (skill.kind === "heal" || skill.kind === "ward" || skill.kind === "hex" && skill.power === 0) {
