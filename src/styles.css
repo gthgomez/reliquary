@@ -2853,6 +2853,17 @@ button:disabled {
   }
 }
 
+@media (orientation: landscape) and (max-height: 360px) {
+  /* Keep each action fully inside the short scrollport at enlarged text.
+     The destinations already expose their own counts and descriptions. */
+  .rq-lantern-grid em {
+    display: none;
+  }
+  .rq-lantern-grid .rq-menu-title {
+    line-height: 1.2;
+  }
+}
+
 @media (max-width: 560px) {
   .rq-entry-sections,
   .rq-stats-grid,

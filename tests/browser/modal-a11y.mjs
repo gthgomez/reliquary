@@ -167,8 +167,9 @@ try {
             else if (target.bottom > bounds.bottom) body.scrollTop += target.bottom - bounds.bottom;
           });
           const visibility = await measureTargetVisibility(row);
+          const label = await row.getAttribute("aria-label") ?? await row.innerText();
           assert.ok(visibility.fullyVisible && visibility.hitOk,
-            `${enlargedViewport.width}x${enlargedViewport.height}: enlarged row must fit its scrolling body: ${JSON.stringify(visibility)}`);
+            `${enlargedViewport.width}x${enlargedViewport.height}: ${label} must fit its scrolling body: ${JSON.stringify(visibility)}`);
         }
         await page.locator(".overlay-panel-close").focus();
         const focusableControls = page.locator(".overlay-panel button:visible:not([disabled]):not([tabindex='-1'])");
