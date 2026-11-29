@@ -29,6 +29,7 @@ import { JourneySlotsPanel } from "./components/JourneySlotsPanel.tsx";
 import type { JourneySlotId } from "../systems/journeys.ts";
 import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
 import { getMovementMultiplier } from "../systems/chronicle.ts";
+import { BRIAR_SURVEY, briarSurvey } from "../world/briar-habitats.ts";
 import { worldClockLabel } from "../world/world-time.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
 import { CompanionDetailOverlay, PartyPanel, StoragePanel } from "./components/CompanionPanels.tsx";
@@ -307,8 +308,16 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
 
   if (snap.menu === "lodge") {
     const discoveries = Object.keys(snap.chronicle.counters).filter((key) => key.startsWith("discovery:")).length;
+    const survey = briarSurvey(snap.flags);
+    const filed = snap.chronicle.counters[BRIAR_SURVEY.receipt] ?? 0;
     return <OverlayPanel key="lodge" title="Pactwarden Lodge" onClose={() => game.cancel()} closeLabel="Back">
       <p className="sheet-sub">{snap.chronicle.displayTitle} · {discoveries} discoveries recorded</p>
+      {survey.state !== "available" || filed > 0 ? <section aria-label={BRIAR_SURVEY.name}>
+        <h3>{BRIAR_SURVEY.name}</h3>
+        {filed > 0 ? <p>{filed.toLocaleString()} {filed === 1 ? "survey" : "surveys"} filed</p> : null}
+        {survey.state === "ready" ? <p>Return both notes to the Wayfarer.</p> : null}
+        {survey.state === "active" ? <ul>{survey.missing.map((site) => <li key={site.id}>{site.hint}</li>)}</ul> : null}
+      </section> : null}
       <ul className="menu-list">
         <li><button type="button" onClick={() => game.restAtLodge()}>Rest until dawn</button></li>
         <li><button type="button" onClick={() => game.openMenuSection("storage", null)}>Manage companion storage</button></li>

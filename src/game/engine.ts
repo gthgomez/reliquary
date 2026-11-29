@@ -111,6 +111,7 @@ import {
 import {
   advanceWorldMinutes, INITIAL_WORLD_MINUTES, isNight, nightWashAlpha, restUntil, worldClockLabel,
 } from "./world/world-time.ts";
+import { BRIAR_MAP_ID, BRIAR_SURVEY, BRIAR_SITES, briarObservation, briarSite, briarSurvey, settleBriarSurvey, startBriarSurvey, withBriarHabitats } from "./world/briar-habitats.ts";
 import { elderhallNightEncounterAt, HOLLOWMERE_LANTERN_OBJECT_ID, inspectHollowmereLantern, withElderhallRevisited } from "./world/elderhall-revisited.ts";
 import { drawHollowmereBuildingLights, drawHollowmereLantern, drawHollowmereNightMotes, drawTallowHandLantern, paintHollowmereNightWash } from "./render/elderhall-revisited-art.ts";
 import { applyEvolution, awardExperience, creatureIdentity, equipKnownSkill, evolutionTarget, knownSkillIds } from "./systems/progression.ts";
@@ -1202,7 +1203,8 @@ export class ReliquaryGame {
 		this.emit();
 	}
 	private map(): MapDef {
-		return withElderhallRevisited(MAPS[this.mapId]!, isNight(this.worldMinutes));
+		const map = withElderhallRevisited(MAPS[this.mapId]!, isNight(this.worldMinutes));
+		return withBriarHabitats(map, this.worldMinutes);
 	}
 	private groundAt(x: number, y: number): string {
 		const m = this.map();
@@ -1849,6 +1851,7 @@ export class ReliquaryGame {
 			case "shrine": return action("Rest", "Rest and heal");
 			case "rest": return action("Rest");
 			case "books": return action("Read", "Read ledger");
+			case "habitat": return action("Observe", `Observe ${SPECIES[briarSite(special.siteId)!.speciesId]!.name}`);
 			case "affinity-inscription": return action("Read", `Read ${special.speaker}`);
 			case "wait-for-night": return action("Inspect", "Inspect Meridian Well");
 			case "encounter": return action("Inspect", special.speaker ? `Inspect ${special.speaker}` : "Inspect the pool");
@@ -1935,6 +1938,10 @@ export class ReliquaryGame {
 				null, canOpenLodge ? "Open the lodge ledger" : undefined);
 			return;
 		}
+		if (special.kind === "habitat") {
+			this.offerBriarObservation(special.siteId);
+			return;
+		}
 		if (special.kind === "starter") {
 			this.chooseStarter(special.speciesId);
 			return;
@@ -2017,6 +2024,8 @@ export class ReliquaryGame {
 				const until = isNight(this.worldMinutes) ? "dawn" : "dusk";
 				const rumor = until === "dusk" ? "If you stay till dusk, find Tallow by the old watch lamp on the east verge." : "Tallow is on watch by the lamp on the east verge.";
 				this.openDialog(name, [`Fifteen crowns for a clean bed and a whole lantern. Rest until ${until}. ${rumor}`], () => this.offerInn(until, name, npc), npc, "Rest for 15 crowns");
+			} else if (dialog.action === "briar-survey") {
+				this.offerBriarSurvey(name, npc);
 			} else if (dialog.action === "shop") {
 				this.mode = "shop";
 				this.merchantId = `${this.mapId}:${npc?.npcId ?? id}`;
@@ -2041,6 +2050,66 @@ export class ReliquaryGame {
 		}
 		const pages = dialog.pages({ flags: this.flags, strongestLevel: this.party.reduce((max, beast) => Math.max(max, beast.level), 0) });
 		if (pages.length) this.openDialog(name, pages, undefined, npc);
+	}
+	private offerBriarObservation(siteId: string): void {
+		const site = briarSite(siteId);
+		if (!site) return;
+		const available = briarObservation(this.flags, this.mapId, siteId, this.worldMinutes);
+		const species = SPECIES[site.speciesId]!;
+		this.openDialog(site.name, [site.behavior], available ? () => {
+			const observation = briarObservation(this.flags, this.mapId, siteId, this.worldMinutes);
+			if (!observation) return;
+			this.flags = observation.flags;
+			let companion: Beast | undefined;
+			if (observation.first) {
+				this.seen[species.id] = true;
+				this.habitats = recordSpeciesHabitat(this.habitats, species.id, this.map().name);
+				this.recordChronicle({ type: "sightings", committed: true, lineageId: getRootLineageId(species.id) });
+				this.recordChronicle({ type: "specimenSighted", committed: true, rarity: species.rarity, classification: species.classification });
+				this.recordChronicle({ type: "discovery", committed: true, locationId: this.mapId, discoveryId: site.id });
+				companion = this.party.find((beast) => beast.hp > 0 && SPECIES[beast.speciesId]?.elements.includes(site.affinity));
+				if (companion) awardBond(companion, 2);
+			}
+			const saved = this.persist();
+			const note = observation.survey ? "The survey is one observation closer to completion." : "The Reliquary records the habitat.";
+			const bond = companion ? ` ${companion.nickname} moved quietly with you and grew closer.` : "";
+			this.openDialog(site.name, [`${note}${bond}${saved ? "" : " Save again to keep the observation."}`]);
+		} : undefined, null, available ? "Record observation" : undefined, species.id);
+	}
+	private offerBriarSurvey(name: string, npc?: DialogSpeaker): void {
+		if (!this.flags.starter) {
+			this.openDialog(name, ["Walk with a companion before you leave the road. The Binding Grove is west of Elderhall."], undefined, npc);
+			return;
+		}
+		const survey = briarSurvey(this.flags);
+		const { crowns, item, count } = BRIAR_SURVEY.reward;
+		if (survey.state === "active") {
+			this.openDialog(name, survey.missing.map((site) => site.hint), undefined, npc);
+			return;
+		}
+		if (survey.state === "ready") {
+			this.openDialog(name, ["Both notes are here. Now I know when to keep the cart wheels away from the seep and roots."], () => {
+				const flags = settleBriarSurvey(this.flags);
+				if (!flags) return;
+				this.flags = flags;
+				this.gold = Math.min(Number.MAX_SAFE_INTEGER, this.gold + crowns);
+				this.give(item, count);
+				this.recordChronicle({ type: "contractComplete", committed: true, contractId: BRIAR_SURVEY.id });
+				const saved = this.persist();
+				this.openDialog(name, [`Received ${crowns} crowns and a Field Tonic. You can take another survey whenever you return.${saved ? "" : " Save again to keep the reward."}`], undefined, npc);
+			}, npc, "Hand in survey");
+			return;
+		}
+		const tips = ["Tall grass can hide a fight. Where the path is clear, you can stand close enough to watch without startling anything.",
+			...BRIAR_SITES.map((site) => site.hint),
+			`Bring me fresh notes on both sites for ${crowns} crowns and a Field Tonic.`];
+		this.openDialog(name, tips, () => {
+			const flags = startBriarSurvey(this.flags);
+			if (!flags) return;
+			this.flags = flags;
+			const saved = this.persist();
+			this.openDialog(name, [`The survey is in your lodge ledger.${saved ? "" : " Save again to keep it."}`], undefined, npc);
+		}, npc, "Accept survey");
 	}
 	private offerInn(until: "dawn" | "dusk", name = "Innmother Cald", npc?: DialogSpeaker): void {
 		if (this.gold < 15) {
@@ -3637,7 +3706,9 @@ export class ReliquaryGame {
 		const visibleBottom = Math.min(mh * TILE, renderCamY + this.ch());
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
-		const nightAlpha = m.id === "elderhall" || m.id === "meridian_well" ? nightWashAlpha(this.worldMinutes) : 0;
+		const ambientNight = nightWashAlpha(this.worldMinutes);
+		const nightAlpha = m.id === BRIAR_MAP_ID ? ambientNight * 0.65
+			: m.id === "elderhall" || m.id === "meridian_well" ? ambientNight : 0;
 		const list: { y: number; priority: number; id: string; draw: () => void }[] = [];
 		const playerFoot = resolvePlayerDrawFootprint(this.px, this.py, TILE);
 		const playerFrame = this.moving ? this.walkFrame : 0;
@@ -3796,7 +3867,7 @@ export class ReliquaryGame {
 		if (nightAlpha > 0) {
 			paintHollowmereNightWash(ctx, this.cw(), this.ch(), nightAlpha);
 			for (const light of villageLights) light();
-			drawHollowmereNightMotes(ctx, renderCamX, renderCamY, TILE, this.worldMinutes);
+			if (m.id !== BRIAR_MAP_ID) drawHollowmereNightMotes(ctx, renderCamX, renderCamY, TILE, this.worldMinutes);
 		}
 		list.find((sprite) => sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID)?.draw();
 	}

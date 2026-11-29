@@ -1,5 +1,6 @@
 import type { MapDef } from "../types.ts";
 import { house, prop, tree } from "./helpers.ts";
+import { BRIAR_SITES } from "../world/briar-habitats.ts";
 import { CAIRN_VAULT, MERIDIAN_WELL } from "../world/exalted-sanctuaries.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { makeElderhallCandidate, makeElderhallCandidateInterior } from "./elderhall-candidate.ts";
@@ -269,6 +270,7 @@ const briar_road: MapDef = {
     { id: "chest_briar", sprite: "crate", x: 16, y: 13, w: 1, h: 1, foot: 1, solid: true, interact: "chest_briar" },
     prop("cart_wreck", "crate", 15, 11),
     prop("waystone", "boulder", 5, 8),
+    ...BRIAR_SITES.map(({ object }) => object),
   ],
   encounterRegions: [
     {

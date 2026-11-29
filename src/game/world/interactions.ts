@@ -15,6 +15,7 @@ import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { marenLandmark } from "../systems/objective.ts";
 import type { ElementId, MapDef } from "../types.ts";
 import { ELDERHALL_REVISITED_INTERACT_IDS } from "./elderhall-revisited.ts";
+import { BRIAR_SITES } from "./briar-habitats.ts";
 import { CAIRN_COMPLETE, CAIRN_INSCRIPTION, MERIDIAN_INSCRIPTION } from "./exalted-sanctuaries.ts";
 
 /** A talk/interact context: world state the pages may read. */
@@ -69,6 +70,7 @@ export type SpecialInteraction =
 	| { kind: "shrine" }
 	| { kind: "rest" }
 	| { kind: "books" }
+	| { kind: "habitat"; siteId: string }
 	| { kind: "wait-for-night" }
 	| { kind: "affinity-inscription"; speaker: string; affinity: ElementId; flag: string; needsFlag: string; gateLine: string; lines: string[] }
 	| { kind: "starter"; speciesId: string }
@@ -95,6 +97,7 @@ export type SpecialInteraction =
 	  };
 
 export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
+	...Object.fromEntries(BRIAR_SITES.map(({ id }) => [id, { kind: "habitat", siteId: id }])),
 	cairn_inscription: {
 		kind: "affinity-inscription",
 		speaker: "Cairn Inscription",
@@ -206,7 +209,7 @@ export function knownInteractIds(): Set<string> {
  */
 export type NpcDialog =
 	| { kind: "lines"; speakerless?: boolean; pages: (ctx: DialogContext) => string[] }
-	| { kind: "action"; action: "inn" | "shop" | "warden" };
+	| { kind: "action"; action: "inn" | "shop" | "warden" | "briar-survey" };
 
 export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	maren: {
@@ -252,14 +255,7 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	},
 	innkeep: { kind: "action", action: "inn" },
 	shopkeep: { kind: "action", action: "shop" },
-	wayfarer: {
-		kind: "lines",
-		pages: () => [
-			"Tall grass means a fight. That's the old compact, gone feral.",
-			"Sigil stones bind. Common ones break often. Thorn ones less. Don't throw them at a full-health wyrm.",
-			"Know the signs: Burn lowers HP each turn. Soak drains Mana. Daze makes one grip in four fumble. Bind roots the legs — the bound beast acts last, and cannot flee.",
-		],
-	},
+	wayfarer: { kind: "action", action: "briar-survey" },
 	reedcutter: {
 		kind: "lines",
 		pages: () => ["Fenwitch walks the peat when the mist sits low. Pale eyes. Don't follow them off the bridge."],

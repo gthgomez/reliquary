@@ -1,6 +1,7 @@
 import { ELEMENTS, ELEMENT_LIST, SPECIES } from "../content.ts";
 import type { CreatureClassification, ElementId, NaturalRarity, StatusId } from "../types.ts";
 import { AFFINITY_REACTIONS, type ElementalReactionId } from "./affinity-reactions.ts";
+import { BRIAR_SURVEY } from "../world/briar-habitats.ts";
 import { analyzeEvolutionGraph } from "./species-progression.ts";
 
 export interface LineageChronicle {
@@ -47,6 +48,9 @@ export type ChronicleEvent = ({
 } | {
   type: "reaction";
   reactionId: ElementalReactionId;
+} | {
+  type: "contractComplete";
+  contractId: string;
 } | {
   type: "ascension" | "firstPactVictory" | "commonLegendaryVictory" | "commonCelestialVictory";
 }) & {
@@ -154,6 +158,8 @@ export function reduceChronicle(state: ChronicleState, event: ChronicleEvent): C
         `${event.type}:class:${event.classification}`,
         `${event.type}:class:${event.classification}:rarity:${event.rarity}`,
       ]);
+    case "contractComplete":
+      return event.contractId === BRIAR_SURVEY.id ? incrementActivity(state, amount, [BRIAR_SURVEY.receipt, "questComplete"]) : state;
     case "reaction":
       return Object.hasOwn(AFFINITY_REACTIONS, event.reactionId)
         ? incrementActivity(state, amount, [`reaction:${event.reactionId}`, "reaction"]) : state;
@@ -289,6 +295,7 @@ export function getChronicleAchievements(state: ChronicleState): ChronicleAchiev
   if (hasSilentWatch(state)) results.push({ id: "silent-watch", title: "A Silent Watch", description: "The watch lamp and your patience with Hollowowls earned +2% binding chance for their lineage.", secret: true });
   if (counters["discovery:elderhall:hollowmere_lantern"]) results.push({ id: "night-watch", title: "Keeper of the Watch Lamp", description: "Find the Wardens’ Lamp after dusk." });
   if (Object.entries(counters).some(([key, n]) => key.startsWith("bindingFailure:") && n >= 10)) results.push({ id: "ten-tries", title: "Third Time Was Optimistic", description: "Fail ten binding attempts against the same lineage.", secret: true });
+  if (counters[BRIAR_SURVEY.receipt]) results.push({ id: "briar-naturalist", title: "Briar Road Naturalist", description: "Return a survey of the road’s daylight and dusk wildlife." });
   if (counters.questComplete >= 20) results.push({ id: "errand-keeper", title: "A Person of Your Word", description: "Complete twenty quests." });
   if ((counters["affinityUse:ember"] ?? 0) >= 100) results.push({ id: "first-flame", title: "First Flame", description: "Use 100 Fire techniques. Adds 2% Fire power." });
   if ((counters["affinityUse:ember"] ?? 0) >= 100_000) results.push({ id: "eternal-flame", title: "Eternal Flame", description: "Use 100,000 Fire techniques. Adds 10% Fire power.", secret: true });
