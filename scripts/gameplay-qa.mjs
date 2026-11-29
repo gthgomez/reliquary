@@ -198,8 +198,12 @@ try {
     assert(!overlap, "battle log overlaps commands");
     await page.screenshot({ path: join(output, `${viewport.width}-battle.png`) });
     await page.getByRole("button", { name: "Strike", exact: true }).click();
-    const battleText = await page.locator(".battle-log-text").innerText();
-    assert(battleText.length > 0, "battle did not report an action");
+    await page.waitForFunction(() => ["command", "win", "lose"].includes(
+      document.querySelector(".battle-controls")?.getAttribute("data-battle-phase"),
+    ));
+    await page.getByRole("button", { name: "Battle log", exact: true }).click();
+    const history = page.getByRole("dialog", { name: "Battle log", exact: true });
+    const battleText = await history.getByText(/^Your .+ used Strike/).first().innerText();
     const { intervals: _, ...walkingSummary } = walking;
     console.log(
       JSON.stringify({ viewport, walking: walkingSummary, maps: transitions.length, battleText }),
