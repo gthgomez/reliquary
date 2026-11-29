@@ -170,41 +170,89 @@ function waitForController(sw: ServiceWorkerContainer, registration: ServiceWork
   });
 }
 
-function activateWaiting(reg: ServiceWorkerRegistration): void {
-  // Workers built before auto-update shipped wait for this message.
-  reg.waiting?.postMessage({ type: "SKIP_WAITING" });
+const WAITING_ACTIVATION_INTERVAL_MS = 250;
+const MAX_WAITING_ACTIVATION_ATTEMPTS = 6;
+const waitingActivations = new WeakSet<ServiceWorker>();
+
+function activateWaiting(reg: ServiceWorkerRegistration, worker = reg.waiting): void {
+  if (worker?.state !== "installed" || waitingActivations.has(worker)) return;
+  waitingActivations.add(worker);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let attempts = 0;
+  const finish = () => {
+    clearTimeout(timer);
+    waitingActivations.delete(worker);
+    worker.removeEventListener("statechange", stopAfterInstall);
+  };
+  const stopAfterInstall = () => {
+    if (worker.state !== "installed") finish();
+  };
+  const request = () => {
+    const waiting = reg.waiting;
+    if (worker.state !== "installed" || (waiting && waiting !== worker)) {
+      finish();
+      return;
+    }
+    // The state event can arrive before registration.waiting is populated.
+    // Later requests target the same installed, still-waiting worker.
+    if (attempts === 0 || waiting === worker) {
+      try { worker.postMessage({ type: "SKIP_WAITING" }); }
+      catch { /* retry if the worker is still waiting */ }
+    }
+    attempts += 1;
+    if (attempts === MAX_WAITING_ACTIVATION_ATTEMPTS) finish();
+    else timer = setTimeout(request, WAITING_ACTIVATION_INTERVAL_MS);
+  };
+  worker.addEventListener("statechange", stopAfterInstall);
+  request();
 }
 
 let initialized = false;
 let downloadRequested = false;
 let preparation: Promise<void> | null = null;
 let verification: Promise<void> | null = null;
+let followUpVerification: Promise<void> | null = null;
 let seedImages: (() => Promise<void>) | undefined;
 let checkForUpdate: (() => void) | null = null;
+
+function reportOfflineAvailability(ready: boolean): void {
+  if (followUpVerification) return;
+  setStatus(ready ? "ready" : navigator.onLine ? "failed" : "unavailable");
+}
 
 async function refreshOfflineStatus(worker = navigator.serviceWorker.controller): Promise<void> {
   if (!worker || updatePending) return;
   const ready = await checkCache(worker, "RELIQUARY_VERIFY_OFFLINE");
   if (!updatePending && worker === navigator.serviceWorker.controller) {
-    setStatus(ready ? "ready" : navigator.onLine ? "failed" : "unavailable");
+    reportOfflineAvailability(ready);
   }
 }
 
 /** Verify the active pack after a possible eviction, without fetching assets. */
 export function refreshReliquaryOfflineStatus(): Promise<void> {
-  if (preparation) return preparation;
-  if (verification) return verification;
   if (updatePending || typeof window === "undefined" || !("serviceWorker" in navigator)) return Promise.resolve();
+  const inFlight = preparation ?? verification;
+  if (inFlight) {
+    // The active check may already have read the cache when a newer lifecycle
+    // event arrives. One trailing check satisfies all overlapping requests.
+    followUpVerification ??= inFlight.catch(() => {}).then(() => {
+      followUpVerification = null;
+      return refreshReliquaryOfflineStatus();
+    });
+    if (status === "ready") setStatus("checking");
+    return followUpVerification;
+  }
   const worker = navigator.serviceWorker.controller;
   if (!worker) {
     if (!navigator.onLine) setStatus("unavailable");
     else if (status === "unavailable") setStatus("preparing");
     return Promise.resolve();
   }
-  setStatus("checking");
   verification = refreshOfflineStatus(worker).finally(() => {
     verification = null;
   });
+  setStatus("checking");
   return verification;
 }
 
@@ -221,7 +269,7 @@ export function observeReliquaryOfflineStatus(): void {
   sw.addEventListener("controllerchange", () => {
     if (!sw.controller) return;
     if (hadController) onNewVersionActive();
-    else void refreshReliquaryOfflineStatus();
+    else if (!preparation) void refreshReliquaryOfflineStatus();
     hadController = true;
   });
   window.addEventListener("online", () => {
@@ -275,14 +323,17 @@ async function prepareOfflinePlay(): Promise<void> {
       const activate = () => {
         // The installed worker can emit this event before registration.waiting
         // reflects it. Send the request to the worker that actually installed.
-        if (worker.state === "installed" && sw.controller) worker.postMessage({ type: "SKIP_WAITING" });
+        if (worker.state === "installed" && sw.controller) activateWaiting(reg, worker);
       };
       worker.addEventListener("statechange", activate);
       activate();
     };
     if (!checkForUpdate) {
       reg.addEventListener("updatefound", () => watchInstalling(reg.installing));
-      checkForUpdate = () => { void reg.update().catch(() => {}); };
+      checkForUpdate = () => {
+        activateWaiting(reg);
+        void reg.update().then(() => activateWaiting(reg)).catch(() => {});
+      };
       setInterval(checkForUpdate, UPDATE_CHECK_MS);
       checkForUpdate();
     }
@@ -294,12 +345,12 @@ async function prepareOfflinePlay(): Promise<void> {
       const ready = await checkCache(worker, "RELIQUARY_VERIFY_OFFLINE");
       if (sw.controller !== worker || updatePending) return;
       if (ready) {
-        setStatus("ready");
+        reportOfflineAvailability(true);
         return;
       }
       setStatus("downloading");
       const repaired = await checkCache(worker, "RELIQUARY_REPAIR_OFFLINE");
-      if (sw.controller === worker && !updatePending) setStatus(repaired ? "ready" : navigator.onLine ? "failed" : "unavailable");
+      if (sw.controller === worker && !updatePending) reportOfflineAvailability(repaired);
       return;
     }
   } catch {
