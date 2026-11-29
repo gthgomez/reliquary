@@ -63,17 +63,19 @@ export function PortraitCrest({
   speciesId,
   alt,
   silhouette = false,
+  imageSource,
   size = "md",
 }: {
   speciesId: string;
   alt: string;
   silhouette?: boolean;
+  imageSource?: string;
   size?: "sm" | "md" | "lg";
 }) {
   return (
     <div className={`rq-portrait rq-portrait-${size}${silhouette ? " is-silhouette" : ""}`}>
       <img
-        src={`/game/sprites/${speciesId}.png`}
+        src={imageSource ?? `/game/sprites/${speciesId}.png`}
         alt={alt}
         loading="lazy"
         draggable={false}

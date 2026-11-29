@@ -153,22 +153,15 @@ try {
   });
   await page.getByRole("button", { name: "Bind", exact: true }).click();
   await page.getByRole("button", { name: /Common Sigil/ }).click();
-  // The command grid is mounted throughout the battle, so wait for the
-  // resolved log line itself instead of treating a persistent control as a
-  // completion signal.
-  try {
-    await page.waitForFunction(
-      () => /breaks the sigil/.test(document.querySelector(".battle-ui .battle-log-text")?.textContent ?? ""),
-      null,
-      { timeout: 15000 },
-    );
-  } catch {
-    throw new Error(`Expected the failed binding result in the battle log: ${await page.locator(".battle-log-text").innerText()}`);
-  }
-  const text = await page.locator(".battle-log-text").innerText();
-  if (!text.includes("breaks the sigil"))
-    throw new Error(`Expected the failed binding result in the battle log: ${text}`);
-  report.events.push(`Natural wild encounter and binding attempt: ${text}`);
+  await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
+  // The live footer advances as the opponent responds; assert against the
+  // durable history modal instead.
+  await page.getByRole("button", { name: "Battle log", exact: true }).click();
+  const historyLog = page.locator("#battle-recap-panel .battle-recap");
+  await historyLog.getByText(/broke the sigil/).waitFor({ timeout: 15000 });
+  const history = await historyLog.innerText();
+  report.events.push(`Natural wild encounter and binding attempt: ${history.split("\n").at(-1) ?? history}`);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.screenshot({ path: join(output, "natural-encounter.png") });
 
   // Failure/retry: the failed sigil leaves the fight in the command phase, so
@@ -180,15 +173,15 @@ try {
   await page.getByRole("button", { name: /Common Sigil/ }).click();
   try {
     await page.waitForFunction(
-      () => /accepts the compact/.test(document.querySelector(".battle-ui .battle-log-text")?.textContent ?? ""),
+      () => document.querySelector(".rq-progression-panel[aria-label='Pact kept']") !== null,
       null,
       { timeout: 15000 },
     );
   } catch {
-    throw new Error(`retry after a failed sigil did not bind: ${await page.locator(".battle-log-text").innerText()}`);
+    throw new Error(`retry after a failed sigil did not bind: ${await page.locator(".rq-progression-panel").innerText()}`);
   }
-  const retryText = await page.locator(".battle-log-text").innerText();
-  if (!retryText.includes("accepts the compact"))
+  const retryText = await page.locator(".rq-progression-panel").innerText();
+  if (!retryText.includes("Pact kept"))
     throw new Error(`retry after a failed sigil did not bind: ${retryText}`);
   report.events.push(`Retried the failed sigil and bound the wild beast: ${retryText}`);
   await page.screenshot({ path: join(output, "natural-encounter-retry.png") });

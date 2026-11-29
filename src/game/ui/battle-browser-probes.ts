@@ -1,6 +1,6 @@
 import { makeBeast, SPECIES } from "../content.ts";
 import type { ReliquaryGame } from "../engine.ts";
-import type { BattleState, ReliquaryHandle } from "../types.ts";
+import type { BattleReward, BattleState, ReliquaryHandle } from "../types.ts";
 
 type BattleUiBrowserHandle = ReliquaryHandle & {
   seedForcedSwitch?: (partySize?: number) => Promise<void>;
@@ -8,6 +8,7 @@ type BattleUiBrowserHandle = ReliquaryHandle & {
   primeSkillMenu?: (mp?: number) => Promise<void>;
   setBattleRestrictions?: (options: { canBind?: boolean; canFlee?: boolean }) => void;
   startBattleWith?: (playerSpeciesId?: string, foeSpeciesId?: string, levels?: [number, number]) => void;
+  seedBattleReward?: () => void;
 };
 
 /** Browser-regression hooks (stripped from production via __RELIQUARY_BROWSER_TEST__). */
@@ -78,6 +79,20 @@ export function attachBattleUiBrowserHooks(
       foeSpeciesId,
       foeLevel,
     );
+    game.emitPublic();
+  };
+
+  battleHandle.seedBattleReward = () => {
+    if (!game.battle) return;
+    game.battle.phase = "win";
+    game.battle.menuIndex = 0;
+    game.battle.reward = {
+      outcome: "victory",
+      gold: 12,
+      items: {},
+      experience: [],
+      discoveries: [],
+    } satisfies BattleReward;
     game.emitPublic();
   };
 }

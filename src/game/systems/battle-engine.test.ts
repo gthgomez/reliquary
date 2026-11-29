@@ -55,7 +55,7 @@ test("a damaging skill applies context modifiers and the full log line", () => {
   if (event.kind !== "damage") return;
   const log = applySkillEvents(atk, def, SKILLS.slash, events);
   assert.equal(def.hp, currentStats(def).hp - event.amount);
-  assert.match(log!, /harm\./);
+  assert.match(log!, /damage\./);
 });
 
 test("a lethal strike gates the status roll on the defender surviving", () => {

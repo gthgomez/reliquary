@@ -286,7 +286,7 @@ test("non-KO failed binding ticks both survivors only after the asynchronous res
     assert.deepEqual([statusSnapshot(me), statusSnapshot(foe)], pending);
     for (let ms = 16; ms < 4000; ms += 16) frame(ms);
     assert.equal(b.phase, "command");
-    assert.match(b.log.join(" "), /breaks the sigil/);
+    assert.match(b.log.join(" "), /broke the sigil/);
     assert.ok(me.hp > 0 && me.hp < pending[0]!.hp);
     assert.equal(me.status, null);
     assert.equal(me.statusTurns, 0);
@@ -311,11 +311,11 @@ test("successful binding preserves its no-retaliation outcome and heals the capt
     b.foes = [foe];
     game.inventory.relic_sigil = 1;
     const playerBefore = statusSnapshot(me);
-    const foeBefore = statusSnapshot(foe);
     act(game, { type: "bind", item: "relic_sigil" });
     assert.equal(b.phase, "catch");
     assert.deepEqual(statusSnapshot(me), playerBefore);
-    assert.deepEqual(statusSnapshot(foe), foeBefore);
+    assert.equal(b.reward?.outcome, "bound");
+    assert.equal(foe.status, null, "binding is committed before the animation finishes");
     for (let ms = 16; ms < 4000; ms += 16) frame(ms);
     assert.equal(b.phase, "win");
     assert.equal(game.party[1], foe);

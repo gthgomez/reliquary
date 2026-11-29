@@ -94,7 +94,7 @@ try {
     assert.match(await page.locator(".battle-status-card.foe").innerText(), /Gale/);
     assert.match(await page.locator(".battle-status-card.me").getAttribute("aria-label"), /Verdant/);
     await page.keyboard.press("h");
-    const openingLog = page.getByRole("region", { name: "Battle log" });
+    const openingLog = page.getByRole("dialog", { name: "Battle log" });
     await openingLog.waitFor({ timeout: 3_000 });
     assert.match(await openingLog.innerText(), /Galeskip/i, "the opening encounter should be in the log");
     await page.keyboard.press("Escape");

@@ -1,0 +1,65 @@
+{
+  "generator": "reliquary-creature-art/1.0",
+  "source": "scripts/generate-reliquary-creature-art.py",
+  "source_atlas": "assets/sprites/reliquary-creatures/source-atlas.png",
+  "source_sha256": "1f7e614ed0857940ecd6c568d6ce34a0d0d4759dc7ae41b8eb0b7b14110d4263",
+  "rights": "Original-ImageGen-Art",
+  "generation": 2,
+  "deterministic": true,
+  "dimensions": [
+    256,
+    256
+  ],
+  "assets": {
+    "gutterrat": {
+      "path": "public/game/sprites/gutterrat.png",
+      "sha256": "8c0dc8443a9360ab0b21dca055672ba0de842a981810b14d6b27ec567bfec7ae",
+      "bytes": 72945,
+      "source_box": [
+        0,
+        345
+      ],
+      "description": "small long-tailed gutter rat"
+    },
+    "gravegnaw": {
+      "path": "public/game/sprites/gravegnaw.png",
+      "sha256": "304ec3019b075de93f4af7ad0aca571ae0c363f3fe991f7cdfd8e16810138216",
+      "bytes": 122627,
+      "source_box": [
+        345,
+        800
+      ],
+      "description": "reinforced armored skeletal rat with burial charm"
+    },
+    "dewslime": {
+      "path": "public/game/sprites/dewslime.png",
+      "sha256": "657a382e29d8d9b39df9a6e3bb1194a6e693915e5cd92b34fdfeafa094eec69b",
+      "bytes": 81337,
+      "source_box": [
+        800,
+        1005
+      ],
+      "description": "small blue dew-droplet slime"
+    },
+    "bogslime": {
+      "path": "public/game/sprites/bogslime.png",
+      "sha256": "5645e9edc7f6ab01844f8b2ca63cc6df4e62ea2bfd42fc68a2c7c959cc43bafc",
+      "bytes": 73591,
+      "source_box": [
+        1005,
+        1575
+      ],
+      "description": "wide uneven mossy heap with reeds and warts"
+    },
+    "slime_king": {
+      "path": "public/game/sprites/slime_king.png",
+      "sha256": "862d23414a223ddaa84e1c3ef5364a86c621ce83e61f3b5b355673641046bc8d",
+      "bytes": 83864,
+      "source_box": [
+        1575,
+        2172
+      ],
+      "description": "tall tiered rose slime monarch with gold crown"
+    }
+  }
+}

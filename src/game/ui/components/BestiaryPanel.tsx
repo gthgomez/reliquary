@@ -1,11 +1,9 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ELEMENTS, MAX_LEVEL, SKILLS, SPECIES } from "../../content";
-import { MAPS } from "../../maps";
 import {
   analyzeEvolutionGraph,
   CATEGORY_LABELS,
   elementMatchups,
-  speciesHabitats,
 } from "../../systems/species-progression";
 import {
   discoveryKnowledgeLevel,
@@ -63,24 +61,9 @@ export function BestiaryPanel({
   const [sort, setSort] = useState<SortKind>("number");
   const [pageView, setPageView] = useState<"split" | "entry">(initialSpeciesId ? "entry" : "split");
 
-  const activeId =
-    selectedId &&
-    discoveryKnowledgeLevel(selectedId, snap.seen, snap.caught, snap.records, SPECIES[selectedId]) !== "undiscovered"
-      ? selectedId
-      : firstKnown;
-
-  const activeSp = activeId ? SPECIES[activeId] : null;
-  const activeProg = activeId ? PROGRESSION_ENTRIES[activeId] : null;
-  const activeKnowledge = activeSp
-    ? discoveryKnowledgeLevel(activeSp.id, snap.seen, snap.caught, snap.records, activeSp)
-    : "undiscovered";
-  const activeRecord = activeSp ? snap.records[activeSp.id] : undefined;
-  const observedHabitats = activeSp ? (snap.habitats[activeSp.id] ?? []) : [];
-  const theoreticalHabitats = activeSp ? speciesHabitats(activeSp.id, MAPS) : [];
-  const activeMatchups = activeSp ? elementMatchups(activeSp.elements) : null;
-
-  const boundCount = allSpecies.filter((sp) => Boolean(snap.caught[sp.id])).length;
-  const progressPct = allSpecies.length ? Math.round((boundCount / allSpecies.length) * 100) : 0;
+  const collectionSpecies = allSpecies.filter((sp) => sp.collection !== "legend");
+  const boundCount = collectionSpecies.filter((sp) => Boolean(snap.caught[sp.id])).length;
+  const progressPct = collectionSpecies.length ? Math.round((boundCount / collectionSpecies.length) * 100) : 0;
 
   const filteredSpecies = allSpecies
     .filter((sp) => {
@@ -119,14 +102,48 @@ export function BestiaryPanel({
       return a.collectionNumber - b.collectionNumber;
     });
 
-  const handleSelect = (id: string, openEntry = false) => {
+  const gridAnchor = useRef<HTMLDivElement>(null);
+  const gridPosition = useRef<{ scroll: number; speciesId: string } | null>(null);
+  const isKnown = (id: string) => discoveryKnowledgeLevel(id, snap.seen, snap.caught, snap.records, SPECIES[id]) !== "undiscovered";
+  const visibleEntries = filteredSpecies.filter((sp) => isKnown(sp.id));
+  const activeId = pageView === "entry" && selectedId && isKnown(selectedId)
+    ? selectedId
+    : visibleEntries.find((sp) => sp.id === selectedId)?.id ?? visibleEntries[0]?.id ?? null;
+  const activeSp = activeId ? SPECIES[activeId] : null;
+  const activeProg = activeId ? PROGRESSION_ENTRIES[activeId] : null;
+  const activeKnowledge = activeSp ? discoveryKnowledgeLevel(activeSp.id, snap.seen, snap.caught, snap.records, activeSp) : "undiscovered";
+  const activeRecord = activeSp ? snap.records[activeSp.id] : undefined;
+  const observedHabitats = activeSp ? (snap.habitats[activeSp.id] ?? []) : [];
+  const activeMatchups = activeSp ? elementMatchups(activeSp.elements) : null;
+  const entrySeries = visibleEntries.some((sp) => sp.id === activeId)
+    ? visibleEntries : allSpecies.filter((sp) => isKnown(sp.id));
+  const activeIndex = entrySeries.findIndex((sp) => sp.id === activeId);
+  const previousSpecies = entrySeries[activeIndex - 1];
+  const nextSpecies = entrySeries[activeIndex + 1];
+
+  const handleSelect = (id: string) => {
+    if (pageView === "split") {
+      const scrolling = gridAnchor.current?.closest(".overlay-panel-body");
+      gridPosition.current = { scroll: scrolling?.scrollTop ?? 0, speciesId: id };
+    }
     setSelectedId(id);
-    if (openEntry) setPageView("entry");
+    setPageView("entry");
   };
+  useLayoutEffect(() => {
+    const scrolling = gridAnchor.current?.closest<HTMLElement>(".overlay-panel-body");
+    if (!scrolling) return;
+    if (pageView === "entry") scrolling.scrollTop = 0;
+    else if (gridPosition.current) {
+      const { scroll, speciesId } = gridPosition.current;
+      scrolling.scrollTop = scroll;
+      scrolling.querySelector<HTMLElement>(`[data-reliquary-species="${speciesId}"]`)?.focus({ preventScroll: true });
+      gridPosition.current = null;
+    }
+  }, [pageView, activeId]);
 
   return (
     <>
-      <div className="rq-bestiary-progress" aria-label={`Collection progress ${boundCount} of ${allSpecies.length} bound`}>
+      <div ref={gridAnchor} className="rq-bestiary-progress" aria-label={`Collection progress ${boundCount} of ${collectionSpecies.length} pact species bound`}>
         <div className="rq-progress-track">
           <div className="rq-progress-fill" style={{ width: `${progressPct}%` }} />
         </div>
@@ -142,6 +159,27 @@ export function BestiaryPanel({
           <button type="button" className="btn-ghost" onClick={() => setPageView("split")}>
             ← Back to Entry Grid
           </button>
+          <div className="rq-entry-nav" aria-label="Bestiary entry navigation">
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={!previousSpecies}
+              onClick={() => previousSpecies && handleSelect(previousSpecies.id)}
+              aria-label={previousSpecies ? `Previous entry: ${previousSpecies.name}` : "No previous entry"}
+            >
+              ← Previous
+            </button>
+            <span aria-live="polite">Entry {Math.max(1, activeIndex + 1)} of {entrySeries.length}</span>
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={!nextSpecies}
+              onClick={() => nextSpecies && handleSelect(nextSpecies.id)}
+              aria-label={nextSpecies ? `Next entry: ${nextSpecies.name}` : "No next entry"}
+            >
+              Next →
+            </button>
+          </div>
         </div>
       ) : null}
 
@@ -180,7 +218,7 @@ export function BestiaryPanel({
                 <button
                   type="button"
                   className="btn-ghost rq-expand-btn"
-                  onClick={() => setPageView("entry")}
+                  onClick={() => handleSelect(activeSp.id)}
                 >
                   Open Tome Page
                 </button>
@@ -214,23 +252,7 @@ export function BestiaryPanel({
                   <p className="rq-data-line">
                     {observedHabitats.length
                       ? `Observed habitats: ${observedHabitats.join(", ")}`
-                      : theoreticalHabitats.length
-                        ? `Known regions: ${theoreticalHabitats.join(", ")}`
-                        : activeProg.category === "exceptional"
-                          ? "Habitat: Fixed shrine encounter"
-                          : activeProg.evolvedFrom
-                            ? `Evolves from ${
-                                discoveryKnowledgeLevel(
-                                  activeProg.evolvedFrom.id,
-                                  snap.seen,
-                                  snap.caught,
-                                  snap.records,
-                                  SPECIES[activeProg.evolvedFrom.id],
-                                ) !== "undiscovered"
-                                  ? SPECIES[activeProg.evolvedFrom.id]?.name
-                                  : "an earlier form"
-                              }`
-                            : "Habitat: Binding Grove pact"}
+                      : "No wild habitat recorded yet."}
                   </p>
                   {activeMatchups ? (
                     <p className="rq-data-line">
@@ -288,7 +310,7 @@ export function BestiaryPanel({
                               <button
                                 type="button"
                                 className={`rq-lineage-node${stageId === activeSp.id ? " is-current" : ""}`}
-                                onClick={() => handleSelect(stageId, true)}
+                                onClick={() => handleSelect(stageId)}
                               >
                                 <img src={`/game/sprites/${stageId}.png`} alt="" />
                                 <span>{stageSp.name}</span>
@@ -326,9 +348,7 @@ export function BestiaryPanel({
                   <p className="rq-data-line">
                     {observedHabitats.length
                       ? `Observed habitats: ${observedHabitats.join(", ")}`
-                      : theoreticalHabitats.length
-                        ? `Encountered regions: ${theoreticalHabitats.join(", ")}`
-                        : "Encountered on your journey."}
+                      : "Encountered on your journey."}
                   </p>
                   {activeRecord?.encounteredMinCm ? (
                     <p className="rq-data-line">
@@ -428,6 +448,7 @@ export function BestiaryPanel({
                       className="reliq-btn"
                       aria-label={stateLabel}
                       aria-pressed={isSelected}
+                      data-reliquary-species={sp.id}
                       onClick={() => handleSelect(sp.id)}
                     >
                       <span className="rq-cell-num">{numLabel}</span>

@@ -1,4 +1,4 @@
-import { ELEMENTS, MAX_LEVEL, STAT_KEYS } from "../content.ts";
+import { ELEMENTS, MAX_LEVEL, STAT_KEYS, typeMod } from "../content.ts";
 import type { ElementId, MapDef, Species } from "../types.ts";
 
 export type ProgressionCategory =
@@ -220,17 +220,13 @@ export function elementMatchups(
     const def = elementTable[el];
     if (!def) continue;
     for (const target of def.strong) strongSet.add(elementTable[target]?.name ?? target);
+    for (const target of def.weak) weakSet.add(elementTable[target]?.name ?? target);
   }
-  // Defensive matchup uses multiplicative combination across all creature elements
-  // so dual-type strengths/resistances cannot over-claim a single-type weakness.
+  // Defensive matchup uses the same multiplicative resolver as combat. This
+  // keeps the bestiary truthful for dual-type creatures and mixed pairs.
   for (const [candidateId, candidate] of Object.entries(elementTable)) {
-    let mod = 1;
-    for (const defEl of elements) {
-      if (candidate.strong.includes(defEl)) mod *= 1.5;
-      else if (candidate.weak.includes(defEl)) mod *= 0.65;
-    }
-    if (mod > 1.05) weakSet.add(candidate.name);
-    else if (mod < 0.95) resistsSet.add(elementTable[candidateId as ElementId]?.name ?? candidate.name);
+    const mod = typeMod(candidateId as ElementId, [...elements]);
+    if (mod < 1) resistsSet.add(candidate.name);
   }
   return {
     strongAgainst: [...strongSet],

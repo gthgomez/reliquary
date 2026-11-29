@@ -3,7 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { currentStats, SPECIES } from "../../content.ts";
 import type { ReliquaryGame } from "../../engine.ts";
 import { SAVE_RESUMED_MESSAGE } from "../../save.ts";
-import type { BattleState, Snapshot } from "../../types.ts";
+import type { BattleSpeed, BattleState, Snapshot } from "../../types.ts";
 import { BATTLE_SIGILS } from "../../world/encounters.ts";
 import type { BattleCommand } from "../../world/encounters.ts";
 import { BattleActionDetails } from "./BattleActionDetails.tsx";
@@ -20,6 +20,8 @@ import {
 import { resolveBattleActionDetails, type ActionDetails } from "./battle-action-details.ts";
 import { battlePanelHeading } from "../battle-chrome.ts";
 import { Toast } from "../Overlays.tsx";
+import { BattleRewardPanel } from "../progression/BattleRewardPanel.tsx";
+import { useOverlayFocusTrap } from "../useOverlayFocusTrap.ts";
 import "./battle.css";
 
 const SUBMENU_PHASES = new Set<BattleState["phase"]>(["skills", "items", "party", "bind"]);
@@ -56,6 +58,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const [recapOpen, setRecapOpen] = useState(false);
   const [detailsPhase, setDetailsPhase] = useState<BattleState["phase"] | null>(null);
   const [touchInput, setTouchInput] = useState(false);
+  useOverlayFocusTrap(recapRef, recapOpen);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -271,8 +274,12 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const meStats = me ? currentStats(me) : null;
   const foeStats = foe ? currentStats(foe) : null;
   const message = b.log[b.log.length - 1] ?? "Choose an action.";
-  const hasRecap = b.recap.length > 0;
-  const visibleLog = hasRecap ? b.recap : b.log;
+  // `history` is the durable, ordered battle record. Keep recap as a
+  // compatibility fallback for old snapshots and callers during migration.
+  const battleHistory = (b as BattleState & { history?: string[] }).history;
+  const retainedHistory = battleHistory && battleHistory.length > 0 ? battleHistory : b.recap;
+  const hasRecap = retainedHistory.length > 0;
+  const visibleLog = hasRecap ? retainedHistory : b.log;
 
   const skillIds = me?.skills ?? [];
   const usableItemIds = game.usableItems();
@@ -289,6 +296,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         inventory: snap.inventory,
         skillIds,
         foeElements: foe ? SPECIES[foe.speciesId]?.elements : undefined,
+        bindChance: (id) => game.battleBindChance(id),
         usableItemIds,
         bindIds,
         menuIndex: b.menuIndex,
@@ -298,6 +306,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const forcedSwitch = phase === "party" && !!me && me.hp <= 0;
   const showBack = submenu && !forcedSwitch;
   const showContinue = phase === "win" || phase === "lose";
+  const terminalReward = phase === "win" && b.reward ? b.reward : null;
   const panelHeading = submenu ? battlePanelHeading(phase) : null;
   const recapVisibleInBody = showContinue && hasRecap;
 
@@ -305,14 +314,16 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     <div className={`battle-ui battle-hud${touchInput ? " is-touch" : ""}`} ref={rootRef} onKeyDown={onKeyDown}>
       <div className="battle-status-zone" ref={statusRef}>
         {me && meStats ? <BattleStatusCard side="player" beast={me} stats={meStats} imageSource={game.imageSource(`sprite_${me.speciesId}`)} /> : null}
-        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} imageSource={game.imageSource(`sprite_${foe.speciesId}`)} showMana={false} /> : null}
+        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} imageSource={game.imageSource(`sprite_${foe.speciesId}`)} showMana={false} trainerName={b.trainerName} /> : null}
         {snap.toast ? <Toast text={snap.toast} className={snap.toast === SAVE_RESUMED_MESSAGE
           ? "battle-toast battle-toast-resumed"
           : "battle-toast"} /> : null}
       </div>
 
-      <div className="battle-controls" data-battle-phase={b.phase}>
-        <div className="battle-dock-main">
+      <div className="battle-controls" data-battle-phase={b.phase}
+        data-routine-reward={terminalReward?.experience.length === 1 &&
+          terminalReward.experience.every((award) => !award.levels.length && !award.evolutionReady) ? "true" : undefined}>
+        <div className={`battle-dock-main${terminalReward ? " is-terminal" : ""}`}>
           <section className="battle-command-panel" aria-label="Battle actions">
             <div className="battle-controls-body">
               {panelHeading ? <p className="battle-panel-title">{panelHeading}</p> : null}
@@ -348,11 +359,31 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                   onChoose={(index) => game.chooseBattle(index)}
                 />
               ) : null}
-              {recapVisibleInBody ? (
+              {terminalReward ? (
+                <BattleRewardPanel
+                  reward={terminalReward}
+                  speed={snap.battleSpeed}
+                  saved={snap.progressionSaved}
+                  onContinue={() => game.chooseBattle(b.menuIndex)}
+                  onRetry={() => game.retryProgressionSave()}
+                  onEvolve={b.kind !== "trial" && terminalReward.outcome === "victory"
+                    ? (uid) => {
+                        game.chooseBattle(b.menuIndex);
+                        game.requestEvolution(uid);
+                      }
+                    : undefined}
+                  trapFocus={!recapOpen}
+                  historyButton={<button
+                    type="button" className="btn-small battle-details-toggle"
+                    aria-expanded={recapOpen} aria-controls="battle-recap-panel" aria-label="Battle log"
+                    onClick={openRecap}
+                  >Battle History</button>}
+                />
+              ) : recapVisibleInBody ? (
                 <div className="battle-recap-wrap">
                   <p className="battle-panel-title">How it ended</p>
                   <ol className="battle-recap" aria-label="How the battle ended">
-                    {b.recap.map((line, index) => (
+                    {retainedHistory.map((line, index) => (
                       <li key={`${index}-${line}`}>{line}</li>
                     ))}
                   </ol>
@@ -366,7 +397,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                   Back
                 </button>
               ) : null}
-              {showContinue ? (
+              {showContinue && !terminalReward ? (
                 <button type="button" className="btn-primary battle-continue" onClick={() => game.confirm()}>
                   {phase === "win" ? (b.escaped ? "Leave" : "Continue") : "Wake"}
                 </button>
@@ -374,7 +405,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
             </div>
           </section>
 
-          <section className="battle-details-panel" aria-label="Action details" tabIndex={0}>
+          {!terminalReward ? <section className="battle-details-panel" aria-label="Action details" tabIndex={0}>
             <BattleActionDetails details={details} />
             <details className="battle-detail-expansion" key={phase} onToggle={(event) => {
               setDetailsPhase(event.currentTarget.open ? phase : null);
@@ -384,34 +415,37 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                 <BattleActionDetails details={details} />
               </div> : null}
             </details>
-          </section>
+          </section> : null}
         </div>
 
-        <BattleFooter
+        {!terminalReward && <BattleFooter
           message={message}
           recapOpen={recapOpen}
           canGoBack={showBack}
+          speed={snap.battleSpeed}
+          onSpeedChange={(speed: BattleSpeed) => game.setBattleSpeed(speed)}
           onToggleRecap={recapOpen ? () => setRecapOpen(false) : openRecap}
-        />
+        />}
       </div>
 
       {recapOpen ? (
         <section
           id="battle-recap-panel"
           className="battle-recap-panel"
-          role="region"
+          role="dialog"
+          aria-modal="true"
           aria-label="Battle log"
           ref={recapRef}
           tabIndex={-1}
         >
           <header className="battle-recap-head">
-            <h2>This battle</h2>
+            <h2>Battle history</h2>
             <button type="button" className="battle-recap-close" onClick={() => setRecapOpen(false)}>
               Close
             </button>
           </header>
           {visibleLog.length ? (
-            <ol className="battle-recap" aria-label="This battle so far" tabIndex={0}>
+            <ol className="battle-recap" aria-label="Battle history, newest events at the end" tabIndex={0}>
               {visibleLog.map((line, index) => (
                 <li key={`${index}-${line}`}>{line}</li>
               ))}

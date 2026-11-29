@@ -17,11 +17,11 @@ test("leadActionHint explains lead slot and fallen state", () => {
 test("practiceActionHint covers cost and caps", () => {
   assert.match(practiceActionHint(beast(0), 100)!, /feet/i);
   assert.match(practiceActionHint(beast(10, 40), 100)!, /cap/i);
-  assert.match(practiceActionHint(beast(10), 10)!, /45 cr/);
+  assert.match(practiceActionHint(beast(10), 10)!, /Training costs 45 Crowns/);
   assert.equal(practiceActionHint(beast(10), 100), null);
 });
 
 test("practiceEnabledHint states cost and outcome", () => {
   assert.match(practiceEnabledHint(), /45 cr/);
-  assert.match(practiceEnabledHint(), /80 lore/);
+  assert.match(practiceEnabledHint(), /80 EXP/);
 });

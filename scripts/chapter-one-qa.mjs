@@ -132,8 +132,12 @@ try {
   await seedDraw(0.75);
   await battleCommand("Bind").click();
   await battleRow(/Common Sigil/).click();
-  await page.locator(".battle-log-text").filter({ hasText: "breaks the sigil" }).waitFor();
-  report.events.push(`Failed natural binding: ${await page.locator(".battle-log-text").innerText()}`);
+  await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
+  await page.getByRole("button", { name: "Battle log", exact: true }).click();
+  const failedBindHistory = await page.locator("#battle-recap-panel .battle-recap").innerText();
+  if (!failedBindHistory.includes("broke the sigil")) throw new Error(`Failed natural binding was not recorded: ${failedBindHistory}`);
+  report.events.push(`Failed natural binding: ${failedBindHistory.split("\n").at(-1) ?? failedBindHistory}`);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   await seedDraw(0.5);
   const mana = () => page.locator(".battle-status-card.me").getAttribute("aria-label").then(
@@ -159,16 +163,15 @@ try {
   // the command grid is always mounted, so its presence proved nothing.
   try {
     await page.waitForFunction(
-      () => /accepts the compact/.test(document.querySelector(".battle-ui .battle-log-text")?.textContent ?? ""),
+      () => document.querySelector(".rq-progression-panel[aria-label='Pact kept']") !== null,
       null,
       { timeout: 20000 },
     );
   } catch {
-    throw new Error(`binding did not succeed: ${await page.locator(".battle-log-text").innerText()}`);
+    throw new Error(`binding did not succeed: ${await page.locator(".rq-progression-panel").innerText()}`);
   }
-  const battleText = await page.locator(".battle-log-text").innerText();
-  if (!/accepts the compact/.test(battleText))
-    throw new Error(`binding did not succeed: ${battleText}`);
+  const battleText = await page.locator(".rq-progression-panel").innerText();
+  if (!/Pact kept/.test(battleText)) throw new Error(`binding did not succeed: ${battleText}`);
   await page.screenshot({ path: join(output, "06-bind.png") });
   report.events.push(`Successful binding on the natural route: ${battleText}`);
 
@@ -206,7 +209,7 @@ try {
   await page.waitForSelector(".name-prompt", { state: "detached", timeout: 5000 });
   report.events.push("Resumed the same capture and draft after reload, then named the beast Glimmermote");
 
-  const partyCards = page.locator(".party-grid .beast-card");
+  const partyCards = page.locator(".party-grid .rq-party-row");
   // Party is reached only through the menu: keyboard path exclusively.
   await press("KeyM");
   await page.getByRole("button", { name: "Party", exact: true }).click();
@@ -215,7 +218,7 @@ try {
   await page.screenshot({ path: join(output, "07-party.png") });
 
   // Verify the captured beast reflects the assigned nickname
-  const partyNames = await page.locator(".party-grid .beast-name").allInnerTexts();
+  const partyNames = await page.locator(".party-grid .rq-party-head strong").allInnerTexts();
   if (!partyNames.includes("Glimmermote")) {
     throw new Error(`expected Glimmermote in party, found: ${partyNames.join(", ")}`);
   }
@@ -225,7 +228,7 @@ try {
   await press("KeyZ");
   const actionList = page.locator("ul.menu-list button");
   const actionTexts = await actionList.allInnerTexts();
-  if (!actionTexts.some((t) => /Rename|Add .* to the party|Practice|Make .* lead|Store/.test(t)))
+  if (!actionTexts.some((t) => /Rename|Add .* to the party|Train|Make .* lead|Store/.test(t)))
     throw new Error(`card actions missing: ${actionTexts.join(" | ")}`);
   await page.screenshot({ path: join(output, "08-card-actions.png") });
   const renameIndex = actionTexts.findIndex((t) => /^Rename/.test(t));
@@ -235,26 +238,22 @@ try {
     const input = page.locator(".rename-form input");
     await input.fill("Fogmote");
     await page.getByRole("button", { name: "Save name" }).click();
-    await page.getByRole("button", { name: /^Back$/ }).waitFor();
+    await page.getByRole("button", { name: /^Back(?: to Party)?$/ }).waitFor();
     const renamed = await page.getByText("Fogmote").count();
     if (!renamed) throw new Error("rename through card actions did not apply");
     report.events.push("Renamed the bound beast through directional input alone");
   }
 
-  // Practice the lead once (45 crowns) — the level-up path runs the real economy.
-  await press("ArrowDown"); // back to first card highlight (menuIndex wraps to lead)
-  await press("ArrowUp");
-  await press("KeyZ");
-  const practiceTexts = await page.locator("ul.menu-list button").allInnerTexts();
-  const practiceIndex = practiceTexts.findIndex((t) => /^Practice/.test(t));
-  if (practiceIndex >= 0) {
-    const beforePractice = await readSave();
-    await press("ArrowDown", practiceIndex);
-    await press("KeyZ");
-    const afterPractice = await readSave();
-    if (afterPractice.gold !== beforePractice.gold - 45) throw new Error("Practice did not cost 45 crowns");
-    report.events.push(`Practiced via the card action list (crowns ${beforePractice.gold} -> ${afterPractice.gold})`);
-  }
+  // Return to the roster, then train the renamed companion once.
+  await page.getByRole("button", { name: /^Back(?: to Party)?$/ }).click();
+  await page.getByRole("button", { name: /Inspect Fogmote/ }).click();
+  const beforePractice = await readSave();
+  await page.getByRole("button", { name: /^Train/ }).click();
+  await page.locator(".rq-progression-panel[aria-label='Training']").waitFor();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const afterPractice = await readSave();
+  if (afterPractice.gold !== beforePractice.gold - 45) throw new Error("Training did not cost 45 crowns");
+  report.events.push(`Trained via the card action list (crowns ${beforePractice.gold} -> ${afterPractice.gold})`);
   await press("Escape");
   await press("Escape");
 
@@ -368,7 +367,7 @@ try {
   await press("Escape");
   await press("KeyM");
   await page.getByRole("button", { name: "Party", exact: true }).click();
-  const reloadedCards = await page.locator(".party-grid .beast-card").count();
+  const reloadedCards = await page.locator(".party-grid .rq-party-row").count();
   if (reloadedCards !== 2) throw new Error(`reload expected 2 party cards, saw ${reloadedCards}`);
   if (!(await page.getByText("Fogmote").count()))
     throw new Error("reload lost the renamed companion");
@@ -403,13 +402,14 @@ try {
     const entered = await travel(map, patch, true);
     if (entered.mode !== "battle") throw new Error(`Did not encounter ${species} at ${map}`);
     const foe = page.locator(".battle-status-card.foe");
-    if (!(await foe.getAttribute("aria-label")).startsWith(`${species}, level ${level}.`))
-      throw new Error(`Unexpected encounter: ${await foe.getAttribute("aria-label")}`);
+    const foeLabel = await foe.getAttribute("aria-label");
+    if (!foeLabel?.includes(`${species}, level ${level}`))
+      throw new Error(`Unexpected encounter role/level: ${foeLabel}`);
     await page.screenshot({ path: join(output, `13-${map}-battle.png`) });
     await seedDraw(0.005);
     await battleCommand("Bind").click();
     await battleRow(/Common Sigil/).click();
-    await page.locator(".battle-log-text").filter({ hasText: `${species} accepts the compact.` }).waitFor();
+    await page.locator(`.rq-progression-panel[aria-label="Pact kept"]`).waitFor();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await dialogue.locator(".dialog-next").click();
     await page.getByRole("button", { name: `Keep ${species}`, exact: true }).click();
@@ -458,6 +458,7 @@ try {
 
   await press("KeyM");
   await page.getByRole("button", { name: "Party", exact: true }).click();
+  await page.getByRole("button", { name: /Inspect Keepdrake/ }).click();
   await page.getByRole("button", { name: "Make Keepdrake lead", exact: true }).click();
   await press("Escape");
   await press("Escape");

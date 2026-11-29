@@ -254,6 +254,8 @@ async function checkWideSilhouettes() {
       }
       await page.evaluate(() => window.__reliquary.startBattleWith("emberkit", "pebblet", [5, 5]));
       await page.waitForFunction(() => window.wideBattleSprites.size === 2);
+      // Let the ResizeObserver's status reservation reach the painted canvas.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const geometry = await page.evaluate(() => {
         const rect = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
         return {
@@ -280,7 +282,7 @@ async function checkWideSilhouettes() {
       const { player, foe, canvas, cards, controls, playerCard, foeCard, toast, toastRole } = geometry;
       assert.ok(player.right + 2 <= foe.left, `${viewport}: silhouettes should separate ${JSON.stringify(geometry)}`);
       assert.ok(player.left >= canvas.left && foe.right <= canvas.right, `${viewport}: silhouettes fit canvas`);
-      assert.ok(Math.min(player.top, foe.top) > cards.bottom, `${viewport}: sprites clear the status cards`);
+      assert.ok(Math.min(player.top, foe.top) > cards.bottom, `${viewport}: sprites clear the status cards ${JSON.stringify({ player, foe, cards })}`);
       assert.ok(Math.max(player.bottom, foe.bottom) < controls.top, `${viewport}: sprites clear commands`);
       assert.ok(!rectsOverlap(toast, playerCard) && !rectsOverlap(toast, foeCard),
         `${viewport}: toast does not cover status cards`);
@@ -398,7 +400,7 @@ try {
       assert.ok(geometry.playerCard.bottom < geometry.controls.y, `${vp.name}: status cards clear the dock`);
       assert.equal(geometry.playerName, "Briarling", `${vp.name}: live player name`);
       assert.equal(geometry.foeName, "Galeskip", `${vp.name}: live foe name`);
-      assert.match(geometry.playerHp ?? "", /^\d+ \/ \d+$/, `${vp.name}: live HP readout`);
+      assert.match(geometry.playerHp ?? "", /^\d+\s*\/\s*\d+$/, `${vp.name}: live HP readout`);
       assert.equal(geometry.actions.length, 6, `${vp.name}: six command slots`);
       if (vp.name === "390x844") {
         assert.ok(geometry.controls.h <= geometry.canvas.h * 0.41,

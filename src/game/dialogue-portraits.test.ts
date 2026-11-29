@@ -317,8 +317,9 @@ test("trial victory keeps Cael's identity and executes the ending once", async (
   await withGame((game) => {
     game.mode = "world";
     game.flags.trial = true;
-    const victory = () => (game as unknown as { maybeVictory(): string }).maybeVictory();
-    assert.equal(victory(), "world");
+    game.flags.ending = true;
+    const victory = () => (game as unknown as { replayEndingIfOwed(): void }).replayEndingIfOwed();
+    victory();
     for (let page = 0; page < 3; page++) {
       assert.equal(game.getSnapshot().dialog!.portraitKey, "warden-cael");
       assert.equal(game.getSnapshot().dialog!.npcId, "cael");

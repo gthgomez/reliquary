@@ -28,6 +28,9 @@ function run(cmd, args, env = {}) {
 }
 
 run(process.execPath, [join(root, "scripts/generate-reliquary-icons.mjs")]);
+// Release creature art is authored, hashed, and immutable; fail before any
+// sprite processing if provenance or runtime bytes drifted.
+run(process.execPath, [join(root, "scripts/verify-creature-art.mjs")]);
 run(process.execPath, [join(root, "scripts/tint-new-sprites.mjs")]);
 
 const staticDir = join(root, ".vercel/output/static");

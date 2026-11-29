@@ -143,3 +143,34 @@ test("anim phase blocks confirm but does not delay damage or MP", async () => {
     assert.equal(b.foes[0]!.hp, hp);
   });
 });
+
+test("Normal, Fast and Instant resolve the same battle and consume identical random draws", async () => {
+  const results: unknown[] = [];
+  for (const speed of ["normal", "fast", "instant"] as const) {
+    let draws = 0;
+    await withBattle(() => {
+      draws += 1;
+      return 0.42;
+    }, (game, frame) => {
+      game.setBattleSpeed(speed);
+      const b = game.battle!;
+      const me = game.party[b.playerIndex]!;
+      const foe = b.foes[0]!;
+      me.skills = ["gust"];
+      foe.hp = 35;
+      applyStatus(me, "burn", 3);
+      const firstDraw = draws;
+      act(game, { type: "skill", skill: "gust" });
+      for (let t = 16; t < 4000; t += 16) frame(t);
+      results.push({
+        player: [me.hp, me.mp, me.exp, me.status, me.statusTurns],
+        foe: [foe.hp, foe.mp, foe.status, foe.statusTurns],
+        phase: b.phase,
+        draws: draws - firstDraw,
+        eventKinds: b.events?.map((event) => event.kind),
+      });
+    });
+  }
+  assert.deepEqual(results[1], results[0]);
+  assert.deepEqual(results[2], results[0]);
+});

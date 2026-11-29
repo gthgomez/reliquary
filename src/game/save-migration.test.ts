@@ -61,7 +61,7 @@ test("older-revision saves clamp HP/MP above current stat caps without dropping 
 
 test("historical v1, v2, and v3 saves without morphology migrate cleanly while preserving XP, level, HP, and MP", () => {
   const save = validSave();
-  const { morphology: _m, ...legacyBeast } = save.party[0]!;
+  const { morphology: _m, knownSkills: _lib, nicknameCustomized: _name, ...legacyBeast } = save.party[0]!;
   legacyBeast.level = 9;
   legacyBeast.exp = 142;
   legacyBeast.hp = 23;
@@ -86,15 +86,18 @@ test("historical v1, v2, and v3 saves without morphology migrate cleanly while p
   }
 });
 
-test("v4 saves round-trip morphology, records, habitats, and milestones, and reject corrupt morphology", () => {
+test("v4 migration preserves recorded skills, morphology, records, habitats and milestones", () => {
   const save = validSave();
   save.party[0]!.morphology = { size: 1.18, mass: 1.46 };
   save.habitats = { emberkit: ["Briar Road"] };
   save.records = { emberkit: { boundCount: 1, smallestCm: 57, largestCm: 57 } };
   save.milestones = { bound_5: false };
 
-  const restored = parseSave(JSON.stringify(save));
+  const { knownSkills: _lib, nicknameCustomized: _name, ...beast } = save.party[0]!;
+  const restored = parseSave(JSON.stringify({ ...save, version: 4, party: [{ ...beast, pendingSkills: ["flare"] }] }));
   assert.ok(restored);
+  assert.deepEqual(restored.party[0]!.knownSkills, [...beast.skills, "flare"]);
+  assert.equal(restored.party[0]!.nicknameCustomized, undefined);
   assert.deepEqual(restored.party[0]!.morphology, { size: 1.18, mass: 1.46 });
   assert.deepEqual(restored.habitats?.emberkit, ["Briar Road"]);
   assert.equal(restored.records?.emberkit?.boundCount, 1);

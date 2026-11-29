@@ -251,7 +251,7 @@ try {
     assert.equal(await page.getByRole("dialog", { name: "Lantern" }).getByRole("button", { name: "Close", exact: true }).count(), 1,
       "the root menu has one visible exit");
     await page.getByRole("button", { name: "Party", exact: true }).click();
-    const meters = await page.locator(".beast-card .meter-kicker, .beast-card .meter-abbr").evaluateAll((nodes) => {
+    const meters = await page.locator(".rq-party-row .rq-party-resources span").evaluateAll((nodes) => {
       const rgb = (color) => color.match(/[\d.]+/g).slice(0, 3).map(Number);
       const luminance = (color) => rgb(color).map((v) => {
         const c = v / 255;
@@ -259,14 +259,14 @@ try {
       }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
       return nodes.map((node) => {
         const fg = luminance(getComputedStyle(node).color);
-        const bg = luminance(getComputedStyle(node.closest(".beast-card")).backgroundColor);
+        const bg = luminance(getComputedStyle(node.closest(".rq-party-row")).backgroundColor);
         return { text: node.textContent, ratio: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05),
           fontSize: parseFloat(getComputedStyle(node).fontSize) };
       });
     });
-    assert.equal(meters.length, 6, "three meters expose labels and numerical abbreviations");
+    assert.equal(meters.length, oldRun.party.length * 4, "compact party rows expose HP, MP, EXP and skill labels");
     for (const meter of meters) assert.ok(meter.ratio >= 4.5, `${meter.text} contrast ${meter.ratio}`);
-    assert.ok(meters.filter((meter) => meter.text !== "HP" && meter.text !== "MP" && meter.text !== "Lore")
+    assert.ok(meters
       .every((meter) => meter.fontSize >= 12), "meter descriptions are at least 12 CSS pixels");
     await page.locator(".overlay-panel-close").click();
     await page.getByRole("dialog", { name: "Lantern" }).waitFor();

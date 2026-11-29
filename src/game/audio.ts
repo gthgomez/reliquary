@@ -7,6 +7,12 @@ let sfx: GainNode | null = null;
 let musicTimer: number | null = null;
 let muted = false;
 const musicOn = true;
+// Presentation must never draw from the stream that rolls battles and encounters.
+let variation = 0x534f554e;
+function audioRandom(): number {
+  variation = (Math.imul(variation, 1664525) + 1013904223) >>> 0;
+  return variation / 0x100000000;
+}
 
 export function unlockAudio(): void {
   if (!ctx) {
@@ -48,19 +54,20 @@ export function toggleMute(): boolean {
   return muted;
 }
 
-function beep(freq: number, dur: number, type: OscillatorType, gain = 0.2, detune = 0): void {
-  if (!ctx || !sfx) return;
+function beep(freq: number, dur: number, type: OscillatorType, gain = 0.2, detune = 0, delay = 0): void {
+  if (!ctx || !sfx || muted || ctx.state !== "running") return;
+  const start = ctx.currentTime + delay;
   const o = ctx.createOscillator();
   const g = ctx.createGain();
   o.type = type;
-  o.frequency.value = freq * (1 + (Math.random() * 2 - 1) * 0.02);
+  o.frequency.value = freq * (1 + (audioRandom() * 2 - 1) * 0.02);
   o.detune.value = detune;
-  g.gain.setValueAtTime(gain, ctx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+  g.gain.setValueAtTime(gain, start);
+  g.gain.exponentialRampToValueAtTime(0.001, start + dur);
   o.connect(g);
   g.connect(sfx);
-  o.start();
-  o.stop(ctx.currentTime + dur + 0.02);
+  o.start(start);
+  o.stop(start + dur + 0.02);
 }
 
 export const sfxPlay = {
@@ -80,12 +87,23 @@ export const sfxPlay = {
   },
   fail: () => beep(110, 0.2, "sawtooth", 0.12),
   faint: () => beep(90, 0.3, "triangle", 0.14),
-  step: () => beep(90 + Math.random() * 20, 0.03, "square", 0.04),
+  step: () => beep(90 + audioRandom() * 20, 0.03, "square", 0.04),
   encounter: () => {
     beep(330, 0.08, "square", 0.14);
     beep(220, 0.12, "square", 0.12);
   },
   save: () => beep(523, 0.2, "sine", 0.12),
+  awaken: () => {
+    beep(196, 0.65, "sine", 0.16);
+    beep(294, 0.6, "triangle", 0.09, 0, 0.16);
+    beep(392, 0.48, "triangle", 0.07, 0, 0.37);
+  },
+  evolve: () => {
+    for (const [index, note] of [392, 494, 587, 784].entries()) {
+      beep(note, 0.52, "triangle", 0.13, 0, index * 0.12);
+    }
+    beep(523, 0.9, "sine", 0.1, 0, 0.36);
+  },
   level: () => {
     beep(392, 0.08, "square", 0.1);
     beep(523, 0.1, "square", 0.1);
@@ -103,7 +121,7 @@ export function startMusic(): void {
       return;
     }
     const now = ctx.currentTime;
-    const note = SCALE[Math.floor(Math.random() * SCALE.length)]!;
+    const note = SCALE[Math.floor(audioRandom() * SCALE.length)]!;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
     o.type = "triangle";
@@ -115,7 +133,7 @@ export function startMusic(): void {
     g.connect(music);
     o.start(now);
     o.stop(now + 1.5);
-    if (Math.random() < 0.5) {
+    if (audioRandom() < 0.5) {
       const o2 = ctx.createOscillator();
       const g2 = ctx.createGain();
       o2.type = "sine";
@@ -128,7 +146,7 @@ export function startMusic(): void {
       o2.start(now + 0.15);
       o2.stop(now + 1);
     }
-    musicTimer = window.setTimeout(tick, 700 + Math.random() * 500);
+    musicTimer = window.setTimeout(tick, 700 + audioRandom() * 500);
   };
   tick();
 }

@@ -17,10 +17,10 @@ test("lead selection preserves creature identity and party order", () => {
 test("names are trimmed, bounded and keep the creature's identity and stats", () => {
   const original = makeBeast("emberkit", 5);
   const renamed = renameCreature(original, "  Cinder  ")!;
-  assert.deepEqual(renamed, { ...original, nickname: "Cinder" });
+  assert.deepEqual(renamed, { ...original, nickname: "Cinder", nicknameCustomized: true });
   assert.equal(renameCreature(original, "  "), null);
   assert.equal(renameCreature(original, "x".repeat(41)), null);
-  assert.equal(renameCreature(original, original.nickname), null);
+  assert.equal(renameCreature(original, original.nickname)?.nicknameCustomized, true);
 });
 
 test("storage transfers preserve identities and a capable party", () => {

@@ -28,6 +28,8 @@
     "test:ppc": "node scripts/build-ages-preview.mjs && node tests/browser/ages-ppc.mjs && node tests/browser/ages-ppc-creatures.mjs",
     "build:web": "node scripts/build-web.mjs && node scripts/assert-production-web-shell.mjs",
     "verify:web:runtime": "node scripts/assert-production-runtime.mjs",
+    "verify:creature-art": "python scripts/generate-reliquary-creature-art.py --check",
+    "verify:creature-art:node": "node scripts/verify-creature-art.mjs",
     "build:ages-preview": "node scripts/build-ages-preview.mjs",
     "build:web:test": "node scripts/build-web-test.mjs",
     "test:platform": "node scripts/run-tests.mjs --all",
