@@ -86,33 +86,17 @@ try {
     const durable = await page.evaluate(() => localStorage.getItem("reliquary.save.v3"));
     assert.ok(durable);
 
-    // Keep the evicted entry unavailable until retry is offered. The first
-    // game's background preparation can otherwise repair it before Settings opens.
-    caveAvailable = false;
-    const requestsAtEviction = offlineRequests;
-    assert.equal(await corrupt(page, offlineOnly, true), true);
-    const evictedSettings = await openOfflineSettings(page);
-    const retry = evictedSettings.getByRole("button", { name: "Retry offline download", exact: true });
-    await retry.waitFor({ timeout: 7_000 }).catch(async (error) => {
-      const state = await evictedSettings.getByRole("status").textContent({ timeout: 1_000 }).catch(() => null);
-      const cached = await page.evaluate(async (path) => {
-        const name = (await caches.keys()).find((key) => key.startsWith("workbox-precache"));
-        if (!name) return false;
-        const cache = await caches.open(name);
-        return (await cache.keys()).some((entry) => new URL(entry.url).pathname === path);
-      }, offlineOnly);
-      error.message += `\nEvicted asset state: ${JSON.stringify({ state, cached, requests: offlineRequests - requestsAtEviction })}`;
-      throw error;
-    });
-    assert.equal(await available(page).count(), 0);
-    caveAvailable = true;
-    await retry.click();
-    await awaitOfflineAvailability(page);
-    await evictedSettings.getByRole("button", { name: "Back", exact: true }).click();
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-
     await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
     await page.reload({ waitUntil: "domcontentloaded" });
+    // Chromium can reset the new document's network indicator during a
+    // service-worker navigation. Reapply the offline signal to the new page.
+    const resumedConnection = await context.newCDPSession(page);
+    const setResumedOffline = (offline) => resumedConnection.send("Network.overrideNetworkState", {
+      offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
+    });
+    await setResumedOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.locator("[data-world-map=home]").waitFor();
     await openOfflineSettings(page);
@@ -159,6 +143,9 @@ try {
       });
     assert.equal(await available(page).count(), 0);
     await context.setOffline(false);
+    await setResumedOffline(false);
+    await page.waitForFunction(() => navigator.onLine);
+    await resumedConnection.detach();
     await awaitOfflineAvailability(page);
     assert.deepEqual(savedProgress(await page.evaluate(() => localStorage.getItem("reliquary.save.v3"))), savedProgress(durable));
 
@@ -173,8 +160,43 @@ try {
     assert.equal(await available(page).count(), 0, "a controller alone does not establish verified offline availability");
     manifestAvailable = true;
     await context.setOffline(false);
+    await page.waitForFunction(() => navigator.onLine);
     await awaitOfflineAvailability(page);
     await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+
+    // The resumed, controlled world has completed reconnect recovery. Test
+    // a manual retry here, after the cold Start's delayed preparation is gone.
+    caveAvailable = false;
+    const requestsAtEviction = offlineRequests;
+    assert.equal(await corrupt(page, offlineOnly, true), true);
+    const evictedSettings = await openOfflineSettings(page);
+    const retry = evictedSettings.getByRole("button", { name: "Retry offline download", exact: true });
+    await retry.waitFor({ timeout: 7_000 }).catch(async (error) => {
+      const state = await evictedSettings.getByRole("status").textContent({ timeout: 1_000 }).catch(() => null);
+      const cached = await page.evaluate(async (path) => {
+        const name = (await caches.keys()).find((key) => key.startsWith("workbox-precache"));
+        if (!name) return false;
+        const cache = await caches.open(name);
+        return (await cache.keys()).some((entry) => new URL(entry.url).pathname === path);
+      }, offlineOnly);
+      error.message += `\nEvicted asset state: ${JSON.stringify({ state, cached, requests: offlineRequests - requestsAtEviction })}`;
+      throw error;
+    });
+    assert.equal(await available(page).count(), 0);
+    let releaseManualRepair;
+    caveDownload = new Promise((resolve) => { releaseManualRepair = resolve; });
+    caveAvailable = true;
+    try {
+      await retry.click();
+      await evictedSettings.getByText("Downloading Chapter One for offline play…", { exact: true }).waitFor();
+    } finally {
+      releaseManualRepair();
+      caveDownload = gate;
+    }
+    await awaitOfflineAvailability(page);
+    assert.ok(offlineRequests > requestsAtEviction, "manual retry fetched the evicted asset");
+    await evictedSettings.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: "Close", exact: true }).click();
 
     // Chromium's quota override affects Cache Storage inside the real worker.
