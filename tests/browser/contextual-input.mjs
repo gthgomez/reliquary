@@ -62,6 +62,47 @@ test("movement pressed in Lantern expires with its owner even while the key repe
   });
 });
 
+test("closing a shortcut-opened Lantern cannot steal a subsequent Tab before Enter", async () => {
+  await play({ mapId: "home", x: 5, y: 5, dir: 0 }, async (page) => {
+    await page.keyboard.press("KeyM");
+    const lantern = page.getByRole("dialog", { name: "Lantern", exact: true });
+    await lantern.waitFor();
+    await page.waitForFunction(() => document.activeElement?.closest(".overlay-panel") != null);
+    // Hold frame callbacks while keyboard events move focus. This represents
+    // native Tab reaching the world before a slow rendering frame fires.
+    await page.evaluate(() => {
+      const request = window.requestAnimationFrame;
+      const cancel = window.cancelAnimationFrame;
+      const pending = new Map();
+      let id = -1;
+      window.requestAnimationFrame = (callback) => { pending.set(id, callback); return id--; };
+      window.cancelAnimationFrame = (handle) => {
+        if (handle < 0) pending.delete(handle);
+        else cancel.call(window, handle);
+      };
+      window.resumeFixtureFrames = () => {
+        window.requestAnimationFrame = request;
+        window.cancelAnimationFrame = cancel;
+        delete window.resumeFixtureFrames;
+        for (const callback of pending.values()) callback(performance.now());
+      };
+    });
+    const menuFocused = () => menu(page).evaluate((button) => document.activeElement === button);
+    try {
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.querySelector(".overlay-panel") == null, null, { polling: 20 });
+      for (let i = 0; i < 6 && !await menuFocused(); i += 1) await page.keyboard.press("Tab");
+      assert.equal(await menuFocused(), true, "native Tab reached Menu");
+      await page.evaluate(() => window.resumeFixtureFrames());
+      assert.equal(await menuFocused(), true, "the earlier close must never move focus off an active control");
+      await page.keyboard.press("Enter");
+      await lantern.waitFor();
+    } finally {
+      await page.evaluate(() => window.resumeFixtureFrames?.());
+    }
+  });
+});
+
 test("keyboard interaction shares the contextual action gate while crossing a tile", async () => {
   // The Inn sign's decorated tile is walkable and still has an action.
   const original = { mapId: "elderhall", x: 19, y: 3, dir: 0 };
