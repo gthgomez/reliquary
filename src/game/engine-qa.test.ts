@@ -114,7 +114,8 @@ test("keyboard repeat cannot toggle the menu repeatedly", async () => {
 test("releasing the last turn key enables a contextual action before the next frame", async () => {
   await withGame((game, frame, events) => {
     game.mode = "world";
-    window.__controlsTest!.warp("grove", 4, 7);
+    assert.ok(window.__controlsTest?.warp, "the browser-test fixture exposes world travel");
+    window.__controlsTest.warp("grove", 4, 7);
     const sendKey = (name: string, code: string) => {
       events.get(name)!({ code, target: null, repeat: false, preventDefault() {} } as unknown as Event);
     };
