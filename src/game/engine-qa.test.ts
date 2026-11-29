@@ -111,6 +111,24 @@ test("keyboard repeat cannot toggle the menu repeatedly", async () => {
   });
 });
 
+test("releasing the last turn key enables a contextual action before the next frame", async () => {
+  await withGame((game, frame, events) => {
+    game.mode = "world";
+    window.__controlsTest!.warp("grove", 4, 7);
+    const sendKey = (name: string, code: string) => {
+      events.get(name)!({ code, target: null, repeat: false, preventDefault() {} } as unknown as Event);
+    };
+    sendKey("keydown", "ArrowUp");
+    frame(100);
+    assert.equal(game.mapId, "grove");
+    assert.equal(game.getSnapshot().interaction, null, "arrival gate still owns input while a direction is held");
+    sendKey("keyup", "ArrowUp");
+    assert.equal(game.getSnapshot().interaction?.label, "Inspect Emberkit");
+    sendKey("keydown", "KeyZ");
+    assert.equal(game.getSnapshot().dialog?.speciesId, "emberkit");
+  });
+});
+
 test("the Storage menu entry opens storage", async () => {
   await withGame((game) => {
     game.mode = "world";
@@ -183,7 +201,29 @@ test("failed persistence never advertises an available save", async () => {
     assert.equal(game.hasSave, false);
     game.persist();
     assert.equal(game.hasSave, false);
-    assert.match(game.getSnapshot().toast ?? "", /save.*fail|could not.*save|couldn't.*save/i);
+    assert.equal(game.getSnapshot().saveIssue, "storage");
+  });
+});
+
+test("a failed save remains actionable after a toast expires and clears only after a successful retry", async () => {
+  await withGame((game, frame) => {
+    game.mode = "world";
+    game.toastMsg("The grass stills.");
+    assert.equal(game.persist(), false);
+    assert.equal(game.getSnapshot().saveIssue, "storage");
+    for (let ts = 100; ts <= 2600; ts += 100) frame(ts);
+    assert.equal(game.getSnapshot().toast, null);
+    assert.equal(game.getSnapshot().saveIssue, "storage");
+
+    const stored = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    });
+    assert.equal(game.retrySaveWrite(), true);
+    assert.equal(game.getSnapshot().saveIssue, null);
+    assert.ok(loadSave());
   });
 });
 

@@ -1106,6 +1106,45 @@
       overflow-y: auto;
       touch-action: pan-y;
     }
+    /* With enlarged text in a short touch dock, the preview and its
+       disclosure need separate space even when the description wraps. */
+    .battle-hud.is-touch .battle-details-panel:has(> .battle-detail-expansion > summary:not([hidden])) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-content: start;
+      column-gap: 6px;
+    }
+    .battle-hud.is-touch .battle-details-panel:has(> .battle-detail-expansion:not([open]) > summary:not([hidden])) > .battle-details {
+      display: contents;
+    }
+    .battle-hud.is-touch .battle-details-panel > .battle-details > .battle-details-head {
+      grid-area: 1 / 1;
+      align-self: center;
+    }
+    .battle-hud.is-touch .battle-details-panel > .battle-details > :not(.battle-details-head) {
+      grid-column: 1 / -1;
+      overflow-wrap: anywhere;
+    }
+    .battle-hud.is-touch .battle-detail-expansion:has(> summary:not([hidden])) {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .battle-hud.is-touch .battle-detail-expansion[open] {
+      grid-column: 1 / -1;
+    }
+    .battle-hud.is-touch .battle-detail-expansion > summary:not([hidden]) {
+      display: grid;
+      place-items: center;
+      min-width: 44px;
+      min-height: 44px;
+      padding-inline: 6px;
+      border-inline-start: 1px solid var(--bq-border);
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .battle-hud.is-touch .battle-detail-expansion > summary::-webkit-details-marker {
+      display: none;
+    }
     .battle-hud .cmd-party button.cmd-party-row {
       min-height: 44px;
       padding: 0 8px;

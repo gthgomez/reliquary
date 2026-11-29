@@ -1,24 +1,33 @@
 import assert from "node:assert/strict";
 import { SAVE_VERSION } from "../../src/game/save.ts";
 import { makeBeast } from "../../src/game/content.ts";
-import { startStaticServer, withBrowser } from "./helpers.mjs";
+import { openOfflineSettings, startStaticServer, withBrowser } from "./helpers.mjs";
 
 const bed = "/game/props/bed.png";
 const offlineOnly = "/game/bg/bg_cave.webp";
 const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "allow" };
 const available = (page) => page.locator(".offline-menu-status").filter({ hasText: "Available offline" });
+async function awaitOfflineAvailability(page) {
+  await available(page).waitFor().catch(async (error) => {
+    const state = await page.locator(".offline-menu-status").getByRole("status").textContent({ timeout: 1_000 }).catch(() => null);
+    const worker = await page.evaluate(() => ({ online: navigator.onLine, controller: navigator.serviceWorker.controller?.state }));
+    error.message += `\nOffline Settings state: ${JSON.stringify({ state, ...worker })}`;
+    throw error;
+  });
+}
 const offlineBattleSave = {
   version: SAVE_VERSION, worldRevision: 5, playerName: "Rowan", mapId: "briar_road", x: 8, y: 21, dir: 1,
   gold: 140, playTime: 40, party: [makeBeast("emberkit", 5, { random: () => .5 })], box: [],
   inventory: {}, flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
 };
 
+function savedProgress(text) {
+  const { playTime: _elapsed, ...progress } = JSON.parse(text);
+  return progress;
+}
 
 async function finishIntro(page) {
   for (let i = 0; i < 3; i++) await page.locator(".dialog-next").click();
-}
-async function openMenu(page) {
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
 }
 async function corrupt(page, path, remove = false) {
   return page.evaluate(async ([path, remove]) => {
@@ -34,6 +43,7 @@ async function corrupt(page, path, remove = false) {
 
 let unblock;
 const gate = new Promise((resolve) => { unblock = resolve; });
+let caveDownload = gate;
 let manifestAvailable = true;
 let offlineRequests = 0;
 let bedRequests = 0;
@@ -43,7 +53,7 @@ const { server, baseUrl } = await startStaticServer(0, {
     if (path === bed) bedRequests++;
     if (path === offlineOnly) {
       offlineRequests++;
-      return gate;
+      return caveDownload;
     }
   },
 });
@@ -63,32 +73,93 @@ try {
     assert.equal(await page.evaluate(() => navigator.serviceWorker.controller), null, "an incomplete pack cannot become active");
     unblock();
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
-    await openMenu(page);
-    await available(page).waitFor();
+    const settings = await openOfflineSettings(page);
+    await awaitOfflineAvailability(page);
     assert.equal(bedRequests, 1, "offline preparation reuses already verified cottage artwork");
+    await settings.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const durable = await page.evaluate(() => localStorage.getItem("reliquary.save.v3"));
     assert.ok(durable);
+
+    // A pack can lose entries without a navigation or a controller change.
+    // Settings must verify the current cache before reporting availability.
+    assert.equal(await corrupt(page, offlineOnly, true), true);
+    const evictedSettings = await openOfflineSettings(page);
+    const retry = evictedSettings.getByRole("button", { name: "Retry offline download", exact: true });
+    await retry.waitFor({ timeout: 7_000 });
+    assert.equal(await available(page).count(), 0);
+    await retry.click();
+    await awaitOfflineAvailability(page);
+    await evictedSettings.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
 
     await context.setOffline(true);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.locator("[data-world-map=home]").waitFor();
-    await openMenu(page);
-    await available(page).waitFor();
+    await openOfflineSettings(page);
+    await awaitOfflineAvailability(page);
 
+    // Evict the full pack under the active worker. Trigger a foreground check
+    // without unloading the running quest or touching local save storage.
+    const evicted = await page.evaluate(async () => {
+      const name = (await caches.keys()).find((key) => key.startsWith("workbox-precache"));
+      return name && caches.delete(name);
+    });
+    assert.equal(evicted, true);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.locator(".offline-menu-status").getByText("Reconnect to prepare offline play.", { exact: true })
+      .waitFor({ timeout: 7_000 });
+    assert.equal(await available(page).count(), 0);
+    await context.setOffline(false);
+    await awaitOfflineAvailability(page);
+    assert.deepEqual(savedProgress(await page.evaluate(() => localStorage.getItem("reliquary.save.v3"))), savedProgress(durable));
+
+    await context.setOffline(true);
     manifestAvailable = false;
     assert.equal(await corrupt(page, "/manifest.webmanifest", true), true);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.locator(".title-offline-progress").getByText(/Offline preparation is temporarily unavailable|Offline play not verified/).waitFor();
+    await page.locator(".title-offline-progress").getByText(/Reconnect to prepare offline play|Offline play could not be verified/).waitFor();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.locator("[data-world-map=home]").waitFor();
-    await openMenu(page);
+    await openOfflineSettings(page);
     assert.equal(await available(page).count(), 0, "a controller alone does not establish verified offline availability");
     manifestAvailable = true;
     await context.setOffline(false);
-    await available(page).waitFor();
+    await awaitOfflineAvailability(page);
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: "Close", exact: true }).click();
+
+    // Chromium's quota override affects Cache Storage inside the real worker.
+    // A network repair can still deliver valid artwork to the active player.
+    assert.equal(await corrupt(page, offlineOnly, true), true);
+    const cdp = await context.newCDPSession(page);
+    const origin = new URL(baseUrl).origin;
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: 1 });
+    const quotaSettings = await openOfflineSettings(page);
+    let releaseQuotaRepair;
+    try {
+      const received = await page.evaluate(async (path) => {
+        const response = await fetch(`${path}?reliquary-art-retry=1`);
+        return { status: response.status, type: response.headers.get("content-type") };
+      }, offlineOnly);
+      assert.deepEqual(received, { status: 200, type: "image/webp" }, "valid network artwork survives a denied cache write");
+      const retry = quotaSettings.getByRole("button", { name: "Retry offline download", exact: true });
+      await retry.waitFor();
+      caveDownload = new Promise((resolve) => { releaseQuotaRepair = resolve; });
+      await retry.click();
+      await quotaSettings.getByText("Downloading Chapter One for offline play…", { exact: true }).waitFor();
+      releaseQuotaRepair();
+      await retry.waitFor();
+      assert.equal(await available(page).count(), 0, "a quota error never reports that the pack is ready");
+    } finally {
+      releaseQuotaRepair?.();
+      caveDownload = gate;
+      await cdp.send("Storage.overrideQuotaForOrigin", { origin });
+      await cdp.detach();
+    }
+    await quotaSettings.getByRole("button", { name: "Retry offline download", exact: true }).click();
+    await awaitOfflineAvailability(page);
 
     // Store corrupt bytes under the exact revision key, then verify online recovery
     // revalidates the resource without touching the persisted save.
@@ -96,13 +167,9 @@ try {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.locator("[data-world-map=home]").waitFor();
-    const savedProgress = (text) => {
-      const { playTime: _elapsed, ...progress } = JSON.parse(text);
-      return progress;
-    };
     assert.deepEqual(savedProgress(await page.evaluate(() => localStorage.getItem("reliquary.save.v3"))), savedProgress(durable));
-    await openMenu(page);
-    await available(page).waitFor();
+    await openOfflineSettings(page);
+    await awaitOfflineAvailability(page);
 
     // Complete a real encounter under the installed worker, with a fixture
     // one step outside Briar Road's encounter terrain. Normal controls enter
@@ -155,8 +222,8 @@ try {
     await finishIntro(page);
     failInstall = false;
     await context.setOffline(false);
-    await openMenu(page);
-    await available(page).waitFor();
+    await openOfflineSettings(page);
+    await awaitOfflineAvailability(page);
   }, { context: mobile });
 } finally {
   interrupted.server.close();

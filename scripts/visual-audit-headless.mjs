@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startStaticServer, waitForGameBoot } from "../tests/browser/helpers.mjs";
+import { startStaticServer, selectClassicHud, waitForGameBoot } from "../tests/browser/helpers.mjs";
 import { finishStarterPact } from "./finish-starter-pact.mjs";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
@@ -31,6 +31,7 @@ async function runAudit() {
         serviceWorkers: "block",
       });
       const page = await context.newPage();
+      await selectClassicHud(page);
       const consoleErrors = [];
       page.on("console", (msg) => {
         if (msg.type() === "error") consoleErrors.push(msg.text());

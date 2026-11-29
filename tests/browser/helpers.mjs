@@ -95,6 +95,28 @@ export async function waitForGameBoot(page) {
   await page.waitForSelector(".title-word, .hud-menu, .load-bar", { timeout: 30_000 });
 }
 
+export function worldMap(page, id) {
+  return page.locator(id ? `[data-world-map="${id}"]` : "[data-world-map]");
+}
+
+/** Explicitly select the old status HUD for tests that measure its surfaces. */
+export function selectClassicHud(page) {
+  return page.addInitScript(() => {
+    localStorage.setItem("reliquary-exploration-hud", JSON.stringify({ mode: "classic", trackObjective: true }));
+  });
+}
+
+export async function openLantern(page) {
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  return page.getByRole("dialog", { name: "Lantern", exact: true });
+}
+
+export async function openOfflineSettings(page) {
+  const lantern = await openLantern(page);
+  await lantern.getByRole("button", { name: "Settings", exact: true }).click();
+  return page.getByRole("dialog", { name: "Journey settings", exact: true });
+}
+
 /** Measure the whole target against the viewport and every clipping ancestor. */
 export function measureTargetVisibility(locator) {
   return locator.evaluate((node) => {

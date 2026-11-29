@@ -1,4 +1,4 @@
-/** Pointer ids are numeric; accessible clicks use unique string ids. */
+/** Pointer ids are numeric; discrete steps use unique string ids. */
 export type HoldId = number | string;
 
 /** Track active pointers independently, so one released finger cannot cancel another. */
@@ -34,7 +34,7 @@ type StepScheduler = {
 };
 
 /**
- * Translate a keyboard/assistive button activation into one movement request.
+ * Translate a discrete activation into one movement request.
  * Wait for an existing step to settle, then release as soon as the requested
  * step starts. A blocked direction, mode change, map transition, or timeout
  * releases the hold too. The engine, not this helper, decides movement.

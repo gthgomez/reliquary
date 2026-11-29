@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startStaticServer, withBrowser, waitForGameBoot } from "../tests/browser/helpers.mjs";
+import { openLantern, startStaticServer, withBrowser, waitForGameBoot } from "../tests/browser/helpers.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = process.env.OUT_DIR ?? join(root, ".local/ui-evidence");
@@ -36,10 +36,8 @@ try {
       await dismissIntro(page);
       await page.waitForSelector(".hud-menu", { timeout: 15_000 });
       if (name.includes("world")) {
-        if (await page.locator(".hud-objective-btn").count()) {
-          await page.locator(".hud-objective-btn").first().click();
-          await page.waitForTimeout(200);
-        }
+        const lantern = await openLantern(page);
+        await lantern.getByRole("region", { name: "Current objective", exact: true }).waitFor();
         await page.screenshot({ path: join(outDir, `${name}-objective-open.png`), fullPage: false });
         return;
       }

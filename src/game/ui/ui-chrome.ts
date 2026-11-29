@@ -31,25 +31,26 @@ export type TouchChromeState = {
 };
 
 /** Optional classic layout: always show the full exploration pad (localStorage toggle). */
+export const CLASSIC_TOUCH_KEY = "reliquary-classic-touch";
+
 export function isClassicTouchEnabled(): boolean {
   if (typeof localStorage === "undefined") return false;
   try {
-    return localStorage.getItem("reliquary-classic-touch") === "1";
+    return localStorage.getItem(CLASSIC_TOUCH_KEY) === "1";
   } catch {
     return false;
   }
 }
 
-/** N/W/E/S + A/B pad for overworld walking only (unless classic mode). */
+/** The full pad belongs to exploration and, in Classic controller mode, dialogue. */
 export function shouldShowExplorationTouch(
   state: TouchChromeState,
   classicTouch = isClassicTouchEnabled(),
 ): boolean {
   if (state.mode === "boot" || state.mode === "title" || state.mode === "victory") return false;
+  if (isUiModalOpen(state) || state.mode === "battle") return false;
   if (classicTouch) return true;
-  if (isUiModalOpen(state)) return false;
   if (state.dialog) return false;
-  if (state.mode === "battle") return false;
   return state.mode === "world";
 }
 

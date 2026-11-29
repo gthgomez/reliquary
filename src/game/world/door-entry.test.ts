@@ -168,12 +168,15 @@ test("starting forward movement clears a stationary interaction hint immediately
       window.__controlsTest?.warp?.("elderhall", 2, 7);
       frame(16);
       assert.equal(isOccupied(MAPS.elderhall, {}, 2, 8), false, "the test sign tile is walkable");
-      assert.match(game.getSnapshot().interactionHint ?? "", /Read sign.*Z or Enter; tap A/,
+      assert.equal(game.getSnapshot().interaction?.label, "Read sign",
         "settling beside the sign publishes its genuine contextual hint");
+      const signAction = game.getSnapshot().interaction!;
       game.setKeys(["KeyS"]);
       frame(32);
       assert.equal(game.moving, true);
-      assert.equal(game.getSnapshot().interactionHint, null);
+      assert.equal(game.getSnapshot().interaction, null);
+      game.activateWorldInteraction(signAction.key);
+      assert.equal(game.getSnapshot().dialog, null, "a queued tap after movement cannot open the old sign");
     } finally {
       sign.solid = wasSolid;
     }
@@ -195,7 +198,7 @@ test("legacy starter saves hide absent creatures while new pacts allow observati
     assert.deepEqual({ x: game.tx, y: game.ty }, { x: 4, y: 7 }, "the northbound step settles south of the starter");
     assert.equal(game.moving, false, "the player is settled after releasing movement");
     assert.equal(game.dir, 3, "the player is still facing the completed starter object");
-    assert.equal(game.getSnapshot().interactionHint, null, "completed starter objects are not advertised");
+    assert.equal(game.getSnapshot().interaction, null, "completed starter objects are not advertised");
     game.confirm();
     assert.equal(game.getSnapshot().dialog, null, "an invisible starter cannot open a dialogue");
 
@@ -204,7 +207,7 @@ test("legacy starter saves hide absent creatures while new pacts allow observati
     game.setKeys(["KeyW"]);
     frame(256);
     game.setKeys([]);
-    assert.match(game.getSnapshot().interactionHint ?? "", /^Observe Emberkit/);
+    assert.equal(game.getSnapshot().interaction?.label, "Observe Emberkit");
     game.confirm();
     assert.match(game.getSnapshot().dialog?.text ?? "", /pact is already spoken/i,
       "the still-present companion has an observation response");

@@ -161,10 +161,8 @@ async function checkEnlargedSkillMenu(page, viewport) {
   await page.keyboard.press("Escape");
   assert.equal(await controls.getAttribute("data-battle-phase"), "command");
   await page.locator(".battle-toast").waitFor({ state: "detached" });
-  const status = page.locator(".app-status");
-  assert.equal(await status.getAttribute("role"), "status", "offline status remains a live region");
-  assert.equal(await status.evaluate((element) => getComputedStyle(element).clipPath), "inset(50%)",
-    "offline status stays clear of the cards after the toast expires");
+  assert.equal(await page.locator(".app-status").count(), 0,
+    "ordinary offline information stays inside Settings and never overlays battle cards");
   await page.screenshot({ path: join(artifactDir, `battle-wide-${viewport}-status-after-toast.png`) });
 }
 

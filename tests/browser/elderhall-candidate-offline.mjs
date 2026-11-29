@@ -7,7 +7,7 @@ import { MAPS, elderhallBase } from "../../src/game/maps/registry.ts";
 import { makeElderhallCandidate } from "../../src/game/maps/elderhall-candidate.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
 import { CANDIDATE_URLS } from "./elderhall-candidate.mjs";
-import { imageMatchesResource, launchQaChrome, startStaticServer, waitForGameBoot } from "./helpers.mjs";
+import { imageMatchesResource, launchQaChrome, startStaticServer, waitForGameBoot, worldMap } from "./helpers.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const output = process.env.RELIQUARY_OFFLINE_EVIDENCE ?? join(root, "qa-evidence", "elderhall-candidate-offline");
@@ -88,7 +88,7 @@ try {
 
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await finishDialogue();
-  await page.getByText("Rowan's Cottage", { exact: true }).waitFor({ timeout: 15_000 });
+  await worldMap(page, "home").waitFor({ timeout: 15_000 });
   const onlineSave = await saveFromMenu();
   assert.equal(onlineSave.mapId, "home");
   report.checkpoints.push({ onlineSave });
@@ -106,11 +106,11 @@ try {
   assert.ok(report.offlineAssets.every((item) => item.status === 200 && item.width > 0 && item.height > 0),
     "every candidate image decodes while offline");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByText("Rowan's Cottage", { exact: true }).waitFor({ timeout: 15_000 });
+  await worldMap(page, "home").waitFor({ timeout: 15_000 });
   assert.deepEqual(await saveFromMenu(), onlineSave, "offline reload resumes the online checkpoint");
   await page.keyboard.down("ArrowDown");
   try {
-    await page.getByText("Elderhall", { exact: true }).waitFor({ timeout: 15_000 });
+    await worldMap(page, "elderhall").waitFor({ timeout: 15_000 });
   } finally {
     await page.keyboard.up("ArrowDown");
   }
@@ -134,16 +134,16 @@ try {
   await finishDialogue();
 
   const grove = await walk(elderhall, atMaren, { x: 0, y: 10 });
-  await page.getByText("Binding Grove", { exact: true }).waitFor({ timeout: 15_000 });
+  await worldMap(page, "grove").waitFor({ timeout: 15_000 });
   assert.equal(grove.mapId, "grove");
   assert.equal(grove.gold, onlineSave.gold);
   report.checkpoints.push({ offlineGrove: grove });
   await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByText("Binding Grove", { exact: true }).waitFor({ timeout: 15_000 });
+  await worldMap(page, "grove").waitFor({ timeout: 15_000 });
   assert.deepEqual(await saveFromMenu(), grove, "a new save made offline reopens at the same Grove tile");
   const returned = await walk(MAPS.grove, grove, { x: 15, y: 7 });
-  await page.getByText("Elderhall", { exact: true }).waitFor({ timeout: 15_000 });
+  await worldMap(page, "elderhall").waitFor({ timeout: 15_000 });
   assert.equal(returned.mapId, "elderhall");
   report.checkpoints.push({ offlineReturn: returned });
   await page.screenshot({ path: join(output, "offline-return.png") });

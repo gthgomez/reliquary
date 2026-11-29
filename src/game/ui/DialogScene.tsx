@@ -51,6 +51,9 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
     };
   }, []);
   useEffect(() => {
+    if (document.activeElement === document.body) primary.current?.focus({ preventScroll: true });
+  }, [dialog.revision]);
+  useEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [dialog.text]);
   const back = () => {
@@ -95,7 +98,7 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
         </div>
         <div className="dialog-actions">
           {secondaryLabel ? (
-            <button type="button" className="dialog-back" ref={secondary} onClick={back}>
+            <button key={`back-${dialog.revision}`} type="button" className="dialog-back" ref={secondary} onClick={back}>
               {secondaryLabel}
             </button>
           ) : null}
@@ -104,7 +107,7 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
               {dialog.page} / {dialog.pageCount}
             </span>
           ) : null}
-          <button type="button" className="dialog-next" aria-describedby={textId} ref={primary} onClick={onAdvance}>
+          <button key={`next-${dialog.revision}`} type="button" className="dialog-next" aria-describedby={textId} ref={primary} onClick={onAdvance}>
             {dialog.primaryLabel}
           </button>
         </div>

@@ -59,16 +59,18 @@ self.addEventListener("fetch", (event) => {
     !url.searchParams.has("reliquary-art-retry")) return;
   event.stopImmediatePropagation();
   event.respondWith((async () => {
-    const cache = await caches.open(precache);
+    const cache = await caches.open(precache).catch(() => null);
     // A cache hit is safe offline only if its bytes still match the active revision.
-    const cached = await cache.match(entry.key);
+    const cached = await cache?.match(entry.key).catch(() => undefined);
     if (cached) {
-      if (await hasIntegrity(cached.clone(), entry.integrity)) return cached;
-      await cache.delete(entry.key);
+      if (await hasIntegrity(cached.clone(), entry.integrity).catch(() => false)) return cached;
+      await cache.delete(entry.key).catch(() => {});
     }
     try {
       const repaired = await fetch(new Request(url.href, { cache: "reload", integrity: entry.integrity, signal: AbortSignal.timeout(8_000) }));
-      if (repaired.ok) await cache.put(entry.key, repaired.clone());
+      // Quota or storage restrictions can prevent offline recovery while the
+      // same integrity-checked response remains usable for the live scene.
+      if (repaired.ok) await cache?.put(entry.key, repaired.clone()).catch(() => {});
       return repaired;
     } catch {
       return new Response("Scene artwork unavailable", { status: 503 });

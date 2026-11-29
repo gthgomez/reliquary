@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { openLantern } from "./helpers.mjs";
 
 async function twoFrames(page) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -87,18 +88,17 @@ async function verifyObjectiveHud(page, output) {
   await page.waitForFunction(() => window.__controlsTest?.getPos?.().y === 4);
   const before = await page.evaluate(() => window.__controlsTest.getPos());
   await page.screenshot({ path: join(output, "390x667-objective-collapsed.png") });
-  const button = page.locator(".hud-objective-btn");
-  await button.click();
+  const panel = await openLantern(page);
   assert.equal(await page.locator(".overlay-panel[role=dialog]").count(), 1, "objective opens a dedicated Lantern reading surface");
   assert.equal(await page.locator(".hud-objective-popover").count(), 0, "objective directions never overlay the active playfield");
-  const subtitle = page.locator(".sheet-sub");
+  const subtitle = panel.getByRole("region", { name: "Current objective", exact: true });
   const guidance = await subtitle.textContent() ?? "";
-  assert.match(guidance, /Objective —/);
+  assert.match(guidance, /Binding Grove/);
   assert.ok(guidance.length > 80, "Lantern exposes the full objective and location guidance");
   await page.screenshot({ path: join(output, "390x667-objective-lantern.png") });
   await page.getByRole("button", { name: "Close" }).click();
   assert.equal(await page.locator(".overlay-panel").count(), 0, "Lantern dismissal returns to active exploration");
-  await page.waitForFunction(() => document.activeElement?.classList.contains("hud-objective-btn"), null, { timeout: 2_000 });
+  await page.waitForFunction(() => document.activeElement?.classList.contains("hud-menu"), null, { timeout: 2_000 });
   const after = await page.evaluate(() => window.__controlsTest.getPos());
   assert.equal(after.x, before.x, "opening and closing objective reading does not move the player");
   assert.equal(after.y, before.y, "opening and closing objective reading preserves the world position");

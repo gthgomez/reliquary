@@ -18,6 +18,7 @@ import {
 import { MAPS } from "./maps.ts";
 import { resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
 import { CROWNPOOL_REMATCH } from "./world/crownpool-rematch.ts";
+import { LOCATION_DISCOVERIES } from "./world/location-discoveries.ts";
 import { journeyEncounterRandom, MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 import { FIXED_ENCOUNTERS } from "./encounters.ts";
 import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
@@ -111,7 +112,7 @@ import {
 import {
   advanceWorldMinutes, INITIAL_WORLD_MINUTES, isNight, nightWashAlpha, restUntil, worldClockLabel,
 } from "./world/world-time.ts";
-import { elderhallNightEncounterAt, HOLLOWMERE_LANTERN_OBJECT_ID, inspectHollowmereLantern, withElderhallRevisited } from "./world/elderhall-revisited.ts";
+import { elderhallNightEncounterAt, HOLLOWMERE_LANTERN_ID, HOLLOWMERE_LANTERN_OBJECT_ID, inspectHollowmereLantern, withElderhallRevisited } from "./world/elderhall-revisited.ts";
 import { drawHollowmereBuildingLights, drawHollowmereLantern, drawHollowmereNightMotes, drawTallowHandLantern, paintHollowmereNightWash } from "./render/elderhall-revisited-art.ts";
 import { applyEvolution, awardExperience, creatureIdentity, equipKnownSkill, evolutionTarget, knownSkillIds } from "./systems/progression.ts";
 import { moveToLead, renameCreature, transferBeast } from "./systems/party.ts";
@@ -128,6 +129,7 @@ import type {
   EvolutionPresentation,
   ExperienceAward,
   GameSave,
+  LocationArrival,
   MapDef,
   Mode,
   Skill,
@@ -136,6 +138,7 @@ import type {
   Snapshot,
   SpeciesRecord,
   Stats,
+  WorldInteraction,
 } from "./types.ts";
 
 export const TILE = 32;
@@ -209,7 +212,8 @@ const YAW: Record<Dir, number> = {
 };
 const WALK_MS = 160;
 const ACTIVE_JOURNEY_KEY = "reliquary.journey.active";
-const CONTROL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD", "KeyZ", "KeyX", "KeyC", "KeyM", "Enter", "Space", "Escape", "ShiftLeft"]);
+const MOVEMENT_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"]);
+const CONTROL_KEYS = new Set([...MOVEMENT_KEYS, "KeyZ", "KeyX", "KeyC", "KeyM", "Enter", "Space", "Escape", "ShiftLeft"]);
 type TitleArt = { kind: "new" | "saved"; mapId: string; keys: string[] };
 type SceneTransition = { label: string; keys: string[]; enter: () => void; loading: boolean; canCancel: boolean; run: number };
 
@@ -250,6 +254,11 @@ export class ReliquaryGame {
 	private encounterSteps = 0;
 	private merchantId = "elderhall:calder";
 	private blockedStep: string | null = null;
+	private locationArrival?: LocationArrival;
+	private locationArrivalSequence = 0;
+	private initialLocation?: string;
+	private pendingLocationDiscoveries: LocationArrival[] = [];
+	private locationDiscoveries: readonly LocationArrival[] = [];
 	private evolutionPresentation: EvolutionPresentation | null = null;
 	private progressionReward: BattleReward | null = null;
 	private progressionSaved = true;
@@ -283,7 +292,9 @@ export class ReliquaryGame {
 	shopIndex = 0;
 	shopMode: "buy" | "sell" = "buy";
 	images: Record<string, HTMLImageElement> = {};
-	keys = new Set<string>();
+	private keyboardMovement = new Set<string>();
+	private touchMovement = new Set<string>();
+	private inputOrientation: MediaQueryList | undefined;
 	injected: string[] | null = null;
 	canvas: HTMLCanvasElement | null = null;
 	viewW = VIEW_W;
@@ -307,6 +318,7 @@ export class ReliquaryGame {
 	private pendingCaptureNameUid: string | null = null;
 	private safeCheckpoint: GameSave | null = null;
 	private saveWriteAllowed = true;
+	private saveIssue: Snapshot["saveIssue"] = null;
 	private readonly readOnlySaveSource?: Pick<SaveStorage, "getItem">;
 	journeySlot: JourneySlotId = "main";
 	private slotStorage: SaveStorage | undefined;
@@ -321,7 +333,7 @@ export class ReliquaryGame {
 	private terrain: { map: MapDef; canvas: HTMLCanvasElement } | null = null;
 	private visibilityHandler = (): void => {
 		if (document.visibilityState === "hidden") {
-			this.keys.clear();
+			this.releaseMovement();
 			this.injected = null;
 			this.art?.retainSpeculation([]);
 			this.lastPrefetch = "";
@@ -360,6 +372,7 @@ export class ReliquaryGame {
 	};
 	getSnapshot = (): Snapshot => this.snap;
 	private emit(): void {
+		if (!this.canMoveInWorld()) this.releaseMovement();
 		this.snap = this.buildSnap();
 		this.listeners.forEach((f) => f());
 	}
@@ -382,8 +395,10 @@ export class ReliquaryGame {
 			cssH: this.cssH,
 			mapName: MAPS[this.mapId]?.name ?? "",
 			region: MAPS[this.mapId]?.region ?? "",
+			locationArrival: this.locationArrival,
+			locationDiscoveries: this.locationDiscoveries,
 			objective: currentObjective(this.flags),
-			interactionHint: this.currentInteractionHint(),
+			interaction: this.currentInteraction(),
 			gold: this.gold,
 			playTime: this.playTime,
 			party: this.party,
@@ -403,6 +418,7 @@ export class ReliquaryGame {
 			evolutionPresentation: this.evolutionPresentation,
 			progressionReward: this.progressionReward,
 			progressionSaved: this.progressionSaved,
+			saveIssue: this.saveIssue,
 			battleSpeed: this.battleSpeed,
 			dialog: this.dialog ? {
 				revision: this.dialogRevision,
@@ -548,7 +564,7 @@ export class ReliquaryGame {
 		}
 		const transition = { keys, label, enter, canCancel, loading: true, run: 0 };
 		this.transition = transition;
-		this.keys.clear();
+		this.releaseMovement();
 		this.injected = null;
 		this.emit();
 		void this.loadTransition(transition);
@@ -576,7 +592,7 @@ export class ReliquaryGame {
 		const keys = this.transition.keys;
 		this.transition = null;
 		this.art?.cancel(keys);
-		this.keys.clear();
+		this.releaseMovement();
 		this.injected = null;
 		this.lastPrefetch = "";
 		this.emit();
@@ -652,13 +668,15 @@ export class ReliquaryGame {
 			this.raf = 0;
 			window.removeEventListener("keydown", this.onKeyDown);
 			window.removeEventListener("keyup", this.onKeyUp);
-			window.removeEventListener("blur", this.onBlur);
+			window.removeEventListener("blur", this.releaseMovement);
+			this.inputOrientation?.removeEventListener?.("change", this.releaseMovement);
+			this.inputOrientation = undefined;
 			document.removeEventListener("visibilitychange", this.visibilityHandler);
 			if (window.__controlsTest === this.probe) delete window.__controlsTest;
 		}
 		this.lifecycle = "stopped";
 		stopMusic();
-		this.keys.clear();
+		this.releaseMovement();
 		this.injected = null;
 		this.lastTs = 0;
 		this.animWait = 0;
@@ -735,7 +753,9 @@ export class ReliquaryGame {
 	private bindInput(): void {
 		window.addEventListener("keydown", this.onKeyDown);
 		window.addEventListener("keyup", this.onKeyUp);
-		window.addEventListener("blur", this.onBlur);
+		window.addEventListener("blur", this.releaseMovement);
+		this.inputOrientation = window.matchMedia?.("(orientation: portrait)");
+		this.inputOrientation?.addEventListener?.("change", this.releaseMovement);
 		document.addEventListener("visibilitychange", this.visibilityHandler);
 	}
 	private onKeyDown = (e: KeyboardEvent): void => {
@@ -746,7 +766,7 @@ export class ReliquaryGame {
 		if (e.code === "ShiftLeft" && (this.dialog || this.namePrompt ||
 			(target instanceof HTMLElement && target.closest("[role='dialog']")))) return;
 		const button = target instanceof HTMLElement ? target.closest("button") : null;
-		const worldExploration = this.mode === "world" && !this.menu && !this.dialog && !this.battle && !this.namePrompt;
+		const worldExploration = this.canMoveInWorld();
 		// Restored pointer-opened HUD trigger focus must not hijack Enter into reopening the menu while exploring.
 		const yieldPassiveHudEnter = Boolean(
 			button && worldExploration && e.code === "Enter" && button.dataset?.hudFocusMode === "passive",
@@ -756,8 +776,9 @@ export class ReliquaryGame {
 			return;
 		}
 		if (CONTROL_KEYS.has(e.code)) e.preventDefault();
-		this.keys.add(e.code);
-		if (worldExploration && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"].includes(e.code)) {
+		if (worldExploration && MOVEMENT_KEYS.has(e.code)) {
+			// A hold canceled by input ownership, blur, or rotation needs a fresh key press.
+			if (!e.repeat) this.keyboardMovement.add(e.code);
 			if (button && this.canvas && typeof this.canvas.focus === "function") {
 				this.canvas.focus({ preventScroll: true });
 			}
@@ -786,14 +807,14 @@ export class ReliquaryGame {
 		}
 	};
 	private onKeyUp = (e: KeyboardEvent): void => {
-		this.keys.delete(e.code);
+		if (this.keyboardMovement.delete(e.code) && this.wantDir() == null) this.clearAutoEnterLatch();
 	};
-	private onBlur = (): void => {
-		this.keys.clear();
+	private releaseMovement = (): void => {
+		this.keyboardMovement.clear();
+		this.touchMovement.clear();
 	};
-	private held(): Set<string> {
-		if (this.injected) return new Set(this.injected);
-		return this.keys;
+	private movementHeld(code: string): boolean {
+		return this.injected ? this.injected.includes(code) : this.keyboardMovement.has(code) || this.touchMovement.has(code);
 	}
 	setKeys(codes: string[]): void {
 		this.injected = codes.length ? codes : null;
@@ -916,7 +937,7 @@ export class ReliquaryGame {
 		this.quietBell = 0;
 		this.toast = null;
 		this.toastT = 0;
-		this.keys.clear();
+		this.releaseMovement();
 		this.injected = null;
 		this.mapId = "home";
 		this.tx = MAPS.home!.spawn.x;
@@ -952,12 +973,13 @@ export class ReliquaryGame {
 		this.moving = false;
 		this.encounterLock = false;
 		this.mode = "world";
+		this.presentLocationArrival(true);
 		if (this.openingJourney) this.persist();
 		this.openDialog("", [
 			...(notice ? [notice] : []),
 			"A lantern ticks on the sill. Morning in Elderhall smells of peat and bread.",
 			"You are Rowan, newly sworn Pactwarden. The Crown of Binding cracked a generation ago — beasts walk feral on the old roads.",
-			`Move with arrows or the D-pad. Use Enter or A to interact. Exit south, then go west to Binding Grove. Elder Maren ${marenLandmark(isElderhallCandidateBuild())} can help.`
+			`Move with arrows or the D-pad. Face something nearby to reveal its action. Exit south, then go west to Binding Grove. Elder Maren ${marenLandmark(isElderhallCandidateBuild())} can help.`
 		]);
 		this.prepareNearby();
 	}
@@ -1015,6 +1037,7 @@ export class ReliquaryGame {
 		this.evolutionPresentation = s.evolutionPresentation ?? null;
 		this.progressionReward = s.progressionReward ?? null;
 		this.progressionSaved = true;
+		this.presentLocationArrival(true);
 	}
 	/** The live state as a save. Single source of truth for persisting and exporting. */
 	currentSave(): GameSave {
@@ -1109,6 +1132,7 @@ export class ReliquaryGame {
 			this.emit();
 			return false;
 		}
+		this.saveIssue = null;
 		this.applySave(save);
 		if (!this.progressionReward && !this.evolutionPresentation) this.restoreNamePrompt(false);
 		this.prepareEvolutionArtwork();
@@ -1123,7 +1147,8 @@ export class ReliquaryGame {
 	}
 	setSaveWriteAllowed(allowed: boolean, message?: string): void {
 		this.saveWriteAllowed = allowed && !this.readOnlySaveSource;
-		if (!allowed && message) this.toastMsg(message);
+		if (this.saveWriteAllowed && this.saveIssue === "read-only") this.saveIssue = null;
+		if (!allowed && message) this.noteSaveIssue("read-only");
 		this.emit();
 	}
 	get canWriteSave(): boolean {
@@ -1131,14 +1156,31 @@ export class ReliquaryGame {
 	}
 	persist(): boolean {
 		if (!this.saveWriteAllowed) {
-			this.toastMsg("Another window holds your save. This tab is read-only.");
+			this.noteSaveIssue("read-only");
 			return false;
 		}
 		const saved = writeSave(this.currentSave(), this.slotStorage);
 		if (saved) {
 			this.hasSave = true;
+			this.saveIssue = null;
+			if (this.pendingLocationDiscoveries.length) {
+				this.locationDiscoveries = [...this.locationDiscoveries, ...this.pendingLocationDiscoveries];
+				this.pendingLocationDiscoveries = [];
+			}
 			this.emit();
-		} else this.toastMsg("Could not save. Keep this window open and retry.");
+		} else this.noteSaveIssue("storage");
+		return saved;
+	}
+	private noteSaveIssue(issue: NonNullable<Snapshot["saveIssue"]>): void {
+		if (this.saveIssue === issue) return;
+		this.saveIssue = issue;
+		this.emit();
+	}
+	retrySaveWrite(): boolean {
+		if ((this.mode !== "world" && this.mode !== "shop") || this.battle || this.dialog || this.namePrompt || this.transition ||
+			this.progressionReward || this.evolutionPresentation) return false;
+		const saved = this.persist();
+		if (saved) this.toastMsg("The lantern is written.");
 		return saved;
 	}
 	private recordChronicle(event: ChronicleEvent): void {
@@ -1202,19 +1244,20 @@ export class ReliquaryGame {
 		this.battleNumbers = [];
 		this.battleDiscoveryBaseline = { ...this.caught };
 		this.safeCheckpoint = cloneSave(this.currentSave());
-		if (!this.saveWriteAllowed) return false;
-		const saved = writeSave(this.safeCheckpoint, this.slotStorage);
-		if (!saved) {
-			this.toastMsg("Could not write a pre-battle save. Keep this window open and finish quickly.");
+		if (!this.saveWriteAllowed) {
+			this.noteSaveIssue("read-only");
+			return false;
 		}
+		const saved = writeSave(this.safeCheckpoint, this.slotStorage);
+		if (saved) this.saveIssue = null;
+		else this.noteSaveIssue("storage");
 		return saved;
 	}
 	private wantDir(): Dir | null {
-		const k = this.held();
-		if (k.has("KeyA") || k.has("ArrowLeft")) return 1 as Dir;
-		if (k.has("KeyD") || k.has("ArrowRight")) return 2 as Dir;
-		if (k.has("KeyW") || k.has("ArrowUp")) return 3 as Dir;
-		if (k.has("KeyS") || k.has("ArrowDown")) return 0 as Dir;
+		if (this.movementHeld("KeyA") || this.movementHeld("ArrowLeft")) return 1 as Dir;
+		if (this.movementHeld("KeyD") || this.movementHeld("ArrowRight")) return 2 as Dir;
+		if (this.movementHeld("KeyW") || this.movementHeld("ArrowUp")) return 3 as Dir;
+		if (this.movementHeld("KeyS") || this.movementHeld("ArrowDown")) return 0 as Dir;
 		return null;
 	}
 	private loop = (ts: number): void => {
@@ -1275,9 +1318,7 @@ export class ReliquaryGame {
 		if (d == null) {
 			this.blockedStep = null;
 			this.walkFrame = 0;
-			const wasLatched = this.autoEnterLatch;
-			this.autoEnterLatch = false;
-			if (wasLatched) this.refreshInteractionHint();
+			this.clearAutoEnterLatch();
 			return;
 		}
 		this.dir = d;
@@ -1305,7 +1346,7 @@ export class ReliquaryGame {
 				this.blockedStep = blocked;
 				this.recordChronicle({ type: "blockedStep", committed: true });
 			}
-			this.refreshInteractionHint();
+			this.refreshInteraction();
 			return;
 		}
 		this.blockedStep = null;
@@ -1315,7 +1356,12 @@ export class ReliquaryGame {
 		this.fromY = this.py;
 		this.toX = nx * TILE;
 		this.toY = ny * TILE;
-		this.refreshInteractionHint();
+		this.refreshInteraction();
+	}
+	private clearAutoEnterLatch(): void {
+		if (!this.autoEnterLatch) return;
+		this.autoEnterLatch = false;
+		this.refreshInteraction();
 	}
 	private afterStep(): void {
 		const previousHour = Math.floor(this.worldMinutes / 60);
@@ -1343,7 +1389,7 @@ export class ReliquaryGame {
 			if (rolled) this.startWildFrom(rolled.species, rolled.level, wildRandom);
 		}
 		if (checkpointDue && !this.battle && !this.transition) this.persist();
-		this.refreshInteractionHint();
+		this.refreshInteraction();
 		this.prepareNearby();
 	}
 	private resetWorldCameraRelief(): void {
@@ -1360,12 +1406,13 @@ export class ReliquaryGame {
 		const map = MAPS[to];
 		if (!map) return;
 		this.enterWhenReady(sceneAssetKeys(map, this.flags), map.name, () => {
-			this.applyWarp(to, x, y, dir);
+			this.applyWarp(to, x, y, dir, !arrived);
 			arrived?.();
 			this.prepareNearby();
 		}, !arrived);
 	}
-	private applyWarp(to: string, x: number, y: number, dir: Dir): void {
+	private applyWarp(to: string, x: number, y: number, dir: Dir, announce = true): void {
+		const changedLocation = this.mapId !== to;
 		this.autoEnterLatch = true;
 		this.resetWorldCameraRelief();
 		this.mapId = to;
@@ -1376,8 +1423,31 @@ export class ReliquaryGame {
 		this.py = y * TILE;
 		this.dir = dir;
 		this.moving = false;
+		if (changedLocation) {
+			if (announce) this.presentLocationArrival(false);
+			else this.locationArrival = undefined;
+		}
 		sfxPlay.step();
 		this.emit();
+	}
+	private presentLocationArrival(initial: boolean): void {
+		const { id, name, region } = MAPS[this.mapId]!;
+		const arrival = { sequence: ++this.locationArrivalSequence, mapId: id, name, region, initial };
+		this.locationArrival = arrival;
+		if (initial) {
+			this.initialLocation = id;
+			this.locationDiscoveries = [];
+			this.pendingLocationDiscoveries = [];
+			return;
+		}
+		const arrivalDiscovery = LOCATION_DISCOVERIES[id];
+		if (!arrivalDiscovery || id === this.initialLocation || this.flags[arrivalDiscovery.priorEvidenceFlag]) return;
+		const { kind } = arrivalDiscovery;
+		const discoveryId = kind === "settlement" || kind === "route" ? "first-visit" : "location";
+		if (this.chronicle.counters[`discovery:${id}:${discoveryId}`]) return;
+		this.recordChronicle({ type: "discovery", committed: true, locationId: id, discoveryId });
+		this.pendingLocationDiscoveries.push({ ...arrival, discoveryKind: kind });
+		if (this.canWriteSave) this.persist();
 	}
 	// ---- UI command surface -------------------------------------------------
 	// Overlays drive the game through these methods instead of assigning
@@ -1469,16 +1539,20 @@ export class ReliquaryGame {
 		return true;
 	}
 
-	/** Touch pad key hold from the UI. */
+	canMoveInWorld(): boolean {
+		return this.mode === "world" && !this.menu && !this.dialog && !this.battle && !this.namePrompt &&
+			!this.transition && !this.progressionReward && !this.evolutionPresentation;
+	}
+	/** Touch and keyboard may hold the same direction independently. */
 	holdKey(code: string, down: boolean): void {
-		if (down) this.keys.add(code);
-		else this.keys.delete(code);
+		if (down) {
+			if (this.canMoveInWorld() && MOVEMENT_KEYS.has(code)) this.touchMovement.add(code);
+		} else if (this.touchMovement.delete(code) && this.wantDir() == null) this.clearAutoEnterLatch();
 	}
 
 	/** A queued click belongs to the page whose action was rendered under it. */
-	activateDialogueAction = (revision: number | null, action: "confirm" | "cancel"): void => {
-		const current = this.dialog ? this.dialogRevision : null;
-		if (revision === current) this[action]();
+	activateDialogueAction = (revision: number, action: "confirm" | "cancel"): void => {
+		if (this.dialog && revision === this.dialogRevision) this[action]();
 	};
 
 	confirm = (): void => {
@@ -1510,7 +1584,7 @@ export class ReliquaryGame {
 			this.menuConfirm();
 			return;
 		}
-		if (this.mode === "world") this.interact();
+		if (this.currentInteraction()) this.interact();
 	};
 	cancel = (): void => {
 		if (this.evolutionPresentation || (this.progressionReward && !this.battle && !this.dialog && !this.namePrompt)) return;
@@ -1766,59 +1840,73 @@ export class ReliquaryGame {
 		sfxPlay.menu();
 		this.emit();
 	}
+	private facingInteractionTarget() {
+		const map = this.map();
+		return selectInteractionTarget(
+			map.npcs,
+			visibleObjects(map.objects, this.flags),
+			this.tx + DIRS[this.dir].x,
+			this.ty + DIRS[this.dir].y,
+			this.dir,
+		);
+	}
 	private interact(): void {
-		const fx = this.tx + DIRS[this.dir].x;
-		const fy = this.ty + DIRS[this.dir].y;
-		const m = this.map();
-		const target = selectInteractionTarget(m.npcs, visibleObjects(m.objects, this.flags), fx, fy, this.dir);
+		const target = this.facingInteractionTarget();
 		if (target?.kind === "npc") {
-			const npc = m.npcs.find((candidate) => candidate.id === target.id)!;
-			this.recordChronicle({ type: "interaction", committed: true, locationId: m.id, npcId: npc.id });
+			const map = this.map();
+			const npc = map.npcs.find((candidate) => candidate.id === target.id)!;
+			this.recordChronicle({ type: "interaction", committed: true, locationId: map.id, npcId: npc.id });
 			this.talk(npc.talk, npc.name, { npcId: npc.id, sprite: npc.sprite });
 			return;
 		}
 		if (target?.kind === "object") this.handleInteract(target.object.interact!);
 	}
-	private currentInteractionHint(): string | null {
-		if (this.mode !== "world" || this.moving || this.dialog || this.menu || this.namePrompt || this.autoEnterLatch) return null;
-		const m = this.map();
-		const target = selectInteractionTarget(
-			m.npcs,
-			visibleObjects(m.objects, this.flags),
-			this.tx + DIRS[this.dir].x,
-			this.ty + DIRS[this.dir].y,
-			this.dir,
-		);
+	private currentInteraction(): WorldInteraction | null {
+		if (!this.canMoveInWorld() || this.moving || this.autoEnterLatch) return null;
+		const target = this.facingInteractionTarget();
 		if (!target) return null;
-		let action = "Interact";
-		if (target.kind === "npc") action = `Talk to ${target.name}`;
-		else {
-			const id = target.object.interact!;
-			const warp = WARP_TABLE[id];
-			if (id === "enter_cellar") action = "Open cellar hatch";
-			else if (warp) action = `Enter ${MAPS[warp.to]?.name ?? "building"}`;
-			else if (id === "hollowmere_lantern") action = "Inspect watch lamp";
-			else if (SIGN_TEXTS[id]) action = "Read sign";
-			else if (CHEST_LOOT[id]) action = "Open chest";
-			else {
-				const special = SPECIAL_INTERACTIONS[id];
-				if (special?.kind === "starter") {
-					const name = SPECIES[special.speciesId]?.name ?? "creature";
-					action = `${this.flags.starter ? "Observe" : "Inspect"} ${name}`;
-				}
-				else if (special?.kind === "shrine") action = "Rest and heal";
-				else if (special?.kind === "rest") action = "Rest";
-				else if (special?.kind === "books") action = "Read ledger";
-				else if (special?.kind === "encounter") action = "Speak with challenger";
-			}
+		const id = target.kind === "npc" ? target.id : target.object.interact!;
+		const key = `${this.mapId}:${this.tx}:${this.ty}:${this.dir}:${target.kind}:${id}`;
+		const action = (verb: string, label = verb): WorldInteraction => ({ key, verb, label });
+		if (target.kind === "npc") {
+			const dialog = NPC_DIALOGS[target.talk];
+			return dialog?.kind === "action" && dialog.action === "shop"
+				? action("Shop", `Shop with ${target.name}`)
+				: action("Speak", `Speak with ${target.name}`);
 		}
-		return `${action} · Interact: Z or Enter; tap A`;
+		if (id === "enter_cellar") return action("Open", "Open cellar hatch");
+		if (id === HOLLOWMERE_LANTERN_ID) return action("Inspect", "Inspect Watch Lamp");
+		const warp = WARP_TABLE[id];
+		if (warp) return action("Enter", `Enter ${MAPS[warp.to]?.name ?? "building"}`);
+		if (SIGN_TEXTS[id]) return action("Read", "Read sign");
+		if (CHEST_LOOT[id]) return action("Open", "Open chest");
+		const special = SPECIAL_INTERACTIONS[id];
+		switch (special?.kind) {
+			case "starter": {
+				const verb = this.flags.starter ? "Observe" : "Inspect";
+				return action(verb, `${verb} ${SPECIES[special.speciesId]?.name ?? "creature"}`);
+			}
+			case "shrine": return action("Rest", "Rest and heal");
+			case "rest": return action("Rest");
+			case "books": return action("Read", "Read ledger");
+			case "affinity-inscription": return action("Read", `Read ${special.speaker}`);
+			case "wait-for-night": return action("Inspect", "Inspect Meridian Well");
+			case "encounter": return action("Inspect", special.speaker ? `Inspect ${special.speaker}` : "Inspect the pool");
+			default: return action("Interact");
+		}
 	}
-	private refreshInteractionHint(): void {
-		if (this.currentInteractionHint() !== this.snap.interactionHint) this.emit();
+	/** Ignore a delayed tap after movement or after another surface took ownership. */
+	activateWorldInteraction = (key: string): void => {
+		if (this.currentInteraction()?.key !== key) return;
+		unlockAudio();
+		this.interact();
+	};
+	private refreshInteraction(): void {
+		const interaction = this.currentInteraction();
+		if (interaction?.key !== this.snap.interaction?.key || interaction?.label !== this.snap.interaction?.label) this.emit();
 	}
 	private handleInteract(id: string): void {
-		if (id === "hollowmere_lantern") {
+		if (id === HOLLOWMERE_LANTERN_ID) {
 			this.inspectWatchLamp();
 			return;
 		}
@@ -1857,7 +1945,7 @@ export class ReliquaryGame {
 			this.openDialog("Watch Lamp", ["The shutter is closed. A line of silver wax marks the hinge."]);
 			return;
 		}
-		const discovery = inspectHollowmereLantern(this.mapId, "hollowmere_lantern", Boolean(this.flags.hollowmereLanternFound));
+		const discovery = inspectHollowmereLantern(this.mapId, HOLLOWMERE_LANTERN_ID, Boolean(this.flags.hollowmereLanternFound));
 		if (!discovery) {
 			this.openDialog("Watch Lamp", ["The wardens' old watch burns again."]);
 			return;

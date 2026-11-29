@@ -494,6 +494,23 @@ export interface SceneArtStatus {
   remaining: import("./asset-scheduler.ts").AssetDiagnostic[];
 }
 
+export interface WorldInteraction {
+  key: string;
+  verb: string;
+  label: string;
+}
+
+export type LocationDiscoveryKind = "settlement" | "route" | "region" | "hidden";
+
+export interface LocationArrival {
+  sequence: number;
+  mapId: string;
+  name: string;
+  region: string;
+  discoveryKind?: LocationDiscoveryKind;
+  initial: boolean;
+}
+
 export interface Snapshot {
   mode: Mode;
   titleArt: (SceneArtStatus & { kind: "new" | "saved"; location: string }) | null;
@@ -504,8 +521,10 @@ export interface Snapshot {
   cssH: number;
   mapName: string;
   region: string;
+  locationArrival?: LocationArrival;
+  locationDiscoveries: readonly LocationArrival[];
   objective: string | null;
-  interactionHint: string | null;
+  interaction: WorldInteraction | null;
   gold: number;
   party: Beast[];
   box: Beast[];
@@ -521,6 +540,7 @@ export interface Snapshot {
   menuIndex: number;
   battle: BattleState | null;
   toast: string | null;
+  saveIssue: "storage" | "read-only" | null;
   namePrompt: NamePromptView | null;
   evolutionNotice: EvolutionNotice | null;
   evolutionPresentation: EvolutionPresentation | null;

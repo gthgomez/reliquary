@@ -42,9 +42,9 @@
 
 .game-root {
   position: relative;
-  /* Fixed to the viewport so short landscape screens never scroll the document. */
+  /* Resize with browser chrome. Safe-area insets are applied once at the shell. */
+  height: 100vh;
   height: 100dvh;
-  height: 100svh;
   display: flex;
   flex-direction: column;
   background: var(--color-ink);
@@ -496,23 +496,38 @@
 }
 .world-interaction-hint {
   position: absolute;
-  bottom: calc(0.45rem + env(safe-area-inset-bottom));
-  right: 0.5rem;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  gap: 0.45em;
+  align-items: center;
   width: max-content;
-  max-width: calc(100% - 1rem);
-  margin: 0;
-  padding: 0.35rem 0.65rem;
-  border: 1px solid #8f764f;
-  border-radius: 999px;
-  background: #171c17ed;
-  color: #f2e5c8;
+  max-width: calc(100% - 16px);
+  min-height: 44px;
+  padding: 0.3em 0.65em;
+  border: 1px solid #a88a56;
+  border-radius: 8px;
+  background: #17241ef5;
+  color: #f5e8ca;
   box-shadow: 0 2px 8px #090b08a8;
-  font-size: 0.82rem;
-  line-height: 1.25;
-  text-align: center;
-  pointer-events: none;
-  user-select: none;
+  font-size: 0.875rem;
+  line-height: 1.15;
+  text-align: start;
+  overflow-wrap: anywhere;
   z-index: 7;
+}
+.world-interaction-caption {
+  display: none;
+  pointer-events: none;
+}
+.world-interaction-hint kbd,
+.a-btn-context kbd {
+  flex: none;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 0.27em;
+  font: inherit;
+  font-size: 0.72em;
 }
 .hud-chip {
   pointer-events: none;
@@ -1522,14 +1537,17 @@
   touch-action: none;
 }
 .dpad {
+  --dpad-size: 116px;
+  --dpad-center: 36px;
+  --dpad-cut: 8px;
   position: relative;
-  width: 116px;
-  height: 116px;
+  width: var(--dpad-size);
+  height: var(--dpad-size);
 }
 .dpad::before {
   content: "✦";
   position: absolute;
-  inset: 36px;
+  inset: var(--dpad-center);
   display: grid;
   place-items: center;
   color: #b99a65;
@@ -1566,37 +1584,37 @@
   /* The chamfer clips outlines, so keep a second focus ring inside the key. */
   box-shadow: inset 0 0 0 3px #fff3c7, inset 0 0 0 5px #56412b;
 }
-/* Adjacent directional targets overlap 8×8px in this cross layout (measured,
+/* Adjacent directional targets overlap at the inside corners in this cross layout (measured,
  * R08-05/S supplemental). Chamfer each button's two inner diagonal corners so
  * the shared corner belongs to no direction: a small dead pivot instead of an
  * ambiguous hit that can trigger the wrong direction under a thumb. */
 .dpad .up {
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--dpad-cut)), calc(100% - var(--dpad-cut)) 100%, var(--dpad-cut) 100%, 0 calc(100% - var(--dpad-cut)));
 }
 .dpad .down {
-  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%, 0 8px);
+  clip-path: polygon(var(--dpad-cut) 0, calc(100% - var(--dpad-cut)) 0, 100% var(--dpad-cut), 100% 100%, 0 100%, 0 var(--dpad-cut));
 }
 .dpad .left {
-  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  clip-path: polygon(0 0, calc(100% - var(--dpad-cut)) 0, 100% var(--dpad-cut), 100% calc(100% - var(--dpad-cut)), calc(100% - var(--dpad-cut)) 100%, 0 100%);
 }
 .dpad .right {
-  clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+  clip-path: polygon(var(--dpad-cut) 0, 100% 0, 100% 100%, var(--dpad-cut) 100%, 0 calc(100% - var(--dpad-cut)), 0 var(--dpad-cut));
 }
 .dpad .up {
   top: 0;
-  left: 36px;
+  left: var(--dpad-center);
 }
 .dpad .down {
   bottom: 0;
-  left: 36px;
+  left: var(--dpad-center);
 }
 .dpad .left {
   left: 0;
-  top: 36px;
+  top: var(--dpad-center);
 }
 .dpad .right {
   right: 0;
-  top: 36px;
+  top: var(--dpad-center);
 }
 .ab {
   display: flex;
@@ -1629,6 +1647,27 @@
   color: #f4e7d2;
 }
 
+.ab .a-btn-context {
+  display: inline-flex;
+  gap: 0.3em;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-width: 64px;
+  min-height: 48px;
+  max-width: min(42vw, 132px);
+  height: auto;
+  padding: 0.45em 0.65em;
+  border: 1px solid #d2b477;
+  border-radius: 8px;
+  background: linear-gradient(160deg, #354a38, #1b2a23);
+  color: #fff0ce;
+  box-shadow: inset 0 0 0 2px #19251b, 0 2px 6px #080a08a8;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  line-height: 1.15;
+}
+
 @media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) {
   .game-root.has-touch .stage {
     align-items: flex-start;
@@ -1644,6 +1683,12 @@
   }
   .touch {
     display: flex;
+  }
+  .game-root.has-explore-touch button.world-interaction-hint {
+    display: none;
+  }
+  .game-root.has-explore-touch.classic-touch .world-interaction-caption {
+    display: inline-flex;
   }
   .title-hint {
     display: none;
@@ -1724,35 +1769,9 @@
     padding: 0.15rem 0.6rem calc(0.2rem + env(safe-area-inset-bottom));
   }
   .dpad {
-    width: 108px;
-    height: 108px;
-  }
-  .dpad .d {
-    width: 44px;
-    height: 44px;
-  }
-  .dpad .up,
-  .dpad .down {
-    left: 32px;
-  }
-  .dpad .left,
-  .dpad .right {
-    top: 32px;
-  }
-  .dpad::before {
-    inset: 32px;
-  }
-  .dpad .up {
-    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px));
-  }
-  .dpad .down {
-    clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%, 0 12px);
-  }
-  .dpad .left {
-    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
-  }
-  .dpad .right {
-    clip-path: polygon(12px 0, 100% 0, 100% 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+    --dpad-size: 108px;
+    --dpad-center: 32px;
+    --dpad-cut: 12px;
   }
   .a-btn,
   .b-btn,
@@ -1900,6 +1919,24 @@
   }
 }
 
+/* Use a shallow handheld control strip while preserving the 44px targets.
+   The classic controller retains its existing dock and button treatment. */
+@media (orientation: portrait) and (max-width: 820px),
+  (orientation: portrait) and (pointer: coarse) and (max-width: 1100px) {
+  .game-root.has-explore-touch:not(.classic-touch) {
+    --explore-dock-size: 122px;
+  }
+  .game-root.has-explore-touch:not(.classic-touch) .touch-full {
+    bottom: 0;
+    padding-block: 0 12px;
+  }
+  .game-root.has-explore-touch:not(.classic-touch) .dpad {
+    --dpad-size: 108px;
+    --dpad-center: 32px;
+    --dpad-cut: 12px;
+  }
+}
+
 /* Phones in landscape: put the D-pad and A/B beside the stage instead of under
    it, so the game keeps the full height. */
 @media (orientation: landscape) and (max-height: 520px) {
@@ -1911,6 +1948,15 @@
     top: 0;
     height: auto;
     background: none;
+  }
+  .game-root.has-explore-touch:not(.classic-touch) .stage {
+    padding-inline: 126px;
+  }
+  .game-root.has-explore-touch:not(.classic-touch) .touch {
+    padding-inline: 8px;
+  }
+  .ab .a-btn-context {
+    max-width: 116px;
   }
   /* A pixel-snapped canvas can be narrower than the space between the pads. */
   .game-root.has-explore-touch:not(.is-dialog):not(.is-ui-modal) .top-stack {
@@ -2811,6 +2857,17 @@ button:disabled {
 @media (max-width: 700px), (orientation: landscape) and (max-height: 440px) {
   .rq-lantern-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 360px) {
+  /* Keep each action fully inside the short scrollport at enlarged text.
+     The destinations already expose their own counts and descriptions. */
+  .rq-lantern-grid em {
+    display: none;
+  }
+  .rq-lantern-grid .rq-menu-title {
+    line-height: 1.2;
   }
 }
 

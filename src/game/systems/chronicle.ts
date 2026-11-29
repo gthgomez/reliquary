@@ -279,38 +279,38 @@ export function getChronicleAnalytics(state: ChronicleState) {
 
 export interface ChronicleAchievement { id: string; title: string; description: string; secret?: boolean; }
 export function getChronicleAchievements(state: ChronicleState): ChronicleAchievement[] {
-  const a = getChronicleAnalytics(state);
+  const { totals, counters } = state;
   const results: ChronicleAchievement[] = [];
-  if (a.defeats >= 100) results.push({ id: "first-century", title: "A Hundred Little Lessons", description: "Defeat 100 creatures in the field." });
+  if (totals.defeats >= 100) results.push({ id: "first-century", title: "A Hundred Little Lessons", description: "Defeat 100 creatures in the field." });
   if (Object.values(state.lineages).some((record) => record.defeats >= 100_000)) results.push({ id: "last-counter", title: "The Counter Gives Up", description: "Reach 100,000 defeats in a lineage. The record keeps counting." });
-  if (a.activities.movement >= 3_000_000) results.push({ id: "long-way-home", title: "You Could Have Taken the Gate", description: "Walk three million committed steps.", secret: true });
-  if (a.activities.blockedStep >= 1_000) results.push({ id: "wall-scholar", title: "The Wall Knows Your Name", description: "Test a thousand blocked steps.", secret: true });
-  if (a.activities.skillMiss >= 100) results.push({ id: "dramatic-miss", title: "A Warning Shot", description: "Miss one hundred skill attempts.", secret: true });
+  if (counters.movement >= 3_000_000) results.push({ id: "long-way-home", title: "You Could Have Taken the Gate", description: "Walk three million committed steps.", secret: true });
+  if (counters.blockedStep >= 1_000) results.push({ id: "wall-scholar", title: "The Wall Knows Your Name", description: "Test a thousand blocked steps.", secret: true });
+  if (counters.skillMiss >= 100) results.push({ id: "dramatic-miss", title: "A Warning Shot", description: "Miss one hundred skill attempts.", secret: true });
   if (hasSilentWatch(state)) results.push({ id: "silent-watch", title: "A Silent Watch", description: "The watch lamp and your patience with Hollowowls earned +2% binding chance for their lineage.", secret: true });
-  if (a.activities["discovery:elderhall:hollowmere_lantern"]) results.push({ id: "night-watch", title: "Keeper of the Watch Lamp", description: "Find the Wardens’ Lamp after dusk." });
-  if (Object.entries(a.activities).some(([key, n]) => key.startsWith("bindingFailure:") && n >= 10)) results.push({ id: "ten-tries", title: "Third Time Was Optimistic", description: "Fail ten binding attempts against the same lineage.", secret: true });
-  if (a.activities.questComplete >= 20) results.push({ id: "errand-keeper", title: "A Person of Your Word", description: "Complete twenty quests." });
-  if ((a.activities["affinityUse:ember"] ?? 0) >= 100) results.push({ id: "first-flame", title: "First Flame", description: "Use 100 Fire techniques. Adds 2% Fire power." });
-  if ((a.activities["affinityUse:ember"] ?? 0) >= 100_000) results.push({ id: "eternal-flame", title: "Eternal Flame", description: "Use 100,000 Fire techniques. Adds 10% Fire power.", secret: true });
-  if ((a.activities["affinityUse:lightning"] ?? 0) >= 100) results.push({ id: "stormcaller", title: "Stormcaller", description: "Use 100 Lightning techniques. Adds 2% Lightning power." });
-  if ((a.activities["affinityUse:ice"] ?? 0) >= 100) results.push({ id: "frostborn", title: "Frostborn", description: "Use 100 Ice techniques. Adds 2% Ice power." });
-  if (a.activities["specimenDefeated:class:dragon:rarity:legendary"] || a.activities["specimenDefeated:class:dragon:rarity:mythic"]) {
+  if (counters["discovery:elderhall:hollowmere_lantern"]) results.push({ id: "night-watch", title: "Keeper of the Watch Lamp", description: "Find the Wardens’ Lamp after dusk." });
+  if (Object.entries(counters).some(([key, n]) => key.startsWith("bindingFailure:") && n >= 10)) results.push({ id: "ten-tries", title: "Third Time Was Optimistic", description: "Fail ten binding attempts against the same lineage.", secret: true });
+  if (counters.questComplete >= 20) results.push({ id: "errand-keeper", title: "A Person of Your Word", description: "Complete twenty quests." });
+  if ((counters["affinityUse:ember"] ?? 0) >= 100) results.push({ id: "first-flame", title: "First Flame", description: "Use 100 Fire techniques. Adds 2% Fire power." });
+  if ((counters["affinityUse:ember"] ?? 0) >= 100_000) results.push({ id: "eternal-flame", title: "Eternal Flame", description: "Use 100,000 Fire techniques. Adds 10% Fire power.", secret: true });
+  if ((counters["affinityUse:lightning"] ?? 0) >= 100) results.push({ id: "stormcaller", title: "Stormcaller", description: "Use 100 Lightning techniques. Adds 2% Lightning power." });
+  if ((counters["affinityUse:ice"] ?? 0) >= 100) results.push({ id: "frostborn", title: "Frostborn", description: "Use 100 Ice techniques. Adds 2% Ice power." });
+  if (counters["specimenDefeated:class:dragon:rarity:legendary"] || counters["specimenDefeated:class:dragon:rarity:mythic"]) {
     results.push({ id: "dragon-slayer", title: "Dragon Slayer", description: "Defeat a Legendary or Mythic dragon." });
   }
-  if (a.activities["specimenBound:class:dragon"] && a.activities["affinityResearch:dragon"]) {
+  if (counters["specimenBound:class:dragon"] && counters["affinityResearch:dragon"]) {
     results.push({ id: "dragon-tamer", title: "Dragon Tamer", description: "Bind a dragon and research the Dragon affinity." });
   }
-  if ((a.activities["affinityResearch:celestial"] ?? 0) > 0) results.push({ id: "starbound", title: "Starbound", description: "Record your first research into the Celestial affinity." });
-  if (a.activities["specimenDefeated:rarity:mythic"]) results.push({ id: "godslayer", title: "Godslayer", description: "Defeat a Mythic guardian. Adds 1% technique damage." });
-  if (a.activities.commonLegendaryVictory) results.push({ id: "humble-beginnings", title: "Humble Beginnings", description: "Defeat a Legendary or Mythic foe with a companion from a Common lineage. Adds 1% technique damage." });
-  if (a.activities.commonCelestialVictory) results.push({ id: "against-heavens", title: "Against the Heavens", description: "Defeat a Celestial foe with a companion from a Common lineage. Adds 2% technique damage.", secret: true });
-  if ((a.activities.firstPactVictory ?? 0) >= 25) results.push({ id: "unbreakable-pact", title: "Unbreakable Pact", description: "Win 25 encounters with your first companion." });
-  if (a.activities.ascension) results.push({ id: "ascension", title: "The Second Promise", description: "Help a companion ascend." });
-  if ((a.activities.reaction ?? 0) >= 25) results.push({ id: "reaction", title: "Chain of Consequence", description: "Resolve 25 elemental reactions." });
-  if (ELEMENT_LIST.every((element) => (a.activities[`affinityUse:${element}`] ?? 0) >= 25)) {
+  if ((counters["affinityResearch:celestial"] ?? 0) > 0) results.push({ id: "starbound", title: "Starbound", description: "Record your first research into the Celestial affinity." });
+  if (counters["specimenDefeated:rarity:mythic"]) results.push({ id: "godslayer", title: "Godslayer", description: "Defeat a Mythic guardian. Adds 1% technique damage." });
+  if (counters.commonLegendaryVictory) results.push({ id: "humble-beginnings", title: "Humble Beginnings", description: "Defeat a Legendary or Mythic foe with a companion from a Common lineage. Adds 1% technique damage." });
+  if (counters.commonCelestialVictory) results.push({ id: "against-heavens", title: "Against the Heavens", description: "Defeat a Celestial foe with a companion from a Common lineage. Adds 2% technique damage.", secret: true });
+  if ((counters.firstPactVictory ?? 0) >= 25) results.push({ id: "unbreakable-pact", title: "Unbreakable Pact", description: "Win 25 encounters with your first companion." });
+  if (counters.ascension) results.push({ id: "ascension", title: "The Second Promise", description: "Help a companion ascend." });
+  if ((counters.reaction ?? 0) >= 25) results.push({ id: "reaction", title: "Chain of Consequence", description: "Resolve 25 elemental reactions." });
+  if (ELEMENT_LIST.every((element) => (counters[`affinityUse:${element}`] ?? 0) >= 25)) {
     results.push({ id: "all-elements", title: "Master of All Elements", description: "Use 25 techniques from each affinity. Adds 2% power to each affinity." });
   }
-  if (a.activities.commonCelestialVictory && a.activities.ascension && a.defeats >= 10_000) {
+  if (counters.commonCelestialVictory && counters.ascension && totals.defeats >= 10_000) {
     results.push({ id: "eternal-warden", title: "The Eternal Warden", description: "Earn Ascension, defeat a Celestial foe with a Common lineage and record 10,000 defeats.", secret: true });
   }
   return results;

@@ -52,9 +52,13 @@ activates once it has the complete Chapter One pack. During the first install,
 already verified scene images can seed the corresponding cache revision and
 avoid a second transfer. Each offline entry uses content integrity. The worker
 validates the cached shell and pack before reporting **Available offline**.
-Recovery checks the exact cached revision and re-fetches failed resources with
-integrity validation. It leaves save storage untouched. Safe update reloads
-still require a successful save flush when the current session needs one.
+Settings, reconnect and app resume recheck the active offline pack so an open
+journey can detect cache eviction. Recovery checks the exact cached revision
+and re-fetches failed resources with integrity validation. When storage refuses
+to cache an otherwise valid network response, the live scene can still use its
+artwork while offline availability remains unverified. Cache recovery leaves
+save storage untouched. Update reloads wait for consequential interactions to
+finish and require a successful save flush when the session needs one.
 
 ## Artifact size
 

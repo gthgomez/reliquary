@@ -5,7 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { MAPS } from "../../src/game/maps.ts";
 import { faceDirection, walkTo } from "../../scripts/natural-journey-controls.mjs";
-import { measureTargetVisibility, startStaticServer, withBrowser } from "./helpers.mjs";
+import { measureTargetVisibility, startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
 
 const output = process.env.RELIQUARY_PACT_SCENES;
 if (output) await mkdir(output, { recursive: true });
@@ -78,7 +78,7 @@ try {
       await forward.tap();
       await capture("05-rowan-second-page");
       await forward.tap();
-      await page.locator(".hud-companion-name").waitFor();
+      await worldMap(page, "grove").waitFor();
       const afterName = await save(page);
       assert.equal(afterName.party[0].uid, afterBind.party[0].uid);
       assert.equal(afterName.gold, afterBind.gold);

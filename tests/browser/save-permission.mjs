@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launchQaChrome, startStaticServer, waitForGameBoot } from "./helpers.mjs";
+import { launchQaChrome, openLantern, startStaticServer, waitForGameBoot } from "./helpers.mjs";
 
 const SAVE_KEY = "reliquary.save.v3";
 const SLOT_KEYS = [
@@ -113,28 +113,28 @@ try {
     await pageB.click(".hud-menu");
     await pageB.waitForSelector(".overlay-panel");
     await pageB.locator(".overlay-panel .menu-list button", { hasText: "Save" }).click();
-    await pageB.waitForSelector(".toast");
-    const bToast = await pageB.locator(".toast").innerText();
-    assert.match(bToast, /Another window holds your save/, `B must be visibly denied, got: ${bToast}`);
+    const denied = pageB.locator('.app-status[data-notice-kind="save"]').getByRole("alert");
+    await denied.waitFor();
+    assert.match(await denied.innerText(), /This tab is read-only/, "B must be visibly denied after Save");
     await pageB.waitForSelector(".hud-menu");
     assert.deepEqual(await slotsOf(pageB), baseline, "denied Save changed no slot");
 
     // B attempts a valid Import through its real UI: refused, live state not applied.
     await menuImport(pageB, importFile);
-    await pageB.waitForSelector(".toast");
-    const bImportToast = await pageB.locator(".toast").innerText();
-    assert.match(bImportToast, /Another window holds your save/, `denied Import must refuse, got: ${bImportToast}`);
+    await denied.waitFor();
+    assert.match(await denied.innerText(), /This tab is read-only/, "B must be visibly denied after Import");
     // Settle window: a late-applied async import would surface here.
     await pageB.waitForTimeout(500);
-    assert.match(bImportToast, /Another window holds your save/);
+    assert.match(await denied.innerText(), /This tab is read-only/, "the warning persists after the import attempt settles");
     assert.deepEqual(await slotsOf(pageB), baseline, "denied Import changed no slot");
     assert.deepEqual(
       await pageB.evaluate(() => localStorage.getItem("reliquary.save.v3") && JSON.parse(localStorage.getItem("reliquary.save.v3")).gold),
       111,
       "B's durable gold is unchanged",
     );
-    const bHud = await pageB.locator(".hud").innerText();
-    assert.match(bHud, /111 cr/, "B's live purse is unchanged (imported state not applied)");
+    const lantern = await openLantern(pageB);
+    assert.equal(await lantern.locator(".rq-lantern-purse").innerText(), "111 crowns", "B's live purse is unchanged (imported state not applied)");
+    await lantern.getByRole("button", { name: "Close", exact: true }).click();
 
     // A remains fully authorized: an ordinary save and a valid import work.
     await menuSave(pageA);

@@ -126,11 +126,11 @@ try {
     await walkPath(page, "home", { x: 5, y: 8 });
     await page.waitForFunction(() => window.__controlsTest?.getPos?.().map === "elderhall");
 
-    // Scenario 5: Objective button -> Escape -> walk to Elder Maren -> Enter talks + advances dialogue.
+    // Scenario 5: Read objective in Lantern, close and walk, then use Enter to talk.
     const maren = MAPS.elderhall.npcs.find((n) => n.id === "maren");
     assert.ok(maren);
-    await page.locator(".hud-objective-btn").click();
-    await page.waitForSelector(".overlay-panel");
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("region", { name: "Current objective", exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await page.waitForSelector(".overlay-panel", { state: "detached" });
 
@@ -139,7 +139,7 @@ try {
     await page.keyboard.press("Enter");
     await page.waitForTimeout(150);
     assert.equal(await page.locator(".overlay-panel").count(), 0,
-      "Enter after Objective->Escape + walk must not reopen Lantern");
+      "Enter after closing Lantern and walking must not reopen it");
     assert.equal(await page.locator(".dialog").count(), 1, "Enter talks to Elder Maren");
     assert.match(await page.locator(".dialog-text").innerText(), /Crown cracked/i);
     // Advance page 1 -> page 2 -> Close via Enter

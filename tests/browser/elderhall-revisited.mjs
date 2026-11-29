@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { MAPS } from "../../src/game/maps.ts";
 import { withElderhallRevisited } from "../../src/game/world/elderhall-revisited.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
-import { measureTargetVisibility, startStaticServer, withBrowser } from "./helpers.mjs";
+import { measureTargetVisibility, startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
 
 const dir = process.env.RELIQUARY_REVISIT_EVIDENCE ?? "qa-evidence/elderhall-revisited";
 await mkdir(dir, { recursive: true });
@@ -28,7 +28,7 @@ try {
     const shot = async (label) => {
       const path = join(dir, label + ".png");
       if (label.startsWith("0") && !label.includes("discovery") && !label.includes("chronicle")) {
-        await page.locator(".toast").waitFor({ state: "hidden", timeout: 4000 }).catch(() => {});
+        await page.locator('[data-notice-kind="activity"]').waitFor({ state: "hidden", timeout: 4000 }).catch(() => {});
       }
       await page.screenshot({ path, animations: "disabled" });
       evidence.captures.push(path);
@@ -69,7 +69,7 @@ try {
     const daylight = await walk("elderhall", { x: 16, y: 5 });
     await shot("01-daylight-inn");
     await key("KeyW");
-    await page.locator(".hud-place").getByText("The Quiet Lantern", { exact: true }).waitFor();
+    await worldMap(page, "inn_in").waitFor();
     await walk("inn_in", { x: 4, y: 5 });
     await key("KeyW");
     await page.keyboard.press("KeyZ");
@@ -82,27 +82,34 @@ try {
     evidence.steps.push({ duskRest: rested.worldMinutes, gold: rested.gold });
 
     await walk("inn_in", { x: 6, y: 9 }, "elderhall");
-    await page.getByText("Night watch", { exact: true }).waitFor({ state: "attached" });
+    await name("Menu").click();
+    const lantern = page.getByRole("dialog", { name: "Lantern", exact: true });
+    assert.match(await lantern.locator(".rq-lantern-meta").innerText(), /Elderhall.*PM/i);
+    await lantern.getByRole("button", { name: "Close", exact: true }).click();
     await shot("02-dusk-inn");
     const lamp = await walk("elderhall", { x: 20, y: 14 });
     await shot("03-watch-lamp");
     await key("KeyW");
-    await page.keyboard.press("KeyZ");
+    await name("Inspect Watch Lamp").click();
     await page.locator(".dialog-text").getByText(/Tallow's old rumor was true/).waitFor();
     await page.locator(".dialog-next").click();
     await page.getByText(/Received a Relic Sigil and learned Restrain/).waitFor();
     await shot("04-discovery");
     await page.locator(".dialog-next").click();
+    const achievementNotice = page.locator('[data-notice-kind="achievement"]');
+    await achievementNotice.getByText(/Chronicle unlocked Keeper of the Watch Lamp/).waitFor();
+    await shot("04b-achievement-notice");
     const discovered = await location();
     const keyId = "discovery:elderhall:hollowmere_lantern";
     assert.equal(discovered.chronicle.counters[keyId], 1);
+    assert.equal(discovered.chronicle.counters["discovery:elderhall:first-visit"], 1);
     assert.equal(discovered.inventory.relic_sigil, (lamp.inventory.relic_sigil ?? 0) + 1);
     assert.equal(discovered.flags.hollowmereLanternFound, true);
     await name("Menu").click();
     await name("Chronicle").click();
     await page.locator(".rq-chronicle-achievements").getByText("Keeper of the Watch Lamp", { exact: true }).waitFor();
     const discoveries = page.locator(".rq-chronicle-summary div").filter({ hasText: "Discoveries" });
-    assert.match(await discoveries.innerText(), /Discoveries\s+1/);
+    assert.match(await discoveries.innerText(), /Discoveries\s+2/);
     await shot("05-living-chronicle");
     await page.setViewportSize({ width: 320, height: 568 });
     const visibleTitleLabel = page.locator(".rq-chronicle-title-select > span");
@@ -117,13 +124,16 @@ try {
     await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
     await page.reload();
     await name("Continue").click();
-    await page.getByText("Night watch", { exact: true }).waitFor({ state: "attached" });
+    await worldMap(page, "elderhall").waitFor();
+    assert.ok((await observe()).worldMinutes % 1440 >= 1080, "Continue preserves the saved night state");
+    assert.equal(await achievementNotice.count(), 0, "Continue does not replay earned achievement notices");
     await page.keyboard.press("KeyZ");
     await page.getByText("The wardens' old watch burns again.", { exact: true }).waitFor();
     await page.locator(".dialog-next").click();
     const repeated = await location();
     assert.equal(repeated.chronicle.counters[keyId], 1);
     assert.equal(repeated.inventory.relic_sigil, discovered.inventory.relic_sigil);
+    assert.equal(await achievementNotice.count(), 0, "repeat inspection does not unlock the same achievement");
     evidence.steps.push({ lamp: [repeated.x, repeated.y], discoveries: repeated.chronicle.counters[keyId], sigils: repeated.inventory.relic_sigil });
     await page.evaluate(() => {
       const draws = [0.01, 0.98, 0.01];

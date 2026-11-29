@@ -39,7 +39,7 @@ try {
     await context.setOffline(true);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await page.locator("[data-world-map=home] .hud-place").waitFor();
+    await page.locator("[data-world-map=home]").waitFor();
     const resumedAt = performance.now();
     const resumed = await readSave(page);
     const progress = ({ mapId, x, y, flags, inventory, gold, worldRevision }) => ({ mapId, x, y, flags, inventory, gold, worldRevision });

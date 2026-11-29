@@ -95,9 +95,11 @@ try {
     await merchant.getByRole("button", { name: "Leave", exact: true }).tap();
     await walk("shop_in", 8, 5);
     await faceDirection(page, "KeyS", 0);
-    if (!baseline) assert.match(await page.locator(".world-interaction-hint").innerText(), /Open cellar hatch/);
+    const hatch = page.getByRole("button", { name: "Open cellar hatch", exact: true });
+    if (!baseline) await hatch.waitFor();
     await capture("08-cellar-access");
-    await interact();
+    if (baseline) await interact();
+    else await hatch.tap();
     await page.waitForFunction(() => window.__controlsTest.getPos().map === "elderhall_cellar");
     await capture("09-cellar");
     const returned = await walk("elderhall_cellar", 7, 11);

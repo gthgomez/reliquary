@@ -37,6 +37,12 @@ test("classic touch keeps exploration pad in dialog", () => {
   );
 });
 
+test("classic touch yields the dock to menus, shops, and battles", () => {
+  assert.equal(shouldShowExplorationTouch({ menu: "settings", mode: "world", dialog: null }, true), false);
+  assert.equal(shouldShowExplorationTouch({ menu: null, mode: "shop", dialog: null }, true), false);
+  assert.equal(shouldShowExplorationTouch({ menu: null, mode: "battle", dialog: null }, true), false);
+});
+
 test("shopBuyAffordability at 35 cr purse", () => {
   assert.equal(shopBuyAffordability(35, 20), "affordable");
   assert.equal(shopBuyAffordability(35, 60), "unaffordable");

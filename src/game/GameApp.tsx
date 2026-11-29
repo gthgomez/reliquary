@@ -2,12 +2,10 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncEx
 import { ReliquaryGame, TILE } from "./engine";
 import {
   DialogBox,
-  Hud,
   NamePrompt,
   MenuPanel,
   ShopPanel,
   TitleScreen,
-  Toast,
   TouchPad,
   VictoryScreen,
 } from "./ui/Overlays";
@@ -16,10 +14,10 @@ import { EvolutionModal } from "./ui/components/EvolutionModal.tsx";
 import { BattleHud } from "./ui/battle/BattleHud.tsx";
 import { AppStatus } from "./ui/AppStatus";
 import { battleSubmenuRootClass } from "./ui/battle-chrome.ts";
-import { observeUiSafeTop } from "./ui/ui-geometry.ts";
-import { isClassicTouchEnabled, isSoundMutedStored, isUiModalOpen, shouldShowDialogTouch, shouldShowExplorationTouch } from "./ui/ui-chrome.ts";
+import { observeUiSafeTop, UI_SAFE_TOP_CSS_VAR } from "./ui/ui-geometry.ts";
+import { isSoundMutedStored, isUiModalOpen, shouldShowDialogTouch, shouldShowExplorationTouch } from "./ui/ui-chrome.ts";
 import { observeReliquaryOfflineStatus, registerReliquaryServiceWorker, setUpdateGuard } from "../pwa/register.ts";
-import type { ReliquaryHandle } from "./types.ts";
+import type { ReliquaryHandle, Snapshot } from "./types.ts";
 import { setMuted } from "./audio.ts";
 import { SceneArtProgress } from "./ui/SceneArtProgress.tsx";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
@@ -28,6 +26,9 @@ import { acquireSaveSession } from "./save-session.ts";
 import { attachEconomyProbes } from "reliquary-economy-probes";
 import { attachBattleUiBrowserHooks } from "reliquary-battle-browser-probes";
 import type { RandomSource } from "./rng.ts";
+import { ExplorationHud } from "./ui/exploration/ExplorationHud.tsx";
+import { DEFAULT_EXPLORATION_HUD, getExplorationHudPreferences, subscribeExplorationHudPreferences } from "./ui/exploration/hud-preferences.ts";
+import { InteractionPrompt } from "./ui/InteractionPrompt";
 
 declare const __RELIQUARY_BROWSER_TEST__: boolean;
 declare const __RELIQUARY_AGES_PREVIEW__: boolean;
@@ -61,6 +62,9 @@ export function GameApp() {
         : undefined,
   ));
   const snap = useSyncExternalStore(g.subscribe, g.getSnapshot, g.getSnapshot);
+  const hudPreferences = useSyncExternalStore(
+    subscribeExplorationHudPreferences, getExplorationHudPreferences, () => DEFAULT_EXPLORATION_HUD,
+  );
 
   useEffect(() => {
     if (snap.importTicket > askedImport.current) {
@@ -132,19 +136,17 @@ export function GameApp() {
     // A new build applies itself by reloading, but only at a calm moment and
     // only after a successful flush: a failed or throwing required save vetoes
     // the reload (see register.ts) so unflushed live changes are never lost.
+    const updateWouldInterrupt = (s: Snapshot) => Boolean(
+      s.mode === "battle" || s.mode === "shop" || s.dialog?.commits || s.namePrompt ||
+      s.progressionReward || s.evolutionPresentation || (s.transitionArt && !s.transitionArt.failed),
+    );
     setUpdateGuard({
       canReloadNow: () => {
         const s = g.getSnapshot();
-        return (s.mode === "title" || s.mode === "world" || s.mode === "victory") && !s.dialog && !s.menu && !s.namePrompt && (!s.transitionArt || s.transitionArt.failed) && !isUiModalOpen(s);
+        return (s.mode === "title" || s.mode === "world" || s.mode === "victory") &&
+          !s.dialog && !s.menu && !updateWouldInterrupt(s);
       },
-      canForceReload: () => {
-        const s = g.getSnapshot();
-        // Consequential context (a dialog whose final action commits a choice)
-        // outlives the overdue/hidden path: a reload here would drop the offer
-        // without its outcome. Pure-text pages may still force.
-        if (s.mode === "battle" || s.dialog?.commits || s.namePrompt || (s.transitionArt && !s.transitionArt.failed)) return false;
-        return true;
-      },
+      canForceReload: () => !updateWouldInterrupt(g.getSnapshot()),
       beforeReload: () => {
         const mode = g.getSnapshot().mode;
         if (mode === "title" || mode === "boot" || mode === "battle") return "clean";
@@ -224,8 +226,10 @@ export function GameApp() {
   const evolution = snap.mode === "world" && !snap.dialog && !snap.namePrompt ? snap.evolutionPresentation : null;
   const progressionOverlay = !transition && Boolean(recoveredReward || evolution);
   const naming = !!snap.namePrompt || progressionOverlay;
-  const classicTouch = isClassicTouchEnabled();
+  const classicTouch = hudPreferences.classicController;
   const showHudBar = playing && snap.mode !== "battle";
+  const clearExploration = inPlayableWorld && !uiModal && !naming && !transition;
+  const reserveHudSpace = clearExploration && (hudPreferences.mode !== "immersive" || hudPreferences.trackObjective && Boolean(snap.objective));
   const showExplorationTouch = !transition && !naming && shouldShowExplorationTouch(snap, classicTouch);
   const showDialogTouch = !transition && !naming && !isElderhallCandidateBuild() && shouldShowDialogTouch(snap, classicTouch);
   const showTouch = showExplorationTouch || showDialogTouch;
@@ -276,17 +280,26 @@ export function GameApp() {
 
   useEffect(() => {
     if (uiModal) {
-      const openedFromObjective = !wasUiModal.current && modalTriggerRef.current === "objective-btn";
+      const firstOpen = !wasUiModal.current;
+      const openAtObjective = firstOpen && modalTriggerRef.current === "objective-btn";
+      const openAtSummary = firstOpen && modalTriggerRef.current === "menu-btn" && !modalKeyboardTriggerRef.current;
       if (!wasUiModal.current && !modalTriggerRef.current) {
         modalTriggerRef.current = "shortcut";
         modalKeyboardTriggerRef.current = false;
       }
       wasUiModal.current = true;
       requestAnimationFrame(() => {
-        // Opening from the objective should leave the directions at the top
-        // of the scrollable body, even when a row can't fit beneath them.
-        if (openedFromObjective && snap.menu === "root") {
+        // Keep the place and objective in view when opening with a pointer.
+        // First-row focus would scroll past them on short and enlarged layouts.
+        if ((openAtSummary || openAtObjective) && snap.menu === "root") {
           document.querySelector<HTMLElement>(".overlay-panel-close")?.focus({ preventScroll: true });
+          if (openAtObjective) {
+            const objective = document.querySelector<HTMLElement>(".lantern-objective");
+            const body = objective?.closest<HTMLElement>(".overlay-panel-body");
+            if (objective && body) {
+              body.scrollTop += objective.getBoundingClientRect().top - body.getBoundingClientRect().top;
+            }
+          }
           return;
         }
         // S09: actual focus starts on the engine's visible selection, so
@@ -339,14 +352,18 @@ export function GameApp() {
   // so focus would fall to <body> between the unmount and the next Tab.
   }, [uiModal, snap.menu, snap.mode, snap.cardMenu?.uid, dialogActive, naming, g]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const stage = stageRef.current;
     const stack = topStackRef.current;
     if (!stage || !stack) return;
     const viewport = stage.querySelector<HTMLElement>(".viewport");
     if (!viewport) return;
+    if (!reserveHudSpace) {
+      viewport.style.setProperty(UI_SAFE_TOP_CSS_VAR, "0");
+      return;
+    }
     return observeUiSafeTop(viewport, stack);
-  }, [showHudBar, snap.toast, uiModal, snap.objective, snap.mode]);
+  }, [reserveHudSpace]);
 
   return (
     <div
@@ -380,14 +397,13 @@ export function GameApp() {
               onPointerDown={(event) => event.preventDefault()}
             />
           ) : null}
-          {/* HUD and toast share one top column so the toast always lands below the HUD. */}
-          {/* The HUD makes its own dormant subtree inert. Keep the adjacent
-              live-status toast outside that subtree during portrait dialogue. */}
+          {/* Persistent HUD chrome alone participates in camera relief. */}
           <div className={`top-stack${uiModal ? " top-stack-dormant" : ""}`} ref={topStackRef} inert={uiModal || Boolean(transition)}>
             {showHudBar ? (
-              <Hud
+              <ExplorationHud
                 snap={snap}
                 mapId={mapId}
+                preferences={hudPreferences}
                 menuButtonRef={menuButtonRef}
                 dormant={uiModal || dialogActive || naming}
                 onHudFocus={(button) => {
@@ -409,13 +425,9 @@ export function GameApp() {
                 }}
               />
             ) : null}
-            <AppStatus
-              showReadyToast={snap.mode === "world" && !uiModal && !dialogActive && !naming}
-              showDownloadProgress={snap.mode !== "title"}
-            />
-            {snap.toast && !uiModal && snap.mode !== "battle" ? <Toast text={snap.toast} /> : null}
           </div>
-          {snap.interactionHint ? <p className="world-interaction-hint" aria-live="polite">{snap.interactionHint}</p> : null}
+          <AppStatus game={g} snap={snap} showTransientHealth={hudPreferences.mode === "immersive"} />
+          <InteractionPrompt interaction={snap.interaction} visible={clearExploration} classic={classicTouch} onActivate={g.activateWorldInteraction} />
           {snap.mode === "battle" ? <BattleHud game={g} snap={snap} /> : null}
           {snap.dialog ? <DialogBox dialog={snap.dialog} game={g} /> : null}
           {snap.menu ? <div inert={Boolean(transition)}><MenuPanel game={g} snap={snap} onImportActivate={openImportPicker} /></div> : null}
@@ -430,7 +442,6 @@ export function GameApp() {
             </div>
           ) : null}
           {snap.mode === "shop" ? <ShopPanel game={g} snap={snap} /> : null}
-          {uiModal && snap.toast ? <Toast text={snap.toast} className="toast-modal" /> : null}
         </div>
         {!transition && snap.namePrompt ? <NamePrompt key={snap.namePrompt.uid} game={g} prompt={snap.namePrompt} /> : null}
         {!transition && evolution ? (
@@ -481,7 +492,16 @@ export function GameApp() {
           <AgesPreviewPanel game={g} inBattle={snap.mode === "battle"} />
         </Suspense>
       ) : null}
-      {showTouch ? <TouchPad game={g} variant={showDialogTouch && !showExplorationTouch ? "dialog" : "full"} dialog={snap.dialog} /> : null}
+      {showTouch ? (
+        <TouchPad
+          game={g}
+          variant={showDialogTouch && !showExplorationTouch ? "dialog" : "full"}
+          dialog={snap.dialog}
+          interaction={snap.interaction}
+          classic={classicTouch}
+          suspended={uiModal || naming || Boolean(transition) || snap.mode !== "world"}
+        />
+      ) : null}
     </div>
   );
 }
