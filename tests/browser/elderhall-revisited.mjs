@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { MAPS } from "../../src/game/maps.ts";
 import { withElderhallRevisited } from "../../src/game/world/elderhall-revisited.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
-import { startStaticServer, withBrowser } from "./helpers.mjs";
+import { measureTargetVisibility, startStaticServer, withBrowser } from "./helpers.mjs";
 
 const dir = process.env.RELIQUARY_REVISIT_EVIDENCE ?? "qa-evidence/elderhall-revisited";
 await mkdir(dir, { recursive: true });
@@ -101,6 +101,17 @@ try {
     const discoveries = page.locator(".rq-chronicle-summary div").filter({ hasText: "Discoveries" });
     assert.match(await discoveries.innerText(), /Discoveries\s+1/);
     await shot("05-living-chronicle");
+    await page.setViewportSize({ width: 320, height: 568 });
+    const visibleTitleLabel = page.locator(".rq-chronicle-title-select > span");
+    assert.equal((await measureTargetVisibility(visibleTitleLabel)).fullyVisible, true);
+    await shot("05a-chronicle-320x568");
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+    const achievement = page.locator(".rq-chronicle-achievements").getByText("Keeper of the Watch Lamp", { exact: true });
+    await achievement.scrollIntoViewIfNeeded();
+    assert.equal((await measureTargetVisibility(achievement)).fullyVisible, true);
+    await shot("05b-chronicle-achievement-320x568");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
     await page.reload();
     await name("Continue").click();
     await page.getByText("Night watch", { exact: true }).waitFor({ state: "attached" });
@@ -117,7 +128,7 @@ try {
     });
     await key("KeyD");
     await page.locator(".battler.foe").getByText("Hollowowl", { exact: true }).waitFor();
-    await name("Skills").click();
+    await name("Skill").click();
     await page.getByRole("button", { name: /^Restrain/ }).first().waitFor();
     await shot("06-hollowowl");
     assert.deepEqual(errors, []);

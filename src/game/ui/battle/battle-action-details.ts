@@ -149,7 +149,8 @@ export function itemDetails(
     meta: [
       { label: "Type", value: ITEM_KIND_LABEL[item.kind] ?? titleCase(item.kind) },
       { label: "Own", value: `×${owned}` },
-      ...(item.power != null && item.kind !== "sigil" ? [{ label: effectLabel, value: String(item.power) }] : []),
+      ...(item.restoreFull ? [{ label: effectLabel, value: "All missing HP" }] :
+        item.power != null && item.kind !== "sigil" ? [{ label: effectLabel, value: String(item.power) }] : []),
     ],
     chips: [ITEM_KIND_LABEL[item.kind] ?? titleCase(item.kind)],
     availability: eligible ? "ready" : "no-effect",

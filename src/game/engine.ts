@@ -427,7 +427,7 @@ export class ReliquaryGame {
 								const st = currentStats(beast);
 								const def = ITEMS[this.packTarget!.item]!;
 								const note = def.kind === "heal"
-									? `restores up to ${def.power ?? 40} HP`
+									? (def.restoreFull ? "restores all missing HP" : `restores up to ${def.power ?? 40} HP`)
 									: def.kind === "ether"
 										? `restores up to ${def.power ?? 30} MP`
 										: def.kind === "status"
@@ -1824,7 +1824,7 @@ export class ReliquaryGame {
 			return;
 		}
 		if (special.kind === "books") {
-			const entry = "A Pactwarden keeps faith with each companion, on the road and at home.";
+			const entry = "Pactwardens do not own beasts. They keep them. The Reliquary is a promise, not a cage.";
 			const canOpenLodge = this.mapId === "home" && this.flags.starter;
 			this.openDialog("Lodge Ledger", [entry], canOpenLodge ? () => this.openMenuSection("lodge") : undefined,
 				null, canOpenLodge ? "Open the lodge ledger" : undefined);
@@ -1868,7 +1868,8 @@ export class ReliquaryGame {
 		this.menu = null;
 		const saved = this.persist();
 		sfxPlay.heal();
-		const care = caredFor ? ` ${caredFor} companions were tended and grew closer to you.` : "";
+		const care = caredFor === 1 ? " You tended one companion and grew closer." :
+			caredFor > 1 ? ` You tended ${caredFor} companions and grew closer.` : "";
 		this.openDialog("Rowan's Cottage", [`You rest until dawn.${care}${saved ? "" : " Save again to keep the changes."}`]);
 	}
 	private talk(id: string, name: string, npc?: DialogSpeaker): void {
@@ -2865,7 +2866,7 @@ export class ReliquaryGame {
 		const hpBefore = target.hp;
 		const previousStatus = target.status;
 		if (def.kind === "heal") {
-			healBeast(target, def.power ?? 40);
+			healBeast(target, def.restoreFull ? st.hp : def.power ?? 40);
 			sfxPlay.heal();
 		} else if (def.kind === "ether") {
 			target.mp = Math.min(st.mp, target.mp + (def.power ?? 30));

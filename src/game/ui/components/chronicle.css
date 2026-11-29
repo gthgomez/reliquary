@@ -23,6 +23,7 @@
   min-width: 0;
   font-size: 0.86rem;
 }
+.rq-chronicle select { scroll-margin-block-start: 1.6rem; }
 .rq-chronicle select, .rq-chronicle input {
   min-width: 0;
   max-width: 100%;

@@ -312,7 +312,7 @@ export const SPECIES: Record<string, Species> = {
 export const ITEMS: Record<string, ItemDef> = {
   tonic: { id: "tonic", name: "Field Tonic", desc: "Restores 40 HP.", price: 20, kind: "heal", power: 40 },
   greater_tonic: { id: "greater_tonic", name: "Greater Tonic", desc: "Restores 120 HP.", price: 60, kind: "heal", power: 120 },
-  panacea: { id: "panacea", name: "Panacea", desc: "Fully restores HP.", price: 180, kind: "heal", power: 999 },
+  panacea: { id: "panacea", name: "Panacea", desc: "Fully restores HP.", price: 180, kind: "heal", restoreFull: true },
   etherdrop: { id: "etherdrop", name: "Etherdrop", desc: "Restores 30 MP.", price: 50, kind: "ether", power: 30 },
   salve: { id: "salve", name: "Salve", desc: "Cures burn, soak, bind, and daze.", price: 25, kind: "status" },
   phoenix_ash: { id: "phoenix_ash", name: "Phoenix Ash", desc: "Revives a fallen pact-beast with half HP. Use from the pack on the road — not during a battle.", price: 220, kind: "revive", power: 50 },

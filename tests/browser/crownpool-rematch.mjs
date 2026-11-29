@@ -85,6 +85,7 @@ try {
     const echo = await challengeEcho();
     assert.equal(echo.flags.crownpool_rematch_relic_sigil_claimed, true);
     assert.equal(echo.inventory.relic_sigil, 1);
+    assert.equal(echo.inventory.panacea, 1);
     assert.equal(echo.gold, first.gold + 35);
     assert.ok(echo.progressionReward.experience.some((award) => award.uid === fixture.party[1].uid && award.amount > 0));
     await shot("first-echo-reward");
@@ -102,6 +103,7 @@ try {
     assert.equal(repeat.inventory.relic_sigil, 1);
     assert.equal(repeat.gold, echo.gold + 35);
     assert.equal(repeat.inventory.thorn_sigil, echo.inventory.thorn_sigil + 1);
+    assert.equal(repeat.inventory.panacea, 2);
     result.battles.push({ kind: "repeat", gold: repeat.gold, relicSigils: repeat.inventory.relic_sigil });
   }, { context: { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" } });
 } finally {

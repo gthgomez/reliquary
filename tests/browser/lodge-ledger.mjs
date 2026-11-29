@@ -1,5 +1,7 @@
 /** Use the cottage ledger normally from a controlled historical return save. */
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { makeBeast, currentStats } from "../../src/game/content.ts";
 import { startStaticServer, withBrowser } from "./helpers.mjs";
 
@@ -9,6 +11,8 @@ const fixture = {
   party: [{ ...makeBeast("emberkit", 5, { random: () => 0.5 }), hp: 1 }], box: [],
   flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
 };
+const output = process.env.RELIQUARY_LODGE_EVIDENCE;
+if (output) await mkdir(output, { recursive: true });
 const { server, baseUrl } = await startStaticServer();
 try {
   await withBrowser(async (page) => {
@@ -24,6 +28,7 @@ try {
     await page.getByRole("heading", { name: "Pactwarden Lodge" }).waitFor();
     await button("Manage companion storage").waitFor();
     await button("Read the Living Chronicle").waitFor();
+    if (output) await page.screenshot({ path: join(output, "lodge-ledger.png") });
     await button("Rest until dawn").click();
     await page.getByText(/You rest until dawn/).waitFor();
     const record = await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));

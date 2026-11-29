@@ -37,7 +37,7 @@ export function ChroniclePanel({ state, onStateChange }: {
   return (
     <div className="rq-chronicle">
       <label className="rq-chronicle-title-select">
-        Displayed title
+        <span>Displayed title</span>
         <select value={state.displayTitle} onChange={(event) => onStateChange(selectChronicleTitle(state, event.target.value))}>
           {getAvailableChronicleTitles(state).map((title) => <option key={title}>{title}</option>)}
         </select>

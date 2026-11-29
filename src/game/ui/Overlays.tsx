@@ -388,14 +388,14 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
   if (!snap.menu) return null;
 
   if (snap.menu === "chronicle") {
-    return <OverlayPanel title="Living Chronicle" wide onClose={() => game.cancel()} closeLabel="Back">
+    return <OverlayPanel key="chronicle" title="Living Chronicle" wide onClose={() => game.cancel()} closeLabel="Back">
       <ChroniclePanel state={snap.chronicle} onStateChange={(next) => game.chooseChronicleTitle(next.displayTitle)} />
     </OverlayPanel>;
   }
 
   if (snap.menu === "lodge") {
     const discoveries = Object.keys(snap.chronicle.counters).filter((key) => key.startsWith("discovery:")).length;
-    return <OverlayPanel title="Pactwarden Lodge" onClose={() => game.cancel()} closeLabel="Back">
+    return <OverlayPanel key="lodge" title="Pactwarden Lodge" onClose={() => game.cancel()} closeLabel="Back">
       <p className="sheet-sub">{snap.chronicle.displayTitle} · {discoveries} discoveries recorded</p>
       <ul className="menu-list">
         <li><button type="button" onClick={() => game.restAtLodge()}>Rest until dawn</button></li>

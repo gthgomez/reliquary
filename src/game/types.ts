@@ -219,6 +219,7 @@ export interface ItemDef {
   kind: "heal" | "ether" | "status" | "revive" | "sigil" | "key" | "field";
   power?: number;
   stone?: number;
+  restoreFull?: boolean;
 }
 
 export interface MapObj {

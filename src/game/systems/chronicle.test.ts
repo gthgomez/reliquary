@@ -58,3 +58,18 @@ test("merchant familiarity favors buying while keeping resale below acquisition"
   assert.ok(getMerchantPriceMultiplier(traded, "glen", "tonic", "buy") < 1);
   assert.ok(getMerchantPriceMultiplier(traded, "glen", "tonic", "buy") < getMerchantPriceMultiplier(traded, "glen", "tonic", "sell"));
 });
+
+
+test("valid lineage totals stay serializable at the integer representation boundary", () => {
+  const limit = Number.MAX_SAFE_INTEGER;
+  const huge = migrateChronicleState(null, { records: {
+    emberkit: { defeatedCount: limit },
+    gutterrat: { defeatedCount: limit },
+  } });
+  assert.equal(huge.totals.defeats, limit);
+  assert.equal(isChronicleState(huge), true);
+  const played = reduceChronicle(huge, { type: "defeats", lineageId: "mothwisp", committed: true });
+  assert.equal(played.totals.defeats, limit);
+  assert.equal(played.lineages.mothwisp?.defeats, 1);
+  assert.equal(isChronicleState(played), true);
+});

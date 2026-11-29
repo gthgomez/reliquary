@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame, ROOT_MENU, TILE } from "./engine.ts";
-import { currentStats, makeBeast } from "./content.ts";
+import { currentStats, makeBeast, setLineageStatBonus } from "./content.ts";
+import { createChronicleState, reduceChronicle } from "./systems/chronicle.ts";
 import { playerActsFirst } from "./systems/combat.ts";
 import { SAVE_BACKUP, SAVE_FORWARD_KEY, SAVE_KEY, SAVE_VERSION, WORLD_REVISION, loadSave, parseSave } from "./save.ts";
 import { MAPS } from "./maps.ts";
@@ -1643,5 +1644,50 @@ test("an interrupted multi-opponent battle rolls back earlier knockouts without 
     assert.equal(lead.exp, 0);
     assert.equal(game.flags.trial, undefined);
     assert.equal(loadSave()?.progressionReward, undefined);
+  });
+});
+
+
+test("extreme earned travel resolves one tile and one blockage through the normal movement loop", async () => {
+  await withGame((game, frame) => {
+    const map = MAPS.home!;
+    const passage = map.ground.flatMap((row, y) => [...row].flatMap((_, x) => {
+      if (x + 2 >= row.length || isOccupied(map, {}, x, y) || isOccupied(map, {}, x + 1, y) ||
+        !isOccupied(map, {}, x + 2, y) || map.objects.some((object) => object.autoEnter) ||
+        map.warps.some((warp) => warp.y === y && warp.x >= x && warp.x <= x + 2)) return [];
+      return [{ x, y }];
+    }))[0];
+    assert.ok(passage);
+    game.mode = "world";
+    game.mapId = "home";
+    game.tx = passage.x; game.ty = passage.y;
+    game.px = game.tx * TILE; game.py = game.ty * TILE;
+    game.flags.traversal_haste = true;
+    game.chronicle = reduceChronicle(createChronicleState(), { type: "movement", committed: true, amount: 3_000_000 });
+    game.setKeys(["KeyD"]);
+    for (let ts = 16; ts <= 320; ts += 16) frame(ts);
+    assert.equal(game.tx, passage.x + 1);
+    assert.equal(game.ty, passage.y);
+    assert.equal(game.chronicle.counters.movement, 3_000_001);
+    assert.equal(game.chronicle.counters.blockedStep, 1);
+  });
+});
+
+
+test("a Panacea restores the full HP of a highly mastered companion", async () => {
+  await withGame((game) => {
+    const beast = makeBeast("emberkit", 40);
+    setLineageStatBonus(beast, 100);
+    const maximum = currentStats(beast).hp;
+    assert.ok(maximum > 999);
+    beast.hp = 1;
+    game.mode = "world";
+    game.party = [beast];
+    game.inventory = { panacea: 1 };
+    game.menu = "items";
+    game.menuIndex = 0;
+    game.menuConfirm();
+    assert.equal(beast.hp, maximum);
+    assert.equal(game.inventory.panacea, 0);
   });
 });

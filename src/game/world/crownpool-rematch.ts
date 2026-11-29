@@ -27,7 +27,7 @@ export const CROWNPOOL_REMATCH: CrownpoolRematchDef = {
 		"The crown's reflection breaks into two ripples.",
 		"A Bogslime clouds the water; the Slime King gathers behind it.",
 	],
-	rewards: { gold: 35, items: { thorn_sigil: 1 } },
+	rewards: { gold: 35, items: { thorn_sigil: 1, panacea: 1 } },
 	uniqueReward: {
 		id: "crownpool_rematch_relic_sigil",
 		flag: "crownpool_rematch_relic_sigil_claimed",
