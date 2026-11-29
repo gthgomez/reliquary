@@ -40,6 +40,7 @@ assert.ok(modulePath, "static shell must reference a bundled client module");
 const report = {
   label, staticRoot,
   sourceCommit: process.env.RELIQUARY_EVIDENCE_SHA ?? null,
+  artifactDigest: process.env.RELIQUARY_EVIDENCE_ARTIFACT ?? null,
   shellSha256: sha256(shell),
   module: { path: modulePath, sha256: sha256(await readFile(join(staticRoot, modulePath))) },
   fixture: "Matching v5 World Revision 5 saves per starting state. Stable UID, IVs, stage, EXP, inventory and coordinates. Ordinary input after Continue. Random draws are held at .99 to keep encounters out of traversal.",
@@ -151,7 +152,7 @@ async function renderedGeometry(page) {
       ".hud-chip", ".hud-menu", ".touch button", ".dpad", ".world-interaction-hint", ".world-interaction-action",
       ".app-status", ".toast", "[data-world-notice]", "[data-notice-kind]", ".location-arrival-banner", ".world-health-alert",
       '[data-world-action]', '[data-exploration-control]', '.game-root button[aria-label="Menu"]',
-      '.overlay-panel', '.dialog-shell', '.battle-controls',
+      '.overlay-panel', '.dialog', '.dialog-portrait', '.battle-controls',
     ].join(", ");
     const overlays = [...root.querySelectorAll(selector)].flatMap((node) => {
       const style = getComputedStyle(node);
@@ -163,7 +164,7 @@ async function renderedGeometry(page) {
       }
       const kind = node.matches(".hud-chip") ? "information" : node.matches(".location-arrival-banner") ? "arrival"
         : node.matches(".app-status, .toast") ? node.getAttribute("data-notice-kind") ?? "activity"
-          : node.matches(".overlay-panel, .dialog-shell, .battle-controls") ? "surface" : "control";
+          : node.matches(".overlay-panel, .dialog, .dialog-portrait, .battle-controls") ? "surface" : "control";
       return [{ kind, tag: node.getAttribute("aria-label") || node.getAttribute("data-world-notice") || node.textContent?.trim() || node.className,
         opacity: style.opacity, rect, area: area(rect) }];
     });
@@ -330,11 +331,32 @@ try {
   for (const [size, scale] of [[portrait, 1], [[320, 568], 2], [[640, 320], 2]]) {
     await closeContext(await boot(slimeKing, size, scale), async (run) => {
       const { page } = run;
+      const immersive = await page.locator('[data-hud-mode="immersive"]').isVisible();
       await page.keyboard.press("KeyW", { delay: 140 });
       await page.keyboard.press("KeyZ");
       await pressed(page, "Challenge").click();
       await page.locator('.battle-controls[data-battle-phase="command"]').waitFor();
+      await page.locator(".battle-toast-resumed").waitFor({ state: "hidden" });
       await sample(run, "slime-king-battle");
+      if (size[0] === 640 && immersive) {
+        const details = page.locator(".battle-detail-expansion > summary");
+        const target = await measureTargetVisibility(details);
+        assert.ok(target.hitOk && target.fullyVisible && target.box.width >= 44 && target.box.height >= 44,
+          "the landscape Details disclosure must have its own reachable touch target");
+        assert.equal(await details.evaluate((summary) => {
+          const description = summary.closest(".battle-details-panel")?.querySelector(":scope > .battle-details .battle-details-copy");
+          if (!description) return false;
+          const a = summary.getBoundingClientRect();
+          const b = description.getBoundingClientRect();
+          return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        }), false, "the landscape Details disclosure must not cover the action description");
+        await details.tap();
+        const opened = page.locator(".battle-detail-expansion[open] .battle-detail-expansion-body");
+        await opened.waitFor();
+        await sample(run, "slime-king-battle-details");
+        await details.tap();
+        await opened.waitFor({ state: "hidden" });
+      }
     });
   }
   await closeContext(await boot(gate, [1280, 800], 1), async (run) => {
