@@ -807,7 +807,7 @@ export class ReliquaryGame {
 		}
 	};
 	private onKeyUp = (e: KeyboardEvent): void => {
-		this.keyboardMovement.delete(e.code);
+		if (this.keyboardMovement.delete(e.code) && this.wantDir() == null) this.clearAutoEnterLatch();
 	};
 	private releaseMovement = (): void => {
 		this.keyboardMovement.clear();
@@ -1318,9 +1318,7 @@ export class ReliquaryGame {
 		if (d == null) {
 			this.blockedStep = null;
 			this.walkFrame = 0;
-			const wasLatched = this.autoEnterLatch;
-			this.autoEnterLatch = false;
-			if (wasLatched) this.refreshInteraction();
+			this.clearAutoEnterLatch();
 			return;
 		}
 		this.dir = d;
@@ -1358,6 +1356,11 @@ export class ReliquaryGame {
 		this.fromY = this.py;
 		this.toX = nx * TILE;
 		this.toY = ny * TILE;
+		this.refreshInteraction();
+	}
+	private clearAutoEnterLatch(): void {
+		if (!this.autoEnterLatch) return;
+		this.autoEnterLatch = false;
 		this.refreshInteraction();
 	}
 	private afterStep(): void {
@@ -1542,8 +1545,9 @@ export class ReliquaryGame {
 	}
 	/** Touch and keyboard may hold the same direction independently. */
 	holdKey(code: string, down: boolean): void {
-		if (!down) this.touchMovement.delete(code);
-		else if (this.canMoveInWorld() && MOVEMENT_KEYS.has(code)) this.touchMovement.add(code);
+		if (down) {
+			if (this.canMoveInWorld() && MOVEMENT_KEYS.has(code)) this.touchMovement.add(code);
+		} else if (this.touchMovement.delete(code) && this.wantDir() == null) this.clearAutoEnterLatch();
 	}
 
 	/** A queued click belongs to the page whose action was rendered under it. */
