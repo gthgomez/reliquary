@@ -492,10 +492,14 @@ try {
 
         await speak(page, "briar_road", 12, 17);
         await page.locator(".dialog-next").click();
+        assert.match(
+          (await checkLayout(page, `${prefix}-wayfarer-day`)).textContent,
+          /By daylight.*Dewslime/,
+        );
         await page.locator(".dialog-next").click();
         assert.match(
           (await checkLayout(page, `${prefix}-wayfarer-long`)).textContent,
-          /Know the signs/,
+          /After dusk.*Hollowowl/,
         );
         await closePages(page);
 
