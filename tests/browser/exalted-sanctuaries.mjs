@@ -87,9 +87,9 @@ async function loadFixture(page, record) {
     // the test save. Keep access URLs out of all screenshots and reports.
     const response = await page.goto(authorizedUrl).catch(() => null);
     assert.ok(response?.ok() && new URL(page.url()).origin === new URL(baseUrl).origin, "unable to open the authorized preview");
-    const shell = await page.request.get(baseUrl);
-    assert.ok(shell.ok(), `preview game shell returned HTTP ${shell.status()}`);
-    report.shellSha256 = createHash("sha256").update(await shell.body()).digest("hex");
+    const shell = await response.body().catch(() => null);
+    assert.ok(shell, "could not read the authenticated preview shell");
+    report.shellSha256 = createHash("sha256").update(shell).digest("hex");
   }
   page.on("pageerror", (error) => report.errors.push(error.message));
   await page.addInitScript((initial) => {
@@ -100,6 +100,21 @@ async function loadFixture(page, record) {
     Math.random = () => 0.99;
   }, record);
   await page.goto(baseUrl);
+  if (!report.clientModule) {
+    report.clientModule = await page.evaluate(async () => {
+      const script = document.querySelector('script[type="module"][src]');
+      if (!script) throw new Error("Client module is missing");
+      const url = new URL(script.src);
+      if (url.origin !== location.origin) throw new Error("Client module was not served by the game");
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Client module returned ${response.status}`);
+      const digest = await crypto.subtle.digest("SHA-256", await response.arrayBuffer());
+      return {
+        path: url.pathname,
+        sha256: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(""),
+      };
+    });
+  }
   await button(page, "Continue").tap();
   await locateMap(page, MAPS[record.mapId].name).waitFor();
   assert.equal(await page.evaluate(() => Boolean(window.__controlsTest || window.__reliquary?.startBattleWith || window.__reliquary?.setBattlePhase)), false,

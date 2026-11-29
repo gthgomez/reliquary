@@ -2850,6 +2850,27 @@ button:disabled {
   .overlay-panel-foot {
     padding: 6px 14px 8px;
   }
+  .rq-party-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.35rem;
+    padding-block: max(4px, 0.15rem);
+  }
+  .rq-party-main {
+    gap: 0.15rem;
+  }
+  .rq-party-head,
+  .rq-party-resources {
+    line-height: 1.1;
+  }
+  .rq-party-head {
+    gap: 0.12rem;
+    overflow-wrap: anywhere;
+  }
+  .rq-party-meta,
+  .rq-party-inspect,
+  .rq-party-extra {
+    display: none;
+  }
   .rq-evo-card {
     gap: 0.45rem;
     padding: 0.55rem 0.7rem;

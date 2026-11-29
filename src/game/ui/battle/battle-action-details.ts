@@ -106,7 +106,6 @@ export function skillDetails(
   }
   const accuracy = accuracyOverride === undefined ? skill.accuracy : accuracyOverride;
   if (accuracy != null && accuracy < 100) meta.push({ label: "Accuracy", value: `${Number(accuracy.toFixed(1))}%` });
-  meta.push({ label: "Cost", value: skill.mp > 0 ? `${skill.mp} MP` : "—" });
   if (reaction) {
     meta.push({ label: "Reaction on hit", value: `${reaction.name} · ${reaction.description}` });
   } else if (selfBlocked) {
@@ -121,6 +120,7 @@ export function skillDetails(
   if (skill.mpDrain) meta.push({ label: "Mana drained", value: `Up to ${skill.mpDrain} MP on hit` });
   if (skill.priority) meta.push({ label: "Priority", value: "Acts before the foe’s regular attack" });
   if (skill.cleanse) meta.push({ label: "Purify", value: "Clears the user’s adverse condition on success" });
+  meta.push({ label: "Cost", value: skill.mp > 0 ? `${skill.mp} MP` : "—" });
   return {
     title: skill.name,
     description,

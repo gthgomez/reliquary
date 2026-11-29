@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useId, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ELEMENTS, ITEMS, SKILLS, currentStats } from "../../content.ts";
 import type { Beast, BattleState } from "../../types.ts";
 import { AffinityIcon } from "../components/ReliquaryPrimitives.tsx";
@@ -32,6 +32,7 @@ export function BattleSubmenu({
   onChoose,
 }: BattleSubmenuProps) {
   const active = party[playerIndex];
+  const affinityDescriptionPrefix = useId();
   const lastPointerType = useRef<string | null>(null);
   const rowProps = (index: number) => ({
     "data-battle-row": index,
@@ -70,6 +71,7 @@ export function BattleSubmenu({
           const cost = skill?.mp ?? 0;
           const afford = skillMpAffordability(active.mp, cost);
           const unaffordable = afford === "unaffordable";
+          const descriptionId = skill ? `${affinityDescriptionPrefix}-${skillId}` : undefined;
           return (
             <li key={skillId}>
               <button
@@ -77,6 +79,7 @@ export function BattleSubmenu({
                 {...rowProps(index)}
                 className={`${index === menuIndex ? "active" : ""} skill-${afford}`}
                 aria-disabled={unaffordable}
+                aria-describedby={descriptionId}
                 onClick={(event) => {
                   if (touchPreviewOnly(event)) {
                     onPreview(index);
@@ -90,12 +93,9 @@ export function BattleSubmenu({
                 }}
               >
                 <span className="cmd-skill-main">
-                  <span className="cmd-skill-name">
-                    {skill ? <AffinityIcon element={skill.element} /> : null}
-                    {skill?.name ?? skillId}
-                    {skill ? <span className="sr-only">, {ELEMENTS[skill.element].name}</span> : null}
-                  </span>
+                  <span className="cmd-skill-name">{skill ? <AffinityIcon element={skill.element} /> : null}{skill?.name ?? skillId}</span>
                   <em>{skillMpHint(active.mp, cost)}</em>
+                  {skill ? <span id={descriptionId} hidden>{ELEMENTS[skill.element].name} affinity</span> : null}
                 </span>
               </button>
             </li>

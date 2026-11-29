@@ -34,6 +34,7 @@ try {
       const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
       const button = (name) => page.getByRole("button", { name, exact: typeof name === "string" });
       const activate = async (target) => {
+        await target.and(page.locator(":enabled")).waitFor({ state: "visible" });
         await target.scrollIntoViewIfNeeded();
         const metrics = await measureTargetVisibility(target);
         assert.ok(metrics.fullyVisible && metrics.hitOk, JSON.stringify(metrics));
