@@ -14,7 +14,9 @@ import { STATUS_NAMES } from "./systems/status.ts";
 import { INITIAL_WORLD_MINUTES, isNight } from "./world/world-time.ts";
 import { MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 
-export const SAVE_VERSION = 7;
+// Older builds cannot resume the new Reedcrypt maps. The version marks those
+// saves as forward records their existing export path can preserve exactly.
+export const SAVE_VERSION = 8;
 export const SAVE_RESUMED_MESSAGE = "The lantern remembers.";
 // Preview gate posts change collision; a preview save must not be silently
 // mistaken for a compatible production-world save.
@@ -163,10 +165,11 @@ const trainedBeastSchema = developedBeastSchema.extend({
   deeds: z.number().int().nonnegative().optional(),
 });
 
-export const GameSaveSchema = z.object({
-  version: z.literal(SAVE_VERSION), ...v6Fields,
+const GameSaveV7Schema = z.object({
+  version: z.literal(7), ...v6Fields,
   party: z.array(trainedBeastSchema).max(4), box: z.array(trainedBeastSchema),
 }).strict();
+export const GameSaveSchema = GameSaveV7Schema.extend({ version: z.literal(SAVE_VERSION) });
 
 function browserStorage(): SaveStorage | null {
   try { return typeof localStorage === "undefined" ? null : localStorage; }
@@ -291,21 +294,14 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
 function migrateParsed(value: unknown): GameSave | null {
   if (!value || typeof value !== "object" || !("version" in value)) return null;
   const version = value.version;
-  if (version === SAVE_VERSION) {
-    const parsed = GameSaveSchema.safeParse(value);
-    if (!parsed.success) return null;
-    if (parsed.data.worldRevision > WORLD_REVISION) return null;
+  if (version === SAVE_VERSION || version === 7 || version === 6) {
+    const schema = version === SAVE_VERSION ? GameSaveSchema : version === 7 ? GameSaveV7Schema : GameSaveV6Schema;
+    const parsed = schema.safeParse(value);
+    if (!parsed.success || parsed.data.worldRevision > WORLD_REVISION) return null;
     // A save written against an older world may stand where tiles have since
     // solidified: relocate it like the legacy paths instead of discarding it.
     const worldChanged = parsed.data.worldRevision < WORLD_REVISION;
     return validateSemantics(parsed.data as GameSave, { migrate: worldChanged ? "relocated" : "none" });
-  }
-  if (version === 6) {
-    const parsed = GameSaveV6Schema.safeParse(value);
-    if (!parsed.success || parsed.data.worldRevision > WORLD_REVISION) return null;
-    const worldChanged = parsed.data.worldRevision < WORLD_REVISION;
-    const draft = { ...parsed.data, version: SAVE_VERSION, worldRevision: WORLD_REVISION } as GameSave;
-    return validateSemantics(draft, { migrate: worldChanged ? "relocated" : "none" });
   }
   if (version === 3 || version === 4 || version === 5) {
     const parsed = (version === 5 ? GameSaveV5Schema : version === 4 ? GameSaveV4Schema : GameSaveV3Schema).safeParse(value);

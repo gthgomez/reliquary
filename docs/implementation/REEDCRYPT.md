@@ -15,3 +15,7 @@ The reachability tests check both room entrances, the safe approach and exits, t
 `node --test src/game/world/reedcrypt.test.ts`
 
 `node tests/browser/reedcrypt.mjs` against the probe-free review build. Set `RELIQUARY_REEDCRYPT_BASELINE` to a previous review artifact to capture the paired Crownpool approach.
+
+## Save compatibility
+
+Versions 7 and 8 share the same save fields and world revision. Version 8 identifies records the previous build cannot resume once a journey enters the new maps. The existing forward-save export keeps those exact bytes available during rollback. The same-origin browser check creates and saves its starting record on the v7 build, upgrades it, enters the Intake, exports the newer record from v7 and reopens the same map after rolling forward. The existing v5 and v6 paths each repeat their earlier upgrade and export checks against v8.

@@ -155,7 +155,7 @@ test("current saves reject a malformed Chronicle or seed and preserve an intact 
   assert.equal(parseSave(JSON.stringify({ ...record, journeySeed: 2 ** 32 })), null);
 });
 
-test("v6 retains companion history and v7 round-trips individual development and expanded statuses", () => {
+test("v6 retains companion history and current saves round-trip individual development and expanded statuses", () => {
   const save = validSave();
   const firstPact = save.party[0]!;
   firstPact.bond = 511;
@@ -196,6 +196,30 @@ test("v6 companions resume on the original Crownpool approach to the Meridian We
   assert.equal(resumed.mapId, save.mapId);
   assert.deepEqual([resumed.x, resumed.y], [save.x, save.y]);
   assert.equal(resumed.party[0]?.uid, save.party[0]?.uid);
+});
+
+test("v7 journeys keep exact identities and earned progress through the new map save boundary", () => {
+  const old = { ...validSave(), version: 7, mapId: "crownpool", x: 4, y: 15 };
+  const companion = old.party[0]!;
+  companion.training = { def: 20 };
+  companion.ascension = "bulwark";
+  companion.deeds = 18;
+  old.chronicle = reduceChronicle(createChronicleState(), { type: "defeats", lineageId: "emberkit", committed: true, amount: 90 });
+  const upgraded = parseSave(JSON.stringify(old));
+  assert.ok(upgraded);
+  assert.equal(upgraded.version, 8);
+  assert.deepEqual([upgraded.mapId, upgraded.x, upgraded.y], ["crownpool", 4, 15]);
+  assert.deepEqual(upgraded.chronicle, old.chronicle);
+  assert.equal(upgraded.party[0]?.uid, companion.uid);
+  assert.deepEqual(upgraded.party[0]?.knownSkills, companion.knownSkills);
+  assert.deepEqual(upgraded.party[0]?.training, companion.training);
+  assert.equal(upgraded.party[0]?.ascension, companion.ascension);
+  assert.equal(upgraded.party[0]?.deeds, companion.deeds);
+
+  const inReedcrypt = serializeSave({ ...upgraded, mapId: "reedcrypt_reservoir", x: 7, y: 10 });
+  assert.ok(inReedcrypt);
+  assert.equal(JSON.parse(inReedcrypt).version, 8);
+  assert.equal(parseSave(inReedcrypt)?.mapId, "reedcrypt_reservoir");
 });
 
 test("v6 recovers named and evolved founder loyalty without guessing between two lineage candidates", () => {
