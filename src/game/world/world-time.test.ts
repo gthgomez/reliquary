@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { collectGameAssets } from "../assets.ts";
 import { SPECIES } from "../content.ts";
 import { MAPS } from "../maps.ts";
 import { pickInteractObject } from "./interaction.ts";
@@ -57,6 +58,7 @@ test("the lamp and night-only lamplighter are stable runtime additions that pres
   assert.equal(withElderhallRevisited(source, true), night, "night map identity is stable for terrain caches");
   assert.deepEqual(HOLLOWMERE_LANTERN.interactZone, { x: 0, y: 1, w: 1, h: 1 });
   assert.equal(HOLLOWMERE_LANTERN.solid, true, "the lamp post provides a clean stop to inspect it");
+  assert.ok(collectGameAssets().some((asset) => asset.key === "npc_traveler"), "Tallow uses an already shipped NPC sprite");
   assert.equal(withElderhallRevisited(MAPS.grove), MAPS.grove);
   assert.equal(isOccupied(night, {}, 20, 13), true, "the player can face the lamp from the south approach");
   assert.equal(isOccupied(night, {}, 20, 14), false);
