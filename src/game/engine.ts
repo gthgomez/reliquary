@@ -1584,7 +1584,9 @@ export class ReliquaryGame {
 			this.menuConfirm();
 			return;
 		}
-		if (this.currentInteraction()) this.interact();
+		// A deliberate confirm can enter a facing door while auto-entry is
+		// latched. In-motion and modal input still have no world target.
+		if (this.canMoveInWorld() && !this.moving) this.interact();
 	};
 	cancel = (): void => {
 		if (this.evolutionPresentation || (this.progressionReward && !this.battle && !this.dialog && !this.namePrompt)) return;
