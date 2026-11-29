@@ -60,7 +60,7 @@ async function bootBattle(page) {
 }
 
 const phase = (page) => page.locator(".battle-controls").getAttribute("data-battle-phase");
-const title = (page) => page.locator(".battle-details-title").innerText();
+const title = (page) => page.locator(".battle-details-title:visible").first().innerText();
 const selected = (page) => page.locator(".battle-action.is-selected").getAttribute("data-command");
 const command = (page, id) => page.locator(`[data-command="${id}"]`);
 
@@ -257,10 +257,32 @@ try {
     await page.locator('[data-battle-row="1"]').tap();
     assert.equal(await phase(page), "skills", "touch row selection previews without committing the action");
     assert.equal(await title(page), "Rootgrasp", "the previewed row and details stay in sync");
+    const detailsToggle = page.locator(".battle-submenu-details");
+    await detailsToggle.waitFor({ state: "visible" });
+    await detailsToggle.tap();
+    assert.equal(await detailsToggle.getAttribute("aria-expanded"), "true");
+    assert.equal(await page.locator(".battle-detail-expansion > summary").evaluate((summary) => getComputedStyle(summary).display), "none",
+      "the action-bar Details button is the only touch disclosure control");
+    const fullDetails = page.locator("#battle-full-details");
+    await fullDetails.waitFor({ state: "visible" });
+    assert.match(await fullDetails.innerText(), /Element\s+Verdant/i);
+    assert.match(await fullDetails.innerText(), /Power\s+35/i);
+    assert.match(await fullDetails.innerText(), /Accuracy\s+\d+%/i);
+    const detailGeometry = await measureTargetVisibility(fullDetails);
+    assert.ok(detailGeometry.fullyVisible && detailGeometry.hitOk,
+      `expanded Details drawer must be visible and reachable ${JSON.stringify(detailGeometry)}`);
+    for (const control of [detailsToggle, page.locator(".battle-submenu-apply"), page.locator(".battle-back")]) {
+      const geometry = await measureTargetVisibility(control);
+      assert.ok(geometry.fullyVisible && geometry.hitOk && geometry.box.width >= 44 && geometry.box.height >= 44,
+        `submenu action remains reachable with details open ${JSON.stringify(geometry)}`);
+    }
     if (process.env.RELIQUARY_BROWSER_ARTIFACTS) {
       await mkdir(process.env.RELIQUARY_BROWSER_ARTIFACTS, { recursive: true });
-      await page.screenshot({ path: join(process.env.RELIQUARY_BROWSER_ARTIFACTS, "battle-submenu-preview-390x844.png") });
+      await page.screenshot({ path: join(process.env.RELIQUARY_BROWSER_ARTIFACTS, "battle-submenu-full-details-390x844.png") });
     }
+    await page.keyboard.press("Escape");
+    assert.equal(await phase(page), "skills", "closing details must leave the previewed action intact");
+    assert.equal(await detailsToggle.getAttribute("aria-expanded"), "false");
     const apply = page.locator(".battle-submenu-apply");
     await apply.waitFor({ state: "visible" });
     assert.match(await apply.getAttribute("aria-label"), /Rootgrasp/);
@@ -282,6 +304,8 @@ try {
     await page.evaluate(() => window.__reliquary.seedForcedSwitch(6));
     await page.waitForSelector(".battle-controls[data-battle-phase='party']");
     assert.equal(await page.locator(".battle-back").count(), 0, "forced switching cannot be cancelled");
+    assert.equal(await page.locator(".battle-submenu-details").count(), 0,
+      "forced-switch list keeps its compact height");
     const rows = page.locator("[data-battle-row]");
     assert.equal(await rows.count(), 6);
     assert.equal(await rows.first().getAttribute("aria-disabled"), "true");
@@ -346,6 +370,32 @@ try {
     await checkVerticalNavigation(page, "Item", "battle-command-narrow-200");
     console.log("[battle-input-parity] ok narrow double-text controls and focus");
   }, { textScale: 2, context: { hasTouch: true, reducedMotion: "reduce" } });
+
+  await withBrowser(async (page) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await bootBattle(page);
+    await page.evaluate(() => window.__reliquary.seedForcedSwitch(2));
+    await page.waitForSelector(".battle-controls[data-battle-phase='party']");
+    const reserve = page.locator('[data-battle-row="1"]');
+    await reserve.focus();
+    const geometry = await reserve.evaluate((row) => {
+      const box = row.getBoundingClientRect();
+      const body = document.querySelector(".battle-controls-body");
+      const clip = body.getBoundingClientRect();
+      return {
+        rowHeight: box.height,
+        rowTop: box.top,
+        rowBottom: box.bottom,
+        clipTop: clip.top,
+        clipBottom: clip.bottom,
+      };
+    });
+    assert.ok(geometry.rowHeight <= geometry.clipBottom - geometry.clipTop,
+      `compact forced-switch viewport must fit the selected row: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.rowTop >= geometry.clipTop - 1 && geometry.rowBottom <= geometry.clipBottom + 1,
+      `compact forced-switch row must remain fully visible: ${JSON.stringify(geometry)}`);
+    console.log("[battle-input-parity] ok 568x320 forced-switch row reachability");
+  }, { context: { hasTouch: true } });
 
   console.log("[battle-input-parity] parity complete");
 } finally {

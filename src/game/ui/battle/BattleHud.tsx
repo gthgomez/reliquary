@@ -107,6 +107,10 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const commandPhase = phase === "command";
   const inert = INERT_PHASES.has(phase);
 
+  useEffect(() => {
+    setDetailsPhase(null);
+  }, [b?.phase]);
+
   // Keep the local highlight honest when the engine moves its own selection
   // (submenu back, forced switch, new turn).
   useEffect(() => {
@@ -181,6 +185,19 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!b) return;
     const key = event.key.toLowerCase();
+    if (key === "escape") {
+      const details = rootRef.current?.querySelector<HTMLDetailsElement>(".battle-detail-expansion[open]");
+      if (details) {
+        event.preventDefault();
+        event.stopPropagation();
+        details.open = false;
+        setDetailsPhase(null);
+        const returnTarget = rootRef.current?.querySelector<HTMLElement>(".battle-submenu-details")
+          ?? details.querySelector<HTMLElement>("summary");
+        returnTarget?.focus({ preventScroll: true });
+        return;
+      }
+    }
     if (event.target instanceof HTMLElement && event.target.closest(".battle-details-panel")) {
       const details = event.target.closest<HTMLDetailsElement>(".battle-detail-expansion[open]");
       if (key === "escape" && details) {
@@ -387,6 +404,18 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
             </div>
 
             <div className="battle-controls-actions">
+              {submenu && touchInput && !forcedSwitch ? (
+                <button
+                  type="button"
+                  className="btn-ghost battle-submenu-details"
+                  aria-expanded={detailsPhase === phase}
+                  aria-controls="battle-full-details"
+                  aria-label={`Details for ${details.title}`}
+                  onClick={() => setDetailsPhase(detailsPhase === phase ? null : phase)}
+                >
+                  Details
+                </button>
+              ) : null}
               {submenu && touchInput ? (
                 <button
                   type="button"
@@ -413,13 +442,13 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
 
           {!terminalReward ? <section className="battle-details-panel" aria-label="Action details" tabIndex={0}>
             <BattleActionDetails details={details} />
-            <details className="battle-detail-expansion" key={phase} onToggle={(event) => {
+            <details className="battle-detail-expansion" key={phase} open={detailsPhase === phase} onToggle={(event) => {
               setDetailsPhase(event.currentTarget.open ? phase : null);
             }}>
-              <summary>Details</summary>
-              {detailsPhase === phase ? <div className="battle-detail-expansion-body" tabIndex={0}>
-                <BattleActionDetails details={details} />
-              </div> : null}
+              <summary hidden={touchInput}>Details</summary>
+              <div id="battle-full-details" className="battle-detail-expansion-body" tabIndex={0} hidden={detailsPhase !== phase}>
+                {detailsPhase === phase ? <BattleActionDetails details={details} /> : null}
+              </div>
             </details>
           </section> : null}
         </div>

@@ -787,6 +787,9 @@
 .battle-submenu-apply {
   min-width: 64px;
 }
+.battle-submenu-details {
+  min-width: 68px;
+}
 .battle-submenu-apply:disabled {
   cursor: not-allowed;
   opacity: 0.5;
@@ -953,8 +956,11 @@
     gap: 4px;
   }
   .battle-command-panel {
-    padding: 1px;
-    gap: 2px;
+    padding: 0;
+    gap: 1px;
+  }
+  .battle-controls-body {
+    min-height: 46px;
   }
   .battle-action-grid {
     gap: 3px;
@@ -1065,13 +1071,13 @@
       gap: 0;
     }
     .battle-controls-body {
-      min-height: 44px;
+      min-height: 46px;
     }
     .battle-controls-actions {
       flex-direction: column;
       justify-content: flex-end;
     }
-    .battle-controls-actions .battle-submenu-apply {
+    .battle-controls-actions :is(.battle-submenu-apply, .battle-submenu-details) {
       padding: 0 8px;
       font-size: 0.8rem;
     }
@@ -1227,6 +1233,9 @@
     color: var(--bq-ivory);
     font-size: 0.75rem;
     cursor: pointer;
+  }
+  .battle-detail-expansion > summary[hidden] {
+    display: none;
   }
   .battle-detail-expansion summary::-webkit-details-marker {
     display: none;
