@@ -9,10 +9,10 @@ export const AUTUMN_SANCTUARY: MapDef = {
     { species: "thornback", min: 20, max: 22, w: 2 },
   ], terrainPathStyle: "soft", spawn: { x: 2, y: 9 },
   ground: [
-    ",,,,,,,,,,,,,,,,,,,,", ",,,,,,,,,,,,,,,,,,,,", "..,,,,,,,,,,,,,,,,..", "..,,,,,,ppp,,,,,,,..",
-    "..,,,,,,ppp,,,,,,,..", "..,,,,,,ppp,,,,,,,..", "..,,,,,,ppp,,,,,,,..", "..,,,,,,ppp,,,,,,,..",
-    "..,,,,,,ppp,,,,,,,..", "..pppppppppppppppp..", "..,,,,,,ppp,,,,,,,..", "..,,,,,,ppp,,,,,,,..",
-    "..,,,,,,ppp,,,,,,,..", "..,,,,,,,,,,,,,,,,..", "..,,,,,,,,,,,,,,,,..", "....................",
+    "....................", "......,,.......,,...", "..,,..,,,.......,,..", "...,,...ppp...,,....",
+    "........ppp..,,.....", "..,,,....ppp........", "...,,...ppp...,,....", ".......ppp..........",
+    "....,..ppp.....,,...", "..pppppppppppppppp..", "...,,...ppp.........", "..,,....ppp...,,....",
+    "......,.ppp....,,...", "............,,,.....", "...,,,.......,,.....", "....................",
   ],
   objects: [
     ...[0, 4, 8, 12, 16].map((x) => tree(`sanctuary_tree_${x}`, x, 1)),
@@ -39,7 +39,7 @@ export const ASHVALE_MANOR: MapDef = {
   ], spawn: { x: 7, y: 9 },
   ground: [
     "###############", "#fffffffffffff#", "#fff#fffff#fff#", "#fff#fffff#fff#", "#fffffffffffff#",
-    "#fffff#fffffff#", "#fffffffffffff#", "#fffffffffffff#", "#fffffffffffff#", "#ffff,ffffffff#",
+    "#fffff#fffffff#", "#fffffffffffff#", "#fffffffffffff#", "#fffffffffffff#", "#fffffffffffff#",
     "###############",
   ],
   objects: [

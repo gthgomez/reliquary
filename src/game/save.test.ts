@@ -240,12 +240,14 @@ test("a save from a newer build is quarantined, not silently overwritten", () =>
   assert.equal(JSON.parse(store.data.get(SAVE_FORWARD_KEY)!).version, SAVE_VERSION + 1);
 });
 
-test("a v9 journey with unavailable map or species IDs is protected byte for byte", () => {
+test("a v9 journey with unavailable content IDs is protected byte for byte", () => {
   const known = validSave();
   const unavailable = [
     { ...known, mapId: "unavailable_map" },
     { ...known, party: [{ ...known.party[0]!, speciesId: "unavailable_species" }] },
     { ...known, records: { unavailable_species: { boundCount: 1 } } },
+    { ...known, inventory: { unavailable_item: 1 } },
+    { ...known, party: [{ ...known.party[0]!, knownSkills: ["unavailable_technique"] }] },
   ];
   for (const record of unavailable) {
     const raw = JSON.stringify({ ...record, version: 9 }, null, 2);

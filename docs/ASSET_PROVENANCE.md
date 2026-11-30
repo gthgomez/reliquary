@@ -375,7 +375,9 @@ The grate, bypass wheel, watch basin and inscription stone are original project 
 
 ## Sela of Ashvale
 
-`public/game/portraits/sela.svg` is a hand-authored 320 × 320 vector master for Sela's original character portrait. Chromium rasterizes it to `public/game/portraits/sela.png` for the runtime. The geometry and colors are original project artwork; it uses no external image, font, filter resource, or linked asset. The portrait registry associates it with both Sela placements so she keeps the same identity on Westroad and at the sanctuary, without adding a file to the pinned Elderhall portrait pack.
+`assets/living-world/sela.svg` is the hand-authored vector master for Sela. Inkscape renders the transparent master at 120 × 120, and Pillow scales it with nearest-neighbor sampling to the 240 × 240 runtime `public/game/portraits/sela.png`. The original geometry and colors use no external resources. Both Sela placements use this portrait outside the pinned Elderhall pack.
+
+- Runtime PNG SHA-256 `50f209e3a52c81705f4d461658dcb6ad860e9c9ae72fa02d44dc5d086623aa1d`
 
 `assets/living-world/ashvale-leaflitter.svg` is the vector sketch for a small
 96 × 32 leaf scatter. Its runtime PNG is drawn from scratch by

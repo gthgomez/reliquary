@@ -176,13 +176,16 @@ const trainedSaveSchema = z.object({
 }).strict();
 export const GameSaveSchema = trainedSaveSchema.extend({ version: z.literal(SAVE_VERSION) });
 const companionContentIds = z.object({
-  speciesId: z.string().min(1), evolutionHistory: z.array(z.string()).optional(),
+  speciesId: baseBeastFields.speciesId, skills: baseBeastFields.skills,
+  evolutionHistory: z.array(z.string()).optional(),
+  knownSkills: z.array(z.string()).optional(), pendingSkills: baseBeastFields.pendingSkills,
 });
 const saveContentIds = z.object({
   mapId: saveFields.mapId,
   party: z.array(companionContentIds), box: z.array(companionContentIds),
-  seen: saveFields.seen, caught: saveFields.caught,
+  seen: saveFields.seen, caught: saveFields.caught, inventory: saveFields.inventory,
   habitats: collectionFields.habitats, records: collectionFields.records,
+  chronicle: z.object({ lineages: z.record(z.string(), z.unknown()) }).optional(),
 });
 
 function browserStorage(): SaveStorage | null {
@@ -400,8 +403,11 @@ function isForwardSave(raw: string): boolean {
   if (!content.success) return false;
   const save = content.data;
   return !Object.hasOwn(MAPS, save.mapId) || hasUnavailableSpeciesRecords(save)
-    || [...save.party, ...save.box].some(({ speciesId, evolutionHistory }) =>
-      !Object.hasOwn(SPECIES, speciesId) || evolutionHistory?.some((id) => !Object.hasOwn(SPECIES, id)));
+    || Object.keys(save.inventory).some((id) => !Object.hasOwn(ITEMS, id))
+    || Object.keys(save.chronicle?.lineages ?? {}).some((id) => !Object.hasOwn(SPECIES, id))
+    || [...save.party, ...save.box].some(({ speciesId, evolutionHistory, skills, knownSkills, pendingSkills }) =>
+      !Object.hasOwn(SPECIES, speciesId) || evolutionHistory?.some((id) => !Object.hasOwn(SPECIES, id))
+      || [skills, knownSkills, pendingSkills].some((ids) => ids?.some((id) => !Object.hasOwn(SKILLS, id))));
 }
 
 /** Return exact bytes for export, including a newer save preserved by a previous write. */
