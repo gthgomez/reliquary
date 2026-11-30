@@ -271,18 +271,19 @@ jobs:
           npm ci --prefix "$previous"
           (cd "$previous" && VERCEL_ENV=production npm run build:web)
           RELIQUARY_V5_STATIC_ROOT="$previous/.vercel/output/static" node tests/browser/save-v6-transition.mjs
+          # v6 and v7 were review builds. Preserve their fixture mode on main pushes.
           ascendant="$RUNNER_TEMP/reliquary-v6"
           git fetch --depth=1 origin 810e6174d0680bf07458e20bc9660b75d141b496
           git worktree add --detach "$ascendant" FETCH_HEAD
           npm ci --prefix "$ascendant"
-          (cd "$ascendant" && npm run build:web)
+          (cd "$ascendant" && VERCEL_ENV=preview npm run build:web)
           RELIQUARY_PREVIOUS_STATIC_ROOT="$ascendant/.vercel/output/static" \
             RELIQUARY_PREVIOUS_SAVE_VERSION=6 node tests/browser/save-v6-transition.mjs
           immersive="$RUNNER_TEMP/reliquary-v7"
           git fetch --depth=1 origin 336e416532cb8e92bd7e101dd262c841f48aef6d
           git worktree add --detach "$immersive" FETCH_HEAD
           npm ci --prefix "$immersive"
-          (cd "$immersive" && npm run build:web)
+          (cd "$immersive" && VERCEL_ENV=preview npm run build:web)
           RELIQUARY_PREVIOUS_STATIC_ROOT="$immersive/.vercel/output/static" \
             RELIQUARY_PREVIOUS_SAVE_VERSION=7 node tests/browser/save-v6-transition.mjs
         env:
