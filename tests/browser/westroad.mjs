@@ -114,6 +114,9 @@ try {
     await walk(page, "westroad", 10, 6);
     await face(page, "KeyW");
     await button(page, "Speak with Sela, bridgekeeper").tap();
+    const sela = page.getByRole("dialog", { name: "Sela, bridgekeeper", exact: true });
+    await sela.locator("img").evaluate((image) => image.decode());
+    await page.screenshot({ path: join(output, "sela-bridgekeeper.png"), animations: "disabled" });
     await readDialog(page, /This is an old road/);
     await enterGallery(page);
     await walk(page, "hollowmere_underway", 7, 5);
