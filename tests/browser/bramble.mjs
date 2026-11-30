@@ -103,9 +103,10 @@ async function gotoNpc(page, npc, direction = "KeyW") {
   assert.deepEqual([settled.x, settled.y], [adjacent[direction].x, adjacent[direction].y], "NPC collision remains on the authored tile");
 }
 
-async function readAll(page, tap = false) {
+async function readAll(page, tap = false, checkLayout = false) {
   const lines = [];
   for (let n = 0; n < 10 && await primary(page).count(); n += 1) {
+    if (checkLayout) await assertReadablePage(page);
     lines.push(await page.locator(".dialog-text").innerText());
     if (tap) await primary(page).tap();
     else await primary(page).click();
@@ -118,6 +119,22 @@ async function portrait(page, key) {
   await talk(page).waitFor();
   assert.equal(await talk(page).locator(".dialog").getAttribute("data-portrait"), `bramble-${key}`);
   await talk(page).locator("img").evaluate((image) => image.decode());
+}
+
+async function assertReadablePage(page) {
+  const layout = await talk(page).evaluate((dialog) => {
+    const body = dialog.querySelector(".dialog-content");
+    const paragraph = dialog.querySelector(".dialog-text");
+    const region = body.getBoundingClientRect();
+    const lineHeight = Number.parseFloat(getComputedStyle(paragraph).lineHeight);
+    const first = paragraph.getBoundingClientRect();
+    const lineVisible = Math.min(region.bottom, first.bottom) - Math.max(region.top, first.top) >= lineHeight - 1;
+    body.scrollTop = body.scrollHeight;
+    const endReachable = paragraph.getBoundingClientRect().bottom <= region.bottom + 1;
+    body.scrollTop = 0;
+    return { lineVisible, endReachable };
+  });
+  assert.deepEqual(layout, { lineVisible: true, endReachable: true }, "the speaker's text starts in view and can be read to the end");
 }
 
 async function clearSamples(page) {
@@ -264,8 +281,16 @@ try {
     await speak.tap();
     await talk(page).waitFor();
     assert.ok((await measureTargetVisibility(primary(page))).hitOk, "landscape enlarged-text action remains tappable");
+    await assertReadablePage(page);
     await shot(page, "05-landscape-200-percent");
-    await readAll(page, true);
+    await readAll(page, true, true);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await speak.tap();
+    await talk(page).waitFor();
+    await assertReadablePage(page);
+    assert.ok((await measureTargetVisibility(primary(page))).hitOk, "narrow portrait enlarged-text action remains tappable");
+    await shot(page, "05b-narrow-portrait-200-percent");
+    await readAll(page, true, true);
     report.cases.push("Pre-Bramble save, skipped introduction, touch input, live motion preference and enlarged landscape dialogue");
   });
 
@@ -315,7 +340,7 @@ try {
     const before = await readSave(page);
     await page.keyboard.press("KeyZ");
     await talk(page).waitFor();
-    const choice = talk(page).getByRole("button", { name: "Keep the songbook page", exact: true });
+    const choice = talk(page).getByRole("button", { name: "Keep page", exact: true });
     for (let n = 0; n < 8 && !await choice.count(); n += 1) await primary(page).click();
     await choice.waitFor();
     await page.keyboard.press("Escape");

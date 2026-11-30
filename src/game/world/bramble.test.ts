@@ -50,7 +50,7 @@ test("Act I welcomes a new traveler and gives returning listeners a distinct sce
   assert.match(first.pages.join(" "), /The road is long, friend/);
   assert.notDeepEqual(first.pages, repeat.pages);
   assert.ok(first.onCompleteFlags?.includes("bramble_met"));
-  assert.equal(first.offer?.label, "Watch Bramble dance");
+  assert.equal(first.offer?.label, "Watch dance");
   assert.ok(first.offer?.pages.join(" ").includes("tail"));
   assert.equal(first.offer?.animation, "danceAlt");
   assert.ok(repeat.offer, "the dance stays available on repeat");
@@ -71,7 +71,7 @@ test("Act II has unseen, known, and repeat dialogue and never branches on an imp
   );
   assert.ok(unseen.onCompleteFlags?.includes("bramble_met"));
   assert.ok(unseen.onCompleteFlags?.includes("bramble_act2"));
-  assert.equal(unseen.offer?.label, "Watch Bramble dance");
+  assert.equal(unseen.offer?.label, "Watch dance");
   assert.ok(unseen.offer?.pages.join(" ").includes("tail"));
   assert.equal(unseen.offer?.animation, "dance");
   assert.ok(repeat.offer, "the dance stays available on repeat");
