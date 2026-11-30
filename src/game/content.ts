@@ -76,6 +76,8 @@ export const SKILLS: Record<string, Skill> = {
   wardveil: { id: "wardveil", name: "Wardveil", element: "light", kind: "ward", power: 0, accuracy: 100, mp: 10, desc: "A veil of old compact.", status: "ward", statusChance: 100 },
   shutterglow: { id: "shutterglow", name: "Shutterglow", element: "light", kind: "ward", power: 0, accuracy: 100, mp: 8, cleanse: true, status: "ward", statusChance: 100, desc: "Close the lantern shutters to clear a harmful condition and gain Ward." },
   lockwake: { id: "lockwake", name: "Lockwake", element: "tide", kind: "spell", power: 58, accuracy: 95, mp: 10, status: "soak", statusChance: 65, desc: "Split the current in two. The returning wake can Soak the target." },
+  wake_dust: { id: "wake_dust", name: "Wake Dust", element: "spirit", kind: "hex", power: 26, accuracy: 95, mp: 8, status: "curse", statusChance: 85, desc: "Shake loose the dust of an old wake. It can Curse the target and weaken its attacks." },
+  bellflight: { id: "bellflight", name: "Bellflight", element: "gale", kind: "spell", power: 62, accuracy: 95, mp: 11, mpDrain: 6, desc: "An updraft carries a tolling note through the foe, draining 6 Mana on a hit." },
   bless: { id: "bless", name: "Bless", element: "light", kind: "ward", power: 0, accuracy: 100, mp: 10, desc: "The road favors you.", status: "bless", statusChance: 100 },
   howl: { id: "howl", name: "Howl", element: "gale", kind: "hex", power: 0, accuracy: 100, mp: 6, desc: "A warning that cuts true.", status: "daze", statusChance: 40 },
   fenwork: { id: "fenwork", name: "Fenwork", element: "arcane", kind: "spell", power: 80, accuracy: 95, mp: 14, desc: "Marsh-witchery.", status: "bind", statusChance: 30 },
@@ -328,6 +330,18 @@ export const SPECIES: Record<string, Species> = {
     [{ level: 1, skill: "gleam" }, { level: 8, skill: "soak" }, { level: 12, skill: "shutterglow" }, { level: 18, skill: "lockwake" }, { level: 28, skill: "lumen" }],
     undefined,
     { collectionNumber: 32, rarity: "uncommon", classification: "insect", combatRole: "Controller", dimensions: { measurement: "length", typicalSizeCm: 86, typicalWeightKg: 14 } }),
+  sootmantle: S("sootmantle", "Sootmantle", "Moth beneath the eaves", ["spirit", "gale"],
+    { hp: 52, mp: 68, atk: 34, def: 43, mag: 64, res: 61, spd: 75, lck: 63 },
+    57, 91, "Ashvale’s moths fold their wings like scorched leaves. They feed on dust under the manor eaves, where the house’s oldest notes are still audible.",
+    [{ level: 1, skill: "gust" }, { level: 1, skill: "nip" }, { level: 12, skill: "wake_dust" }, { level: 19, skill: "veilstep" }],
+    { level: 24, into: "bellmantle" },
+    { collectionNumber: 33, rarity: "rare", classification: "insect", combatRole: "Controller", dimensions: { measurement: "height", typicalSizeCm: 35, typicalWeightKg: 2.4 } }),
+  bellmantle: S("bellmantle", "Bellmantle", "Rafter bell", ["spirit", "gale"],
+    { hp: 67, mp: 92, atk: 39, def: 54, mag: 86, res: 83, spd: 91, lck: 72 },
+    22, 144, "Its stained-glass wings ring when it crosses a draft. In Ashvale, opening a shutter used to be an invitation for the moths to carry a guest’s name indoors.",
+    [{ level: 1, skill: "gust" }, { level: 12, skill: "wake_dust" }, { level: 19, skill: "veilstep" }, { level: 24, skill: "bellflight" }, { level: 32, skill: "tempest" }],
+    undefined,
+    { collectionNumber: 34, rarity: "epic", classification: "insect", combatRole: "Controller", dimensions: { measurement: "height", typicalSizeCm: 69, typicalWeightKg: 9.6 } }),
 };
 
 export const ITEMS: Record<string, ItemDef> = {
