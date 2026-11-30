@@ -14,4 +14,6 @@ export const LOCATION_DISCOVERIES: Readonly<Partial<Record<string, { kind: Locat
   westroad: { kind: "route", priorEvidenceFlag: "westroad_discovered" },
   hollowmere_underway: { kind: "hidden", priorEvidenceFlag: "underway_discovered" },
   westroad_heart: { kind: "hidden", priorEvidenceFlag: "westroad_heart_discovered" },
+  autumn_sanctuary: { kind: "settlement", priorEvidenceFlag: "sela_pledged" },
+  ashvale_manor: { kind: "hidden", priorEvidenceFlag: "manor_truth_revealed" },
 };

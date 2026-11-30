@@ -13,8 +13,8 @@ test("Ashvale moths have a guided encounter and a walkable habitat for any party
   assert.equal(FIXED_ENCOUNTERS[RAFTER_MOTH.id], RAFTER_MOTH);
   assert.deepEqual(RAFTER_MOTH.guideAffinities, ["gale", "spirit"]);
   assert.equal(RAFTER_MOTH.canBind, true);
-  assert.ok(reachableTiles(map, map.spawn, { sela_pledged: true }).has("2,9"));
-  assert.deepEqual(encounterAt(map, 2, 9)?.encounters[0], { species: "sootmantle", min: 20, max: 22, w: 5 });
+  assert.ok(reachableTiles(map, map.spawn, { sela_pledged: true }).has("3,9"));
+  assert.deepEqual(encounterAt(map, 3, 9)?.encounters[0], { species: "sootmantle", min: 20, max: 22, w: 5 });
   assert.ok(!encounterAt(map, map.spawn.x, map.spawn.y)?.encounters.some(({ species }) => species === "sootmantle"));
   assert.ok(Object.values(MAPS).every((region) => ![
     ...region.encounters, ...(region.encounterRegions ?? []).flatMap(({ encounters }) => encounters),

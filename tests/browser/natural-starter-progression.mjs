@@ -187,8 +187,9 @@ try {
       await screenshot(page, id, "after-pact", shots);
       await page.evaluate(() => { Math.random = () => 0.99; });
       await reachRoadFromGrove(page, await saveLocation(page));
-      const discoveryKey = "discovery:briar_road:route";
+      const discoveryKey = "discovery:briar_road:first-visit";
       const beforeBattle = (await save(page)).chronicle.counters[discoveryKey];
+      assert.equal(beforeBattle, 1);
       await findEncounter(page, id);
       const foe = await page.locator(".battler.foe").innerText();
       await screenshot(page, id, "encounter", shots);
