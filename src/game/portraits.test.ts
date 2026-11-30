@@ -10,6 +10,8 @@ test("placed NPC identities resolve independently of names and shared scripts/sp
   for (const id of ["cael", "cael_hall"])
     assert.equal(resolveNpcPortrait(id, "warden"), "warden-cael");
   assert.equal(resolveNpcPortrait("goblin_trader", "shopkeep"), "patch");
+  assert.equal(resolveNpcPortrait("sela", "traveler"), "sela");
+  assert.equal(resolveNpcPortrait("sela_sanctuary", "traveler"), "sela");
   assert.notEqual(resolveNpcPortrait("keep_shop", "shopkeep"), resolveNpcPortrait("shopkeep", "shopkeep"));
   assert.notEqual(resolveNpcPortrait("keep_innkeep", "innkeep"), resolveNpcPortrait("innkeep", "innkeep"));
   assert.equal(new Set(["villager", "road_traveler", "fen_walker"]
@@ -46,9 +48,12 @@ test("portraits preserve Elderhall edition paths and register Bramble's shared e
   const keys = Object.keys(PORTRAITS) as PortraitKey[];
   const pixelUrls = new Set(keys.map((key) => portraitSource(key, true)));
   assert.equal(pixelUrls.size, keys.length);
+  assert.notEqual(portraitSource("sela", true), portraitSource("traveler", true));
   for (const key of keys) {
     assert.equal(portraitSource(key, false), PORTRAITS[key].src);
-    if (key.startsWith("bramble-")) {
+    if (key === "sela") {
+      assert.equal(portraitSource(key, true), "/game/portraits/sela.png");
+    } else if (key.startsWith("bramble-")) {
       assert.equal(portraitSource(key, true), `/game/portraits/${key}.png`);
       assert.equal(portraitSource(key, false), portraitSource(key, true));
     } else {

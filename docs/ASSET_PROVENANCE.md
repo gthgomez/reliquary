@@ -373,13 +373,19 @@ The grate, bypass wheel, watch basin and inscription stone are original project 
 
 ## Sela of Ashvale
 
-`public/game/portraits/sela.svg` is a new, hand-authored 320 × 320 vector portrait for Sela's return in the Autumn Sanctuary chapter. The geometry and colors are original project artwork; it uses no external image, font, filter resource, or linked asset. The portrait registry associates it only with `sela_sanctuary`, keeping the earlier Westroad traveler portrait unchanged.
+`public/game/portraits/sela.svg` is a hand-authored 320 × 320 vector master for Sela's original character portrait. Chromium rasterizes it to `public/game/portraits/sela.png` for the runtime. The geometry and colors are original project artwork; it uses no external image, font, filter resource, or linked asset. The portrait registry associates it with both Sela placements so she keeps the same identity on Westroad and at the sanctuary, without adding a file to the pinned Elderhall portrait pack.
 
 `assets/living-world/ashvale-leaflitter.svg` is the vector sketch for a small
 96 × 32 leaf scatter. Its runtime PNG is drawn from scratch by
 `scripts/draw-ashvale-leaflitter.py` with Pillow, using fixed coordinates and
 the chapter's rust, ochre, and lichen palette. It is laid over walkable ground
 beside the sanctuary path and is loaded by the usual scene asset inventory.
+
+The manor's 48 × 48 oval mirror and 224 × 32 runner are original pixel art from
+`scripts/draw-ashvale-interior.py`. Their steel, lichen, rust and tarnished gold
+details are drawn directly on transparent Pillow canvases. The unique mirror
+and rug load as props only in Ashvale Manor; other rooms keep their established
+art.
 
 ## Bramble, the Woodland Dancer
 
