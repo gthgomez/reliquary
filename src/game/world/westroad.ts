@@ -20,6 +20,7 @@ export const WESTROAD: MapDef = {
     prop("westroad_waystone", "westroad-listening-stone", 7, 3),
     prop("westroad_sign", "sign", 4, 7, "sign_westroad"),
     prop("westroad_entry", "reedcrypt-grate", 15, 7, "enter_hollowmere_underway"),
+    prop("westroad_ashvale_gate", "reedcrypt-grate", 17, 4, "enter_ashvale_sanctuary"),
     prop("westroad_boulder", "boulder", 4, 3),
     prop("westroad_shrub", "shrub", 2, 6),
   ],

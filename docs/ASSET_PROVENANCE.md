@@ -371,6 +371,16 @@ The Elderhall watch lamp, hand-lantern detail, window and doorstep light masks, 
 
 The grate, bypass wheel, watch basin and inscription stone are original project artwork. Their 48 × 48 PNGs in `public/game/props/reedcrypt-*.png` total 2,531 bytes and can be regenerated with `python scripts/draw-reedcrypt-props.py` using Pillow. The generator draws directly from its geometry and palette. The two rooms use the existing original `chapter-route-atlas.png` textures for stone, water and marsh.
 
+## Sela of Ashvale
+
+`public/game/portraits/sela.svg` is a new, hand-authored 320 × 320 vector portrait for Sela's return in the Autumn Sanctuary chapter. The geometry and colors are original project artwork; it uses no external image, font, filter resource, or linked asset. The portrait registry associates it only with `sela_sanctuary`, keeping the earlier Westroad traveler portrait unchanged.
+
+`assets/living-world/ashvale-leaflitter.svg` is the vector sketch for a small
+96 × 32 leaf scatter. Its runtime PNG is drawn from scratch by
+`scripts/draw-ashvale-leaflitter.py` with Pillow, using fixed coordinates and
+the chapter's rust, ochre, and lichen palette. It is laid over walkable ground
+beside the sanctuary path and is loaded by the usual scene asset inventory.
+
 ## Bramble, the Woodland Dancer
 
 The owner-approved Bramble concept attached to the **Canonical Artwork Recovery & Visual Fidelity Campaign** supplied the visual input for the replacement raster master. The dialogue bust and the shared character in the master were generated with the attached image as visual conditioning. The gait, gesture and expression sheets were derived through further reference-conditioned image production. The scene and its UI are reference material. Runtime PNGs contain isolated original Bramble artwork. [Editable raster sources and production instructions](../assets/bramble/source/README.md) · [Project license](../LICENSE)

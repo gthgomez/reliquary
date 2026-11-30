@@ -8,6 +8,7 @@ import { makeElderhallCandidate, makeElderhallCandidateInterior } from "./elderh
 import { BRAMBLE_APPEARANCES } from "../world/bramble.ts";
 import { FEEDING_SKATER, LANTERN_POOL_MARKER } from "../world/mirefen-lanterns.ts";
 import { HOLLOWMERE_UNDERWAY, WESTROAD, WESTROAD_HEART } from "../world/westroad.ts";
+import { ASHVALE_MANOR, AUTUMN_SANCTUARY } from "../world/autumn-sanctuary.ts";
 
 export const elderhallBase: MapDef = {
   id: "elderhall",
@@ -828,6 +829,8 @@ export const MAPS: Record<string, MapDef> = {
   westroad: WESTROAD,
   hollowmere_underway: HOLLOWMERE_UNDERWAY,
   westroad_heart: WESTROAD_HEART,
+  autumn_sanctuary: AUTUMN_SANCTUARY,
+  ashvale_manor: ASHVALE_MANOR,
   reedcrypt_intake: REEDCRYPT_INTAKE,
   reedcrypt_reservoir: REEDCRYPT_RESERVOIR,
   briar_camp,
