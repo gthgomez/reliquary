@@ -16,9 +16,9 @@ import { STATUS_NAMES } from "./systems/status.ts";
 import { INITIAL_WORLD_MINUTES, isNight } from "./world/world-time.ts";
 import { MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 
-// The two v9 previews knew different IDs. A combined save can contain both,
-// so give either preview's rollback exporter an unambiguous forward record.
-export const SAVE_VERSION = 10;
+// v10 combined the two v9 previews. The Hollow Crown adds Ashvale map and
+// creature IDs, which v10 must retain intact for export on rollback.
+export const SAVE_VERSION = 11;
 export const SAVE_RESUMED_MESSAGE = "The lantern remembers.";
 // Preview gate posts change collision; a preview save must not be silently
 // mistaken for a compatible production-world save.
@@ -172,7 +172,7 @@ const trainedSaveFields = {
   party: z.array(trainedBeastSchema).max(4), box: z.array(trainedBeastSchema),
 };
 const trainedSaveSchema = z.object({
-  version: z.literal([7, 8, 9, SAVE_VERSION]), ...trainedSaveFields,
+  version: z.literal([7, 8, 9, 10, SAVE_VERSION]), ...trainedSaveFields,
 }).strict();
 export const GameSaveSchema = trainedSaveSchema.extend({ version: z.literal(SAVE_VERSION) });
 const companionContentIds = z.object({

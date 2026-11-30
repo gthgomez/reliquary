@@ -12,6 +12,22 @@ function pair() {
   return { atk: makeBeast("emberkit", 12), def: makeBeast("mothwisp", 12) };
 }
 
+test("Quiet Heart wardens telegraph on different rounds and reserve mana for their signature", () => {
+  const fenwitch = makeBeast("fenwitch", 17, { random: () => 0.5 });
+  const rootwight = makeBeast("rootwight", 18, { random: () => 0.5 });
+  const target = makeBeast("mirewhelp", 20, { random: () => 0.5 });
+  const encounterId = "westroad_watch";
+  assert.equal(battle.plannedFoeSkill(fenwitch, 1, encounterId), undefined);
+  assert.equal(battle.plannedFoeSkill(fenwitch, 2, encounterId)?.id, "rune_siphon");
+  assert.equal(battle.plannedFoeSkill(rootwight, 1, encounterId)?.id, "rootgrasp");
+  assert.equal(battle.plannedFoeSkill(rootwight, 2, encounterId), undefined);
+  assert.equal(battle.plannedFoeSkill(rootwight, 5, encounterId)?.id, "rootgrasp");
+  assert.equal(battle.plannedFoeSkill(rootwight, 1), undefined);
+  assert.notEqual(chooseFoeSkill(rootwight, target, { encounterId }).id, "rootgrasp");
+  rootwight.mp = SKILLS.rootgrasp!.mp - 1;
+  assert.equal(battle.plannedFoeSkill(rootwight, 5, encounterId), undefined);
+});
+
 test("a missed strike consumes only the accuracy roll and logs the miss", () => {
   const { atk, def } = pair();
   // Ram has 95 accuracy; the near-certain roll must miss (a 100-accuracy

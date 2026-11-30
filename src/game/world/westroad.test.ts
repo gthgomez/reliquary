@@ -34,7 +34,10 @@ test("Hollow Crown rumor opens a reachable west-road hamlet and two-room expedit
   assert.deepEqual(validateInteractions(MAPS), []);
   assert.equal(woodlandPalette("westroad"), "briar");
   assert.deepEqual(chapterRouteRows("hollowmere_underway"), { cave: 3, wall: 4, water: 7 });
-  assert.deepEqual(chapterRouteRows("westroad_heart"), { cave: 3, wall: 4, water: 7 });
+  assert.deepEqual(chapterRouteRows("westroad"), { grass: 10, dirt: 11, water: 7 });
+  assert.deepEqual(chapterRouteRows("westroad_heart"), { cave: 12, wall: 4, water: 7 });
+  assert.deepEqual(chapterRouteRows("autumn_sanctuary"), { grass: 13, dirt: 14 });
+  assert.deepEqual(chapterRouteRows("ashvale_manor"), { wood: 15, wall: 4 });
 });
 
 test("the listening bell gates the repeatable watch and its durable first reward", () => {

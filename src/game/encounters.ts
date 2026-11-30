@@ -5,12 +5,14 @@ import { EXALTED_ENCOUNTERS } from "./world/exalted-sanctuaries.ts";
 import { REEDCRYPT_WATCH } from "./world/reedcrypt.ts";
 import { LANTERN_POOL } from "./world/mirefen-lanterns.ts";
 import { WESTROAD_WATCH } from "./world/westroad.ts";
+import { RAFTER_MOTH } from "./world/ashvale-moths.ts";
 
 export const FIXED_ENCOUNTERS: Record<string, FixedEncounterDef> = {
   ...EXALTED_ENCOUNTERS,
   [REEDCRYPT_WATCH.id]: REEDCRYPT_WATCH,
   [LANTERN_POOL.id]: LANTERN_POOL,
   [WESTROAD_WATCH.id]: WESTROAD_WATCH,
+  [RAFTER_MOTH.id]: RAFTER_MOTH,
   [CROWNPOOL_REMATCH.id]: {
     id: CROWNPOOL_REMATCH.id,
     kind: "boss",

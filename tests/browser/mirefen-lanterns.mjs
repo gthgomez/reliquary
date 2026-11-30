@@ -55,8 +55,8 @@ await mkdir(output, { recursive: true });
 try {
   for (const [record, expected] of [
     [{ ...fixture, worldMinutes: 12 * 60 }, /closed lanterns by day/],
-    [{ ...fixture, party: [fixture.party[0]], box: [fixture.party[1]] }, /living Tide or Light companion/],
-    [{ ...fixture, party: [fixture.party[0], { ...fixture.party[1], hp: 0 }] }, /living Tide or Light companion/],
+    [{ ...fixture, party: [fixture.party[0]], box: [fixture.party[1]] }, /healthy Water or Light companion/],
+    [{ ...fixture, party: [fixture.party[0], { ...fixture.party[1], hp: 0 }] }, /healthy Water or Light companion/],
   ]) {
     await withBrowser(async (page) => {
       await open(page, record);

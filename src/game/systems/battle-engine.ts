@@ -20,6 +20,7 @@ import { elementalReaction, type ElementalReactionId } from "./affinity-reaction
 import { applyStatus, canApplyOwnSkillStatus, clearStatus, DEFAULT_STATUS_DURATION, isAdverseStatus, STATUS_ADJECTIVES } from "./status.ts";
 import { CROWNPOOL_REMATCH } from "../world/crownpool-rematch.ts";
 import { REEDCRYPT_WATCH } from "../world/reedcrypt.ts";
+import { WESTROAD_WATCH } from "../world/westroad.ts";
 import type { Beast, Skill, StatusId } from "../types.ts";
 import type { RandomSource } from "../rng.ts";
 
@@ -216,6 +217,10 @@ const ENCOUNTER_TACTICS: Record<string, Record<string, FoeTactic>> = {
   [REEDCRYPT_WATCH.id]: {
     bogslime: { skill: "soak", firstRound: 1 },
     fenwitch: { skill: "rune_siphon", firstRound: 1, interval: 3 },
+  },
+  [WESTROAD_WATCH.id]: {
+    fenwitch: { skill: "rune_siphon", firstRound: 2, interval: 3 },
+    rootwight: { skill: "rootgrasp", firstRound: 1, interval: 4 },
   },
 };
 

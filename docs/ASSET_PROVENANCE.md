@@ -55,19 +55,21 @@ override.
 - SVG master SHA-256 `e5179b2e419bbe2253854de76ac1ae0cd92da9abb84723a21e796d914e126d4e`
 - Runtime PNG SHA-256 `04ed78d347c7eb51cdade5731efebdea6c299dff79a8a6975aab810642ce247b`
 
-## Thornkeep, Ashenbarrow and Mirefen terrain
+## Regional route terrain
 
 `public/game/tiles/chapter-route-atlas.png` is original project artwork from
 `scripts/draw-chapter-route-terrain.py` and is covered by the repository license.
 The fixed-seed Pillow recipe defines its pigments and forms without source images.
-The 128 × 320 RGBA atlas has four 32 × 32 variants per row, with matched edges
+The 128 × 512 RGBA atlas has four 32 × 32 variants per row, with matched edges
 within each material. Thornkeep uses worn lawns, earth and dressed cobbles.
 Ashenbarrow uses low-relief slate and dark basalt faces. Mirefen uses damp moss,
-rooted reeds, water, clay and a plank bridge. The renderer selects these materials
-from existing map symbols. The atlas is precached and the legacy tiles remain
-available if the optional image fails to load.
+rooted reeds, water, clay and a plank bridge. Westroad uses fern-green grass and
+limestone. The Quiet Heart uses cool slate, Autumn Sanctuary uses rust leaf litter
+and a pale trail, and Ashvale Manor uses muted plum and walnut boards. The renderer
+selects these precached materials from the existing map symbols, with legacy tile
+fallbacks.
 
-- Runtime PNG SHA-256 `678a217f3b4a70b2c4c480e9560a95c5b54d1db1b5aae4038d94ebfe71187ab6`
+- Runtime PNG SHA-256 `e48511e7768f1c14ffd0a2c579e83d5982dac63b34879860559ad40a8184f3c6`
 
 ## Hollowmere's Living Wilds ground art
 
@@ -402,3 +404,18 @@ Run `python scripts/draw-mirefen-lanterns.py --check` to verify both outputs.
 | --- | --- |
 | `lantern_skater.png` | `6f7e516d76b15a269f24d22d395e55105d2fde47bdd1dd4db1f4c5374dd840f3` |
 | `lockwarden.png` | `3712e38768f5f5be98f2aa7ecc48644dbb0ca7081abe717353a54e3186cccb53` |
+
+## Ashvale Manor moths
+
+Sootmantle's scalloped wings use the colors of charred autumn leaves.
+Bellmantle has taller, leaded-glass wings and a pendant silhouette. Both
+original sprites are drawn directly on blank 64 × 64 pixel canvases and
+exported at 256 × 256 with nearest-neighbor scaling. The recipe and artwork
+are covered by the project license.
+
+Run `python scripts/draw-ashvale-moths.py --check` to verify the runtime PNGs.
+
+| Runtime PNG in `public/game/sprites/` | SHA-256 |
+| --- | --- |
+| `sootmantle.png` | `2c3d85281f5582434d0eeec9266a7e9c69c6943e3b872312a6c748e718905f0e` |
+| `bellmantle.png` | `6fc29d5b47685c75b584ef8de8ff7c43ede9cc41733fc4fdf4c2338fb0272613` |

@@ -21,7 +21,10 @@ const ROUTE_ROWS: Readonly<Record<string, MaterialRows | undefined>> = {
   reedcrypt_intake: { cave: 3, wall: 4, cobble: 2, grass: 3, water: 7 },
   reedcrypt_reservoir: { cave: 3, wall: 4, cobble: 2, grass: 3, marsh: 6, water: 7 },
   hollowmere_underway: { cave: 3, wall: 4, water: 7 },
-  westroad_heart: { cave: 3, wall: 4, water: 7 },
+  westroad: { grass: 10, dirt: 11, water: 7 },
+  westroad_heart: { cave: 12, wall: 4, water: 7 },
+  autumn_sanctuary: { grass: 13, dirt: 14 },
+  ashvale_manor: { wood: 15, wall: 4 },
   mirefen: { grass: 5, marsh: 6, water: 7, dirt: 8, bridge: 9 },
 };
 

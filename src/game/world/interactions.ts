@@ -21,6 +21,7 @@ import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR, REEDCRYPT_SLUICE_OPEN } from "./
 import { BRAMBLE_APPEARANCES } from "./bramble.ts";
 import { HOLLOWMERE_UNDERWAY, WESTROAD, WESTROAD_BELL, WESTROAD_HEART, WESTROAD_KEEPER, WESTROAD_TRAVELER } from "./westroad.ts";
 import { ASHVALE_MANOR, AUTUMN_SANCTUARY } from "./autumn-sanctuary.ts";
+import { RAFTER_MOTH } from "./ashvale-moths.ts";
 
 /** A talk/interact context: world state the pages may read. */
 export interface DialogContext {
@@ -148,18 +149,25 @@ export type SpecialInteraction =
 	  };
 
 export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
+	[RAFTER_MOTH.id]: {
+		kind: "encounter", encounterId: RAFTER_MOTH.id, speaker: "Rafter Niche", doneLines: [],
+		lines: ["Something with wings as thin as scorched paper is hiding in the dust."],
+		offerLine: "Let your companion stir the rafters with Wind or Spirit?", commitLabel: "Stir the rafters",
+		needsFlag: "sela_pledged",
+		gateLine: "A healthy Wind or Spirit companion can coax one down. Any party can look for them in the west alcove.",
+	},
 	mirefen_lantern_pool: {
 		kind: "encounter",
 		encounterId: "mirefen_lantern_pool",
 		speaker: "Lantern Pool",
 		doneLines: [],
 		lines: ["A glow moves under the reeds. The Skater feeds on gnats while the current is still."],
-		offerLine: "Let your companion send a ripple of Tide or Light across the pool?",
+		offerLine: "Let your companion send a ripple of Water or Light across the pool?",
 		commitLabel: "Send a ripple",
 		needsStarter: true,
 		needsNight: true,
 		nightLine: "The reeds shelter closed lanterns by day. Come back after dusk. The Quiet Lantern offers an evening rest.",
-		gateLine: "A living Tide or Light companion can draw one close. Any traveler might meet one in the east reeds after dusk.",
+		gateLine: "A healthy Water or Light companion can draw one close. Any traveler might meet one in the east reeds after dusk.",
 	},
 	sanctuary_lantern: { kind: "world-switch", speaker: "Sela", flag: "sela_pledged", needsFlag: "westroad_watch_first_win", gateLine: "The dead road has not opened. The Quiet Heart must be heard first.", prompt: "Sela asks to come with you. Let her share the manor's secret, then light the lantern together?", commitLabel: "Enter with Sela", doneLine: "Sela takes your offered hand. Together you light the blue lantern; somewhere in the manor, a door answers." },
 	manor_mirror: { kind: "world-switch", speaker: "The west mirror", flag: "manor_truth_revealed", needsFlag: "sela_pledged", gateLine: "Dust clouds the silver. Sela must stand with you before the glass can remember.", prompt: "A woman's reflection stands behind your own. Ask what happened to Ashvale?", commitLabel: "Ask the mirror", doneLine: "Sela's reflection is young, but her voice is not: 'I stayed to keep the door closed. I can leave now.'" },
@@ -375,7 +383,7 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 		kind: "lines",
 		pages: () => [
 			"Fenwitch walks the peat when the mist sits low. Pale eyes. Don't follow them off the bridge.",
-			"The little lanterns are another matter. At dusk look southeast of the bridge. A companion who knows Tide or Light can bring one close without chasing it.",
+			"The little lanterns are another matter. At dusk look southeast of the bridge. A companion with Water or Light affinity can bring one close without chasing it.",
 		],
 	},
 	tallow: {
