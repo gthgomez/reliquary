@@ -72,7 +72,7 @@ async function bootToWorld(page, url) {
 async function menuSave(page) {
   await page.click(".hud-menu");
   await page.waitForSelector(".overlay-panel");
-  await page.locator(".overlay-panel .menu-list button", { hasText: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForSelector(".hud-menu");
 }
 
@@ -80,7 +80,7 @@ async function menuImport(page, file) {
   await page.click(".hud-menu");
   await page.waitForSelector(".overlay-panel");
   const chooserPromise = page.waitForEvent("filechooser");
-  await page.locator(".overlay-panel .menu-list button", { hasText: "Import" }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
   const chooser = await chooserPromise;
   await chooser.setFiles(file);
   await page.waitForSelector(".hud-menu");
@@ -112,7 +112,7 @@ try {
     // B attempts an ordinary Save through its real UI: visibly denied, slots byte-identical.
     await pageB.click(".hud-menu");
     await pageB.waitForSelector(".overlay-panel");
-    await pageB.locator(".overlay-panel .menu-list button", { hasText: "Save" }).click();
+    await pageB.getByRole("button", { name: "Save", exact: true }).click();
     const denied = pageB.locator('.app-status[data-notice-kind="save"]').getByRole("alert");
     await denied.waitFor();
     assert.match(await denied.innerText(), /This tab is read-only/, "B must be visibly denied after Save");

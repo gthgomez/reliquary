@@ -174,7 +174,7 @@ try {
     await page.waitForSelector(".hud-menu", { timeout: 20_000 });
     await page.click(".hud-menu");
     await page.waitForSelector(".overlay-panel");
-    await page.locator(".overlay-panel .menu-list button", { hasText: "Save" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.waitForSelector(".hud-menu");
     const durableBaseline = await page.evaluate(() => localStorage.getItem("reliquary.save.v3"));
     assert.ok(durableBaseline);
