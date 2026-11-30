@@ -1828,6 +1828,18 @@ export class ReliquaryGame {
 		this.toastMsg(`${beast.nickname} gained 1 ${TRAINING_ATTRIBUTES[attribute]}.${saved ? "" : " Save again to keep the training."}`);
 		this.emit();
 	}
+	/** Optional cottage lesson: a paid, explicit training point recorded on the selected UID. */
+	trainLodgeCompanionAttribute(uid: string, attribute: keyof Stats): void {
+		if (!this.saveWriteAllowed || this.mode !== "world" || this.mapId !== "home" || this.menu !== "lodge" || this.battle || this.dialog ||
+			this.namePrompt || this.progressionReward || this.evolutionPresentation || this.gold < PRACTICE_COST) return;
+		const beast = this.party.find((item) => item.uid === uid);
+		if (!beast || beast.hp <= 0 || !this.applyTrainingMark(beast, attribute, TRAINING_MARKS_PER_POINT)) return;
+		this.gold -= PRACTICE_COST;
+		this.recordChronicle({ type: "lodgeLesson", committed: true });
+		const saved = this.persist();
+		this.toastMsg(`${beast.nickname} gained 1 ${TRAINING_ATTRIBUTES[attribute]} at the Lodge.${saved ? "" : " Save again to keep the lesson."}`);
+		this.emit();
+	}
 	ascendOwnedCompanion(uid: string, path: AscensionPath): void {
 		const beast = this.developmentTarget(uid);
 		if (!beast) return;
