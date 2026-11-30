@@ -207,3 +207,29 @@ at commit `953cf60a90b51298c703f234e2f69df82dab5d92` and uses save v4.
 
 Exact-head PR and cumulative main CI remain release gates. Qualify the
 staged artifact against the pinned digest before assigning the public alias.
+
+### Hollowmere integrated release record
+
+On November 30, 2026, the owner explicitly accepted the corrected Bramble
+artwork, the consolidated Hollowmere campaign and its offline recovery repair.
+The approval names source commit
+`bde8fb63fcd53ff23928298c16621237727e9bbc` and the probe-free artifact SHA-256
+`36dd6884e906811bba9498a3705931c9872ee6bdaf4df3cd0dc13fcb6d0ecce3`.
+It covers PR #72 and PRs #74 through #82 through their verified ancestry.
+The Elderhall manifest, world and portrait digests retain their approved values.
+
+All five jobs passed at the reviewed head. Ubuntu and Windows independently
+generated the approved digest. Browser qualification included repaired cold
+startup, save versions 5 through 8, byte-exact rollback export, guarded worker
+updates, battle progression, the Lantern and Creature Codex, and Bramble.
+The original handset warning and uncontrolled intermittent worker delay remain
+open. The review did not exercise a physical Galaxy S25 Ultra or the owner's
+Windows machine.
+
+The preceding production deployment and rollback target is
+`dpl_A8EPmq9ew3C69NDHXkGG2YDgycPt` at
+`5c895f0ce1ad77fd688bca90f7895be3125c1eb9`. Retain exact export and
+roll-forward recovery for saves written by the newer release.
+
+[Exact qualification CI](https://github.com/gthgomez/reliquary/actions/runs/46360390530)
+· [Qualification evidence](https://drive.google.com/file/d/14F6CZESNyP3dE6d8HR5Y8VOpSZNKqj_U/view)
