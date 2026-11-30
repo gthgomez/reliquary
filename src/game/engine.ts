@@ -32,7 +32,7 @@ import { mathRandom, type RandomSource } from "./rng.ts";
 import { BATTLE_SIGILS, battleCommands, encounterAt, pickWeightedEncounter, rollEncounter, type BattleCommand } from "./world/encounters.ts";
 import { isOccupied } from "./world/movement.ts";
 import { pickInteractObject, selectInteractionTarget } from "./world/interaction.ts";
-import { brambleDepartureFlag, getBrambleDialogue, isBrambleDialogueId, type BrambleExpression, type BrambleMemory } from "./world/bramble.ts";
+import { brambleDepartureFlag, getBrambleDialogue, isBrambleDialogueId, type BrambleExpression, type BrambleMemory, withBrambleInnAtNight } from "./world/bramble.ts";
 import { NPC_ANIMATIONS } from "./world/npc-animation-registry.ts";
 import { npcAnimationBounds, npcAnimationFrame } from "./world/npc-animation.ts";
 import { isNpcPresent } from "./world/npc-presence.ts";
@@ -1258,8 +1258,9 @@ export class ReliquaryGame {
 		this.emit();
 	}
 	private map(worldMinutes = this.worldMinutes): MapDef {
-		const map = withElderhallRevisited(MAPS[this.mapId]!, isNight(worldMinutes));
-		return withBriarHabitats(map, worldMinutes);
+		const night = isNight(worldMinutes);
+		const map = withElderhallRevisited(MAPS[this.mapId]!, night);
+		return withBriarHabitats(withBrambleInnAtNight(map, night, this.flags), worldMinutes);
 	}
 	private groundAt(x: number, y: number): string {
 		const m = this.map();
@@ -1269,7 +1270,7 @@ export class ReliquaryGame {
 	private occupied(x: number, y: number): boolean {
 		const current = this.map();
 		if (isOccupied(current, this.flags, x, y)) return true;
-		if (current.id !== "elderhall") return false;
+		if (current.id !== "elderhall" && current.id !== "inn_in") return false;
 		// The committed step also advances time. A just-arriving NPC must not
 		// make the destination invalid for saving.
 		const next = this.map(advanceWorldMinutes(this.worldMinutes, FIELD_STEP_MINUTES));
@@ -2144,7 +2145,9 @@ export class ReliquaryGame {
 			if (dialog.action === "inn") {
 				const until = isNight(this.worldMinutes) ? "dawn" : "dusk";
 				const rumor = until === "dusk" ? "If you stay till dusk, find Tallow by the old watch lamp on the east verge." : "Tallow is on watch by the lamp on the east verge.";
-				this.openDialog(name, [`Fifteen crowns for a clean bed and a whole lantern. Rest until ${until}. ${rumor}`], () => this.offerInn(until, name, npc), npc, "Rest for 15 crowns");
+				const bramble = this.mapId === "inn_in" && this.flags.bramble_complete
+					? until === "dusk" ? " Bramble sits by the hearth after dusk." : " Bramble is by the hearth, if you want a song." : "";
+				this.openDialog(name, [`Fifteen crowns for a clean bed and a whole lantern. Rest until ${until}. ${rumor}${bramble}`], () => this.offerInn(until, name, npc), npc, "Rest for 15 crowns");
 			} else if (dialog.action === "briar-survey") {
 				this.offerBriarSurvey(name, npc);
 			} else if (dialog.action === "shop") {
