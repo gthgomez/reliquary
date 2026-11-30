@@ -32,8 +32,8 @@ export const PORTRAITS = {
   },
   traveler: {
     src: "/game/portraits/traveler.svg",
-    role: "Wayfarer on Briar Road",
-    npcIds: ["road_traveler"],
+    role: "The Roads of Hollowmere",
+    npcIds: ["road_traveler", "sela"],
   },
   lise: {
     src: "/game/portraits/traveler.svg",

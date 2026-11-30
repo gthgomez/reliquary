@@ -222,6 +222,19 @@ test("v7 journeys keep exact identities and earned progress through the v9 map s
   assert.equal(parseSave(inReedcrypt)?.mapId, "reedcrypt_reservoir");
 });
 
+test("v8 saves from the released world upgrade without disturbing their positions", () => {
+  const old = { ...validSave(), version: 8, mapId: "ashenbarrow", x: 9, y: 14 };
+  const raw = JSON.stringify(old);
+  const upgraded = parseSave(raw);
+  assert.ok(upgraded);
+  assert.deepEqual([upgraded.version, upgraded.worldRevision, upgraded.mapId, upgraded.x, upgraded.y],
+    [9, WORLD_REVISION, "ashenbarrow", 9, 14]);
+  const westroad = serializeSave({ ...upgraded, mapId: "westroad", x: 2, y: 7 });
+  assert.ok(westroad);
+  assert.equal(parseSave(westroad)?.mapId, "westroad");
+  assert.equal(JSON.parse(westroad).version, 9);
+});
+
 test("v6 recovers named and evolved founder loyalty without guessing between two lineage candidates", () => {
   const save = { ...validSave(), version: 6, flags: { starter: true, [starterPactFlag("emberkit")]: true } as Record<string, boolean> };
   const founder = makeBeast("pyrefox", 20, { nickname: "Wren" });

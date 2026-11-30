@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { FIXED_ENCOUNTERS } from "../encounters.ts";
+import { MAPS } from "../maps.ts";
+import { SPECIAL_INTERACTIONS, WARP_TABLE, validateInteractions } from "./interactions.ts";
+import { reachableTiles } from "./reachability.ts";
+import { chapterRouteRows, woodlandPalette } from "../render/terrain-atlas.ts";
+import { WESTROAD_BELL, WESTROAD_KEEPER, WESTROAD_TRAVELER, WESTROAD_WATCH } from "./westroad.ts";
+
+test("Hollow Crown rumor opens a reachable west-road hamlet and two-room expedition", () => {
+  const ash = MAPS.ashenbarrow!;
+  const road = MAPS.westroad!;
+  const gallery = MAPS.hollowmere_underway!;
+  const heart = MAPS.westroad_heart!;
+  assert.ok(ash.objects.some((object) => object.interact === "enter_westroad"));
+  assert.ok(reachableTiles(ash, ash.spawn, {}).has("3,14"));
+  assert.ok(reachableTiles(road, road.spawn, {}).has("14,7"));
+  assert.ok(reachableTiles(gallery, gallery.spawn, {}).has("7,3"));
+  assert.ok(heart, "the Quiet Heart is a separately authored second room");
+  assert.ok(reachableTiles(heart, heart.spawn, {}).has("6,4"));
+  assert.deepEqual(WARP_TABLE.enter_westroad?.to, "westroad");
+  const keeper = SPECIAL_INTERACTIONS.underway_keeper;
+  const traveler = SPECIAL_INTERACTIONS.underway_traveler;
+  const stayer = SPECIAL_INTERACTIONS.underway_stayer;
+  assert.ok(keeper?.kind === "world-switch");
+  assert.equal(keeper.needsFlag, "ending_seen");
+  assert.ok(traveler?.kind === "world-switch");
+  assert.equal(traveler.needsFlag, WESTROAD_KEEPER);
+  assert.ok(stayer?.kind === "world-switch");
+  assert.equal(stayer.needsFlag, WESTROAD_TRAVELER);
+  assert.equal(WARP_TABLE.enter_hollowmere_underway?.to, "hollowmere_underway");
+  assert.equal(WARP_TABLE.enter_westroad_heart?.to, "westroad_heart");
+  assert.ok(WARP_TABLE.enter_westroad_heart?.gate?.flag === WESTROAD_BELL);
+  assert.deepEqual(validateInteractions(MAPS), []);
+  assert.equal(woodlandPalette("westroad"), "briar");
+  assert.deepEqual(chapterRouteRows("hollowmere_underway"), { cave: 3, wall: 4, water: 7 });
+  assert.deepEqual(chapterRouteRows("westroad_heart"), { cave: 3, wall: 4, water: 7 });
+});
+
+test("the listening bell gates the repeatable watch and its durable first reward", () => {
+  const watch = FIXED_ENCOUNTERS[WESTROAD_WATCH.id]!;
+  assert.deepEqual(watch.requiredFlags, [WESTROAD_BELL]);
+  assert.equal(watch.repeatable, true);
+  assert.equal(watch.onceFlag, "westroad_watch_first_win");
+  assert.deepEqual(watch.firstWinItems, { relic_sigil: 1 });
+  const guardian = SPECIAL_INTERACTIONS.westroad_guardian;
+  assert.ok(guardian?.kind === "encounter");
+  assert.equal(guardian.needsFlag, WESTROAD_BELL);
+  assert.equal(watch.mapId, "westroad_heart");
+});
