@@ -6,6 +6,7 @@ import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR } from "../world/reedcrypt.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { makeElderhallCandidate, makeElderhallCandidateInterior } from "./elderhall-candidate.ts";
 import { BRAMBLE_APPEARANCES } from "../world/bramble.ts";
+import { HOLLOWMERE_UNDERWAY, WESTROAD, WESTROAD_HEART } from "../world/westroad.ts";
 
 export const elderhallBase: MapDef = {
   id: "elderhall",
@@ -529,6 +530,7 @@ const ashenbarrow: MapDef = {
   ],
   objects: [
     { id: "chest_cave", sprite: "crate", x: 15, y: 2, w: 1, h: 1, foot: 1, solid: true, interact: "chest_cave" },
+    prop("westroad_passage", "reedcrypt-grate", 3, 15, "enter_westroad"),
     prop("ore1", "boulder", 4, 6),
     prop("ore2", "boulder", 12, 11),
     prop("cairn_vault_entry", "cairn-hearth", 12, 12, "enter_cairn_vault"),
@@ -820,6 +822,9 @@ export const MAPS: Record<string, MapDef> = {
   warden_hall,
   elderhall_cellar,
   crownpool,
+  westroad: WESTROAD,
+  hollowmere_underway: HOLLOWMERE_UNDERWAY,
+  westroad_heart: WESTROAD_HEART,
   reedcrypt_intake: REEDCRYPT_INTAKE,
   reedcrypt_reservoir: REEDCRYPT_RESERVOIR,
   briar_camp,

@@ -17,7 +17,7 @@ import { MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 
 // Older builds cannot resume the new Reedcrypt maps. The version marks those
 // saves as forward records their existing export path can preserve exactly.
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 export const SAVE_RESUMED_MESSAGE = "The lantern remembers.";
 // Preview gate posts change collision; a preview save must not be silently
 // mistaken for a compatible production-world save.
@@ -170,6 +170,7 @@ const GameSaveV7Schema = z.object({
   version: z.literal(7), ...v6Fields,
   party: z.array(trainedBeastSchema).max(4), box: z.array(trainedBeastSchema),
 }).strict();
+export const GameSaveV8Schema = GameSaveV7Schema.extend({ version: z.literal(8) });
 export const GameSaveSchema = GameSaveV7Schema.extend({ version: z.literal(SAVE_VERSION) });
 
 function browserStorage(): SaveStorage | null {
@@ -301,8 +302,8 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
 function migrateParsed(value: unknown): GameSave | null {
   if (!value || typeof value !== "object" || !("version" in value)) return null;
   const version = value.version;
-  if (version === SAVE_VERSION || version === 7 || version === 6) {
-    const schema = version === SAVE_VERSION ? GameSaveSchema : version === 7 ? GameSaveV7Schema : GameSaveV6Schema;
+  if (version === SAVE_VERSION || version === 8 || version === 7 || version === 6) {
+    const schema = version === SAVE_VERSION ? GameSaveSchema : version === 8 ? GameSaveV8Schema : version === 7 ? GameSaveV7Schema : GameSaveV6Schema;
     const parsed = schema.safeParse(value);
     if (!parsed.success || parsed.data.worldRevision > WORLD_REVISION) return null;
     // A save written against an older world may stand where tiles have since

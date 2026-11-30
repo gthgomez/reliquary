@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="stone" x1="10" y1="9" x2="38" y2="39" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8d897e"/>
+      <stop offset=".48" stop-color="#625f58"/>
+      <stop offset="1" stop-color="#393b39"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="11" y1="14" x2="36" y2="34" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b7a985"/>
+      <stop offset="1" stop-color="#6f6d5e"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="24" cy="42" rx="17" ry="3" fill="#171d1b" fill-opacity=".42"/>
+  <path d="M8 38.5 10.5 18 18 7.5l11.5-2L38 16l2 22.5-7 3H14l-6-3Z" fill="url(#stone)" stroke="#292e2d" stroke-width="2"/>
+  <path d="m11 19 7-9.5 10.5-1.8 7.8 9.6 1.6 18.2-5.6 2.4H14.6l-4.4-2.4L11 19Z" stroke="url(#edge)" stroke-width="1.5"/>
+  <path d="M16 24c1.8-3.2 4.3-4.8 8-4.8s6.2 1.6 8 4.8M18 28c1.4-2.2 3.4-3.2 6-3.2s4.6 1 6 3.2M21 32c.8-.9 1.8-1.4 3-1.4s2.2.5 3 1.4" stroke="#d3c294" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="24" cy="15" r="1.7" fill="#cfbd8e"/>
+  <path d="m12 36 3.5 2M34 38l3-2" stroke="#b9b093" stroke-opacity=".72" stroke-width="1.5"/>
+</svg>

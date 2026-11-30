@@ -245,7 +245,7 @@ jobs:
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: |
           failed=0
-          for journey in elderhall-revisited crownpool-rematch lodge-ledger merchant-loyalty seeded-wildlife exalted-sanctuaries development-ascension reedcrypt briar-survey living-wilds-world; do
+          for journey in elderhall-revisited crownpool-rematch lodge-ledger merchant-loyalty seeded-wildlife exalted-sanctuaries development-ascension reedcrypt briar-survey living-wilds-world westroad; do
             node "tests/browser/$journey.mjs" || failed=1
           done
           exit "$failed"
@@ -254,6 +254,7 @@ jobs:
           RELIQUARY_LODGE_EVIDENCE: qa-evidence/lodge-ledger
           RELIQUARY_BRIAR_EVIDENCE: qa-evidence/briar-survey
           RELIQUARY_REEDCRYPT_EVIDENCE: qa-evidence/reedcrypt
+          RELIQUARY_WESTROAD_EVIDENCE: qa-evidence/westroad
           RELIQUARY_WORLD_EVIDENCE: qa-evidence/living-wilds-world
       - name: Qualify Bramble through ordinary world controls
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
@@ -286,6 +287,12 @@ jobs:
           (cd "$immersive" && VERCEL_ENV=preview npm run build:web)
           RELIQUARY_PREVIOUS_STATIC_ROOT="$immersive/.vercel/output/static" \
             RELIQUARY_PREVIOUS_SAVE_VERSION=7 node tests/browser/save-v6-transition.mjs
+          v8="$RUNNER_TEMP/reliquary-v8"
+          git fetch --depth=1 origin 37a88b291f5063a5acb8b61d06df3983ebdecd28
+          git worktree add --detach "$v8" FETCH_HEAD
+          npm ci --prefix "$v8"
+          (cd "$v8" && VERCEL_ENV=production npm run build:web)
+          RELIQUARY_V8_STATIC_ROOT="$v8/.vercel/output/static" node tests/browser/westroad-save-rollback.mjs
         env:
           RELIQUARY_QA_CHANNEL: chrome
       - name: Upload Ascendant gameplay evidence

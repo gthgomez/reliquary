@@ -4,7 +4,7 @@ import { roadBorderEdges } from "./tile-surface.ts";
 type WoodlandPalette = "briar" | "wildwood";
 
 export function woodlandPalette(mapId: string): WoodlandPalette | null {
-  if (mapId === "briar_road") return "briar";
+  if (mapId === "briar_road" || mapId === "westroad") return "briar";
   return mapId === "wildwood" ? "wildwood" : null;
 }
 
@@ -20,6 +20,8 @@ const ROUTE_ROWS: Readonly<Record<string, MaterialRows | undefined>> = {
   meridian_well: { cave: 3, wall: 4, cobble: 2, grass: 5, water: 7 },
   reedcrypt_intake: { cave: 3, wall: 4, cobble: 2, grass: 3, water: 7 },
   reedcrypt_reservoir: { cave: 3, wall: 4, cobble: 2, grass: 3, marsh: 6, water: 7 },
+  hollowmere_underway: { cave: 3, wall: 4, water: 7 },
+  westroad_heart: { cave: 3, wall: 4, water: 7 },
   mirefen: { grass: 5, marsh: 6, water: 7, dirt: 8, bridge: 9 },
 };
 

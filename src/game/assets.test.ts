@@ -25,6 +25,13 @@ test("new release creatures register sprite paths", () => {
   }
 });
 
+test("the Westroad listening stone is authored and precached as part of its scene", () => {
+  const scene = new Set(sceneAssetKeys(MAPS.westroad!, {}));
+  assert.ok(scene.has("prop_westroad-listening-stone"));
+  assert.equal(collectGameAssets().find(({ key }) => key === "prop_westroad-listening-stone")?.url,
+    "/game/props/westroad-listening-stone.png");
+});
+
 test("only the candidate inventory contains its selected environment art and portraits", () => {
   const normal = collectGameAssets({ elderhallCandidate: false });
   const candidate = collectGameAssets({ elderhallCandidate: true });

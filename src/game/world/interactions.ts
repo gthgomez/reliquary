@@ -19,6 +19,7 @@ import { BRIAR_SITES } from "./briar-habitats.ts";
 import { CAIRN_COMPLETE, CAIRN_INSCRIPTION, MERIDIAN_INSCRIPTION } from "./exalted-sanctuaries.ts";
 import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR, REEDCRYPT_SLUICE_OPEN } from "./reedcrypt.ts";
 import { BRAMBLE_APPEARANCES } from "./bramble.ts";
+import { HOLLOWMERE_UNDERWAY, WESTROAD, WESTROAD_BELL, WESTROAD_HEART, WESTROAD_KEEPER, WESTROAD_TRAVELER } from "./westroad.ts";
 
 /** A talk/interact context: world state the pages may read. */
 export interface DialogContext {
@@ -36,6 +37,14 @@ export type WarpTarget = {
 
 export const WARP_TABLE: Record<string, WarpTarget> = {
 	enter_reedcrypt: { to: REEDCRYPT_INTAKE.id, ...REEDCRYPT_INTAKE.spawn },
+	enter_westroad: { to: WESTROAD.id, ...WESTROAD.spawn },
+	enter_hollowmere_underway: { to: HOLLOWMERE_UNDERWAY.id, ...HOLLOWMERE_UNDERWAY.spawn },
+	exit_hollowmere_underway: { to: WESTROAD.id, ...WESTROAD.spawn },
+	enter_westroad_heart: {
+		to: WESTROAD_HEART.id, ...WESTROAD_HEART.spawn,
+		gate: { flag: WESTROAD_BELL, landmark: "The Quiet Heart", line: "The inner grate is still. Set the keeper, traveler, and stayer's marks in the right order." },
+	},
+	exit_westroad_heart: { to: HOLLOWMERE_UNDERWAY.id, ...HOLLOWMERE_UNDERWAY.spawn },
 	enter_reedcrypt_reservoir: {
 		to: REEDCRYPT_RESERVOIR.id,
 		...REEDCRYPT_RESERVOIR.spawn,
@@ -74,6 +83,9 @@ export const SIGN_TEXTS: Record<string, string> = {
 	sign_crownpool: "CROWNPOOL — relic basin. The southeast cairn shelters the old meridian stair. The southwest bank shelters the old drainage hatch.",
 	sign_reedcrypt_intake: "KEEPER'S ORDER — Do not force the inner gate. Follow the dry channel east and turn the bypass wheel. The water will drain below the gate.",
 	sign_reedcrypt_reservoir: "The center channel is dry. Life stirs in the seeping stones to the east. There is an old watch basin straight ahead.",
+	sign_westroad: "HOLLOWMERE WESTROAD — Ashenbarrow east. The old Crown road ends at the listening stone.",
+	sign_underway: "Three voices carried the Crown west: the keeper, the traveler, and the one who stayed. Answer in their order, and the gallery will answer you.",
+	sign_westroad_heart: "A note is not a name. The old keepers set these stones so the silence could speak without being owned.",
 };
 
 export const CHEST_LOOT: Record<string, { item: string; count: number }> = {
@@ -147,6 +159,29 @@ export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
 		commitLabel: "Call the waterkeepers",
 		needsFlag: REEDCRYPT_SLUICE_OPEN,
 		gateLine: "The waterkeepers do not answer. The watch needs a clear channel and an able companion.",
+	},
+	underway_keeper: {
+		kind: "world-switch", speaker: "Keeper's mark", flag: WESTROAD_KEEPER,
+		needsFlag: "ending_seen", gateLine: "The carving waits for a story from the end of the old road.",
+		prompt: "The keeper's mark is first in the inscription. Set it in the sequence?", commitLabel: "Name the keeper",
+		doneLine: "The carved mark gives a low, steady note.",
+	},
+	underway_traveler: {
+		kind: "world-switch", speaker: "Traveler's mark", flag: WESTROAD_TRAVELER,
+		needsFlag: WESTROAD_KEEPER, gateLine: "The second carving stays silent. The keeper's note must come first.",
+		prompt: "A worn boot is carved beside the mark. Set the traveler second?", commitLabel: "Name the traveler",
+		doneLine: "A second note joins the first, bright and brief.",
+	},
+	underway_stayer: {
+		kind: "world-switch", speaker: "The one who stayed", flag: WESTROAD_BELL,
+		needsFlag: WESTROAD_TRAVELER, gateLine: "The third mark has no voice yet. Name the keeper, then the traveler, before the one who stayed.",
+		prompt: "The final carving faces west. Set the one who stayed third?", commitLabel: "Name the one who stayed",
+		doneLine: "The third note settles under the others. A clear bell tone rolls down the passage.",
+	},
+	westroad_guardian: {
+		kind: "encounter", encounterId: "westroad_watch", speaker: "Quiet Heart Guardian", doneLines: ["The old road keeps its quiet, and the watch remembers you."],
+		lines: ["The bell's note returns as two sets of footsteps."], offerLine: "Call the guardian of the old road?", commitLabel: "Call the guardian",
+		needsFlag: WESTROAD_BELL, gateLine: "The echo is only water. Set the three notes in order first.",
 	},
 	cairn_inscription: {
 		kind: "affinity-inscription",
@@ -306,6 +341,10 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	innkeep: { kind: "action", action: "inn" },
 	shopkeep: { kind: "action", action: "shop" },
 	wayfarer: { kind: "action", action: "briar-survey" },
+	sela_westroad: { kind: "lines", pages: ({ flags }) => flags.ending_seen ? [
+		"I keep the bridge open for anyone who comes from the ash. Cael said the Crown was a rumor. He never said the road was empty.",
+		"Down there are three marks: a keeper, a traveler, and someone who stayed. Put their notes in order, and the inner door will answer.",
+	] : ["This is an old road. It ends in the ash and starts somewhere older."] },
 	reedcutter: {
 		kind: "lines",
 		pages: () => ["Fenwitch walks the peat when the mist sits low. Pale eyes. Don't follow them off the bridge."],

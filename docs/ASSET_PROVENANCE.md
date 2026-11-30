@@ -40,6 +40,21 @@ runtime, where legacy tile artwork remains the fallback.
 - Source SHA-256 `8b370b0cc6415d506423dd465e3dc602851c24a4b1ab7229711d05c53029a8e6`
 - Runtime PNG SHA-256 `919c9c9c70bbac2e826a4f312f0cb8365ee9fb834f671937f5c538e8dc61e8aa`
 
+## Hollowmere Westroad listening stone
+
+`assets/living-world/westroad-listening-stone.svg` is the hand-authored vector
+master for a new 48 × 48 pixel Westroad waystone. Its three sound arcs echo the
+ordered marks in the Hushed Gallery. The design uses the existing slate,
+lichen and tarnished brass palette and no external image, font, or linked
+resource. CairoSVG 2.9.1 rasterizes it with
+`python scripts/render-westroad-listening-stone.py` into
+`public/game/props/westroad-listening-stone.png`. The ordinary prop inventory,
+renderer and offline manifest load that 48 × 48 PNG without a runtime URL
+override.
+
+- SVG master SHA-256 `e5179b2e419bbe2253854de76ac1ae0cd92da9abb84723a21e796d914e126d4e`
+- Runtime PNG SHA-256 `04ed78d347c7eb51cdade5731efebdea6c299dff79a8a6975aab810642ce247b`
+
 ## Thornkeep, Ashenbarrow and Mirefen terrain
 
 `public/game/tiles/chapter-route-atlas.png` is original project artwork from
