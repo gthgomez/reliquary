@@ -20,6 +20,7 @@ import { CAIRN_COMPLETE, CAIRN_INSCRIPTION, MERIDIAN_INSCRIPTION } from "./exalt
 import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR, REEDCRYPT_SLUICE_OPEN } from "./reedcrypt.ts";
 import { BRAMBLE_APPEARANCES } from "./bramble.ts";
 import { HOLLOWMERE_UNDERWAY, WESTROAD, WESTROAD_BELL, WESTROAD_HEART, WESTROAD_KEEPER, WESTROAD_TRAVELER } from "./westroad.ts";
+import { ASHVALE_MANOR, AUTUMN_SANCTUARY } from "./autumn-sanctuary.ts";
 
 /** A talk/interact context: world state the pages may read. */
 export interface DialogContext {
@@ -38,6 +39,9 @@ export type WarpTarget = {
 export const WARP_TABLE: Record<string, WarpTarget> = {
 	enter_reedcrypt: { to: REEDCRYPT_INTAKE.id, ...REEDCRYPT_INTAKE.spawn },
 	enter_westroad: { to: WESTROAD.id, ...WESTROAD.spawn },
+	enter_ashvale_sanctuary: { to: AUTUMN_SANCTUARY.id, ...AUTUMN_SANCTUARY.spawn, gate: { flag: "westroad_watch_first_win", landmark: "Ashvale Gate", line: "The old iron bars are rooted in the stone. The Quiet Heart's guardian still keeps the road." } },
+	enter_ashvale_manor: { to: ASHVALE_MANOR.id, ...ASHVALE_MANOR.spawn, gate: { flag: "sela_pledged", landmark: "Ashvale Manor", line: "The manor's iron gate will not yield. Sela is still waiting at the lantern." } },
+	exit_ashvale_manor: { to: AUTUMN_SANCTUARY.id, x: 9, y: 8 },
 	enter_hollowmere_underway: { to: HOLLOWMERE_UNDERWAY.id, ...HOLLOWMERE_UNDERWAY.spawn },
 	exit_hollowmere_underway: { to: WESTROAD.id, ...WESTROAD.spawn },
 	enter_westroad_heart: {
@@ -84,11 +88,17 @@ export const SIGN_TEXTS: Record<string, string> = {
 	sign_reedcrypt_intake: "KEEPER'S ORDER — Do not force the inner gate. Follow the dry channel east and turn the bypass wheel. The water will drain below the gate.",
 	sign_reedcrypt_reservoir: "The center channel is dry. Life stirs in the seeping stones to the east. There is an old watch basin straight ahead.",
 	sign_westroad: "HOLLOWMERE WESTROAD — Ashenbarrow east. The old Crown road ends at the listening stone.",
+	sign_autumn_sanctuary: "ASHVALE — The manor remembers every guest. The lantern remembers who was left outside.",
+	sign_manor_ledger: "ASHVALE HOUSEHOLD: keeper, traveler, and one who stays. The last name is scratched away.",
+	sign_manor_hearth: "Ash in the grate forms the outline of a small hand. The room holds its breath.",
+	sign_manor_door: "The door is locked from the other side. A faint tapping answers your steps.",
 	sign_underway: "Three voices carried the Crown west: the keeper, the traveler, and the one who stayed. Answer in their order, and the gallery will answer you.",
 	sign_westroad_heart: "A note is not a name. The old keepers set these stones so the silence could speak without being owned.",
 };
 
 export const CHEST_LOOT: Record<string, { item: string; count: number }> = {
+	chest_autumn: { item: "greater_tonic", count: 2 },
+	chest_manor: { item: "relic_sigil", count: 1 },
 	chest_briar: { item: "thorn_sigil", count: 1 },
 	chest_wood: { item: "greater_tonic", count: 2 },
 	chest_mire: { item: "relic_sigil", count: 1 },
@@ -138,6 +148,8 @@ export type SpecialInteraction =
 	  };
 
 export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
+	sanctuary_lantern: { kind: "world-switch", speaker: "Sela", flag: "sela_pledged", needsFlag: "westroad_watch_first_win", gateLine: "The dead road has not opened. The Quiet Heart must be heard first.", prompt: "Sela asks to come with you. Let her share the manor's secret, then light the lantern together?", commitLabel: "Enter with Sela", doneLine: "Sela takes your offered hand. Together you light the blue lantern; somewhere in the manor, a door answers." },
+	manor_mirror: { kind: "world-switch", speaker: "The west mirror", flag: "manor_truth_revealed", needsFlag: "sela_pledged", gateLine: "Dust clouds the silver. Sela must stand with you before the glass can remember.", prompt: "A woman's reflection stands behind your own. Ask what happened to Ashvale?", commitLabel: "Ask the mirror", doneLine: "Sela's reflection is young, but her voice is not: 'I stayed to keep the door closed. I can leave now.'" },
 	...Object.fromEntries(BRIAR_SITES.map(({ id }) => [id, { kind: "habitat", siteId: id }])),
 	reedcrypt_sluice: {
 		kind: "world-switch",
@@ -345,6 +357,7 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 		"I keep the bridge open for anyone who comes from the ash. Cael said the Crown was a rumor. He never said the road was empty.",
 		"Down there are three marks: a keeper, a traveler, and someone who stayed. Put their notes in order, and the inner door will answer.",
 	] : ["This is an old road. It ends in the ash and starts somewhere older."] },
+	sela_sanctuary: { kind: "lines", pages: ({ flags }) => flags.manor_truth_revealed ? ["I thought keeping the door shut was the same as keeping everyone safe. Thank you for showing me the difference.", "Come on. The way back is open, and I want to see what the road became."] : flags.westroad_watch_first_win ? ["The manor has been waiting for the Quiet Heart's note. I have been waiting longer.", "The lantern is ready. Speak with me there if you want me beside you when the door opens."] : ["This grove once marked the last safe place before Ashvale. We need the Quiet Heart's note before the manor will hear us."] },
 	reedcutter: {
 		kind: "lines",
 		pages: () => ["Fenwitch walks the peat when the mist sits low. Pale eyes. Don't follow them off the bridge."],

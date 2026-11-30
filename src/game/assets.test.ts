@@ -32,6 +32,16 @@ test("the Westroad listening stone is authored and precached as part of its scen
     "/game/props/westroad-listening-stone.png");
 });
 
+test("the Ashvale chapter loads Sela's portrait and original leaf litter", () => {
+  const scene = new Set(sceneAssetKeys(MAPS.autumn_sanctuary!, {}));
+  assert.ok(scene.has("prop_ashvale-leaflitter"));
+  assert.ok(scene.has("portrait_sela"));
+  assert.equal(collectGameAssets().find(({ key }) => key === "prop_ashvale-leaflitter")?.url,
+    "/game/props/ashvale-leaflitter.png");
+  assert.equal(collectGameAssets().find(({ key }) => key === "portrait_sela")?.url,
+    "/game/portraits/sela.svg");
+});
+
 test("only the candidate inventory contains its selected environment art and portraits", () => {
   const normal = collectGameAssets({ elderhallCandidate: false });
   const candidate = collectGameAssets({ elderhallCandidate: true });

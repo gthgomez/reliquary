@@ -48,3 +48,18 @@ test("the listening bell gates the repeatable watch and its durable first reward
   assert.equal(guardian.needsFlag, WESTROAD_BELL);
   assert.equal(watch.mapId, "westroad_heart");
 });
+
+test("the Ashvale chapter opens after the Quiet Heart and keeps a safe retreat", () => {
+  const road = MAPS.westroad!;
+  const sanctuary = MAPS.autumn_sanctuary!;
+  const manor = MAPS.ashvale_manor!;
+  assert.ok(road.objects.some(({ interact }) => interact === "enter_ashvale_sanctuary"));
+  assert.ok(reachableTiles(sanctuary, sanctuary.spawn, {}).has("9,8"));
+  assert.ok(reachableTiles(manor, manor.spawn, {}).has("7,9"));
+  assert.ok(manor.warps.some(({ to }) => to === "autumn_sanctuary"));
+  assert.equal(WARP_TABLE.enter_ashvale_sanctuary?.gate?.flag, "westroad_watch_first_win");
+  assert.equal(WARP_TABLE.enter_ashvale_manor?.gate?.flag, "sela_pledged");
+  assert.equal(SPECIAL_INTERACTIONS.sanctuary_lantern?.kind, "world-switch");
+  assert.equal(SPECIAL_INTERACTIONS.manor_mirror?.kind, "world-switch");
+  assert.deepEqual(validateInteractions(MAPS), []);
+});
