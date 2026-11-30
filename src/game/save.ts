@@ -6,6 +6,7 @@ import type { Beast, GameSave, Stats, StatusId } from "./types.ts";
 import { DIRS, isOccupied } from "./world/movement.ts";
 import { isNpcPresent } from "./world/npc-presence.ts";
 import { withElderhallRevisited } from "./world/elderhall-revisited.ts";
+import { withBrambleInnAtNight } from "./world/bramble.ts";
 import { starterPactFlag } from "./world/object-state.ts";
 import { isLegacyCoordinateValid, resolveSafeSpawn } from "./world/reachability.ts";
 import { ELDERHALL_WORLD_REVISION } from "./build-flags.ts";
@@ -251,7 +252,8 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
   const baseMap = MAPS[save.mapId];
   if (!baseMap) return null;
   const worldMinutes = save.worldMinutes ?? INITIAL_WORLD_MINUTES;
-  const map = withElderhallRevisited(baseMap, isNight(worldMinutes));
+  const night = isNight(worldMinutes);
+  const map = withBrambleInnAtNight(withElderhallRevisited(baseMap, night), night, save.flags);
   const migrate = options.migrate ?? "none";
   const chronicle = save.chronicle ?? migrateChronicleState(undefined, save);
   const normalizedBeasts = normalizeBeasts({ ...save, chronicle }, migrate !== "none");

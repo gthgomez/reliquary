@@ -1,4 +1,6 @@
-/** Story phase conditions for Bramble's five appearances. These are declarative
+import type { MapDef, MapNpc } from "../types.ts";
+
+/** Story phase conditions for Bramble's appearances. These are declarative
  * so the world layer can keep one mutually exclusive actor at each milestone. */
 export interface BrambleAppearance {
   readonly id: BrambleDialogueId;
@@ -15,7 +17,8 @@ export type BrambleDialogueId =
   | "bramble_act2"
   | "bramble_act3"
   | "bramble_act4"
-  | "bramble_act5";
+  | "bramble_act5"
+  | "bramble_lantern_verse";
 
 export type BrambleExpression = "cheerful" | "excited" | "surprised" | "thoughtful" | "concerned" | "heartfelt";
 
@@ -32,6 +35,12 @@ export const BRAMBLE_MEMORIES: readonly BrambleMemory[] = [
     title: "A Song Kept Safe",
     text: "Bramble's first page for a travelling songbook: a promise to carry Hollowmere's music and voices along every road.",
     mapId: "elderhall",
+  },
+  {
+    id: "bramble_lantern_verse",
+    title: "The Last Note at the Lantern",
+    text: "Innmother Cald knew the reed-cutter's song Bramble remembered from his aunt. At the Quiet Lantern they left the final beat open so any traveler could answer.",
+    mapId: "inn_in",
   },
 ] as const;
 
@@ -58,6 +67,30 @@ export const BRAMBLE_APPEARANCES: readonly BrambleAppearance[] = [
   },
 ] as const;
 
+export const BRAMBLE_LANTERN_VISIT = {
+  id: "bramble_lantern_verse", mapId: "inn_in", x: 3, y: 5,
+  requiredFlags: ["ending_seen", "bramble_left_keep", "bramble_left_inn", "bramble_complete"], animation: "rest",
+} as const satisfies BrambleAppearance;
+const lanternGuest: MapNpc = {
+  ...BRAMBLE_LANTERN_VISIT, characterId: "bramble", name: "Bramble", sprite: "bramble", talk: BRAMBLE_LANTERN_VISIT.id,
+};
+
+const innSceneVariants = new WeakMap<MapDef, MapDef>();
+
+/** The completed fifth encounter sends Bramble inside after dusk. Keep the
+ * authored maps immutable and retain their identities between steps. */
+export function withBrambleInnAtNight(map: MapDef, night: boolean, flags: Record<string, boolean>): MapDef {
+  if (!night || !flags.bramble_complete || (map.id !== "inn_in" && map.id !== "elderhall")) return map;
+
+  let variant = innSceneVariants.get(map);
+  if (!variant) {
+    const npcs = map.id === "inn_in" ? [...map.npcs, lanternGuest] : map.npcs.filter((npc) => npc.id !== "bramble_act5");
+    variant = { ...map, npcs };
+    innSceneVariants.set(map, variant);
+  }
+  return variant;
+}
+
 export interface BrambleOffer {
   readonly label: string;
   readonly pages: readonly string[];
@@ -76,10 +109,10 @@ export interface BrambleDialogue {
   readonly afterAnimation?: "celebrate" | "dance" | "danceAlt";
 }
 
-const MEMORY = BRAMBLE_MEMORIES[0]!;
+const [MEMORY, LANTERN_VERSE] = BRAMBLE_MEMORIES;
 
 export function isBrambleDialogueId(id: string): id is BrambleDialogueId {
-  return id === "bramble_intro" || id === "bramble_act2" || id === "bramble_act3" || id === "bramble_act4" || id === "bramble_act5";
+  return id === BRAMBLE_LANTERN_VISIT.id || BRAMBLE_APPEARANCES.some((appearance) => appearance.id === id);
 }
 
 /** Commit the departure marker only when leaving the map where the just-finished
@@ -183,13 +216,16 @@ export function getBrambleDialogue(id: BrambleDialogueId, flags: Record<string, 
         pages: remembered ? [
           "Back by the Quiet Lantern again! The songbook page is safe in the Chronicle, and I can hear Hollowmere in it whenever I read.",
           "I'll keep listening for the next voice the road brings home. A song travels farther when somebody remembers where it began.",
+          "Innmother Cald asked me to hum my aunt's tune. I'll be by the hearth after dusk, if you'd like to hear what she made of it.",
         ] : complete ? [
           "You came back! The last refrain is finished, and I still have that little songbook page ready if you'd like to keep it in the Chronicle.",
           "Whether or not it travels on paper, Hollowmere's songs are already going places with you.",
+          "After dusk I sit by Cald's hearth and try to remember the last note of my aunt's song. Come sit with me sometime.",
         ] : [
           "Back by the Quiet Lantern, with a song that has travelled farther than I ever dared to imagine!",
           "Your road gave my songbook its first true page: the promise to carry Hollowmere's music and voices wherever they may be heard.",
           "Thank you for making room for my little dream beside your own. My tail's been tapping the final refrain all the way home.",
+          "Cald asked about my aunt's tune when I hummed it outside. I'll try it again by her hearth after dusk.",
         ],
         expression: "heartfelt", animation: "thoughtful", onCompleteFlags: ["bramble_complete"],
         ...(!remembered ? {
@@ -200,6 +236,29 @@ export function getBrambleDialogue(id: BrambleDialogueId, flags: Record<string, 
             animation: "danceAlt" as const,
             memory: MEMORY,
             flags: ["bramble_memory_saved"],
+          },
+        } : {}),
+      };
+    }
+    case "bramble_lantern_verse": {
+      const remembered = Boolean(flags.bramble_lantern_verse_saved);
+      return {
+        pages: remembered ? [
+          "Cald leaves a beat for whoever comes in. I do the same now, even when I'm the only one at the hearth.",
+          "The words will travel in your Chronicle. I'll carry the tune, and the pause at the end.",
+        ] : [
+          "I hummed my aunt's tune while Cald turned the bread. She set the loaf down and sang right over my last note.",
+          "She said the reed-cutters used to leave that last beat empty. Anyone on the far bank could fill it, even someone too shy to sing a whole verse.",
+          "Cald sang the line again and I answered with my tail. For a moment this whole inn sounded like the river.",
+        ],
+        expression: remembered ? "cheerful" : "heartfelt", animation: "thoughtful",
+        ...(!remembered ? {
+          offer: {
+            label: "Keep verse",
+            pages: ["Give the last beat a little room when you write it down. Someone reading on another road might have an answer of their own."],
+            expression: "heartfelt" as const,
+            memory: LANTERN_VERSE!,
+            flags: ["bramble_lantern_verse_saved"],
           },
         } : {}),
       };
