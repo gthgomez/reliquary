@@ -1833,16 +1833,29 @@ export class ReliquaryGame {
 		this.toastMsg(`${beast.nickname} gained 1 ${TRAINING_ATTRIBUTES[attribute]}.${saved ? "" : " Save again to keep the training."}`);
 		this.emit();
 	}
-	/** Optional cottage lesson: a paid, explicit training point recorded on the selected UID. */
-	trainLodgeCompanionAttribute(uid: string, attribute: keyof Stats): void {
+	/** A paid Lodge order settles the cost, points and Chronicle receipt together. */
+	trainLodgeCompanionAttribute(uid: string, attribute: keyof Stats, lessons = 1): void {
 		if (!this.saveWriteAllowed || this.mode !== "world" || this.mapId !== "home" || this.menu !== "lodge" || this.battle || this.dialog ||
-			this.namePrompt || this.progressionReward || this.evolutionPresentation || this.gold < PRACTICE_COST) return;
+			this.namePrompt || this.progressionReward || this.evolutionPresentation || this.transition) return;
+		if (!Number.isSafeInteger(lessons) || lessons <= 0 || lessons > Math.floor(this.gold / PRACTICE_COST)) return;
 		const beast = this.party.find((item) => item.uid === uid);
-		if (!beast || beast.hp <= 0 || !this.applyTrainingMark(beast, attribute, TRAINING_MARKS_PER_POINT)) return;
-		this.gold -= PRACTICE_COST;
-		this.recordChronicle({ type: "lodgeLesson", committed: true });
-		const saved = this.persist();
-		this.toastMsg(`${beast.nickname} gained 1 ${TRAINING_ATTRIBUTES[attribute]} at the Lodge.${saved ? "" : " Save again to keep the lesson."}`);
+		if (!beast || beast.hp <= 0) return;
+		const marks = lessons * TRAINING_MARKS_PER_POINT;
+		if (marks > Number.MAX_SAFE_INTEGER - (beast.training?.[attribute] ?? 0)) return;
+		const before = { hp: beast.hp, mp: beast.mp, training: beast.training };
+		const gold = this.gold;
+		const chronicle = this.chronicle;
+		if (!this.applyTrainingMark(beast, attribute, marks)) return;
+		this.gold -= lessons * PRACTICE_COST;
+		this.recordChronicle({ type: "lodgeLesson", committed: true, amount: lessons });
+		if (this.persist()) {
+			this.toastMsg(`${beast.nickname} gained ${lessons.toLocaleString()} ${TRAINING_ATTRIBUTES[attribute]} at the Lodge.`);
+		} else {
+			Object.assign(beast, before);
+			this.gold = gold;
+			this.chronicle = chronicle;
+			this.toastMsg("Could not save the lessons. Try the purchase again when storage is available.");
+		}
 		this.emit();
 	}
 	ascendOwnedCompanion(uid: string, path: AscensionPath): void {

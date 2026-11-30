@@ -3,6 +3,7 @@ import type { WorldInteraction } from "../types";
 import type { MouseEvent, PointerEvent, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  companionStatBreakdown,
   ITEMS,
   PRACTICE_COST,
   PRACTICE_LORE,
@@ -373,7 +374,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
           const knownSkills = beast.knownSkills?.length ?? beast.skills.length;
           return <li key={beast.uid}>
             <strong>{beast.nickname}</strong><small>{SPECIES[beast.speciesId]?.name ?? beast.speciesId} · {beast.ascension ? `${beast.ascension} path` : "Unsworn path"} · {beast.deeds ?? 0} field deeds</small>
-            <span>Bond {bond}{nextBond ? ` · ${nextBond - bond} to next bond rank` : " · all bond ranks earned"}</span>
+            <span>Bond {bond}{nextBond ? ` · ${nextBond - bond} to next bond rank` : " · further bonds strengthen techniques"}</span>
             <span>{earned} earned training {earned === 1 ? "point" : "points"} · {knownSkills} in skill library · {beast.skills.length}/4 equipped</span>
             <span>{skill ? `Most practiced: ${skill} · ${best![1].toLocaleString()} uses` : "Field note: use a technique in battle to begin its personal record."}</span>
           </li>;
@@ -606,24 +607,32 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
 function LodgeCompanionCare({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
   const [uid, setUid] = useState(snap.party[0]?.uid ?? "");
   const [attribute, setAttribute] = useState<keyof Stats>("atk");
-  const selected = snap.party.find((beast) => beast.uid === uid);
+  const [quantity, setQuantity] = useState("1");
+  const selected = snap.party.find((beast) => beast.uid === uid) ?? snap.party[0];
+  const lessons = Number(quantity);
+  const validQuantity = Number.isSafeInteger(lessons) && lessons > 0;
+  const cost = validQuantity ? lessons * PRACTICE_COST : 0;
+  const affordable = validQuantity && cost <= snap.gold;
+  const stats = selected ? companionStatBreakdown(selected) : null;
   return <section className="rq-lodge-lesson" aria-label="Lodge training">
-    <h3>Take a focused lesson</h3>
-    <p>Give one companion a permanent point in the attribute you choose.</p>
-    {snap.party.length ? <div className="rq-lodge-lesson-controls">
-      <label>Companion<select value={selected?.uid ?? snap.party[0]!.uid} onChange={(event) => setUid(event.target.value)}>
+    <h3>Focused lessons</h3>
+    <p>Each {PRACTICE_COST}-crown lesson adds one permanent point.</p>
+    {selected && stats ? <div className="rq-lodge-lesson-controls">
+      <label>Companion<select value={selected.uid} onChange={(event) => setUid(event.target.value)}>
         {snap.party.map((beast) => <option key={beast.uid} value={beast.uid}>{beast.nickname}</option>)}
       </select></label>
       <label>Attribute<select value={attribute} onChange={(event) => setAttribute(event.target.value as keyof Stats)}>
         {Object.entries(TRAINING_ATTRIBUTES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>
-      <button className="btn-primary" type="button" disabled={!selected || selected.hp <= 0 || snap.gold < PRACTICE_COST || !game.canWriteSave}
-        onClick={() => selected && game.trainLodgeCompanionAttribute(selected.uid, attribute)}>
-        Train for {PRACTICE_COST} crowns
+      <label>Lessons<input type="number" inputMode="numeric" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
+      <button className="btn-primary" type="button" disabled={selected.hp <= 0 || !affordable || !game.canWriteSave}
+        onClick={() => game.trainLodgeCompanionAttribute(selected.uid, attribute, lessons)}>
+        {validQuantity ? `Train for ${cost.toLocaleString()} crowns` : "Train"}
       </button>
+      <small>{TRAINING_ATTRIBUTES[attribute]} {stats.final[attribute].toLocaleString()}{affordable ? ` → ${Math.min(Number.MAX_SAFE_INTEGER, stats.final[attribute] + lessons).toLocaleString()}` : ""} · {stats.natural[attribute].toLocaleString()} natural · {stats.training[attribute].toLocaleString()} from training</small>
       {!game.canWriteSave ? <small>This journey is read-only. Reclaim save access before taking a paid lesson.</small> : null}
-      {selected?.hp === 0 ? <small>Rest this companion before a focused lesson.</small> : null}
-      {snap.gold < PRACTICE_COST ? <small>You need {PRACTICE_COST} crowns for a focused lesson.</small> : null}
+      {selected.hp === 0 ? <small>Rest this companion before a focused lesson.</small> : null}
+      {validQuantity && !affordable ? <small>You have {snap.gold.toLocaleString()} crowns available.</small> : null}
     </div> : <p>Make your first pact to begin Lodge lessons.</p>}
   </section>;
 }

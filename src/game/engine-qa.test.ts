@@ -1836,7 +1836,7 @@ test("Lodge lessons require home, a live party UID, and crowns; committed points
     game.mapId = "home";
     game.menu = "lodge";
     game.setSaveWriteAllowed(true);
-    Object.assign(game, { readOnlySaveSource: false, saveWriteAllowed: true, slotStorage: localStorage });
+    Object.assign(game, { tx: 8, ty: 2, readOnlySaveSource: false, saveWriteAllowed: true, slotStorage: localStorage });
     const companion = makeBeast("emberkit", 5);
     game.party = [companion];
     game.gold = 90;
@@ -1862,6 +1862,48 @@ test("Lodge lessons require home, a live party UID, and crowns; committed points
     game.trainLodgeCompanionAttribute(companion.uid, "def");
     assert.equal(companion.training?.def, undefined);
     assert.equal(game.gold, 45);
+  });
+});
+
+test("a Lodge lesson batch charges only for committed points and leaves no partial purchase on storage failure", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    let fail = false;
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (fail && key === SAVE_KEY) throw new Error("Storage unavailable");
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => storage.delete(key),
+    });
+    Object.assign(game, { mode: "world", mapId: "home", tx: 8, ty: 2, menu: "lodge", slotStorage: localStorage,
+      readOnlySaveSource: false, saveWriteAllowed: true });
+    const companion = makeBeast("emberkit", 5);
+    game.party = [companion];
+    game.gold = 225;
+    const original = currentStats(companion).hp;
+    assert.equal(game.persist(), true);
+
+    game.trainLodgeCompanionAttribute(companion.uid, "hp", 6);
+    game.trainLodgeCompanionAttribute(companion.uid, "hp", 0.5);
+    assert.equal(game.gold, 225);
+    assert.equal(companion.training, undefined);
+    fail = true;
+    game.trainLodgeCompanionAttribute(companion.uid, "hp", 5);
+    assert.equal(game.gold, 225);
+    assert.equal(companion.hp, original);
+    assert.equal(game.chronicle.counters.lodgeLesson, undefined);
+    assert.equal(loadSave()?.gold, 225);
+
+    fail = false;
+    game.trainLodgeCompanionAttribute(companion.uid, "hp", 5);
+    assert.equal(game.gold, 0);
+    assert.equal(companion.hp, original + 5);
+    const saved = loadSave();
+    assert.equal(saved?.party[0]?.training?.hp, 20);
+    assert.equal(saved?.party[0]?.uid, companion.uid);
+    assert.equal(saved?.chronicle?.counters.lodgeLesson, 5);
   });
 });
 
