@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { BRAMBLE_ANIMATION } from "./bramble-art.ts";
 import { npcAnimationBounds, npcAnimationFrame, type NpcAnimation } from "./npc-animation.ts";
 
 const animation: NpcAnimation = {
@@ -28,4 +29,11 @@ test("NPC clips sample by elapsed milliseconds and keep authored event metadata"
 
 test("NPC art is grounded at a fixed tile baseline with integer canvas pixels", () => {
   assert.deepEqual(npcAnimationBounds(animation, 32, 96), { x: 12, y: 54, w: 40, h: 44 });
+});
+
+test("Bramble's wider silhouette uses its authored foot pivot without scaling", () => {
+  const bounds = npcAnimationBounds(BRAMBLE_ANIMATION, 32, 96);
+  assert.deepEqual(bounds, { x: 10, y: 54, w: 48, h: 44 });
+  assert.equal(bounds.x + BRAMBLE_ANIMATION.pivotX, 32);
+  assert.equal(bounds.y + BRAMBLE_ANIMATION.pivotY, 96);
 });

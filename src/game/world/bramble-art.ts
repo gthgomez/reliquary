@@ -1,14 +1,14 @@
-/** Runtime animation metadata for Bramble's original 40 x 44 native pixel atlas. */
+/** Bramble's native atlas keeps the wider silhouette above the same logical foot. */
 export const BRAMBLE_ANIMATION = {
   atlasUrl: '/game/sprites/npc/bramble-atlas.png',
-  width: 40,
+  width: 48,
   height: 44,
   columns: 7,
-  pivotX: 20,
-  pivotY: 41,
+  pivotX: 22,
+  pivotY: 42,
   stillFrame: 0,
   clips: {
-    idle: { loop: true, frames: [{ frame: 0, durationMs: 900 }, { frame: 41, durationMs: 1100 }] },
+    idle: { loop: true, frames: [{ frame: 41, durationMs: 1850 }, { frame: 0, durationMs: 150 }] },
     dance: { loop: true, frames: [
       { frame: 15, durationMs: 250 }, { frame: 16, durationMs: 230 },
       { frame: 17, durationMs: 260, event: 'tail-tap' }, { frame: 18, durationMs: 200, event: 'clap' },

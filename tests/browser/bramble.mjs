@@ -118,7 +118,11 @@ async function readAll(page, tap = false, checkLayout = false) {
 async function portrait(page, key) {
   await talk(page).waitFor();
   assert.equal(await talk(page).locator(".dialog").getAttribute("data-portrait"), `bramble-${key}`);
-  await talk(page).locator("img").evaluate((image) => image.decode());
+  const size = await talk(page).locator("img").evaluate(async (image) => {
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  assert.deepEqual(size, [240, 312], "dialogue decodes its full-resolution portrait");
 }
 
 async function assertReadablePage(page) {

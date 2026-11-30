@@ -1,6 +1,12 @@
 # Bramble
 
-Bramble is an upbeat young anthropomorphic beaver who wears a green pointed hat shaped like an oak leaf. He wants to gather Hollowmere's travelling music and voices into a songbook, so small pieces of home can travel with anyone who leaves. His tail keeps time when he is excited; he listens closely and notices the quieter parts of a story, too. Bramble has no battle, item, or stat reward.
+Bramble is an upbeat young anthropomorphic beaver who wears a curved forest-green hat with a folded brim, brown band and a golden-green oak leaf. He wants to gather Hollowmere's travelling music and voices into a songbook, so small pieces of home can travel with anyone who leaves. His tail keeps time when he is excited; he listens closely and notices the quieter parts of a story, too. Bramble has no battle, item, or stat reward.
+
+## Visual continuity
+
+The owner-approved concept attached to the canonical artwork recovery campaign defines the character. Bramble has full warm-brown cheeks, a split cream muzzle above two adjoining incisors, a rounded belly, low paws and a broad crosshatched tail. His tall cap curls over its dimensional brim. The three-quarter dancing silhouette should read with his paws raised or turned to either side. The dialogue bust emphasizes the lifted greeting paw and the smile. Keep the same relative landmarks in every expression.
+
+The raster source set supports the turnaround, expression variants and dance poses. The 48 × 44 runtime cell gives the cap and tail room around a fixed foot pivot. Independent visual assessment and owner review use the original attachment and actual in-game captures. [Reference sheet](../../assets/bramble/bramble-reference-sheet.png) · [Raster masters and provenance](../../assets/bramble/source/README.md)
 
 ## Five scenes
 

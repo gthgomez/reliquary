@@ -21,6 +21,18 @@ test("Bramble's native runtime art has a matching still, occupied cells and disc
     return image.data;
   };
   assert.deepEqual(cell(stillFrame), still.data);
+  const usedFrames = new Set(Object.values(clips).flatMap(({ frames }) => frames.map(({ frame }) => frame)));
+  for (const frame of usedFrames) {
+    const rgba = cell(frame);
+    for (let x = 0; x < width; x += 1) {
+      assert.equal(rgba[x * 4 + 3], 0, `frame ${frame} keeps the raised cap inside the top edge`);
+      assert.equal(rgba[((height - 1) * width + x) * 4 + 3], 0, `frame ${frame} keeps feet inside the bottom edge`);
+    }
+    for (let y = 0; y < height; y += 1) {
+      assert.equal(rgba[(y * width) * 4 + 3], 0, `frame ${frame} keeps paws inside the left edge`);
+      assert.equal(rgba[(y * width + width - 1) * 4 + 3], 0, `frame ${frame} keeps the tail inside the right edge`);
+    }
+  }
   for (const { frames } of Object.values(clips)) {
     assert.ok(frames.length);
     for (const { frame, durationMs } of frames) {
@@ -42,7 +54,7 @@ test("all six Bramble portraits are distinct transparent pixels in the normal as
   const images = entries.map(({ url }) => png(url));
   assert.equal(new Set(images.map(({ data }) => Buffer.from(data).toString("base64"))).size, entries.length);
   for (const { width, height, data } of images) {
-    assert.equal(width * 13, height * 10);
+    assert.deepEqual([width, height], [240, 312]);
     assert.ok(data.some((alpha, channel) => channel % 4 === 3 && alpha === 0));
     assert.ok(data.some((alpha, channel) => channel % 4 === 3 && alpha === 255));
     assert.ok(data.every((alpha, channel) => channel % 4 !== 3 || alpha === 0 || alpha === 255));
