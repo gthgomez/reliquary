@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeBeast } from "./content.ts";
-import { LEGACY_SAVE_BACKUP, LEGACY_SAVE_KEY, LEGACY_V1_BACKUP, LEGACY_V1_KEY, SAVE_BACKUP, SAVE_FORWARD_KEY, SAVE_KEY, SAVE_VERSION, WORLD_REVISION, findArchivedSave, loadSave, parseSave, readNameDraft, serializeSave, writeNameDraft, writeSave, type SaveStorage } from "./save.ts";
+import { LEGACY_SAVE_BACKUP, LEGACY_SAVE_KEY, LEGACY_V1_BACKUP, LEGACY_V1_KEY, SAVE_BACKUP, SAVE_FORWARD_KEY, SAVE_KEY, SAVE_VERSION, WORLD_REVISION, findArchivedSave, findNewerSave, loadSave, parseSave, readNameDraft, serializeSave, writeNameDraft, writeSave, type SaveStorage } from "./save.ts";
 import { MAPS } from "./maps.ts";
 import { isOccupied } from "./world/movement.ts";
 
@@ -238,6 +238,25 @@ test("a save from a newer build is quarantined, not silently overwritten", () =>
   assert.equal(parseSave(store.data.get(SAVE_KEY)!), null); // this build cannot read it
   assert.equal(writeSave(validSave(), store), true);
   assert.equal(JSON.parse(store.data.get(SAVE_FORWARD_KEY)!).version, SAVE_VERSION + 1);
+});
+
+test("a v9 journey with unavailable map or species IDs is protected byte for byte", () => {
+  const known = validSave();
+  const unavailable = [
+    { ...known, mapId: "unavailable_map" },
+    { ...known, party: [{ ...known.party[0]!, speciesId: "unavailable_species" }] },
+    { ...known, records: { unavailable_species: { boundCount: 1 } } },
+  ];
+  for (const record of unavailable) {
+    const raw = JSON.stringify({ ...record, version: 9 }, null, 2);
+    const store = new MemoryStorage();
+    store.setItem(SAVE_KEY, raw);
+    assert.equal(parseSave(raw), null);
+    assert.equal(findNewerSave(store), raw);
+    assert.equal(writeSave(known, store), true);
+    assert.equal(store.getItem(SAVE_FORWARD_KEY), raw);
+    assert.equal(findNewerSave(store), raw);
+  }
 });
 
 test("saves from an older world revision relocate instead of being discarded", () => {

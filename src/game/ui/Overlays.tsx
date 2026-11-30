@@ -102,7 +102,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
         {(game.hasNewerSave || game.hasArchivedSave) && !showJourneys ? (
           <div className="title-save-recovery">
             {game.hasNewerSave ? <>
-              <p>A journey here was saved by a newer version. Export it here and import the file in that version.</p>
+              <p>A journey here needs another version of Reliquary. Export it here and import the file in a version that supports it.</p>
               <button type="button" className="btn-ghost" onClick={() => setExportFailed(!game.exportRecoverySave())}>
                 Export newer save
               </button>

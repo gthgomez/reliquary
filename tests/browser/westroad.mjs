@@ -190,7 +190,7 @@ try {
     await enterHeart(page);
 
     const first = await callGuardian(page);
-    assert.equal(first.version, 9);
+    assert.equal(first.version, SAVE_VERSION);
     assert.equal(first.flags.westroad_watch_first_win, true);
     assert.equal(first.inventory.relic_sigil, 1);
     assert.equal(first.gold, 155);

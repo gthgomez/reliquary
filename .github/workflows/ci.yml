@@ -269,7 +269,7 @@ jobs:
           RELIQUARY_QA_CHANNEL: chrome
           VITE_ELDERHALL_CANDIDATE: '1'
           RELIQUARY_BRAMBLE_EVIDENCE: qa-evidence/bramble
-      - name: Qualify v5, v6 and v7 save upgrades and rollback
+      - name: Qualify historical save upgrades and rollback
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: |
           previous="$RUNNER_TEMP/reliquary-v5"
@@ -299,6 +299,18 @@ jobs:
           npm ci --prefix "$v8"
           (cd "$v8" && VERCEL_ENV=production npm run build:web)
           RELIQUARY_V8_STATIC_ROOT="$v8/.vercel/output/static" node tests/browser/westroad-save-rollback.mjs
+          mirefen="$RUNNER_TEMP/reliquary-v9-mirefen"
+          git fetch --depth=1 origin 6daa72cad525ac2267c866a4a2803e83abfe159d
+          git worktree add --detach "$mirefen" FETCH_HEAD
+          npm ci --prefix "$mirefen"
+          (cd "$mirefen" && VERCEL_ENV=preview npm run build:web)
+          westroad="$RUNNER_TEMP/reliquary-v9-westroad"
+          git fetch --depth=1 origin a5a4ea6733ac9acf6633bacd5940eeddfcc31af0
+          git worktree add --detach "$westroad" FETCH_HEAD
+          npm ci --prefix "$westroad"
+          (cd "$westroad" && VERCEL_ENV=preview npm run build:web)
+          RELIQUARY_V9_MIREFEN_ROOT="$mirefen/.vercel/output/static" \
+            RELIQUARY_V9_WESTROAD_ROOT="$westroad/.vercel/output/static" node tests/browser/beyond-first-pact-save.mjs
         env:
           RELIQUARY_QA_CHANNEL: chrome
       - name: Upload Ascendant gameplay evidence

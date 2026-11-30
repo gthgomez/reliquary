@@ -1,4 +1,4 @@
-/** Ordinary-input coverage from a prepared v8 save through the new v9 creature family. */
+/** Ordinary-input coverage from a prepared v8 save through the Lantern Skater family. */
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -126,7 +126,7 @@ try {
     if (prior) {
       root = prior;
       await page.reload();
-      // The outgoing v9 page writes elapsed play time during pagehide.
+      // The outgoing page writes elapsed play time during pagehide.
       // Compare the export with the actual durable record found by v8.
       const bytes = await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY);
       const received = JSON.parse(bytes);
@@ -140,7 +140,7 @@ try {
       await worldMap(page, "mirefen").waitFor();
       assert.equal((await save(page)).party[0].uid, nearThreshold.uid);
       assert.equal((await save(page)).party[0].speciesId, "lockwarden");
-      report.checks.push("The returning v8 build exports identical v9 bytes and the new build reopens the evolved companion");
+      report.checks.push(`The returning v8 build exports identical v${SAVE_VERSION} bytes and the new build reopens the evolved companion`);
     }
   }, mobile);
   report.checks.push("Battle XP crosses level 18, and Lockwarden evolves with the original companion UID and learned Lockwake");

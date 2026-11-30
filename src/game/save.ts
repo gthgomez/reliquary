@@ -16,9 +16,9 @@ import { STATUS_NAMES } from "./systems/status.ts";
 import { INITIAL_WORLD_MINUTES, isNight } from "./world/world-time.ts";
 import { MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 
-// Older builds cannot resume the new Reedcrypt maps. The version marks those
-// saves as forward records their existing export path can preserve exactly.
-export const SAVE_VERSION = 9;
+// The two v9 previews knew different IDs. A combined save can contain both,
+// so give either preview's rollback exporter an unambiguous forward record.
+export const SAVE_VERSION = 10;
 export const SAVE_RESUMED_MESSAGE = "The lantern remembers.";
 // Preview gate posts change collision; a preview save must not be silently
 // mistaken for a compatible production-world save.
@@ -167,12 +167,23 @@ const trainedBeastSchema = developedBeastSchema.extend({
   deeds: z.number().int().nonnegative().optional(),
 });
 
-const GameSaveV7Schema = z.object({
-  version: z.literal(7), ...v6Fields,
+const trainedSaveFields = {
+  ...v6Fields,
   party: z.array(trainedBeastSchema).max(4), box: z.array(trainedBeastSchema),
+};
+const trainedSaveSchema = z.object({
+  version: z.literal([7, 8, 9, SAVE_VERSION]), ...trainedSaveFields,
 }).strict();
-export const GameSaveV8Schema = GameSaveV7Schema.extend({ version: z.literal(8) });
-export const GameSaveSchema = GameSaveV7Schema.extend({ version: z.literal(SAVE_VERSION) });
+export const GameSaveSchema = trainedSaveSchema.extend({ version: z.literal(SAVE_VERSION) });
+const companionContentIds = z.object({
+  speciesId: z.string().min(1), evolutionHistory: z.array(z.string()).optional(),
+});
+const saveContentIds = z.object({
+  mapId: saveFields.mapId,
+  party: z.array(companionContentIds), box: z.array(companionContentIds),
+  seen: saveFields.seen, caught: saveFields.caught,
+  habitats: collectionFields.habitats, records: collectionFields.records,
+});
 
 function browserStorage(): SaveStorage | null {
   try { return typeof localStorage === "undefined" ? null : localStorage; }
@@ -206,7 +217,7 @@ function normalizeBeasts(
   const normalizeList = (list: GameSave["party"]): GameSave["party"] | null => {
     const out: GameSave["party"] = [];
     for (const beast of list) {
-      if (ids.has(beast.uid) || !SPECIES[beast.speciesId]) return null;
+      if (ids.has(beast.uid) || !Object.hasOwn(SPECIES, beast.speciesId)) return null;
       ids.add(beast.uid);
       if (beast.skills.some((skill) => !SKILLS[skill])) return null;
       if (beast.pendingSkills?.some((skill) => !SKILLS[skill])) return null;
@@ -235,10 +246,13 @@ function normalizeBeasts(
   const box = party ? normalizeList(save.box) : null;
   if (!party || !box) return null;
   if (Object.keys(save.inventory).some((id) => !ITEMS[id])) return null;
-  if (Object.keys(save.seen).some((id) => !SPECIES[id]) || Object.keys(save.caught).some((id) => !SPECIES[id])) return null;
-  if (save.habitats && Object.keys(save.habitats).some((id) => !SPECIES[id])) return null;
-  if (save.records && Object.keys(save.records).some((id) => !SPECIES[id])) return null;
+  if (hasUnavailableSpeciesRecords(save)) return null;
   return { party, box };
+}
+
+function hasUnavailableSpeciesRecords(save: Pick<GameSave, "seen" | "caught" | "habitats" | "records">): boolean {
+  return [save.seen, save.caught, save.habitats, save.records].some((records) =>
+    records && Object.keys(records).some((id) => !Object.hasOwn(SPECIES, id)));
 }
 
 /**
@@ -249,8 +263,8 @@ function normalizeBeasts(
  *   older world; trust it and let resolveSafeSpawn move it if the world moved.
  */
 function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy" | "relocated" }): GameSave | null {
-  const baseMap = MAPS[save.mapId];
-  if (!baseMap) return null;
+  if (!Object.hasOwn(MAPS, save.mapId)) return null;
+  const baseMap = MAPS[save.mapId]!;
   const worldMinutes = save.worldMinutes ?? INITIAL_WORLD_MINUTES;
   const night = isNight(worldMinutes);
   const map = withBrambleInnAtNight(withElderhallRevisited(baseMap, night), night, save.flags);
@@ -304,9 +318,8 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
 function migrateParsed(value: unknown): GameSave | null {
   if (!value || typeof value !== "object" || !("version" in value)) return null;
   const version = value.version;
-  if (version === SAVE_VERSION || version === 8 || version === 7 || version === 6) {
-    const schema = version === SAVE_VERSION ? GameSaveSchema : version === 8 ? GameSaveV8Schema : version === 7 ? GameSaveV7Schema : GameSaveV6Schema;
-    const parsed = schema.safeParse(value);
+  if (typeof version === "number" && version >= 6 && version <= SAVE_VERSION) {
+    const parsed = (version === 6 ? GameSaveV6Schema : trainedSaveSchema).safeParse(value);
     if (!parsed.success || parsed.data.worldRevision > WORLD_REVISION) return null;
     // A save written against an older world may stand where tiles have since
     // solidified: relocate it like the legacy paths instead of discarding it.
@@ -375,10 +388,20 @@ function isForwardSave(raw: string): boolean {
     // Unreadable JSON is not a known forward save; nothing to preserve.
     return false;
   }
-  return Boolean(parsed && (
-    typeof parsed.version === "number" && parsed.version > SAVE_VERSION
-    || typeof parsed.worldRevision === "number" && parsed.worldRevision > WORLD_REVISION
-  ));
+  if (!parsed) return false;
+  if (typeof parsed.worldRevision === "number" && parsed.worldRevision > WORLD_REVISION) return true;
+  if (typeof parsed.version !== "number") return false;
+  if (parsed.version > SAVE_VERSION) return true;
+
+  // Independently published v9 previews shared a format number while
+  // supporting different content. Preserve an unavailable record intact.
+  if (parsed.version < 9) return false;
+  const content = saveContentIds.safeParse(parsed);
+  if (!content.success) return false;
+  const save = content.data;
+  return !Object.hasOwn(MAPS, save.mapId) || hasUnavailableSpeciesRecords(save)
+    || [...save.party, ...save.box].some(({ speciesId, evolutionHistory }) =>
+      !Object.hasOwn(SPECIES, speciesId) || evolutionHistory?.some((id) => !Object.hasOwn(SPECIES, id)));
 }
 
 /** Return exact bytes for export, including a newer save preserved by a previous write. */
