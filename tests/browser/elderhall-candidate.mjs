@@ -43,7 +43,13 @@ export const VIEWPOINTS = [
   { id: "west-approach", x: 1, y: 10 },
   { id: "grove-arrival", map: "grove", x: 13, y: 7 },
 ];
-const DIALOGUE_NPCS = [...new Set(Object.values(MAPS).flatMap((map) => map.npcs.map((npc) => npc.id)))];
+// This framing fixture loads the approved Elderhall portrait family on a
+// fresh journey. Recurring appearances have their own progression replay.
+const elderhallPortraits = new Set(ELDERHALL_PORTRAIT_URLS);
+const DIALOGUE_NPCS = [...new Set(Object.values(MAPS).flatMap((map) => map.npcs.flatMap((npc) => {
+  const portrait = resolveNpcPortrait(npc.id, npc.sprite);
+  return portrait && elderhallPortraits.has(portraitSource(portrait, true)) ? [npc.id] : [];
+})))];
 const APPROACHES = [
   { dx: 0, dy: -1, key: "KeyS", yaw: 0 },
   { dx: -1, dy: 0, key: "KeyD", yaw: -Math.PI / 2 },

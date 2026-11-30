@@ -99,6 +99,7 @@ test("Act IV and the completed Act V vary on repeat, preserving a retryable opti
   const declined = getBrambleDialogue("bramble_act5", { ending_seen: true, bramble_complete: true });
   const saved = getBrambleDialogue("bramble_act5", { ending_seen: true, bramble_complete: true, bramble_memory_saved: true });
   assert.ok(first.offer?.memory);
+  assert.equal(first.offer.memory, BRAMBLE_MEMORIES[0]);
   assert.equal(first.onCompleteFlags?.includes("bramble_complete"), true);
   assert.equal(first.offer?.flags?.includes("bramble_memory_saved"), true);
   assert.match(first.offer?.pages.join(" ") ?? "", /Would you keep it in your Chronicle/);
