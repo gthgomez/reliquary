@@ -52,28 +52,37 @@ self.addEventListener("message", (event) => {
   ));
 });
 
+async function recoverCachedResponse(entry, url) {
+  const cache = await caches.open(precache).catch(() => null);
+  const cached = await cache?.match(entry.key).catch(() => undefined);
+  if (cached) {
+    if (await hasIntegrity(cached.clone(), entry.integrity).catch(() => false)) return cached;
+    await cache.delete(entry.key).catch(() => {});
+  }
+  const repaired = await fetch(new Request(url, {
+    cache: "reload", integrity: entry.integrity, signal: AbortSignal.timeout(8_000),
+  }));
+  // A denied cache write must not keep a verified online response from the player.
+  if (repaired.ok) await cache?.put(entry.key, repaired.clone()).catch(() => {});
+  return repaired;
+}
+
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  const entry = entries.get(url.pathname);
-  if (url.origin !== self.location.origin || event.request.method !== "GET" || !entry ||
-    !url.searchParams.has("reliquary-art-retry")) return;
+  if (url.origin !== self.location.origin || event.request.method !== "GET") return;
+
+  // A broken shell cannot start the game's normal offline repair.
+  const entryPath = url.pathname === "/" ? "/index.html" : url.pathname;
+  const shell = (event.request.mode === "navigate" &&
+    (entryPath === "/index.html" || entryPath === "/public-game.html")) ||
+    /^\/assets\/[^/]+\.(?:js|css)$/.test(entryPath);
+  const artRetry = url.searchParams.has("reliquary-art-retry");
+  const entry = entries.get(entryPath);
+  if (!entry || (!shell && !artRetry)) return;
+
+  const networkUrl = shell ? new URL(entryPath, url) : url;
   event.stopImmediatePropagation();
-  event.respondWith((async () => {
-    const cache = await caches.open(precache).catch(() => null);
-    // A cache hit is safe offline only if its bytes still match the active revision.
-    const cached = await cache?.match(entry.key).catch(() => undefined);
-    if (cached) {
-      if (await hasIntegrity(cached.clone(), entry.integrity).catch(() => false)) return cached;
-      await cache.delete(entry.key).catch(() => {});
-    }
-    try {
-      const repaired = await fetch(new Request(url.href, { cache: "reload", integrity: entry.integrity, signal: AbortSignal.timeout(8_000) }));
-      // Quota or storage restrictions can prevent offline recovery while the
-      // same integrity-checked response remains usable for the live scene.
-      if (repaired.ok) await cache?.put(entry.key, repaired.clone()).catch(() => {});
-      return repaired;
-    } catch {
-      return new Response("Scene artwork unavailable", { status: 503 });
-    }
-  })());
+  event.respondWith(recoverCachedResponse(entry, networkUrl).catch(() => shell
+    ? Response.error()
+    : new Response("Scene artwork unavailable", { status: 503 })));
 });

@@ -41,6 +41,40 @@ async function corrupt(page, path, remove = false) {
   }, [path, remove]);
 }
 
+const startupRequests = new Map();
+const startup = await startStaticServer(0, {
+  cacheControl: () => "no-store",
+  beforeResponse(path) {
+    startupRequests.set(path, (startupRequests.get(path) ?? 0) + 1);
+  },
+});
+try {
+  await withBrowser(async (page, context) => {
+    const title = page.getByRole("button", { name: "Start", exact: true });
+    await page.goto(startup.baseUrl, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Download for offline play", exact: true }).click();
+    await page.getByText("Available offline", { exact: true }).waitFor();
+    const modulePath = await page.locator('script[type="module"][src]').getAttribute("src");
+    assert.equal(await corrupt(page, modulePath), true);
+    assert.equal(await corrupt(page, "/index.html"), true);
+    const htmlRequests = startupRequests.get("/index.html");
+    const moduleRequests = startupRequests.get(modulePath);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await title.waitFor({ timeout: 8_000 });
+    assert.equal(startupRequests.get("/index.html"), htmlRequests + 1, "recovered the cached document online");
+    assert.equal(startupRequests.get(modulePath), moduleRequests + 1, "recovered the cached module online");
+
+    await context.setOffline(true);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await title.waitFor();
+    assert.equal(startupRequests.get("/index.html"), htmlRequests + 1, "repaired document boots offline");
+    assert.equal(startupRequests.get(modulePath), moduleRequests + 1, "repaired module boots offline");
+  }, { context: mobile });
+} finally {
+  startup.server.close();
+}
+
 let unblock;
 const gate = new Promise((resolve) => { unblock = resolve; });
 let caveDownload = gate;
