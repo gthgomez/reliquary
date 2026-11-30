@@ -69,7 +69,7 @@ and a pale trail, and Ashvale Manor uses muted plum and walnut boards. The rende
 selects these precached materials from the existing map symbols, with legacy tile
 fallbacks.
 
-- Runtime PNG SHA-256 `e48511e7768f1c14ffd0a2c579e83d5982dac63b34879860559ad40a8184f3c6`
+- Runtime PNG SHA-256 `5a2b51154755a65b28065a3efc8458aea45eda3cc1ad92fc93c703f0c9c30ca0`
 
 ## Hollowmere's Living Wilds ground art
 

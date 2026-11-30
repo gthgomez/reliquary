@@ -245,7 +245,7 @@ jobs:
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: |
           failed=0
-          for journey in elderhall-revisited crownpool-rematch lodge-ledger merchant-loyalty seeded-wildlife exalted-sanctuaries development-ascension reedcrypt briar-survey living-wilds-world westroad; do
+          for journey in elderhall-revisited crownpool-rematch lodge-ledger merchant-loyalty seeded-wildlife exalted-sanctuaries development-ascension reedcrypt briar-survey living-wilds-world westroad ashvale-moths natural-starter-progression; do
             node "tests/browser/$journey.mjs" || failed=1
           done
           exit "$failed"
@@ -255,6 +255,8 @@ jobs:
           RELIQUARY_BRIAR_EVIDENCE: qa-evidence/briar-survey
           RELIQUARY_REEDCRYPT_EVIDENCE: qa-evidence/reedcrypt
           RELIQUARY_WESTROAD_EVIDENCE: qa-evidence/westroad
+          RELIQUARY_ASHVALE_MOTH_EVIDENCE: qa-evidence/ashvale-moths
+          RELIQUARY_NATURAL_STARTER_EVIDENCE: qa-evidence/natural-starters
           RELIQUARY_WORLD_EVIDENCE: qa-evidence/living-wilds-world
       - name: Qualify Mirefen's Lantern Skater family
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
@@ -309,8 +311,14 @@ jobs:
           git worktree add --detach "$westroad" FETCH_HEAD
           npm ci --prefix "$westroad"
           (cd "$westroad" && VERCEL_ENV=preview npm run build:web)
+          combined="$RUNNER_TEMP/reliquary-v10"
+          git fetch --depth=1 origin e511e11164d4814677889215959cc9cc2e5334bc
+          git worktree add --detach "$combined" FETCH_HEAD
+          npm ci --prefix "$combined"
+          (cd "$combined" && VERCEL_ENV=preview npm run build:web)
           RELIQUARY_V9_MIREFEN_ROOT="$mirefen/.vercel/output/static" \
-            RELIQUARY_V9_WESTROAD_ROOT="$westroad/.vercel/output/static" node tests/browser/beyond-first-pact-save.mjs
+            RELIQUARY_V9_WESTROAD_ROOT="$westroad/.vercel/output/static" \
+            RELIQUARY_V10_STATIC_ROOT="$combined/.vercel/output/static" node tests/browser/beyond-first-pact-save.mjs
         env:
           RELIQUARY_QA_CHANNEL: chrome
       - name: Upload Ascendant gameplay evidence

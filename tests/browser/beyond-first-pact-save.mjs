@@ -13,6 +13,7 @@ const previews = {
   mirefen: process.env.RELIQUARY_V9_MIREFEN_ROOT,
   westroad: process.env.RELIQUARY_V9_WESTROAD_ROOT,
 };
+const combinedPreview = process.env.RELIQUARY_V10_STATIC_ROOT;
 assert.ok(previews.mirefen && previews.westroad, "Set both v9 standalone static roots");
 assert.ok(SAVE_VERSION > 9);
 
@@ -87,6 +88,26 @@ try {
         assert.deepEqual(progress(await resumeAndSave(page, record.mapId)), progress(upgraded));
         results.push({ origin, rollback, mapId: record.mapId, exactExportSha256: createHash("sha256").update(exported).digest("hex") });
       }
+    }, { context: { ...mobile, acceptDownloads: true } });
+  }
+
+  if (combinedPreview) {
+    await withBrowser(async (page) => {
+      const moth = makeBeast("bellmantle", 24, { random: () => 0.5 });
+      await seed(page, { ...westroad, version: SAVE_VERSION, mapId: "ashvale_manor", x: 7, y: 9,
+        party: [founder, lockwarden, moth], flags: { ...westroad.flags, sela_pledged: true, manor_truth_revealed: true } });
+      await page.goto(baseUrl);
+      const ashvale = await resumeAndSave(page, "ashvale_manor");
+      active = resolve(combinedPreview);
+      await page.reload();
+      const received = await savedBytes(page);
+      const [download] = await Promise.all([page.waitForEvent("download"), button(page, "Export newer save").click()]);
+      assert.equal(await readFile(await download.path(), "utf8"), received);
+      active = candidate;
+      await page.reload();
+      assert.deepEqual(progress(await resumeAndSave(page, "ashvale_manor")), progress(ashvale));
+      results.push({ origin: "ashvale", rollback: "v10", mapId: ashvale.mapId,
+        exactExportSha256: createHash("sha256").update(received).digest("hex") });
     }, { context: { ...mobile, acceptDownloads: true } });
   }
 

@@ -187,6 +187,8 @@ try {
       await screenshot(page, id, "after-pact", shots);
       await page.evaluate(() => { Math.random = () => 0.99; });
       await reachRoadFromGrove(page, await saveLocation(page));
+      const discoveryKey = "discovery:briar_road:route";
+      const beforeBattle = (await save(page)).chronicle.counters[discoveryKey];
       await findEncounter(page, id);
       const foe = await page.locator(".battler.foe").innerText();
       await screenshot(page, id, "encounter", shots);
@@ -199,9 +201,13 @@ try {
       await screenshot(page, id, "reward", shots);
       await reward.getByRole("button", { name: "Continue", exact: true }).tap();
       await worldMap(page, "briar_road").waitFor();
-      assert.equal(await page.locator(".location-arrival-banner").count(), 0,
+      const routineArrival = page.locator('.location-arrival-banner[data-location="briar_road"]')
+        .filter({ hasNotText: "Route found" });
+      assert.equal(await routineArrival.count(), 0,
         "returning to the same map after battle does not announce a new arrival");
       const beforeReload = await save(page);
+      assert.equal(beforeReload.chronicle.counters[discoveryKey], beforeBattle,
+        "an interrupted discovery notice can resume without recording another discovery");
       assert.equal(beforeReload.party[0].speciesId, id);
       assert.ok(beforeReload.party[0].exp > 0);
       await page.reload();

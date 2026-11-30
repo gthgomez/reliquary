@@ -94,6 +94,8 @@ def cave_floor(variant):
     )
     ledge = joints[variant]
     pen.polygon((*ledge, (26, 20), (10, 24), (5, 21)), fill="#585c62")
+    if variant == 2:
+        pen.point((29, 11), fill="#585c62")
     pen.line(ledge, fill="#61646a")
     pen.line(((5, 24), (11, 26), (20, 25), (26, 21)), fill="#4d5156")
     chips = ((9, 6), (19, 26), (25, 5), (8, 27))
