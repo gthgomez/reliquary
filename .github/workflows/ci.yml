@@ -255,6 +255,12 @@ jobs:
           RELIQUARY_BRIAR_EVIDENCE: qa-evidence/briar-survey
           RELIQUARY_REEDCRYPT_EVIDENCE: qa-evidence/reedcrypt
           RELIQUARY_WORLD_EVIDENCE: qa-evidence/living-wilds-world
+      - name: Qualify Mirefen's Lantern Skater family
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        run: node tests/browser/mirefen-lanterns.mjs
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+          RELIQUARY_MIREFEN_EVIDENCE: qa-evidence/mirefen-lanterns
       - name: Qualify Bramble through ordinary world controls
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: node tests/browser/bramble.mjs

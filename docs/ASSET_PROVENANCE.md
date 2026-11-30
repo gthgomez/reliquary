@@ -361,3 +361,19 @@ The grate, bypass wheel, watch basin and inscription stone are original project 
 The owner-approved Bramble concept attached to the **Canonical Artwork Recovery & Visual Fidelity Campaign** supplied the visual input for the replacement raster master. The dialogue bust and the shared character in the master were generated with the attached image as visual conditioning. The gait, gesture and expression sheets were derived through further reference-conditioned image production. The scene and its UI are reference material. Runtime PNGs contain isolated original Bramble artwork. [Editable raster sources and production instructions](../assets/bramble/source/README.md) · [Project license](../LICENSE)
 
 The sprite pipeline packs the reviewed raster sources, with a shared warm grade, hard alpha, fixed foot registration and indexed palettes. It produces the 48 × 44 static sprite, the 336 × 308 atlas, six 240 × 312 dialogue PNGs and the reference and palette sheets. The typed atlas metadata, standard asset inventory and offline manifest register the runtime files. The AGES exports retain their preview-only status. [Pack script](../assets/bramble/draw_bramble.py) · [Reference sheet](../assets/bramble/bramble-reference-sheet.png) · [Character record](content/bramble.md)
+
+## Mirefen reedlight insects
+
+Lantern Skater and Lockwarden were drawn on separate blank 64 × 64 pixel
+canvases in [the source recipe](../scripts/draw-mirefen-lanterns.py). The juvenile
+has thin, widely planted legs and a small amber lantern. The adult has longer
+oar legs and a larger, ribbed shell around its open lock light. The game
+uses nearest-neighbor 256 × 256 RGBA exports. The artwork uses no source
+images or imported pixels and is covered by the repository license.
+
+Run `python scripts/draw-mirefen-lanterns.py --check` to verify both outputs.
+
+| Runtime PNG in `public/game/sprites/` | SHA-256 |
+| --- | --- |
+| `lantern_skater.png` | `6f7e516d76b15a269f24d22d395e55105d2fde47bdd1dd4db1f4c5374dd840f3` |
+| `lockwarden.png` | `3712e38768f5f5be98f2aa7ecc48644dbb0ca7081abe717353a54e3186cccb53` |

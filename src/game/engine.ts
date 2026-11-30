@@ -117,6 +117,7 @@ import {
   advanceWorldMinutes, INITIAL_WORLD_MINUTES, isNight, nightWashAlpha, restUntil, worldClockLabel,
 } from "./world/world-time.ts";
 import { BRIAR_MAP_ID, BRIAR_SURVEY, BRIAR_SITES, briarObservation, briarSite, briarSurvey, settleBriarSurvey, startBriarSurvey, withBriarHabitats } from "./world/briar-habitats.ts";
+import { withMirefenLanterns } from "./world/mirefen-lanterns.ts";
 import { elderhallNightEncounterAt, HOLLOWMERE_LANTERN_ID, HOLLOWMERE_LANTERN_OBJECT_ID, inspectHollowmereLantern, withElderhallRevisited } from "./world/elderhall-revisited.ts";
 import { drawHollowmereBuildingLights, drawHollowmereLantern, drawHollowmereNightMotes, drawTallowHandLantern, paintHollowmereNightWash } from "./render/elderhall-revisited-art.ts";
 import { applyEvolution, awardExperience, creatureIdentity, equipKnownSkill, evolutionTarget, knownSkillIds } from "./systems/progression.ts";
@@ -1260,7 +1261,7 @@ export class ReliquaryGame {
 	}
 	private map(worldMinutes = this.worldMinutes): MapDef {
 		const map = withElderhallRevisited(MAPS[this.mapId]!, isNight(worldMinutes));
-		return withBriarHabitats(map, worldMinutes);
+		return withMirefenLanterns(withBriarHabitats(map, worldMinutes), worldMinutes);
 	}
 	private groundAt(x: number, y: number): string {
 		const m = this.map();
@@ -2115,6 +2116,10 @@ export class ReliquaryGame {
 			this.openDialog(special.speaker, [special.nightLine ?? special.gateLine]);
 			return;
 		}
+		if (definition && !this.hasEncounterGuide(definition)) {
+			this.openDialog(special.speaker, [special.gateLine]);
+			return;
+		}
 		const lines = special.lines.length ? special.lines : [];
 		this.openDialog(special.speaker, lines.length ? [...lines, special.offerLine] : [special.offerLine], () => {
 			if (!this.startEncounter(special.encounterId)) this.openDialog(special.speaker, [special.gateLine]);
@@ -2446,11 +2451,16 @@ export class ReliquaryGame {
 		if (this.mode !== "world" || this.battle) return false;
 		if (!this.party.some((beast) => beast.hp > 0)) return false;
 		const def = FIXED_ENCOUNTERS[id];
-		if (!def || def.mapId !== this.mapId) return false;
+		if (!def || def.mapId !== this.mapId || !this.hasEncounterGuide(def)) return false;
 		if (def.requiresNight && !isNight(this.worldMinutes)) return false;
 		if (def.requiredFlags.some((flag) => !this.flags[flag])) return false;
 		if (!def.repeatable && this.flags[def.onceFlag]) return false;
 		return this.prepareBattle(this.map().battleBg, def.foes, () => this.beginFixed(id, def));
+	}
+	private hasEncounterGuide(def: (typeof FIXED_ENCOUNTERS)[string]): boolean {
+		const allowed = def.guideAffinities;
+		return !allowed || this.party.some((beast) =>
+			beast.hp > 0 && SPECIES[beast.speciesId]?.elements.some((element) => allowed.includes(element)));
 	}
 	private beginFixed(id: string, def: (typeof FIXED_ENCOUNTERS)[string]): void {
 		const foes = def.foes.map((f) => makeBeast(f.speciesId, f.level, { random: this.random }));
