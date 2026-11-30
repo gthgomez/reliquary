@@ -351,6 +351,7 @@ export interface FixedEncounterDef {
   repeatable?: boolean;
   uniqueBinding?: boolean;
   requiresNight?: boolean;
+  guideAffinities?: ElementId[];
   trainerName?: string;
   firstWinItems?: Record<string, number>;
   rewards: { gold: number; items: Record<string, number> };

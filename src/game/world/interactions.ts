@@ -126,6 +126,19 @@ export type SpecialInteraction =
 	  };
 
 export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
+	mirefen_lantern_pool: {
+		kind: "encounter",
+		encounterId: "mirefen_lantern_pool",
+		speaker: "Lantern Pool",
+		doneLines: [],
+		lines: ["A glow moves under the reeds. The Skater feeds on gnats while the current is still."],
+		offerLine: "Let your companion send a ripple of Tide or Light across the pool?",
+		commitLabel: "Send a ripple",
+		needsStarter: true,
+		needsNight: true,
+		nightLine: "The reeds shelter closed lanterns by day. Come back after dusk. The Quiet Lantern offers an evening rest.",
+		gateLine: "A living Tide or Light companion can draw one close. Any traveler might meet one in the east reeds after dusk.",
+	},
 	...Object.fromEntries(BRIAR_SITES.map(({ id }) => [id, { kind: "habitat", siteId: id }])),
 	reedcrypt_sluice: {
 		kind: "world-switch",
@@ -308,7 +321,10 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	wayfarer: { kind: "action", action: "briar-survey" },
 	reedcutter: {
 		kind: "lines",
-		pages: () => ["Fenwitch walks the peat when the mist sits low. Pale eyes. Don't follow them off the bridge."],
+		pages: () => [
+			"Fenwitch walks the peat when the mist sits low. Pale eyes. Don't follow them off the bridge.",
+			"The little lanterns are another matter. At dusk look southeast of the bridge. A companion who knows Tide or Light can bring one close without chasing it.",
+		],
 	},
 	tallow: {
 		kind: "lines",

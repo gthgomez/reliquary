@@ -198,7 +198,7 @@ test("v6 companions resume on the original Crownpool approach to the Meridian We
   assert.equal(resumed.party[0]?.uid, save.party[0]?.uid);
 });
 
-test("v7 journeys keep exact identities and earned progress through the new map save boundary", () => {
+test("v7 journeys keep exact identities and earned progress through the v9 map save boundary", () => {
   const old = { ...validSave(), version: 7, mapId: "crownpool", x: 4, y: 15 };
   const companion = old.party[0]!;
   companion.training = { def: 20 };
@@ -207,7 +207,7 @@ test("v7 journeys keep exact identities and earned progress through the new map 
   old.chronicle = reduceChronicle(createChronicleState(), { type: "defeats", lineageId: "emberkit", committed: true, amount: 90 });
   const upgraded = parseSave(JSON.stringify(old));
   assert.ok(upgraded);
-  assert.equal(upgraded.version, 8);
+  assert.equal(upgraded.version, 9);
   assert.deepEqual([upgraded.mapId, upgraded.x, upgraded.y], ["crownpool", 4, 15]);
   assert.deepEqual(upgraded.chronicle, old.chronicle);
   assert.equal(upgraded.party[0]?.uid, companion.uid);
@@ -218,7 +218,7 @@ test("v7 journeys keep exact identities and earned progress through the new map 
 
   const inReedcrypt = serializeSave({ ...upgraded, mapId: "reedcrypt_reservoir", x: 7, y: 10 });
   assert.ok(inReedcrypt);
-  assert.equal(JSON.parse(inReedcrypt).version, 8);
+  assert.equal(JSON.parse(inReedcrypt).version, 9);
   assert.equal(parseSave(inReedcrypt)?.mapId, "reedcrypt_reservoir");
 });
 
