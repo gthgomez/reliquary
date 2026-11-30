@@ -186,6 +186,35 @@ test("the Crownpool intent and executed opener share a deterministic plan", () =
   assert.equal(battle.plannedFoeSkill?.(bog, 1, "crownpool_rematch"), undefined);
 });
 
+test("optional waterkeeper and Crownpool signatures are encounter-scoped and budgeted", () => {
+  const defender = makeBeast("emberkit", 24, { random: () => .5 });
+  const fenwitch = makeBeast("fenwitch", 17, { random: () => .5 });
+  const king = makeBeast("slime_king", 18, { random: () => .5 });
+  const bogslime = makeBeast("bogslime", 15, { random: () => .5 });
+
+  assert.equal(battle.plannedFoeSkill(king, 1, "crownpool_rematch")?.id, "tideburst");
+  assert.equal(battle.plannedFoeSkill(king, 1, "slime_king"), undefined);
+  assert.equal(chooseFoeSkill(king, defender, { encounterId: "slime_king" }).id, "tideburst");
+  assert.equal(battle.plannedFoeSkill(bogslime, 1, "reedcrypt_watch")?.id, "soak");
+  assert.equal(battle.plannedFoeSkill(fenwitch, 1, "reedcrypt_watch")?.id, "rune_siphon");
+  assert.equal(battle.plannedFoeSkill(fenwitch, 2, "reedcrypt_watch"), undefined);
+  assert.equal(battle.plannedFoeSkill(fenwitch, 4, "reedcrypt_watch")?.id, "rune_siphon");
+  assert.equal(battle.plannedFoeSkill(fenwitch, 1), undefined);
+
+  for (const [foe, encounterId, reserved] of [
+    [fenwitch, "reedcrypt_watch", "rune_siphon"],
+    [king, "crownpool_rematch", "tideburst"],
+  ] as const) {
+    foe.mp = SKILLS[reserved]!.mp;
+    assert.equal(chooseFoeSkill(foe, defender, { encounterId }).id, "strike");
+    conditions.applyStatus(foe, "freeze");
+    assert.equal(battle.plannedFoeSkill(foe, 4, encounterId), undefined);
+    conditions.clearStatus(foe);
+    foe.mp -= 1;
+    assert.equal(battle.plannedFoeSkill(foe, 4, encounterId), undefined);
+  }
+});
+
 test("all thirteen reactions require a live condition and resolve one deterministic outcome", () => {
   const combinations: [ElementId, StatusId, string, StatusId | null, number, ("attacker" | "defender")?][] = [
     ["lightning", "soak", "conduct", "daze", 2],
