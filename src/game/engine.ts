@@ -285,6 +285,7 @@ export class ReliquaryGame {
 	private battleSpeed: BattleSpeed = "normal";
 	private battleExp = new Map<string, number>();
 	private battleTurn = 0;
+	private foeEnteredAfterTurn = 0;
 	private battleAffinities = new Set<ElementId>();
 	private battleLastHitBy = new Map<string, string>();
 	private battleDefeats: Partial<Record<BattleAnimSide, { uid: string; at: number }>> = {};
@@ -1278,6 +1279,7 @@ export class ReliquaryGame {
 	private persistBattleCheckpoint(): boolean {
 		this.battleExp.clear();
 		this.battleTurn = 0;
+		this.foeEnteredAfterTurn = 0;
 		this.battleAffinities.clear();
 		this.battleLastHitBy.clear();
 		this.battleDefeats = {};
@@ -2598,7 +2600,7 @@ export class ReliquaryGame {
 		const b = this.battle;
 		if (!b || b.phase === "win" || b.phase === "lose" || b.phase === "catch" || b.phase === "anim") return undefined;
 		const foe = b.foes[b.foeIndex];
-		return foe && foe.hp > 0 && foe.status !== "freeze" ? plannedFoeSkill(foe, this.battleTurn + 1, b.encounterId) : undefined;
+		return foe && foe.hp > 0 ? plannedFoeSkill(foe, this.battleTurn - this.foeEnteredAfterTurn + 1, b.encounterId) : undefined;
 	}
 	private battleConfirm(): void {
 		const b = this.battle!;
@@ -2933,7 +2935,9 @@ export class ReliquaryGame {
 			this.logBattle(foe.status === "freeze" ? `${name} is frozen and cannot act.` : `${name}'s grip fumbles — it cannot find its line.`);
 			return null;
 		}
-		const best = plannedFoeSkill(foe, this.battleTurn, this.battle?.encounterId) ?? chooseFoeSkill(foe, me);
+		const encounterId = this.battle?.encounterId;
+		const best = plannedFoeSkill(foe, this.battleTurn - this.foeEnteredAfterTurn, encounterId) ??
+			chooseFoeSkill(foe, me, { encounterId });
 		if (best.mp) foe.mp = Math.max(0, foe.mp - best.mp);
 		return this.useSkill(foe, best.kind === "heal" || best.kind === "ward" ? foe : me, true, best, true);
 	}
@@ -3109,6 +3113,7 @@ export class ReliquaryGame {
 		const next = b.foes.findIndex((f, i) => i > b.foeIndex && f.hp > 0);
 		if (next >= 0) {
 			b.foeIndex = next;
+			this.foeEnteredAfterTurn = this.battleTurn;
 			this.recordSeenBeast(b.foes[next]!);
 			this.addCombatEvent({ kind: "switch", actor: this.battleActor(b.foes[next]!, "foe") });
 			b.animCue = null;

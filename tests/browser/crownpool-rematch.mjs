@@ -31,13 +31,32 @@ try {
       await button("Back").click();
       await button("Close").click();
     };
-    const win = async () => {
+    const win = async (checkTideburst = false) => {
       await match.waitFor();
       for (let i = 0; i < 12; i += 1) {
         await page.waitForFunction(() => ["command", "win", "lose"].includes(document.querySelector(".battle-controls")?.dataset.battlePhase));
         const phase = await match.getAttribute("data-battle-phase");
-        if (phase === "win") return current();
+        if (phase === "win") {
+          assert.equal(checkTideburst, false, "the rematch exercised the King's signature");
+          return current();
+        }
         assert.equal(phase, "command");
+        const king = page.locator(".battler.foe").getByText("Slime King", { exact: true });
+        if (checkTideburst && await king.isVisible()) {
+          const intent = page.locator(".battler.foe .battle-intent");
+          assert.equal(await intent.textContent(), "Preparing Tideburst", "the new foe telegraphs its first own round");
+          await shot("slime-king-tideburst-intent");
+          await page.locator('[data-command="Skill"]').click();
+          await page.locator("[data-battle-row]").filter({ hasText: /^Brace/ }).click();
+          await page.locator('.battle-controls[data-battle-phase="command"]').waitFor();
+          assert.equal(await intent.count(), 0, "the next round is a recovery window");
+          await button("Battle log").click();
+          const history = page.getByRole("dialog", { name: "Battle log" });
+          assert.match(await history.innerText(), /Slime King[^\n]*Tideburst/);
+          await history.getByRole("button", { name: "Close", exact: true }).click();
+          checkTideburst = false;
+          continue;
+        }
         await button("Strike").click();
       }
       throw new Error("the Crownpool battle did not finish");
@@ -74,15 +93,15 @@ try {
     await shot("party-exp-sharing");
     await closeSettings();
 
-    async function challengeEcho() {
+    async function challengeEcho(checkTideburst = false) {
       await page.keyboard.press("KeyZ");
       await button("Next").click();
       await button("Call the echoes").click();
       await page.locator(".battler.foe").getByText("Bogslime", { exact: true }).waitFor();
-      return win();
+      return win(checkTideburst);
     }
 
-    const echo = await challengeEcho();
+    const echo = await challengeEcho(true);
     assert.equal(echo.flags.crownpool_rematch_relic_sigil_claimed, true);
     assert.equal(echo.inventory.relic_sigil, 1);
     assert.equal(echo.inventory.panacea, 1);
