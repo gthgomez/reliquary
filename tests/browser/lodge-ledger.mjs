@@ -33,6 +33,10 @@ try {
     await roster.getByText("Emberkit", { exact: true }).waitFor();
     await roster.getByText("Most practiced: Strike · 9 uses").waitFor();
     await roster.getByText("Bond 24 · 1 to next bond rank").waitFor();
+    for (const control of [page.getByRole("combobox", { name: "Companion" }), page.getByRole("combobox", { name: "Attribute" }), button("Train for 45 crowns")]) {
+      const bounds = await control.boundingBox();
+      assert.ok(bounds?.width >= 44 && bounds.height >= 44, "every Lodge training control meets the touch target");
+    }
     if (output) await page.screenshot({ path: join(output, "lodge-ledger.png") });
     await button("Train for 45 crowns").click();
     const trained = await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
@@ -61,7 +65,7 @@ try {
     await chroniclePage.getByRole("button", { name: "Menu", exact: true }).click();
     await chroniclePage.getByRole("button", { name: "Chronicle", exact: true }).click();
     await chroniclePage.getByRole("heading", { name: "Lodge practice" }).waitFor();
-    await chroniclePage.getByText("1 focused lesson recorded", { exact: false }).waitFor();
+    await chroniclePage.getByText("1 focused lesson recorded", { exact: false }).scrollIntoViewIfNeeded();
     if (output) await chroniclePage.screenshot({ path: join(output, "lodge-chronicle-landscape-125.png") });
     await chroniclePage.getByText("1 focused lesson recorded", { exact: false }).waitFor();
   }, { context: { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" } });

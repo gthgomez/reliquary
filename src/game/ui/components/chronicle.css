@@ -94,4 +94,13 @@ details.rq-chronicle-activity summary {
 .rq-lodge-lesson > p { margin: 0 0 .8rem; color: var(--text-muted, #c5b9a8); }
 .rq-lodge-lesson-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; }
 .rq-lodge-lesson-controls label { display: grid; gap: .25rem; min-width: min(100%, 11rem); }
+.rq-lodge-lesson-controls :is(select, .btn-primary) { min-block-size: 44px; }
+.rq-lodge-lesson-controls select {
+  max-inline-size: 100%;
+  padding: .45rem .6rem;
+  color: inherit;
+  background: #1b2821;
+  border: 1px solid #75623d;
+  border-radius: 6px;
+}
 .rq-lodge-lesson-controls small { flex-basis: 100%; color: var(--text-muted, #c5b9a8); }

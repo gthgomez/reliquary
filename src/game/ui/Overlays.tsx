@@ -609,7 +609,7 @@ function LodgeCompanionCare({ game, snap }: { game: ReliquaryGame; snap: Snapsho
   const selected = snap.party.find((beast) => beast.uid === uid);
   return <section className="rq-lodge-lesson" aria-label="Lodge training">
     <h3>Take a focused lesson</h3>
-    <p>Spend {PRACTICE_COST} crowns for one permanent training point on a companion’s chosen attribute. The lesson is saved to that individual record.</p>
+    <p>Give one companion a permanent point in the attribute you choose.</p>
     {snap.party.length ? <div className="rq-lodge-lesson-controls">
       <label>Companion<select value={selected?.uid ?? snap.party[0]!.uid} onChange={(event) => setUid(event.target.value)}>
         {snap.party.map((beast) => <option key={beast.uid} value={beast.uid}>{beast.nickname}</option>)}
@@ -617,7 +617,7 @@ function LodgeCompanionCare({ game, snap }: { game: ReliquaryGame; snap: Snapsho
       <label>Attribute<select value={attribute} onChange={(event) => setAttribute(event.target.value as keyof Stats)}>
         {Object.entries(TRAINING_ATTRIBUTES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>
-      <button type="button" disabled={!selected || selected.hp <= 0 || snap.gold < PRACTICE_COST || !game.canWriteSave}
+      <button className="btn-primary" type="button" disabled={!selected || selected.hp <= 0 || snap.gold < PRACTICE_COST || !game.canWriteSave}
         onClick={() => selected && game.trainLodgeCompanionAttribute(selected.uid, attribute)}>
         Train for {PRACTICE_COST} crowns
       </button>
