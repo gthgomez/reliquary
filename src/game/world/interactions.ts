@@ -380,6 +380,7 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	] : flags.ending_seen ? [
 		"I keep the bridge open for anyone who comes from the ash. Cael said the Crown was a rumor. He never said the road was empty.",
 		"Down there are three marks: a keeper, a traveler, and someone who stayed. Put their notes in order, and the inner door will answer.",
+		...(flags.westroad_watch_first_win ? ["Cael's western mark led us here. The Quiet Heart has opened Ashvale's gate to the east. Find me under the sanctuary lantern if you want me beside you."] : []),
 	] : ["This is an old road. It ends in the ash and starts somewhere older."] },
 	sela_sanctuary: { kind: "lines", pages: ({ flags }) => flags.manor_truth_revealed ? ["I thought keeping the door shut was the same as keeping everyone safe. Thank you for showing me the difference.", "Come on. The way back is open, and I want to see what the road became."] : flags.westroad_watch_first_win ? ["The manor has been waiting for the Quiet Heart's note. I have been waiting longer.", "The lantern is ready. Speak with me there if you want me beside you when the door opens."] : ["This grove once marked the last safe place before Ashvale. We need the Quiet Heart's note before the manor will hear us."] },
 	reedcutter: {

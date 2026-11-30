@@ -60,6 +60,7 @@ test("the Ashvale chapter opens after the Quiet Heart and keeps a safe retreat",
   assert.ok(reachableTiles(sanctuary, sanctuary.spawn, {}).has("9,8"));
   assert.ok(reachableTiles(manor, manor.spawn, {}).has("7,9"));
   assert.ok(manor.objects.some(({ interact }) => interact === "exit_ashvale_manor"));
+  assert.equal(manor.warps.length, 0, "the blocked south wall is exited through the reachable door interaction");
   assert.equal(WARP_TABLE.exit_ashvale_manor?.to, "autumn_sanctuary");
   assert.ok(reachableTiles(manor, manor.spawn, {}).has("3,9"), "the manor reward is reachable from its approach");
   assert.equal(WARP_TABLE.enter_ashvale_sanctuary?.gate?.flag, "westroad_watch_first_win");

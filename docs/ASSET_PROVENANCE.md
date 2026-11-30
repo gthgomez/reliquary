@@ -383,6 +383,12 @@ The grate, bypass wheel, watch basin and inscription stone are original project 
 the chapter's rust, ochre, and lichen palette. It is laid over walkable ground
 beside the sanctuary path and is loaded by the usual scene asset inventory.
 
+The manor's 48 × 48 oval mirror and 224 × 32 runner are original pixel art from
+`scripts/draw-ashvale-interior.py`. Their steel, lichen, rust and tarnished gold
+details are drawn directly on transparent Pillow canvases. The unique mirror
+and rug load as props only in Ashvale Manor; other rooms keep their established
+art.
+
 ## Bramble, the Woodland Dancer
 
 The owner-approved Bramble concept attached to the **Canonical Artwork Recovery & Visual Fidelity Campaign** supplied the visual input for the replacement raster master. The dialogue bust and the shared character in the master were generated with the attached image as visual conditioning. The gait, gesture and expression sheets were derived through further reference-conditioned image production. The scene and its UI are reference material. Runtime PNGs contain isolated original Bramble artwork. [Editable raster sources and production instructions](../assets/bramble/source/README.md) · [Project license](../LICENSE)

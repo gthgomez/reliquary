@@ -10,6 +10,8 @@ test("placed NPC identities resolve independently of names and shared scripts/sp
   for (const id of ["cael", "cael_hall"])
     assert.equal(resolveNpcPortrait(id, "warden"), "warden-cael");
   assert.equal(resolveNpcPortrait("goblin_trader", "shopkeep"), "patch");
+  assert.equal(resolveNpcPortrait("sela", "traveler"), "sela");
+  assert.equal(resolveNpcPortrait("sela_sanctuary", "traveler"), "sela");
   assert.notEqual(resolveNpcPortrait("keep_shop", "shopkeep"), resolveNpcPortrait("shopkeep", "shopkeep"));
   assert.notEqual(resolveNpcPortrait("keep_innkeep", "innkeep"), resolveNpcPortrait("innkeep", "innkeep"));
   assert.equal(new Set(["villager", "road_traveler", "fen_walker"]
