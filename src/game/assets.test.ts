@@ -39,7 +39,10 @@ test("the Ashvale chapter loads Sela's portrait and original leaf litter", () =>
   assert.equal(collectGameAssets().find(({ key }) => key === "prop_ashvale-leaflitter")?.url,
     "/game/props/ashvale-leaflitter.png");
   assert.equal(collectGameAssets().find(({ key }) => key === "portrait_sela")?.url,
-    "/game/portraits/sela.svg");
+    "/game/portraits/sela.png");
+  const manor = new Set(sceneAssetKeys(MAPS.ashvale_manor!, {}));
+  assert.ok(manor.has("prop_ashvale-oval-mirror"));
+  assert.ok(manor.has("prop_ashvale-runner"));
 });
 
 test("only the candidate inventory contains its selected environment art and portraits", () => {

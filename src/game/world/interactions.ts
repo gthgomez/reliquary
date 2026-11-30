@@ -88,7 +88,7 @@ export const SIGN_TEXTS: Record<string, string> = {
 	sign_crownpool: "CROWNPOOL — relic basin. The southeast cairn shelters the old meridian stair. The southwest bank shelters the old drainage hatch.",
 	sign_reedcrypt_intake: "KEEPER'S ORDER — Do not force the inner gate. Follow the dry channel east and turn the bypass wheel. The water will drain below the gate.",
 	sign_reedcrypt_reservoir: "The center channel is dry. Life stirs in the seeping stones to the east. There is an old watch basin straight ahead.",
-	sign_westroad: "HOLLOWMERE WESTROAD — Ashenbarrow east. The old Crown road ends at the listening stone.",
+	sign_westroad: "HOLLOWMERE WESTROAD — Cross the stream to the waystation. The old gate beyond it listens for the Quiet Heart.",
 	sign_autumn_sanctuary: "ASHVALE — The manor remembers every guest. The lantern remembers who was left outside.",
 	sign_manor_ledger: "ASHVALE HOUSEHOLD: keeper, traveler, and one who stays. The last name is scratched away.",
 	sign_manor_hearth: "Ash in the grate forms the outline of a small hand. The room holds its breath.",
@@ -170,7 +170,7 @@ export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
 		gateLine: "A healthy Water or Light companion can draw one close. Any traveler might meet one in the east reeds after dusk.",
 	},
 	sanctuary_lantern: { kind: "world-switch", speaker: "Sela", flag: "sela_pledged", needsFlag: "westroad_watch_first_win", gateLine: "The dead road has not opened. The Quiet Heart must be heard first.", prompt: "Sela asks to come with you. Let her share the manor's secret, then light the lantern together?", commitLabel: "Enter with Sela", doneLine: "Sela takes your offered hand. Together you light the blue lantern; somewhere in the manor, a door answers." },
-	manor_mirror: { kind: "world-switch", speaker: "The west mirror", flag: "manor_truth_revealed", needsFlag: "sela_pledged", gateLine: "Dust clouds the silver. Sela must stand with you before the glass can remember.", prompt: "A woman's reflection stands behind your own. Ask what happened to Ashvale?", commitLabel: "Ask the mirror", doneLine: "Sela's reflection is young, but her voice is not: 'I stayed to keep the door closed. I can leave now.'" },
+	manor_mirror: { kind: "world-switch", speaker: "The west mirror", flag: "manor_truth_revealed", needsFlag: "sela_pledged", gateLine: "Dust clouds the silver. Sela must stand with you before the glass can remember.", prompt: "A woman's reflection stands behind your own. Ask what happened to Ashvale?", commitLabel: "Ask the mirror", doneLine: "Sela's reflection is young, but her voice is not: 'I stayed to keep the door closed.' In the silver, three figures lay aside a crown and join hands. Its circlet was a promise to share the burden, never a throne. The last bearer sealed the house when the promise became a command." },
 	...Object.fromEntries(BRIAR_SITES.map(({ id }) => [id, { kind: "habitat", siteId: id }])),
 	reedcrypt_sluice: {
 		kind: "world-switch",
@@ -374,7 +374,10 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	innkeep: { kind: "action", action: "inn" },
 	shopkeep: { kind: "action", action: "shop" },
 	wayfarer: { kind: "action", action: "briar-survey" },
-	sela_westroad: { kind: "lines", pages: ({ flags }) => flags.ending_seen ? [
+	sela_westroad: { kind: "lines", pages: ({ flags }) => flags.westroad_watch_first_win ? [
+		"Cael's western mark led us here. The Quiet Heart answered you and opened Ashvale's gate.",
+		"Take the gate past the waystation. Find me at the sanctuary lantern if you want me beside you.",
+	] : flags.ending_seen ? [
 		"I keep the bridge open for anyone who comes from the ash. Cael said the Crown was a rumor. He never said the road was empty.",
 		"Down there are three marks: a keeper, a traveler, and someone who stayed. Put their notes in order, and the inner door will answer.",
 	] : ["This is an old road. It ends in the ash and starts somewhere older."] },

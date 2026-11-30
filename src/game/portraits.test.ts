@@ -46,9 +46,12 @@ test("portraits preserve Elderhall edition paths and register Bramble's shared e
   const keys = Object.keys(PORTRAITS) as PortraitKey[];
   const pixelUrls = new Set(keys.map((key) => portraitSource(key, true)));
   assert.equal(pixelUrls.size, keys.length);
+  assert.notEqual(portraitSource("sela", true), portraitSource("traveler", true));
   for (const key of keys) {
     assert.equal(portraitSource(key, false), PORTRAITS[key].src);
-    if (key.startsWith("bramble-")) {
+    if (key === "sela") {
+      assert.equal(portraitSource(key, true), "/game/portraits/sela.png");
+    } else if (key.startsWith("bramble-")) {
       assert.equal(portraitSource(key, true), `/game/portraits/${key}.png`);
       assert.equal(portraitSource(key, false), portraitSource(key, true));
     } else {

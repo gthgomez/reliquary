@@ -77,6 +77,8 @@ try {
       await button(page, "Strike").tap();
     }
     await phase(page, "win").waitFor();
+    const trained = (await stored(page)).party[0].training;
+    assert.ok(trained.atk > moth.training.atk, "the ordinary strike also trains Attack");
     await button(page, "Evolve now").tap();
     await page.getByRole("heading", { name: "Sootmantle evolved into Bellmantle!" }).waitFor();
     await page.screenshot({ path: join(evidence, "bellmantle-evolution.png") });
@@ -87,7 +89,7 @@ try {
     const evolved = (await stored(page)).party[0];
     assert.equal(evolved.uid, uid);
     assert.equal(evolved.speciesId, "bellmantle");
-    assert.deepEqual(evolved.training, moth.training);
+    assert.deepEqual(evolved.training, trained);
     assert.ok(evolved.knownSkills.includes("bellflight"));
   }, mobile);
   report.push("Earned EXP crosses level 24. The evolution and new technique survive reload with the same UID and training.");

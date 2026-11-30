@@ -38,17 +38,20 @@ export const ASHVALE_MANOR: MapDef = {
     { species: "fenwitch", min: 22, max: 24, w: 2 },
   ], spawn: { x: 7, y: 9 },
   ground: [
-    "###############", "#fffffffffffff#", "#f###fff###fff#", "#f#fffffff#fff#", "#f#f###f###f#f#",
-    "#fff#fff#fffff#", "###f#f###f#####", "#fff#fffff#fff#", "#f#####f###f#f#", "#fffffffffffff#",
+    "###############", "#fffffffffffff#", "#fff#fffff#fff#", "#fff#fffff#fff#", "#fffffffffffff#",
+    "#fffff#fffffff#", "#fffffffffffff#", "#fffffffffffff#", "#fffffffffffff#", "#ffff,ffffffff#",
     "###############",
   ],
   objects: [
     prop("manor_entry", "reedcrypt-grate", 7, 10, "exit_ashvale_manor"),
-    prop("manor_mirror", "shrine", 3, 3, "manor_mirror"),
+    prop("manor_mirror", "ashvale-oval-mirror", 3, 3, "manor_mirror"),
     prop("manor_ledger", "bookshelf", 11, 3, "sign_manor_ledger"),
     prop("manor_hearth", "hearth", 7, 5, "sign_manor_hearth"),
-    prop("chest_manor", "crate", 2, 8, "chest_manor"),
+    prop("chest_manor", "crate", 2, 9, "chest_manor"),
     prop("manor_door", "reedcrypt-grate", 7, 1, "sign_manor_door"),
-  ], npcs: [],
-  warps: [{ x: 7, y: 10, to: "autumn_sanctuary", tx: 9, ty: 8 }],
+  ],
+  decorations: [
+    { sprite: "ashvale-runner", x: 4, y: 5, w: 7, h: 1, layer: "ground" },
+  ],
+  npcs: [], warps: [],
 };

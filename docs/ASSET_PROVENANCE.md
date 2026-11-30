@@ -375,7 +375,7 @@ The grate, bypass wheel, watch basin and inscription stone are original project 
 
 ## Sela of Ashvale
 
-`public/game/portraits/sela.svg` is a new, hand-authored 320 × 320 vector portrait for Sela's return in the Autumn Sanctuary chapter. The geometry and colors are original project artwork; it uses no external image, font, filter resource, or linked asset. The portrait registry associates it only with `sela_sanctuary`, keeping the earlier Westroad traveler portrait unchanged.
+`public/game/portraits/sela.svg` is a hand-authored 320 × 320 vector master for Sela's original character portrait. Chromium rasterizes it to `public/game/portraits/sela.png` for the runtime. The geometry and colors are original project artwork; it uses no external image, font, filter resource, or linked asset. The portrait registry associates it with both Sela placements so she keeps the same identity on Westroad and at the sanctuary, without adding a file to the pinned Elderhall portrait pack.
 
 `assets/living-world/ashvale-leaflitter.svg` is the vector sketch for a small
 96 × 32 leaf scatter. Its runtime PNG is drawn from scratch by
