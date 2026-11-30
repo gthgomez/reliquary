@@ -1,12 +1,12 @@
-import { readdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { readdirSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const staticDir = join(root, ".vercel/output/static");
-const assetsDir = join(staticDir, "assets");
 
 export function generateWebShell(outDir = staticDir) {
+  const assetsDir = join(outDir, "assets");
   if (!existsSync(assetsDir)) {
     throw new Error(`Missing ${assetsDir}; run vite build first.`);
   }
