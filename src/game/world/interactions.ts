@@ -13,7 +13,12 @@
 import { ITEMS } from "../content.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { marenLandmark } from "../systems/objective.ts";
-import type { MapDef } from "../types.ts";
+import type { ElementId, MapDef } from "../types.ts";
+import { ELDERHALL_REVISITED_INTERACT_IDS } from "./elderhall-revisited.ts";
+import { BRIAR_SITES } from "./briar-habitats.ts";
+import { CAIRN_COMPLETE, CAIRN_INSCRIPTION, MERIDIAN_INSCRIPTION } from "./exalted-sanctuaries.ts";
+import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR, REEDCRYPT_SLUICE_OPEN } from "./reedcrypt.ts";
+import { BRAMBLE_APPEARANCES } from "./bramble.ts";
 
 /** A talk/interact context: world state the pages may read. */
 export interface DialogContext {
@@ -22,9 +27,26 @@ export interface DialogContext {
 	strongestLevel: number;
 }
 
-export type WarpTarget = { to: string; x: number; y: number };
+export type WarpTarget = {
+	to: string;
+	x: number;
+	y: number;
+	gate?: { flag: string; landmark: string; line: string };
+};
 
 export const WARP_TABLE: Record<string, WarpTarget> = {
+	enter_reedcrypt: { to: REEDCRYPT_INTAKE.id, ...REEDCRYPT_INTAKE.spawn },
+	enter_reedcrypt_reservoir: {
+		to: REEDCRYPT_RESERVOIR.id,
+		...REEDCRYPT_RESERVOIR.spawn,
+		gate: {
+			flag: REEDCRYPT_SLUICE_OPEN,
+			landmark: "Reservoir Gate",
+			line: "Water presses against the gate. Follow the cut channels to find the old bypass.",
+		},
+	},
+	enter_cairn_vault: { to: "cairn_vault", x: 7, y: 9 },
+	enter_meridian_well: { to: "meridian_well", x: 7, y: 9 },
 	enter_home: { to: "home", x: 5, y: 6 },
 	enter_guild: { to: "guild_in", x: 6, y: 8 },
 	enter_inn: { to: "inn_in", x: 6, y: 7 },
@@ -47,7 +69,11 @@ export const SIGN_TEXTS: Record<string, string> = {
 	sign_wildwood: "WILDWOOD — Ashenbarrow in the stone. Thornkeep beyond the trees.",
 	sign_mire: "MIREFEN — watch your step. The peat is older than the keep.",
 	sign_keep: "THORNKEEP — Warden Cael holds the first Mark.",
-	sign_crownpool: "CROWNPOOL — relic basin. Slimes gather where the crown cracked.",
+	sign_cairn_exit: "ASHENBARROW — follow the passage south to return.",
+	sign_meridian_exit: "CROWNPOOL — follow the passage south to return.",
+	sign_crownpool: "CROWNPOOL — relic basin. The southeast cairn shelters the old meridian stair. The southwest bank shelters the old drainage hatch.",
+	sign_reedcrypt_intake: "KEEPER'S ORDER — Do not force the inner gate. Follow the dry channel east and turn the bypass wheel. The water will drain below the gate.",
+	sign_reedcrypt_reservoir: "The center channel is dry. Life stirs in the seeping stones to the east. There is an old watch basin straight ahead.",
 };
 
 export const CHEST_LOOT: Record<string, { item: string; count: number }> = {
@@ -63,6 +89,19 @@ export type SpecialInteraction =
 	| { kind: "shrine" }
 	| { kind: "rest" }
 	| { kind: "books" }
+	| { kind: "habitat"; siteId: string }
+	| {
+			kind: "world-switch";
+			speaker: string;
+			flag: string;
+			needsFlag: string;
+			gateLine: string;
+			prompt: string;
+			commitLabel: string;
+			doneLine: string;
+	  }
+	| { kind: "wait-for-night" }
+	| { kind: "affinity-inscription"; speaker: string; affinity: ElementId; flag: string; needsFlag: string; gateLine: string; lines: string[] }
 	| { kind: "starter"; speciesId: string }
 	| {
 			kind: "encounter";
@@ -80,24 +119,108 @@ export type SpecialInteraction =
 			needsStarter?: boolean;
 			/** Requires a specific flag (e.g. "trial") before dueling. */
 			needsFlag?: string;
+			needsNight?: boolean;
+			nightLine?: string;
 			/** Refusal line when the gate is not met. */
 			gateLine: string;
 	  };
 
 export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
+	...Object.fromEntries(BRIAR_SITES.map(({ id }) => [id, { kind: "habitat", siteId: id }])),
+	reedcrypt_sluice: {
+		kind: "world-switch",
+		speaker: "Bypass Wheel",
+		flag: REEDCRYPT_SLUICE_OPEN,
+		needsFlag: "defeated_slime_king",
+		gateLine: "The pool heaves above. Its current pins the wheel. The Slime King's basin feeds the intake.",
+		prompt: "The bypass channel runs dry to the east. Turn the wheel to drain the gate?",
+		commitLabel: "Open the bypass",
+		doneLine: "Water streams away beneath the rock. The reservoir gate can now be opened.",
+	},
+	reedcrypt_watch: {
+		kind: "encounter",
+		encounterId: "reedcrypt_watch",
+		speaker: "Reedcrypt Watch",
+		doneLines: [],
+		lines: ["The wardens once left supplies here for anyone who kept the channels clear."],
+		offerLine: "Ring the basin to call its waterkeepers?",
+		commitLabel: "Call the waterkeepers",
+		needsFlag: REEDCRYPT_SLUICE_OPEN,
+		gateLine: "The waterkeepers do not answer. The watch needs a clear channel and an able companion.",
+	},
+	cairn_inscription: {
+		kind: "affinity-inscription",
+		speaker: "Cairn Inscription",
+		affinity: "dragon",
+		flag: CAIRN_INSCRIPTION,
+		needsFlag: "trial",
+		gateLine: "The letters match the empty outline of a Thorn Mark.",
+		lines: [
+			"The Thorn Mark settles into the carving. The names on the stone are the builders' and the beast's, side by side.",
+			"Dragon breath pours through armor. Ice cools the old blood. The hearth answers to a name spoken freely.",
+		],
+	},
+	meridian_inscription: {
+		kind: "affinity-inscription",
+		speaker: "Meridian Inscription",
+		affinity: "celestial",
+		flag: MERIDIAN_INSCRIPTION,
+		needsFlag: CAIRN_COMPLETE,
+		gateLine: "Half the lettering has burned away. The last line points to the buried hearth in Ashenbarrow.",
+		lines: [
+			"You finish the line with the name learned in the vault. A star answers in the water.",
+			"Void cuts through starlight. Wait at the marker on the east bank if there is still daylight.",
+		],
+	},
+	meridian_wait: { kind: "wait-for-night" },
+	cairnmaw_trial: {
+		kind: "encounter",
+		encounterId: "cairnmaw_trial",
+		speaker: "Buried Hearth",
+		doneLines: [],
+		lines: ["A current of hot air rises through the cairn. Cold magic can cool the earth around it."],
+		offerLine: "Speak the keeper's name and challenge it?",
+		commitLabel: "Call the keeper",
+		needsFlag: CAIRN_INSCRIPTION,
+		gateLine: "The hearth stays cold. Try the inscription by the path with a Thorn Mark.",
+	},
+	vesperion_trial: {
+		kind: "encounter",
+		encounterId: "vesperion_trial",
+		speaker: "Meridian Basin",
+		doneLines: [],
+		lines: ["Something stirs below the stars reflected in the basin."],
+		offerLine: "Answer the reflection and challenge it?",
+		commitLabel: "Answer the star",
+		needsFlag: MERIDIAN_INSCRIPTION,
+		needsNight: true,
+		nightLine: "Daylight washes out the reflection. The marker on the east bank is a good place to wait.",
+		gateLine: "The surface is still. The inscription by the shore may explain why.",
+	},
 	starter_emberkit: { kind: "starter", speciesId: "emberkit" },
 	starter_mirewhelp: { kind: "starter", speciesId: "mirewhelp" },
 	starter_briarling: { kind: "starter", speciesId: "briarling" },
 	shrine: { kind: "shrine" },
 	bed: { kind: "rest" },
 	books: { kind: "books" },
+	crownpool_rematch: {
+		kind: "encounter",
+		encounterId: "crownpool_rematch",
+		speaker: "Echo of the Pool",
+		doneLines: [],
+		lines: ["The crown's reflection breaks into two ripples. Something has come to stand beside the king."],
+		offerLine: "Call the two echoes from the water?",
+		commitLabel: "Call the echoes",
+		needsFlag: "defeated_slime_king",
+		gateLine: "Only the king's first defeat can wake an echo.",
+	},
 	slime_king: {
 		kind: "encounter",
 		encounterId: "slime_king",
 		speaker: "",
 		doneLines: ["The basin is quiet now. Relic-light ripples without threat."],
 		lines: [],
-		offerLine: "Challenge the Slime King? (A yes · B no)",
+		offerLine: "Challenge the Slime King?",
 		commitLabel: "Challenge",
 		needsStarter: true,
 		gateLine: "Something vast shifts in the water — not yet your fight.",
@@ -108,7 +231,7 @@ export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
 		speaker: "Scout",
 		doneLines: ["You already proved your road-manners. The camp remembers."],
 		lines: ["I can show you the Wildwood paths — or we can settle it with pacts."],
-		offerLine: "(A duel · B talk)",
+		offerLine: "Will you duel me?",
 		commitLabel: "Duel",
 		gateLine: "Another time. The west gate is marked.",
 	},
@@ -118,7 +241,7 @@ export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
 		speaker: "Goblin King",
 		doneLines: ["The compact holds. My beasts sleep."],
 		lines: ["A diplomatic compact, beast against beast."],
-		offerLine: "(A accept · B decline)",
+		offerLine: "Will you accept the compact?",
 		commitLabel: "Accept the duel",
 		needsFlag: "trial",
 		gateLine: "Bring a Thorn Mark if you want a king's duel. Until then — trade, or leave.",
@@ -127,7 +250,7 @@ export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
 
 /** The set of interact ids the registry knows how to handle. */
 export function knownInteractIds(): Set<string> {
-	return new Set([...Object.keys(WARP_TABLE), ...Object.keys(SIGN_TEXTS), ...Object.keys(CHEST_LOOT), ...Object.keys(SPECIAL_INTERACTIONS)]);
+	return new Set([...Object.keys(WARP_TABLE), ...Object.keys(SIGN_TEXTS), ...Object.keys(CHEST_LOOT), ...Object.keys(SPECIAL_INTERACTIONS), ...ELDERHALL_REVISITED_INTERACT_IDS]);
 }
 
 /**
@@ -136,7 +259,7 @@ export function knownInteractIds(): Set<string> {
  */
 export type NpcDialog =
 	| { kind: "lines"; speakerless?: boolean; pages: (ctx: DialogContext) => string[] }
-	| { kind: "action"; action: "inn" | "shop" | "warden" };
+	| { kind: "action"; action: "inn" | "shop" | "warden" | "briar-survey" };
 
 export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	maren: {
@@ -155,8 +278,8 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 				];
 			}
 			return [
-				"The Thorn Sigil sits well on you. The Hollow Crown is still a rumor with teeth — but that is a later road.",
-				"Rest. Bind. Walk. That is the work.",
+				"The Thorn Mark sits well on you. A warm stair in southern Ashenbarrow leads to a vault the old wardens sealed.",
+				"Follow the cairn’s inscriptions. The old wardens kept the names of their companions beside their own.",
 			];
 		},
 	},
@@ -182,17 +305,17 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	},
 	innkeep: { kind: "action", action: "inn" },
 	shopkeep: { kind: "action", action: "shop" },
-	wayfarer: {
-		kind: "lines",
-		pages: () => [
-			"Tall grass means a fight. That's the old compact, gone feral.",
-			"Sigil stones bind. Common ones break often. Thorn ones less. Don't throw them at a full-health wyrm.",
-			"Know the signs: Burn lowers HP each turn. Soak drains Mana. Daze makes one grip in four fumble. Bind roots the legs — the bound beast acts last, and cannot flee.",
-		],
-	},
+	wayfarer: { kind: "action", action: "briar-survey" },
 	reedcutter: {
 		kind: "lines",
 		pages: () => ["Fenwitch walks the peat when the mist sits low. Pale eyes. Don't follow them off the bridge."],
+	},
+	tallow: {
+		kind: "lines",
+		pages: () => [
+			"At dusk the mothwisps leave the hedge. Keep your lantern hooded and the hollowowls will watch from the old ward-lamp.",
+			"My grandmother swore that lamp was set by the first Hollowmere wardens. Touch it only when you mean to keep its watch.",
+		],
 	},
 	cael: { kind: "action", action: "warden" },
 	cael_trial: { kind: "action", action: "warden" },
@@ -208,7 +331,7 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 
 /** Talk ids the registry knows. */
 export function knownTalkIds(): Set<string> {
-	return new Set(Object.keys(NPC_DIALOGS));
+	return new Set([...Object.keys(NPC_DIALOGS), ...BRAMBLE_APPEARANCES.map(({ id }) => id)]);
 }
 
 /**

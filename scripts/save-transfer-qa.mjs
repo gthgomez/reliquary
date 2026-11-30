@@ -7,7 +7,7 @@
  *
  * Usage: node scripts/save-transfer-qa.mjs <local-url> <evidence-directory>
  */
-import { launchQaChrome } from "../tests/browser/helpers.mjs";
+import { launchQaChrome, openLantern } from "../tests/browser/helpers.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -36,7 +36,12 @@ try {
     if (message.type() === "error") report.failures.push(`console: ${message.text()}`);
   });
   const readSave = () => page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
-  const hudGold = async () => Number((await page.locator(".hud-gold").innerText()).match(/\d+/)?.[0]);
+  const lanternGold = async () => {
+    const lantern = await openLantern(page);
+    const text = await lantern.locator(".rq-lantern-purse").innerText();
+    await lantern.getByRole("button", { name: "Close", exact: true }).click();
+    return Number(text.replace(/\s+crowns$/i, ""));
+  };
   const dismissDialogs = async (limit = 12) => {
     for (let i = 0; i < limit; i++) {
       if ((await page.locator(".dialog").count()) === 0) return;
@@ -57,7 +62,7 @@ try {
   // A run worth losing: save it, then hand it out as a file.
   await page.keyboard.press("KeyM");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const status = page.locator(".toast[role=status]");
+  const status = page.locator('[data-notice-kind="activity"]').getByRole("status");
   await status.waitFor();
   const visibleStatus = await status.innerText();
   const before = await readSave();
@@ -107,7 +112,7 @@ try {
   check(imported?.gold === 777, "the imported file replaced the run's gold");
   check(imported?.flags?.imported_mark === true, "the imported file carried nested flag data");
   check(imported?.party?.[0]?.nickname === "Pactling", "the imported companion arrived with its name");
-  check((await hudGold()) === 777, "the HUD shows the imported crowns");
+  check((await lanternGold()) === 777, "Lantern shows the imported crowns");
 
   await page.keyboard.press("KeyM");
   await page.getByRole("button", { name: "Party", exact: true }).click();
@@ -138,7 +143,7 @@ try {
   check(/not a readable/i.test(refusal), "an unreadable file is refused with an explanation");
   await page.screenshot({ path: join(output, "4-refused.png") });
   await dismissDialogs();
-  check((await hudGold()) === 777, "a refused import leaves the current crowns alone");
+  check((await lanternGold()) === 777, "a refused import leaves the current crowns alone");
 
   // Refusal two: well-formed JSON that cannot be a real position.
   const offMapPath = resolve(join(output, "impossible.json"));
@@ -147,8 +152,8 @@ try {
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.setInputFiles("input.save-file-input", offMapPath);
   await page.waitForTimeout(400);
-  check((await hudGold()) === 777, "an impossible-but-well-formed record is refused too");
   await dismissDialogs();
+  check((await lanternGold()) === 777, "an impossible-but-well-formed record is refused too");
   await page.screenshot({ path: join(output, "5-final.png") });
 } catch (error) {
   report.failures.push(String(error?.stack ?? error));

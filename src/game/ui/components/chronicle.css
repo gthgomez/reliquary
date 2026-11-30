@@ -1,0 +1,82 @@
+.rq-chronicle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+  padding: 0.25rem;
+  color: #f4ead4;
+  overflow-wrap: anywhere;
+}
+
+.rq-chronicle h3 {
+  margin: 0;
+  font: 600 1.12rem/1.2 Georgia, serif;
+  color: #e5c975;
+}
+
+.rq-chronicle p { margin: 0; }
+.rq-chronicle .rq-chronicle-note { color: #c2c8bd; font-size: 0.85rem; }
+.rq-chronicle-title-select, .rq-chronicle-list-head label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: 0.86rem;
+}
+.rq-chronicle select { scroll-margin-block-start: 1.6rem; }
+.rq-chronicle select, .rq-chronicle input {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.55rem;
+  color: #f4ead4;
+  background: #101817;
+  border: 1px solid #8d947d;
+  border-radius: 0.35rem;
+  font: inherit;
+}
+
+.rq-chronicle-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.65rem 0;
+  border-block: 1px solid #b4a16b55;
+}
+.rq-chronicle-summary dt, .rq-chronicle-list small { color: #c2c8bd; font-size: 0.82rem; }
+.rq-chronicle-summary dd { margin: 0; font-size: 1.12rem; font-variant-numeric: tabular-nums; }
+
+.rq-chronicle-activity, .rq-chronicle-achievements {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  border: 1px solid #b4a16b55;
+  border-radius: 0.45rem;
+  background: #fff1;
+}
+.rq-chronicle-activity p { color: #e2dcc9; font-size: 0.84rem; }
+.rq-chronicle-activity dl { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; }
+.rq-chronicle-activity dl div { display: flex; flex-wrap: wrap; gap: 0.3rem; font-size: 0.83rem; }
+.rq-chronicle-activity dd { margin: 0; color: #e5c975; }
+
+.rq-chronicle-list-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8rem; justify-content: space-between; }
+.rq-chronicle-list, .rq-chronicle-achievements ul { display: grid; gap: 0.45rem; margin: 0.6rem 0 0; padding: 0; list-style: none; }
+.rq-chronicle-list li, .rq-chronicle-achievements li { display: grid; gap: 0.4rem; padding: 0.6rem; border-radius: 0.35rem; background: #101817; }
+.rq-chronicle-list li > div, .rq-chronicle-counts { display: grid; gap: 0.25rem; }
+.rq-chronicle-counts, .rq-chronicle-achievements span { color: #e2dcc9; font-size: 0.83rem; }
+
+@media (min-width: 600px) {
+  .rq-chronicle-summary { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .rq-chronicle-list li { grid-template-columns: 1fr 1.35fr; }
+}
+
+details.rq-chronicle-activity summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}

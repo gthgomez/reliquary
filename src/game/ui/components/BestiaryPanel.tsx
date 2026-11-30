@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ELEMENTS, MAX_LEVEL, SKILLS, SPECIES } from "../../content";
+import { ELEMENTS, ELEMENT_LIST, MAX_LEVEL, SKILLS, SPECIES } from "../../content";
 import {
   analyzeEvolutionGraph,
   CATEGORY_LABELS,
@@ -10,7 +10,21 @@ import {
   formatSizeCm,
   formatWeightKg,
 } from "../../systems/morphology";
-import type { ElementId, Snapshot } from "../../types";
+import { CLASSIFICATIONS, RARITIES } from "../../creature-classification.ts";
+import { AFFINITY_REACTIONS } from "../../systems/affinity-reactions.ts";
+import {
+  getLineageCaptureBonus,
+  getLineageCompanionBonus,
+  getLineageDamageBonus,
+  getLineageEscapeBonus,
+  getNextLineageDamageThreshold,
+  getRootLineageId,
+} from "../../systems/chronicle.ts";
+import { BRIAR_MAP_ID, BRIAR_SITES } from "../../world/briar-habitats.ts";
+import { MAPS } from "../../maps.ts";
+import type { ElementId, NaturalRarity, Snapshot, Stats } from "../../types";
+import { skillDetails } from "../battle/battle-action-details.ts";
+import "./BestiaryPanel.css";
 import {
   ElementCrests,
   FiligreeSurface,
@@ -20,79 +34,87 @@ import {
 } from "./ReliquaryPrimitives";
 
 const PROGRESSION_ENTRIES = analyzeEvolutionGraph(SPECIES, MAX_LEVEL).entries;
+const COLLECTION = Object.values(SPECIES).sort((a, b) => a.collectionNumber - b.collectionNumber);
+const ATTRIBUTES: ReadonlyArray<[keyof Stats, string]> = [
+  ["hp", "HP"], ["mp", "MP"], ["atk", "Attack"], ["def", "Defense"],
+  ["mag", "Magic"], ["res", "Resistance"], ["spd", "Speed"], ["lck", "Luck"],
+];
+const percent = (value: number) => value.toLocaleString(undefined, {
+  style: "percent", maximumFractionDigits: 2,
+});
 
-type FilterKind =
-  | "all"
-  | "bound"
-  | "spotted"
-  | "undiscovered"
-  | "three_stage"
-  | "two_stage"
-  | "single_stage"
-  | "variant"
-  | "exceptional";
+type FilterKind = "all" | "bound" | "spotted" | "sealed";
+type EvolutionFilter = keyof typeof CATEGORY_LABELS | "all";
 
 type SortKind = "number" | "name" | "element" | "status";
 
 export function BestiaryPanel({
   snap,
-  initialSpeciesId,
-  returnLabel,
-  onReturn,
+  selectedSpeciesId,
+  onSelectSpecies,
 }: {
   snap: Snapshot;
-  onClose?: () => void;
-  initialSpeciesId?: string | null;
-  returnLabel?: string | null;
-  onReturn?: () => void;
+  selectedSpeciesId: string | null;
+  onSelectSpecies(id: string): void;
 }) {
-  const allSpecies = Object.values(SPECIES).sort((a, b) => a.collectionNumber - b.collectionNumber);
-  const firstKnown =
-    (initialSpeciesId &&
-      discoveryKnowledgeLevel(initialSpeciesId, snap.seen, snap.caught, snap.records, SPECIES[initialSpeciesId]) !== "undiscovered"
-      ? initialSpeciesId
-      : null) ??
-    allSpecies.find((sp) => discoveryKnowledgeLevel(sp.id, snap.seen, snap.caught, snap.records, sp) !== "undiscovered")?.id ??
-    null;
-
-  const [selectedId, setSelectedId] = useState<string | null>(firstKnown);
+  const knowledgeOf = (id: string) => discoveryKnowledgeLevel(id, snap.seen, snap.caught, snap.records, SPECIES[id]);
+  const isKnown = (id: string) => knowledgeOf(id) !== "undiscovered";
+  const allSpecies = COLLECTION.filter((sp) => sp.collection !== "legend" || isKnown(sp.id));
   const [filter, setFilter] = useState<FilterKind>("all");
   const [elementFilter, setElementFilter] = useState<ElementId | "all">("all");
+  const [rarityFilter, setRarityFilter] = useState<NaturalRarity | "all">("all");
+  const [classificationFilter, setClassificationFilter] = useState<keyof typeof CLASSIFICATIONS | "all">("all");
+  const [evolutionFilter, setEvolutionFilter] = useState<EvolutionFilter>("all");
   const [sort, setSort] = useState<SortKind>("number");
-  const [pageView, setPageView] = useState<"split" | "entry">(initialSpeciesId ? "entry" : "split");
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const knownSpecies = allSpecies.filter((sp) => isKnown(sp.id));
+  const availableElements = ELEMENT_LIST.filter((element) => knownSpecies.some((sp) => sp.elements.includes(element)));
+  const availableRarities = (Object.keys(RARITIES) as NaturalRarity[]).filter((rarity) => knownSpecies.some((sp) => sp.rarity === rarity));
+  const availableClassifications = (Object.keys(CLASSIFICATIONS) as (keyof typeof CLASSIFICATIONS)[]).filter((classification) => knownSpecies.some((sp) => sp.classification === classification));
+  const availableCategories = (Object.keys(CATEGORY_LABELS) as (keyof typeof CATEGORY_LABELS)[])
+    .filter((category) => knownSpecies.some((sp) => PROGRESSION_ENTRIES[sp.id]?.category === category));
+  const pageView = selectedSpeciesId && isKnown(selectedSpeciesId) ? "entry" : "browse";
+  const query = search.trim().toLocaleLowerCase();
+  const hasMetadataCriteria = elementFilter !== "all" || rarityFilter !== "all"
+    || classificationFilter !== "all" || evolutionFilter !== "all";
 
   const collectionSpecies = allSpecies.filter((sp) => sp.collection !== "legend");
   const boundCount = collectionSpecies.filter((sp) => Boolean(snap.caught[sp.id])).length;
+  const spottedCount = collectionSpecies.filter((sp) => knowledgeOf(sp.id) === "encountered").length;
+  const sealedCount = collectionSpecies.length - boundCount - spottedCount;
   const progressPct = collectionSpecies.length ? Math.round((boundCount / collectionSpecies.length) * 100) : 0;
 
   const filteredSpecies = allSpecies
     .filter((sp) => {
-      const k = discoveryKnowledgeLevel(sp.id, snap.seen, snap.caught, snap.records, sp);
-      const prog = PROGRESSION_ENTRIES[sp.id];
-      if (filter === "bound" && k !== "full") return false;
-      if (filter === "spotted" && k !== "encountered") return false;
-      if (filter === "undiscovered" && k !== "undiscovered") return false;
-      if (filter === "three_stage" && !prog?.category.startsWith("three_stage")) return false;
-      if (filter === "two_stage" && !prog?.category.startsWith("two_stage")) return false;
-      if (filter === "single_stage" && prog?.category !== "single_stage") return false;
-      if (filter === "variant" && prog?.category !== "variant") return false;
-      if (filter === "exceptional" && prog?.category !== "exceptional") return false;
-      if (elementFilter !== "all") {
-        if (k === "undiscovered" || !sp.elements.includes(elementFilter)) return false;
+      const k = knowledgeOf(sp.id);
+      if (k === "undiscovered") {
+        return (filter === "sealed" || filter === "all") && !hasMetadataCriteria && !query;
       }
-      return true;
+      if (filter === "sealed") return false;
+      if (filter === "bound" && !snap.caught[sp.id]) return false;
+      if (filter === "spotted" && k !== "encountered") return false;
+      if (evolutionFilter !== "all" && PROGRESSION_ENTRIES[sp.id]?.category !== evolutionFilter) return false;
+      if (rarityFilter !== "all" && sp.rarity !== rarityFilter) return false;
+      if (elementFilter !== "all" && !sp.elements.includes(elementFilter)) return false;
+      if (classificationFilter !== "all" && sp.classification !== classificationFilter) return false;
+      return !query || sp.name.toLocaleLowerCase().includes(query);
     })
     .sort((a, b) => {
-      const ka = discoveryKnowledgeLevel(a.id, snap.seen, snap.caught, snap.records, a);
-      const kb = discoveryKnowledgeLevel(b.id, snap.seen, snap.caught, snap.records, b);
+      const ka = knowledgeOf(a.id);
+      const kb = knowledgeOf(b.id);
       if (sort === "name") {
-        const na = ka === "undiscovered" ? `~${a.collectionNumber}` : a.name;
-        const nb = kb === "undiscovered" ? `~${b.collectionNumber}` : b.name;
-        return na.localeCompare(nb);
+        if (ka === "undiscovered" || kb === "undiscovered") {
+          return ka === kb ? a.collectionNumber - b.collectionNumber : ka === "undiscovered" ? 1 : -1;
+        }
+        return a.name.localeCompare(b.name);
       }
       if (sort === "element") {
-        const ea = ka === "undiscovered" ? "~" : (a.elements[0] ?? "~");
-        const eb = kb === "undiscovered" ? "~" : (b.elements[0] ?? "~");
+        if (ka === "undiscovered" || kb === "undiscovered") {
+          return ka === kb ? a.collectionNumber - b.collectionNumber : ka === "undiscovered" ? 1 : -1;
+        }
+        const ea = !a.elements[0] ? "" : ELEMENTS[a.elements[0]].name;
+        const eb = !b.elements[0] ? "" : ELEMENTS[b.elements[0]].name;
         return ea.localeCompare(eb) || a.collectionNumber - b.collectionNumber;
       }
       if (sort === "status") {
@@ -104,36 +126,37 @@ export function BestiaryPanel({
 
   const gridAnchor = useRef<HTMLDivElement>(null);
   const gridPosition = useRef<{ scroll: number; speciesId: string } | null>(null);
-  const isKnown = (id: string) => discoveryKnowledgeLevel(id, snap.seen, snap.caught, snap.records, SPECIES[id]) !== "undiscovered";
   const visibleEntries = filteredSpecies.filter((sp) => isKnown(sp.id));
-  const activeId = pageView === "entry" && selectedId && isKnown(selectedId)
-    ? selectedId
-    : visibleEntries.find((sp) => sp.id === selectedId)?.id ?? visibleEntries[0]?.id ?? null;
+  const activeId = selectedSpeciesId && isKnown(selectedSpeciesId) ? selectedSpeciesId : null;
   const activeSp = activeId ? SPECIES[activeId] : null;
   const activeProg = activeId ? PROGRESSION_ENTRIES[activeId] : null;
-  const activeKnowledge = activeSp ? discoveryKnowledgeLevel(activeSp.id, snap.seen, snap.caught, snap.records, activeSp) : "undiscovered";
+  const activeKnowledge = activeSp ? knowledgeOf(activeSp.id) : "undiscovered";
   const activeRecord = activeSp ? snap.records[activeSp.id] : undefined;
   const observedHabitats = activeSp ? (snap.habitats[activeSp.id] ?? []) : [];
+  const observedSites = BRIAR_SITES.filter((site) => site.speciesId === activeId && snap.flags[`observed_${site.id}`]);
   const activeMatchups = activeSp ? elementMatchups(activeSp.elements) : null;
-  const entrySeries = visibleEntries.some((sp) => sp.id === activeId)
-    ? visibleEntries : allSpecies.filter((sp) => isKnown(sp.id));
-  const activeIndex = entrySeries.findIndex((sp) => sp.id === activeId);
-  const previousSpecies = entrySeries[activeIndex - 1];
-  const nextSpecies = entrySeries[activeIndex + 1];
+  const activeIndex = visibleEntries.findIndex((sp) => sp.id === activeId);
+  const previousSpecies = activeIndex > 0 ? visibleEntries[activeIndex - 1] : undefined;
+  const nextSpecies = activeIndex >= 0 ? visibleEntries[activeIndex + 1] : undefined;
+  const chartMax = Math.max(120, ...Object.values(activeSp?.base ?? {}));
+  const lineageId = activeId ? getRootLineageId(activeId) : null;
+  const lineageRecord = lineageId ? snap.chronicle.lineages[lineageId] : undefined;
 
   const handleSelect = (id: string) => {
-    if (pageView === "split") {
+    if (!isKnown(id)) return;
+    if (!selectedSpeciesId) {
       const scrolling = gridAnchor.current?.closest(".overlay-panel-body");
       gridPosition.current = { scroll: scrolling?.scrollTop ?? 0, speciesId: id };
     }
-    setSelectedId(id);
-    setPageView("entry");
+    onSelectSpecies(id);
   };
   useLayoutEffect(() => {
     const scrolling = gridAnchor.current?.closest<HTMLElement>(".overlay-panel-body");
     if (!scrolling) return;
-    if (pageView === "entry") scrolling.scrollTop = 0;
-    else if (gridPosition.current) {
+    if (pageView === "entry") {
+      scrolling.scrollTop = 0;
+      scrolling.querySelector<HTMLElement>("[data-reliquary-entry-title]")?.focus({ preventScroll: true });
+    } else if (gridPosition.current) {
       const { scroll, speciesId } = gridPosition.current;
       scrolling.scrollTop = scroll;
       scrolling.querySelector<HTMLElement>(`[data-reliquary-species="${speciesId}"]`)?.focus({ preventScroll: true });
@@ -143,22 +166,21 @@ export function BestiaryPanel({
 
   return (
     <>
-      <div ref={gridAnchor} className="rq-bestiary-progress" aria-label={`Collection progress ${boundCount} of ${collectionSpecies.length} pact species bound`}>
-        <div className="rq-progress-track">
-          <div className="rq-progress-fill" style={{ width: `${progressPct}%` }} />
-        </div>
-        {onReturn && returnLabel ? (
-          <button type="button" className="btn-ghost rq-breadcrumb-btn" onClick={onReturn}>
-            ← {returnLabel}
-          </button>
+      <div ref={gridAnchor}>
+        {pageView === "browse" ? (
+          <div className="rq-bestiary-progress">
+            <span className="rq-data-line">
+              Discovered {boundCount + spottedCount}/{collectionSpecies.length} · Bound {boundCount} · Sighted {spottedCount} · Sealed {sealedCount}
+            </span>
+            <div className="rq-progress-track" role="progressbar" aria-label="Pact collection complete" aria-valuenow={progressPct}>
+              <div className="rq-progress-fill" style={{ width: `${progressPct}%` }} />
+            </div>
+          </div>
         ) : null}
       </div>
 
       {pageView === "entry" && activeSp ? (
         <div className="rq-entry-toolbar">
-          <button type="button" className="btn-ghost" onClick={() => setPageView("split")}>
-            ← Back to Entry Grid
-          </button>
           <div className="rq-entry-nav" aria-label="Bestiary entry navigation">
             <button
               type="button"
@@ -169,7 +191,7 @@ export function BestiaryPanel({
             >
               ← Previous
             </button>
-            <span aria-live="polite">Entry {Math.max(1, activeIndex + 1)} of {entrySeries.length}</span>
+            {activeIndex >= 0 ? <span>Entry {activeIndex + 1} of {visibleEntries.length}</span> : null}
             <button
               type="button"
               className="btn-ghost"
@@ -183,7 +205,7 @@ export function BestiaryPanel({
         </div>
       ) : null}
 
-      {activeSp && activeProg ? (
+      {pageView === "entry" && activeSp && activeProg ? (
         <FiligreeSurface className="reliq-detail rq-bestiary-entry">
           <section aria-label={`${activeSp.name} lore and progression`}>
             <div className="rq-entry-hero">
@@ -196,9 +218,9 @@ export function BestiaryPanel({
               <div className="rq-entry-meta">
                 <div className="reliq-detail-head">
                   <span className="rq-num">#{String(activeSp.collectionNumber).padStart(3, "0")}</span>
-                  <strong>{activeSp.name}</strong>
+                  <h2 className="rq-entry-title" tabIndex={-1} data-reliquary-entry-title>{activeSp.name}</h2>
                   <ReliquaryBadge tone={activeKnowledge === "full" ? "gold" : "bronze"}>
-                    {activeKnowledge === "full" ? "Bound Record" : "Field Sighting"}
+                    {activeKnowledge === "full" ? (snap.caught[activeSp.id] ? "Bound Record" : "Chronicle Complete") : activeSp.collection === "legend" ? "Legend Sighting" : "Field Sighting"}
                   </ReliquaryBadge>
                   <ReliquaryBadge tone="emerald">{activeSp.combatRole}</ReliquaryBadge>
                 </div>
@@ -206,29 +228,23 @@ export function BestiaryPanel({
                   {activeSp.epithet} · {CATEGORY_LABELS[activeProg.category]}
                 </p>
                 <ElementCrests elements={activeSp.elements} />
+                <p className="rq-data-line">{RARITIES[activeSp.rarity]} · {CLASSIFICATIONS[activeSp.classification]}</p>
                 {activeKnowledge === "full" ? (
                   <p className="rq-lore-copy">{activeSp.description}</p>
                 ) : (
                   <p className="rq-lore-copy rq-muted-copy">
-                    Sighting recorded in the wild. Bind a specimen to unlock full anatomy, base statistics, and lore records.
+                    {activeSp.collection === "legend"
+                      ? "A legendary sighting has been recorded. Defeat this creature to complete its Chronicle record."
+                      : "Sighting recorded in the wild. Bind a specimen to complete this field record."}
                   </p>
                 )}
               </div>
-              {pageView === "split" ? (
-                <button
-                  type="button"
-                  className="btn-ghost rq-expand-btn"
-                  onClick={() => handleSelect(activeSp.id)}
-                >
-                  Open Tome Page
-                </button>
-              ) : null}
             </div>
 
             {activeKnowledge === "full" ? (
               <div className="rq-entry-sections">
                 <div className="rq-info-block">
-                  <h4 className="rq-subhead">Physical Profile &amp; Field Records</h4>
+                  <h3 className="rq-subhead">Physical Profile &amp; Field Records</h3>
                   <p className="rq-data-line">
                     Typical {activeSp.dimensions.measurement}:{" "}
                     <strong>{formatSizeCm(activeSp.dimensions.typicalSizeCm)}</strong> · Weight:{" "}
@@ -236,7 +252,10 @@ export function BestiaryPanel({
                   </p>
                   <p className="rq-data-line">
                     {activeRecord?.smallestCm
-                      ? `Bound range: ${formatSizeCm(activeRecord.smallestCm)} – ${formatSizeCm(activeRecord.largestCm ?? activeRecord.smallestCm)} (${formatWeightKg(activeRecord.lightestKg ?? activeSp.dimensions.typicalWeightKg)} – ${formatWeightKg(activeRecord.heaviestKg ?? activeSp.dimensions.typicalWeightKg)})`
+                      ? `Bound range: ${formatSizeCm(activeRecord.smallestCm)} – ${formatSizeCm(activeRecord.largestCm ?? activeRecord.smallestCm)}${
+                          activeRecord.lightestKg === undefined ? "" :
+                            ` (${formatWeightKg(activeRecord.lightestKg)} – ${formatWeightKg(activeRecord.heaviestKg ?? activeRecord.lightestKg)})`
+                        }`
                       : activeRecord?.encounteredMinCm
                         ? `Wild sighting range: ${formatSizeCm(activeRecord.encounteredMinCm)} – ${formatSizeCm(activeRecord.encounteredMaxCm ?? activeRecord.encounteredMinCm)}`
                         : "No personal field size extremes recorded yet."}
@@ -248,12 +267,20 @@ export function BestiaryPanel({
                 </div>
 
                 <div className="rq-info-block">
-                  <h4 className="rq-subhead">Habitats &amp; Elemental Profile</h4>
+                  <h3 className="rq-subhead">Habitats &amp; Elemental Profile</h3>
                   <p className="rq-data-line">
                     {observedHabitats.length
-                      ? `Observed habitats: ${observedHabitats.join(", ")}`
-                      : "No wild habitat recorded yet."}
+                      ? `Recorded habitats: ${observedHabitats.join(", ")}`
+                      : "No habitat observations recorded yet."}
                   </p>
+                  {observedSites.map((site) => (
+                    <p className="rq-data-line" key={site.id}>
+                      {MAPS[BRIAR_MAP_ID].name} · {site.name} · {site.night ? "After dusk" : "Daylight"}
+                    </p>
+                  ))}
+                  {activeSp.elements.map((element) => (
+                    <p className="rq-data-line" key={element}>{ELEMENTS[element].name} · {ELEMENTS[element].description}</p>
+                  ))}
                   {activeMatchups ? (
                     <p className="rq-data-line">
                       {activeMatchups.strongAgainst.length ? `Hits hard: ${activeMatchups.strongAgainst.join(", ")} · ` : ""}
@@ -261,64 +288,69 @@ export function BestiaryPanel({
                       {activeMatchups.resistsAgainst.join(", ") || "None"}
                     </p>
                   ) : null}
+                  {Object.values(AFFINITY_REACTIONS).filter(({ element }) => activeSp.elements.includes(element)).map((reaction) => (
+                    <p className="rq-data-line" key={reaction.name}><strong>{reaction.name}</strong> · {reaction.description}</p>
+                  ))}
                 </div>
 
                 <div className="rq-info-block rq-span-2">
-                  <h4 className="rq-subhead">Species Base Attributes (Total {activeProg.bst})</h4>
+                  <h3 className="rq-subhead">Species Base Attributes (Total {activeProg.bst})</h3>
                   <div className="rq-stats-grid">
-                    <StatChartBar label="HP" value={activeSp.base.hp} />
-                    <StatChartBar label="MP" value={activeSp.base.mp} />
-                    <StatChartBar label="ATK" value={activeSp.base.atk} />
-                    <StatChartBar label="DEF" value={activeSp.base.def} />
-                    <StatChartBar label="MAG" value={activeSp.base.mag} />
-                    <StatChartBar label="RES" value={activeSp.base.res} />
-                    <StatChartBar label="SPD" value={activeSp.base.spd} />
-                    <StatChartBar label="LCK" value={activeSp.base.lck} />
+                    {ATTRIBUTES.map(([id, label]) => (
+                      <StatChartBar key={id} label={label} value={activeSp.base[id]} max={chartMax} />
+                    ))}
                   </div>
                 </div>
 
                 <div className="rq-info-block rq-span-2">
-                  <h4 className="rq-subhead">Evolution Lineage</h4>
+                  <h3 className="rq-subhead">Evolution lineage</h3>
                   {activeProg.familyLength <= 1 ? (
-                    <p className="rq-data-line">
-                      {activeProg.category === "variant" && activeSp.variantOf
-                        ? `Regional variant of ${
-                            discoveryKnowledgeLevel(activeSp.variantOf, snap.seen, snap.caught, snap.records, SPECIES[activeSp.variantOf]) !== "undiscovered"
-                              ? SPECIES[activeSp.variantOf]?.name
-                              : "an unknown base form"
-                          }`
-                        : activeProg.category === "exceptional"
-                          ? "Exceptional creature — stands outside ordinary evolutionary chains."
-                          : "True single-stage species — matures cleanly without evolving."}
-                    </p>
+                    activeProg.category === "variant" && activeSp.variantOf ? (
+                      isKnown(activeSp.variantOf) ? (
+                        <button type="button" className="rq-lineage-node" onClick={() => handleSelect(activeSp.variantOf!)}>
+                          <span>Base form · {SPECIES[activeSp.variantOf]?.name}</span>
+                        </button>
+                      ) : <p className="rq-data-line">Regional variant · Base form sealed</p>
+                    ) : <p className="rq-data-line">{activeProg.category === "exceptional"
+                      ? "Exceptional creature with no natural evolution."
+                      : "Single-stage species."}</p>
                   ) : (
-                    <div className="rq-lineage-chain">
+                    <div className="rq-lineage-chain rq-lineage-vertical">
                       {activeProg.familyIds.map((stageId, idx) => {
                         const stageSp = SPECIES[stageId]!;
                         const stageKnown =
                           discoveryKnowledgeLevel(stageId, snap.seen, snap.caught, snap.records, stageSp) !== "undiscovered";
                         const prevStage = idx > 0 ? SPECIES[activeProg.familyIds[idx - 1]!] : null;
-                        const evoLvl = prevStage?.evolves?.level;
+                        const prevStageKnown = prevStage
+                          ? discoveryKnowledgeLevel(prevStage.id, snap.seen, snap.caught, snap.records, prevStage) !== "undiscovered"
+                          : false;
+                        const evoLvl = prevStageKnown && stageKnown ? prevStage?.evolves?.level : undefined;
                         return (
                           <div key={stageId} className="rq-lineage-step">
                             {idx > 0 ? (
-                              <span className="rq-lineage-arrow" aria-hidden="true">
-                                {evoLvl ? `Lv ${evoLvl} →` : "→"}
+                              <span className="rq-lineage-arrow">
+                                {evoLvl ? `Level ${evoLvl} ` : null}<span aria-hidden="true">→</span>
                               </span>
                             ) : null}
                             {stageKnown ? (
                               <button
                                 type="button"
                                 className={`rq-lineage-node${stageId === activeSp.id ? " is-current" : ""}`}
+                                aria-label={stageSp.name}
+                                aria-current={stageId === activeSp.id ? "page" : undefined}
                                 onClick={() => handleSelect(stageId)}
                               >
-                                <img src={`/game/sprites/${stageId}.png`} alt="" />
-                                <span>{stageSp.name}</span>
+                                <img
+                                  src={`/game/sprites/${stageId}.png`}
+                                  className={knowledgeOf(stageId) === "encountered" ? "rq-silhouette-img" : undefined}
+                                  alt="" width="48" height="48" loading="lazy"
+                                />
+                                <span>{stageSp.name}{stageId === activeSp.id ? <small>Current record</small> : null}</span>
                               </button>
                             ) : (
-                              <div className="rq-lineage-node is-sealed" aria-label={`Unbound stage ${idx + 1}`}>
-                                <span className="unknown" aria-hidden="true">?</span>
-                                <span>{evoLvl ? `Sealed (Lv ${evoLvl})` : "Sealed Entry"}</span>
+                              <div className="rq-lineage-node is-sealed" aria-label="Sealed lineage entry">
+                                <span className="unknown" aria-hidden="true">◇</span>
+                                <span>Sealed Entry</span>
                               </div>
                             )}
                           </div>
@@ -330,26 +362,61 @@ export function BestiaryPanel({
 
                 {pageView === "entry" ? (
                   <div className="rq-info-block rq-span-2">
-                    <h4 className="rq-subhead">Natural Learnset</h4>
+                    <h3 className="rq-subhead">Natural Learnset</h3>
                     <div className="rq-learnset-chips">
-                      {activeSp.learnset.map((entry) => (
-                        <span key={`${entry.level}-${entry.skill}`} className="rq-learnset-chip">
-                          Lv {entry.level}: {SKILLS[entry.skill]?.name ?? entry.skill}
-                        </span>
-                      ))}
+                      {activeSp.learnset.map((entry) => {
+                        const skill = SKILLS[entry.skill];
+                        const detail = skillDetails(entry.skill, skill?.mp ?? 0);
+                        return (
+                          <article key={`${entry.level}-${entry.skill}`} className="rq-learnset-chip rq-technique-entry">
+                            <strong>{detail.title} · Level {entry.level}</strong>
+                            {skill ? <ElementCrests elements={[skill.element]} /> : null}
+                            <p>{detail.description}</p>
+                            <dl>
+                              {detail.meta.filter(({ label }) => label !== "Element" && label !== "Matchup").map(({ label, value }) => (
+                                <div key={label}><dt>{label}</dt> <dd>{value}</dd></div>
+                              ))}
+                            </dl>
+                          </article>
+                        );
+                      })}
                     </div>
                   </div>
+                ) : null}
+                {lineageId && lineageRecord ? (
+                  <section className="rq-info-block rq-span-2" aria-label="Chronicle lineage mastery">
+                    <h3 className="rq-subhead">Chronicle lineage mastery</h3>
+                    <p className="rq-data-line">
+                      {lineageRecord.sightings.toLocaleString()} sightings · {lineageRecord.defeats.toLocaleString()} defeats · {lineageRecord.captures.toLocaleString()} bindings
+                    </p>
+                    <ul className="codex-effects">
+                      {([
+                        ["damage against this lineage", getLineageDamageBonus(snap.chronicle, lineageId)],
+                        ["attributes for companions of this lineage", getLineageCompanionBonus(snap.chronicle, lineageId)],
+                        ["binding chance", Math.min(1, getLineageCaptureBonus(snap.chronicle, lineageId))],
+                        ["escape chance", Math.min(1, getLineageEscapeBonus(snap.chronicle, lineageId))],
+                      ] as const).filter(([, value]) => value > 0).map(([effect, value]) => (
+                        <li key={effect}>+{percent(value)} {effect}</li>
+                      ))}
+                      <li>{(getNextLineageDamageThreshold(snap.chronicle, lineageId) - lineageRecord.defeats).toLocaleString()} defeats to the next damage bonus</li>
+                    </ul>
+                  </section>
                 ) : null}
               </div>
             ) : (
               <div className="rq-entry-sections">
                 <div className="rq-info-block rq-span-2">
-                  <h4 className="rq-subhead">Field Sighting Summary</h4>
+                  <h3 className="rq-subhead">Field Sighting Summary</h3>
                   <p className="rq-data-line">
                     {observedHabitats.length
                       ? `Observed habitats: ${observedHabitats.join(", ")}`
                       : "Encountered on your journey."}
                   </p>
+                  {observedSites.map((site) => (
+                    <p className="rq-data-line" key={site.id}>
+                      {MAPS[BRIAR_MAP_ID].name} · {site.name} · {site.night ? "After dusk" : "Daylight"}
+                    </p>
+                  ))}
                   {activeRecord?.encounteredMinCm ? (
                     <p className="rq-data-line">
                       Observed {activeSp.dimensions.measurement}:{" "}
@@ -364,21 +431,29 @@ export function BestiaryPanel({
             )}
           </section>
         </FiligreeSurface>
-      ) : (
-        <p className="empty">No creatures spotted or bound yet. Walk into the wild to record entries.</p>
-      )}
+      ) : null}
 
-      {pageView === "split" ? (
+      {pageView === "browse" ? (
         <>
-          <div className="rq-filter-bar" role="region" aria-label="Filter and sort Reliquary entries">
-            <div className="rq-filter-pills">
+          <div className="rq-filter-bar" role="region" aria-label="Find and filter Reliquary entries">
+            <label className="rq-inline-select rq-codex-search">
+              <span className="sr-only">Search known entries</span>
+              <input
+                type="search"
+                aria-label="Search known entries"
+                placeholder="Search known entries"
+                  autoComplete="off"
+                  spellCheck={false}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </label>
+            <div className="rq-filter-pills" role="group" aria-label="Discovery status">
               {([
                 ["all", "All"],
                 ["bound", "Bound"],
-                ["spotted", "Spotted"],
-                ["undiscovered", "Sealed"],
-                ["three_stage", "3-Stage"],
-                ["single_stage", "Single"],
+                ["spotted", "Sighted"],
+                ["sealed", "Sealed"],
               ] as [FilterKind, string][]).map(([key, label]) => (
                 <button
                   key={key}
@@ -391,86 +466,120 @@ export function BestiaryPanel({
                 </button>
               ))}
             </div>
-            <div className="rq-filter-controls">
-              <label className="rq-inline-select">
-                <span>Element</span>
-                <select
-                  aria-label="Filter by element"
-                  value={elementFilter}
-                  onChange={(e) => setElementFilter(e.target.value as ElementId | "all")}
-                >
-                  <option value="all">All elements</option>
-                  {(Object.keys(ELEMENTS) as ElementId[]).map((el) => (
-                    <option key={el} value={el}>{ELEMENTS[el]!.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="rq-inline-select">
-                <span>Sort</span>
-                <select
-                  aria-label="Sort Reliquary entries"
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value as SortKind)}
-                >
-                  <option value="number">Reliquary #</option>
-                  <option value="status">Discovery</option>
-                  <option value="element">Element</option>
-                  <option value="name">Name</option>
-                </select>
-              </label>
-            </div>
+            <details
+              className="rq-codex-filter-disclosure"
+              open={filtersOpen}
+              onToggle={(event) => setFiltersOpen(event.currentTarget.open)}
+            >
+              <summary>Filters &amp; sort{hasMetadataCriteria ? " · Active" : ""}</summary>
+              <div className="rq-filter-controls">
+                <label className="rq-inline-select">
+                  <span>Evolution</span>
+                  <select aria-label="Filter by evolution" value={evolutionFilter} onChange={(event) => setEvolutionFilter(event.target.value as EvolutionFilter)}>
+                    <option value="all">All lineages</option>
+                    {availableCategories.map((category) => (
+                      <option key={category} value={category}>{CATEGORY_LABELS[category]}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="rq-inline-select">
+                  <span>Affinity</span>
+                  <select aria-label="Filter by affinity" value={elementFilter} onChange={(event) => setElementFilter(event.target.value as ElementId | "all")}>
+                    <option value="all">All affinities</option>
+                    {availableElements.map((el) => (
+                      <option key={el} value={el}>{ELEMENTS[el]!.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="rq-inline-select">
+                  <span>Classification</span>
+                  <select aria-label="Filter by classification" value={classificationFilter} onChange={(event) => setClassificationFilter(event.target.value as keyof typeof CLASSIFICATIONS | "all")}>
+                    <option value="all">All classifications</option>
+                    {availableClassifications.map((classification) => (
+                      <option key={classification} value={classification}>{CLASSIFICATIONS[classification]}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="rq-inline-select">
+                  <span>Rarity</span>
+                  <select aria-label="Filter by rarity" value={rarityFilter} onChange={(event) => setRarityFilter(event.target.value as NaturalRarity | "all")}>
+                    <option value="all">All rarities</option>
+                    {availableRarities.map((rarity) => (
+                      <option key={rarity} value={rarity}>{RARITIES[rarity]}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="rq-inline-select">
+                  <span>Sort</span>
+                  <select aria-label="Sort Reliquary entries" value={sort} onChange={(event) => setSort(event.target.value as SortKind)}>
+                    <option value="number">Reliquary #</option>
+                    <option value="status">Discovery</option>
+                    <option value="element">Affinity</option>
+                    <option value="name">Name</option>
+                  </select>
+                </label>
+              </div>
+            </details>
           </div>
 
-          <div className="reliq-grid" role="list">
+          <div className="reliq-grid" role="list" aria-label="Reliquary creature entries">
             {filteredSpecies.map((sp) => {
-              const knowledge = discoveryKnowledgeLevel(sp.id, snap.seen, snap.caught, snap.records, sp);
-              const caught = knowledge === "full";
+              const knowledge = knowledgeOf(sp.id);
+              const bound = Boolean(snap.caught[sp.id]);
               const seen = knowledge === "encountered";
-              const known = caught || seen;
-              const isSelected = activeId === sp.id;
-              const numLabel = `#${String(sp.collectionNumber).padStart(2, "0")}`;
-              const stateLabel = caught
-                ? `${sp.name} — bound to your compact`
-                : seen
-                  ? `${sp.name} — seen in the wild, not yet bound`
-                  : `${numLabel} Unheard of — bind one to learn its name`;
+              const known = knowledge !== "undiscovered";
+              const stateText = bound ? "Bound" : knowledge === "full" ? "Chronicle complete" : "Sighted";
+              const numLabel = `#${String(sp.collectionNumber).padStart(3, "0")}`;
+              const stateLabel = known
+                ? `${sp.name} — ${stateText}`
+                : `Uncatalogued entry ${numLabel}`;
               return (
                 <div
                   key={sp.id}
                   role="listitem"
-                  aria-label={known ? undefined : stateLabel}
-                  className={`reliq-cell ${caught ? "have" : ""}${seen ? " seen" : ""}${isSelected ? " selected" : ""}`}
-                  title={stateLabel}
+                  aria-label={known ? undefined : `Uncatalogued entry ${numLabel}`}
+                  className={`reliq-cell${bound ? " have" : ""}${seen ? " seen" : ""}${known ? " is-known" : ""}`}
+                  title={known ? stateLabel : `Uncatalogued entry ${numLabel}`}
                 >
                   {known ? (
                     <button
                       type="button"
                       className="reliq-btn"
-                      aria-label={stateLabel}
-                      aria-pressed={isSelected}
+                      aria-label={`Open ${sp.name} field entry`}
+                      aria-description={`${numLabel} · ${stateText} · ${sp.elements.map((element) => ELEMENTS[element].name).join(", ")}`}
                       data-reliquary-species={sp.id}
                       onClick={() => handleSelect(sp.id)}
                     >
-                      <span className="rq-cell-num">{numLabel}</span>
                       <img
                         src={`/game/sprites/${sp.id}.png`}
                         alt=""
+                        width="64"
+                        height="64"
+                        loading="lazy"
                         className={seen ? "rq-silhouette-img" : ""}
                       />
-                      <span>{sp.name}</span>
+                      <span className="codex-entry-copy">
+                        <span className="codex-entry-state">{numLabel} · {stateText}</span>
+                        <strong>{sp.name}</strong>
+                        <ElementCrests elements={sp.elements} className="rq-codex-crests" />
+                      </span>
                     </button>
                   ) : (
                     <>
                       <span className="rq-cell-num">{numLabel}</span>
-                      <span className="unknown" aria-hidden="true">?</span>
-                      <span>——</span>
+                      <span className="unknown" aria-hidden="true">◇</span>
+                      <span>Sealed</span>
                     </>
                   )}
                 </div>
               );
             })}
-            {filteredSpecies.length === 0 ? <p className="empty">No Reliquary entries match those filters.</p> : null}
           </div>
+          {filteredSpecies.length === 0 ? (
+            <p className="empty">{filter === "sealed"
+              ? (query || hasMetadataCriteria ? "Clear search and attribute filters to view sealed entries." : "No sealed entries remain.")
+              : "No known entries match these filters."}</p>
+          ) : null}
         </>
       ) : null}
     </>

@@ -1,0 +1,199 @@
+.exploration-hud .hud-menu {
+  margin-inline-start: auto;
+  padding: 0;
+  inline-size: 44px;
+  block-size: 44px;
+  border-color: #a97b4c;
+  transition: background-color 110ms ease, border-color 110ms ease;
+}
+
+.exploration-hud[data-hud-mode="immersive"] .hud-menu {
+  background: #161c17e8;
+  box-shadow: inset 0 0 0 1px #c297603b, 0 2px 5px #090b0899;
+}
+
+.lantern-icon {
+  display: block;
+  flex: none;
+  inline-size: 24px;
+  block-size: 28px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .exploration-hud .hud-menu:not(:disabled):hover {
+    border-color: #f1cd85;
+    background: #353022;
+  }
+}
+
+.exploration-hud .hud-menu:not(:disabled):active {
+  border-color: #fedb95;
+  background: #4b3523;
+}
+
+.exploration-hud .hud-menu:focus-visible {
+  outline: 2px solid #ffe5a5;
+  outline-offset: 2px;
+}
+
+.exploration-hud .hud-menu:disabled {
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exploration-hud .hud-menu { transition: none; }
+}
+
+.exploration-hud[data-hud-mode="compact"] .hud-chip,
+.exploration-hud[data-hud-mode="immersive"] .hud-chip {
+  background: #161c17ec;
+  box-shadow: 0 2px 5px #090b0880;
+}
+
+.exploration-hud .hud-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.exploration-hud .hud-location-copy {
+  align-items: center;
+}
+
+.exploration-hud .hud-place {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.exploration-hud .hud-location .hud-watch {
+  flex: none;
+  color: #f1d28b;
+  font-size: 0.9rem;
+}
+
+.exploration-hud .hud-objective-slot {
+  flex-basis: auto;
+  flex-grow: 1;
+}
+
+.exploration-hud .hud-objective-btn {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.exploration-hud .hud-objective-label {
+  display: none;
+}
+
+.exploration-hud .hud-objective-chevron {
+  align-content: center;
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
+.rq-party-health-warning {
+  color: #ffc9a8;
+  font-weight: 700;
+}
+
+.location-arrival {
+  position: absolute;
+  inset-block-start: max(60px, 19%);
+  inset-inline: 0;
+  display: grid;
+  justify-items: center;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.location-arrival-banner {
+  display: grid;
+  justify-items: center;
+  gap: 0.12em;
+  padding: 0.4em 1.25em;
+  max-inline-size: min(82%, 25rem);
+  background: linear-gradient(90deg, transparent, #151913ed 18%, #151913ed 82%, transparent);
+  border-block: 1px solid #d7b47075;
+  color: #fff0cc;
+  font-size: clamp(1.05rem, 4vw, 1.55rem);
+  font-family: Georgia, "Palatino Linotype", serif;
+  text-align: center;
+  line-height: 1.17;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  animation: location-arrival-life 3s ease-out both;
+}
+
+.location-arrival-detail {
+  color: #e0c996;
+  font: 550 0.61em / 1.2 var(--font-ui, system-ui, sans-serif);
+  letter-spacing: 0.02em;
+}
+
+@keyframes location-arrival-life {
+  0% { opacity: 0; transform: translateY(-0.2rem); }
+  6%, 92% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .location-arrival-banner { animation: none; }
+}
+
+.exploration-hud-settings {
+  display: grid;
+  gap: 0.36rem;
+  color: var(--color-cream);
+}
+
+.exploration-hud-settings fieldset {
+  display: grid;
+  gap: 0.32rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.exploration-hud-settings legend {
+  padding: 0 0 0.25rem;
+  color: var(--color-parchment);
+  font-weight: 700;
+}
+
+.exploration-hud-settings label {
+  display: grid;
+  grid-template-columns: 1em minmax(0, 1fr);
+  gap: 0.45rem;
+  align-items: center;
+  min-block-size: 44px;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  background: #23251ad9;
+  border: 1px solid #746044;
+  border-radius: var(--radius-sm);
+}
+
+.exploration-hud-settings label:has(input:checked) {
+  background: #39402a;
+  border-color: #bf9c63;
+}
+
+.exploration-hud-settings input {
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  accent-color: #d3b174;
+}
+
+.exploration-hud-settings label:focus-within {
+  outline: 2px solid #edcb8d;
+  outline-offset: -2px;
+}
+
+.exploration-hud-settings small {
+  display: block;
+  color: #ddcfb3;
+  font-size: 0.85em;
+}

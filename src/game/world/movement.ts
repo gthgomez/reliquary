@@ -1,6 +1,7 @@
 import { BLOCKED } from "./tiles.ts";
 import type { Dir, MapDef } from "../types.ts";
 import { isObjectSolidAt } from "./object-state.ts";
+import { isNpcPresent } from "./npc-presence.ts";
 
 export const DIRS: Record<Dir, { x: number; y: number; name: string }> = {
   0: { x: 0, y: 1, name: "down" },
@@ -18,7 +19,9 @@ export function isInsideMap(map: MapDef, x: number, y: number): boolean {
   return Number.isInteger(x) && Number.isInteger(y) && y >= 0 && y < map.ground.length && x >= 0 && x < (map.ground[0]?.length ?? 0);
 }
 
-export function isOccupied(map: MapDef, flags: Record<string, boolean>, x: number, y: number): boolean {
+export function isOccupied(
+  map: MapDef, flags: Record<string, boolean>, x: number, y: number, ignoreNpc?: MapDef["npcs"][number],
+): boolean {
   if (!Number.isInteger(x) || !Number.isInteger(y)) return true;
   const row = map.ground[y];
   if (!row || x < 0 || x >= row.length) return true;
@@ -27,6 +30,6 @@ export function isOccupied(map: MapDef, flags: Record<string, boolean>, x: numbe
     if (!isObjectSolidAt(o, flags, x, y)) continue;
     return true;
   }
-  for (const n of map.npcs) if (n.x === x && n.y === y) return true;
+  for (const n of map.npcs) if (n !== ignoreNpc && n.x === x && n.y === y && isNpcPresent(n, flags)) return true;
   return false;
 }

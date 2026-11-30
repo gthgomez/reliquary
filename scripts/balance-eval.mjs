@@ -10,6 +10,7 @@ import {
   ITEMS,
   PRACTICE_COST,
   PRACTICE_LORE,
+  SHOP_STOCK,
   calcStats,
   currentStats,
   expToNext,
@@ -23,11 +24,15 @@ import { FIXED_ENCOUNTERS } from "../src/game/encounters.ts";
 import { captureChance } from "../src/game/systems/capture.ts";
 import { ReliquaryGame } from "../src/game/engine.ts";
 import { basicStrike, chooseFoeSkill } from "../src/game/systems/battle-engine.ts";
-import { generateMorphology } from "../src/game/systems/morphology.ts";
+import { elementalReaction } from "../src/game/systems/affinity-reactions.ts";
+import { getAffinityProgress, getRootLineageId } from "../src/game/systems/chronicle.ts";
+import { generateMorphology, NEUTRAL_MORPHOLOGY } from "../src/game/systems/morphology.ts";
 import { evolutionTarget } from "../src/game/systems/progression.ts";
 import { analyzeEvolutionGraph } from "../src/game/systems/species-progression.ts";
-import { encounterAt, pickWeightedEncounter, rollEncounter } from "../src/game/world/encounters.ts";
+import { BATTLE_SIGILS, encounterAt, pickWeightedEncounter, rollEncounter } from "../src/game/world/encounters.ts";
 import { wardenTeamLevels } from "../src/game/world/interactions.ts";
+import { journeyEncounterRandom } from "../src/game/world/journey-seed.ts";
+import { WORLD_DUSK_MINUTE } from "../src/game/world/world-time.ts";
 
 function createSeededRandom(seed) {
   let t = seed >>> 0;
@@ -64,7 +69,9 @@ function createScenario(party, random, mapId = "briar_road", tonics = 0, pace = 
   return game;
 }
 
-function playEncounter(game, { useTonics, tacticalSwitch, casualStrikeOnly, collect } = {}) {
+function playEncounter(game, {
+  useTonics, tacticalSwitch, casualStrikeOnly, collect, defensive, findReactions, useRestrain, sigil = "common_sigil",
+} = {}) {
   const battle = game.battle;
   let turns = 0;
   let binds = 0;
@@ -95,17 +102,25 @@ function playEncounter(game, { useTonics, tacticalSwitch, casualStrikeOnly, coll
       game.chooseBattle(tonic);
       continue;
     }
-    if (collect && battle.canBind && opponent.hp <= currentStats(opponent).hp * 0.45 &&
-      game.inventory.common_sigil > 0) {
+    if (collect && battle.canBind && opponent.hp <= currentStats(opponent).hp * 0.45 && game.inventory[sigil] > 0) {
       binds += 1;
       game.chooseBattleCommand("Bind");
-      game.chooseBattle(0);
+      game.chooseBattle(BATTLE_SIGILS.filter((id) => game.inventory[id] > 0).indexOf(sigil));
       continue;
     }
-    const skill = casualStrikeOnly ? basicStrike(active) : chooseFoeSkill(active, opponent);
-    if (skill.id !== "strike" && active.skills.includes(skill.id) && SKILLS[skill.id]) {
+    const offered = game.battleSkillIds();
+    const available = offered.map((id) => SKILLS[id]).filter((skill) => skill && skill.mp <= active.mp);
+    const setup = findReactions && available.find((skill) =>
+      skill.element === "tide" && skill.status === "soak" && opponent.status !== "soak" && opponent.status !== "exposed" &&
+      available.some((followup) => followup.element === "ice" || followup.element === "lightning"));
+    const followup = findReactions && available.find((skill) => elementalReaction(active, opponent, skill));
+    const guard = defensive && !active.status && game.battleFoeIntent() && available.find((skill) => skill.id === "brace");
+    const restrain = useRestrain && collect && battle.canBind && game.inventory[sigil] > 0 &&
+      available.find((skill) => skill.id === "restrain");
+    const skill = guard || restrain || followup || setup || (casualStrikeOnly ? basicStrike(active) : chooseFoeSkill(active, opponent, { respectTelegraphs: false }));
+    if (skill.id !== "strike" && offered.includes(skill.id)) {
       game.chooseBattleCommand("Skill");
-      game.chooseBattle(active.skills.indexOf(skill.id));
+      game.chooseBattle(offered.indexOf(skill.id));
     } else game.chooseBattleCommand("Strike");
   }
   return { battle, turns, binds, presentationMs };
@@ -113,11 +128,13 @@ function playEncounter(game, { useTonics, tacticalSwitch, casualStrikeOnly, coll
 
 function simulateDuel(teamA, teamB, seed = 1337, opts = {}) {
   const game = createScenario(teamA, createSeededRandom(seed), opts.fixed?.mapId, opts.tonics ?? 0);
+  opts.configure?.(game);
   const totalHp = game.party.reduce((sum, beast) => sum + beast.hp, 0);
   const items = game.inventory.tonic ?? 0;
   if (opts.fixed) {
     for (const flag of opts.fixed.requiredFlags) game.flags[flag] = true;
-    game.startEncounter(opts.fixed.id);
+    if (opts.fixed.requiresNight) game.worldMinutes = WORLD_DUSK_MINUTE;
+    if (!game.startEncounter(opts.fixed.id)) throw new Error(`Could not start simulated encounter ${opts.fixed.id}`);
   } else if (teamB.length === 1 && SPECIES[teamB[0].speciesId].collection !== "legend") {
     game.beginWild(teamB[0].speciesId, teamB[0].level);
     game.battle.foes = structuredClone(teamB);
@@ -125,15 +142,24 @@ function simulateDuel(teamA, teamB, seed = 1337, opts = {}) {
     game.beginWarden(teamB.map(({ speciesId, level }) => ({ speciesId, level })));
     if (!opts.productionFoes) game.battle.foes = structuredClone(teamB);
   }
-  const { battle, turns } = playEncounter(game, opts);
-  const damage = (battle.events ?? []).reduce((sum, event) =>
+  const { battle, turns, binds } = playEncounter(game, opts);
+  const events = battle.events ?? [];
+  const damage = events.reduce((sum, event) =>
     sum + (event.kind === "damage" && event.target.side === "player" ? event.amount : 0), 0);
+  const playerActions = events.filter((event) => event.kind === "action" && event.actor.side === "player");
   return {
     won: battle.reward?.outcome === "victory",
+    bound: battle.reward?.outcome === "bound",
     turns,
     hpLostRatio: Number((damage / totalHp).toFixed(3)),
     tonicsUsed: items - (game.inventory.tonic ?? 0),
     faints: game.party.filter((beast) => beast.hp <= 0).length,
+    reactions: events.filter((event) => event.kind === "reaction" && event.actor.side === "player").length,
+    guards: playerActions.filter((event) => event.action === "Brace").length,
+    manaSpent: playerActions.reduce((sum, event) => sum + (Object.values(SKILLS).find((skill) => skill.name === event.action)?.mp ?? 0), 0),
+    bindAttempts: binds,
+    commonLegendaryVictory: game.chronicle.counters.commonLegendaryVictory ?? 0,
+    commonCelestialVictory: game.chronicle.counters.commonCelestialVictory ?? 0,
   };
 }
 
@@ -232,26 +258,34 @@ const avgWildXp = (map) => {
 };
 const [briarAvgXp, woodAvgXp, caveAvgXp] = Object.values(regions).map((id) => avgWildXp(MAPS[id]));
 
-function regionalPilot(mapId, starter, { balanced = false, collect = false, weakest = false, level = 5, pace = "instant" } = {}) {
+function regionalPilot(mapId, starter, {
+  balanced = false, collect = false, weakest = false, level = 5, pace = "instant", runSeed,
+} = {}) {
   const random = createSeededRandom(20261128);
   const party = [makeBeast(starter, level, { random })];
   if (balanced) party.push(makeBeast("pebblet", level, { random }), makeBeast("mothwisp", level, { random }));
   const game = createScenario(party, random, mapId, 2, pace);
+  if (runSeed !== undefined) game.journeySeed = runSeed;
   const map = MAPS[mapId];
   const table = tileFor(map);
   let steps = 0, turns = 0, wins = 0, defeats = 0, binds = 0, attempts = 0, exp = 0, spentHeal = 0;
   let firstEvolution = null;
   let presentationMs = 0;
+  const wildlife = [];
   const recipients = {};
   const scalingTotals = { current: 0, mild: 0, strong: 0 };
   for (let battleIndex = 1; battleIndex <= 36; battleIndex += 1) {
     let encounter;
+    let wildRandom;
     do {
+      wildRandom = runSeed === undefined ? random : journeyEncounterRandom({ mode: "seeded", runSeed, eligibleStep: steps });
       steps += 1;
-      encounter = rollEncounter(table, random);
+      encounter = rollEncounter(table, wildRandom);
     } while (!encounter);
     if (weakest) game.party.sort((left, right) => (left.hp <= 0) - (right.hp <= 0) || left.level - right.level);
-    game.beginWild(encounter.species, encounter.level);
+    if (runSeed !== undefined) game.encounterSteps = steps;
+    game.beginWild(encounter.species, encounter.level, wildRandom);
+    if (runSeed !== undefined) wildlife.push(`${encounter.species}:${encounter.level}:${game.battle.foes[0].palette}`);
     const beforeHp = game.party.reduce((sum, beast) => sum + beast.hp, 0);
     const result = playEncounter(game, { useTonics: true, tacticalSwitch: balanced, collect });
     turns += result.turns;
@@ -292,6 +326,7 @@ function regionalPilot(mapId, starter, { balanced = false, collect = false, weak
     steps, turns, presentationSeconds: presentationMs / 1000, exp, expPerEncounter: Number((exp / 36).toFixed(2)), firstEvolution, recoveryStops: spentHeal,
     partyDistribution: Object.values(recipients).sort((left, right) => right - left),
     scalingCounterfactual: scalingTotals,
+    ...(runSeed !== undefined ? { runSeed, wildlife } : {}),
   };
 }
 const progressionPilots = [
@@ -302,6 +337,12 @@ const progressionPilots = [
   regionalPilot(regions.ashenbarrow, "mirewhelp", { level: 11, balanced: true }),
   regionalPilot(regions.briar, "mirewhelp", { collect: true }),
 ];
+
+const seededPilots = [8, 8, 9].map((runSeed) => regionalPilot(regions.briar, "emberkit", { runSeed }));
+const seededRecord = (row) => JSON.stringify([row.steps, row.wildlife]);
+if (seededRecord(seededPilots[0]) !== seededRecord(seededPilots[1]) || seededRecord(seededPilots[0]) === seededRecord(seededPilots[2])) {
+  throw new Error("Seeded wildlife no longer gives the same encounters for the same starting seed and route");
+}
 
 const presentationPilot = ["normal", "fast", "instant"].map((pace) =>
   regionalPilot(regions.wildwood, "briarling", { level: 11, pace }));
@@ -360,6 +401,13 @@ function evalMatchup(name, makePlayerTeam, makeFoeTeam, opts = {}) {
   let totalTurns = 0;
   let totalHpLost = 0;
   let totalFaints = 0;
+  let bindings = 0;
+  let reactions = 0;
+  let guards = 0;
+  let manaSpent = 0;
+  let bindAttempts = 0;
+  let commonLegendaryVictories = 0;
+  let commonCelestialVictories = 0;
   const seeds = 20;
   for (let s = 1; s <= seeds; s += 1) {
     const res = simulateDuel(makePlayerTeam(s), makeFoeTeam(), 1000 + s * 37, opts);
@@ -367,6 +415,13 @@ function evalMatchup(name, makePlayerTeam, makeFoeTeam, opts = {}) {
     totalTurns += res.turns;
     totalHpLost += res.hpLostRatio;
     totalFaints += res.faints;
+    bindings += Number(res.bound);
+    reactions += res.reactions;
+    guards += res.guards;
+    manaSpent += res.manaSpent;
+    bindAttempts += res.bindAttempts;
+    commonLegendaryVictories += res.commonLegendaryVictory;
+    commonCelestialVictories += res.commonCelestialVictory;
   }
   return {
     name,
@@ -374,6 +429,13 @@ function evalMatchup(name, makePlayerTeam, makeFoeTeam, opts = {}) {
     avgTurns: Number((totalTurns / seeds).toFixed(1)),
     avgHpLostRatio: Number((totalHpLost / seeds).toFixed(2)),
     avgFaints: Number((totalFaints / seeds).toFixed(2)),
+    bindingRate: bindings / seeds,
+    avgReactions: reactions / seeds,
+    avgGuards: guards / seeds,
+    avgManaSpent: manaSpent / seeds,
+    bindAttempts,
+    commonLegendaryVictories,
+    commonCelestialVictories,
   };
 }
 
@@ -500,7 +562,136 @@ const starterVsSingleChecks = ["emberkit", "mirewhelp", "briarling"].flatMap((st
   ),
 );
 
-// 7. Weighted encounter sampling check (verifies distribution matches weights)
+// 7. Affinity and Ascension profiles. The starting histories are explicit
+// fixtures. All reported battles, growth, and trades use the live engine.
+const equalPotential = { temperament: "calm", ivs, morphology: NEUTRAL_MORPHOLOGY };
+const companion = (species, level) => makeBeast(species, level, equalPotential);
+const statsTotal = (values) => Object.values(values).reduce((sum, value) => sum + value, 0);
+const firstPact = (game) => {
+  game.flags.starter = true;
+  game.flags[`first_pact_uid:${game.party[0].uid}`] = true;
+};
+const earnedHistory = (game, activity) => {
+  firstPact(game);
+  const beast = game.party[0];
+  const lineageId = getRootLineageId(activity.lineage ?? "gutterrat");
+  game.recordChronicle({ type: "defeats", lineageId, amount: activity.defeats, committed: true });
+  game.recordChronicle({ type: "affinityUse", affinityId: SPECIES[beast.speciesId].elements[0], amount: activity.techniques, committed: true });
+  beast.bond = activity.bond;
+  beast.deeds = activity.deeds;
+  beast.skillUses = { strike: activity.techniques };
+  for (const [attribute, marks] of Object.entries(activity.marks ?? {})) game.applyTrainingMark(beast, attribute, marks);
+  if (activity.ascension) {
+    game.flags.trial = true;
+    game.openMenuSection("party", beast.uid);
+    game.ascendOwnedCompanion(beast.uid, activity.ascension);
+    if (beast.ascension !== activity.ascension) throw new Error("History fixture could not perform Ascension");
+    game.menu = null;
+    game.cardAction = null;
+  }
+  healFull(beast);
+};
+const specialist = {
+  lineage: "gutterrat", defeats: 1_600, techniques: 2_500, bond: 4_800, deeds: 1_600,
+  marks: { hp: 1_600, atk: 1_600, mag: 900, def: 200, res: 100 }, ascension: "vanguard",
+};
+const extreme = {
+  lineage: "gutterrat", defeats: 100_000, techniques: 100_000, bond: 100_000, deeds: 50_000,
+  marks: { hp: 50_000, atk: 100_000 }, ascension: "vanguard",
+};
+const naturalPotential = ["emberkit", "pyrefox", "crownwyrm", "cairnmaw", "vesperion"].map((id) => {
+  const species = SPECIES[id];
+  const beast = companion(id, 40);
+  return { id, rarity: species.rarity, baseStatTotal: statsTotal(species.base), level40: statsTotal(currentStats(beast)) };
+});
+
+const lifetimeGame = createScenario([companion("emberkit", 40)], createSeededRandom(17));
+earnedHistory(lifetimeGame, specialist);
+const firstUid = lifetimeGame.party[0].uid;
+const trainedUnevolved = statsTotal(currentStats(lifetimeGame.party[0]));
+const evolved = ["pyrefox", "crownwyrm"].map((id) => {
+  const beast = lifetimeGame.party[0];
+  lifetimeGame.requestEvolution(beast.uid);
+  lifetimeGame.commitEvolution();
+  lifetimeGame.dismissEvolutionNotice();
+  if (beast.uid !== firstUid || beast.speciesId !== id) throw new Error(`Evolution failed to retain the original ${id} identity`);
+  return { id, total: statsTotal(currentStats(beast)) };
+});
+const freshVesperion = companion("vesperion", 40);
+const raisedVesperion = createScenario([freshVesperion], createSeededRandom(17));
+earnedHistory(raisedVesperion, { defeats: 0, techniques: 35, bond: 50, deeds: 12, marks: { hp: 60, mag: 100 }, ascension: "luminary" });
+
+const fixedAgainst = (name, encounter, team, options) => evalMatchup(name, team, () => [], { fixed: FIXED_ENCOUNTERS[encounter], ...options });
+const ordinaryParty = () => [companion("riverguard", 22), companion("galeskip", 21), companion("pyrefox", 22), companion("thornback", 21)];
+function prepareDefensiveParty(game) {
+  firstPact(game);
+  game.equipSkill(game.party[0].uid, "rime_needle", 0);
+}
+function prepareReactionParty(game) {
+  firstPact(game);
+  // Old techniques are still known after evolution. Their placement is an
+  // explicit starting loadout, the same slot operation available in-game.
+  const river = game.party[0];
+  river.knownSkills = [...river.knownSkills, "soak"];
+  const slot = river.skills.findIndex((id) => !["rime_needle", "stonefist", "tideburst"].includes(id));
+  game.equipSkill(river.uid, "soak", slot);
+  if (!river.skills.includes("soak") || !river.skills.includes("rime_needle") || !river.skills.includes("stonefist")) {
+    throw new Error("Reaction pilot could not equip its legal Soak, Freeze and Shatter techniques");
+  }
+}
+
+const exaltedProfiles = [
+  fixedAgainst("untrained Emberkit at ordinary level limit", "vesperion_trial", () => [companion("emberkit", 40)], { configure: firstPact }),
+  fixedAgainst("balanced optional trial party", "cairnmaw_trial", ordinaryParty, { configure: firstPact, tacticalSwitch: true, useTonics: true, tonics: 2 }),
+  fixedAgainst("defensive optional trial party", "cairnmaw_trial", ordinaryParty, { configure: prepareDefensiveParty, defensive: true, useTonics: true, tonics: 2 }),
+  fixedAgainst("direct techniques with reaction loadout", "cairnmaw_trial", ordinaryParty, { configure: prepareReactionParty, useTonics: true, tonics: 2 }),
+  fixedAgainst("reaction specialist", "cairnmaw_trial", ordinaryParty, { configure: prepareReactionParty, findReactions: true, useTonics: true, tonics: 2 }),
+  fixedAgainst("single-lineage Emberkit", "vesperion_trial", () => [companion("emberkit", 28)], { configure: (game) => earnedHistory(game, specialist) }),
+  fixedAgainst("single-lineage Gutterrat", "vesperion_trial", () => [companion("gutterrat", 28)], { configure: (game) => earnedHistory(game, specialist) }),
+  fixedAgainst("extraordinary Emberkit", "vesperion_trial", () => [companion("emberkit", 40)], { configure: (game) => earnedHistory(game, extreme) }),
+  fixedAgainst("legendary-focused party", "vesperion_trial", () => [companion("cairnmaw", 25), companion("gravegnaw", 23), companion("fenwitch", 23)], { configure: firstPact, useTonics: true, tonics: 2 }),
+  fixedAgainst("late collector", "vesperion_trial", () => [companion("emberkit", 28)], {
+    configure: (game) => {
+      earnedHistory(game, specialist);
+      game.flags.hollowmereLanternFound = true;
+      game.inventory.relic_sigil = 8;
+    }, collect: true, useRestrain: true, sigil: "relic_sigil",
+  }),
+];
+
+const merchantGame = createScenario([companion("emberkit", 5)], createSeededRandom(19), "elderhall");
+merchantGame.mode = "shop";
+merchantGame.inventory = {};
+merchantGame.gold = 20_000;
+const merchantPrice = (game) => ({ buy: game.shopQuote("tonic", "buy").price, sell: game.shopQuote("tonic", "sell").price });
+const noviceQuote = merchantPrice(merchantGame);
+for (let transaction = 0; transaction < 300; transaction += 1) {
+  merchantGame.shopMode = "buy";
+  merchantGame.shopIndex = SHOP_STOCK.indexOf("tonic");
+  merchantGame.shopConfirm();
+  merchantGame.shopMode = "sell";
+  merchantGame.shopIndex = 0;
+  merchantGame.shopConfirm();
+}
+const merchantSpecialist = {
+  noviceQuote, earnedQuote: merchantPrice(merchantGame), endingGold: merchantGame.gold,
+  committedTransactions: merchantGame.chronicle.merchants[merchantGame.merchantId],
+};
+const campaignProfiles = {
+  scenarioSetup: "Regional simulations begin with their declared level and party. Exalted fixtures use fixed levels, equal IVs and morphology for player's initial party, actual seeded boss rolls, the real turn and settlement paths, and explicit counter histories. These are headless pilots, distinct from browser journeys.",
+  naturalPotential,
+  starterHistory: { ...specialist, level40Unevolved: trainedUnevolved, level40Evolved: evolved },
+  legendaryGrowth: {
+    before: statsTotal(currentStats(freshVesperion)), after: statsTotal(currentStats(raisedVesperion.party[0])),
+    affinityUse: getAffinityProgress(raisedVesperion.chronicle, "celestial").uses,
+    ascension: raisedVesperion.party[0].ascension,
+  },
+  exaltedProfiles,
+  merchantSpecialist,
+  seededPilots: [seededPilots[0], seededPilots[2]],
+};
+
+// 8. Weighted encounter sampling check (verifies distribution matches weights)
 const briarMap = MAPS.briar_road;
 const sampleRng = createSeededRandom(9001);
 const sampleCounts = {};
@@ -522,6 +713,7 @@ const report = {
   regionalBattles,
   morphologyChecks,
   starterVsSingleChecks,
+  campaignProfiles,
 };
 
 console.log(JSON.stringify(report, null, 2));

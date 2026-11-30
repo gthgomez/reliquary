@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { MAPS } from "../../src/game/maps.ts";
 import { faceDirection, walkTo } from "../../scripts/natural-journey-controls.mjs";
-import { imageMatchesResource, measureTargetVisibility, startStaticServer, waitForGameBoot, withBrowser } from "./helpers.mjs";
+import { imageMatchesResource, measureTargetVisibility, openLantern, startStaticServer, waitForGameBoot, withBrowser, worldMap } from "./helpers.mjs";
 
 const matrix = [
   [320, 568], [360, 740], [390, 667], [390, 844], [412, 915],
@@ -148,17 +148,20 @@ async function exercise(width, height, textScale = 1) {
         buildsCandidate ? /Maren beside the village well/ : /Maren near the Chapter House/);
     }
     await advance.click();
-    await page.locator(".hud-objective-preview").waitFor();
+    await worldMap(page, "home").waitFor();
     if (!baseline) {
-      assert.equal(await page.locator(".hud-objective-preview").innerText(), "Leave the cottage");
+      assert.equal(await page.locator(".hud-objective-preview").count(), 0, "fresh exploration keeps the objective inside Lantern");
+      const lantern = await openLantern(page);
+      const objective = lantern.getByRole("region", { name: "Current objective", exact: true });
+      assert.equal(await objective.getByRole("heading").innerText(), "Leave the cottage");
+      await lantern.getByRole("button", { name: "Close", exact: true }).click();
       if (portrait) {
         assert.deepEqual(await page.locator(".game-canvas").evaluate((canvas) => [canvas.width, canvas.height]), [352, 288]);
         const down = await measureTargetVisibility(page.getByRole("button", { name: "South", exact: true }));
         assert.ok(down.fullyVisible && down.hitOk && down.box.width >= 44 && down.box.height >= 44);
         assert.ok(height - down.box.y - down.box.height >= 11.5, "D-pad clears the system gesture edge");
-        const room = await page.locator(".game-canvas").boundingBox();
-        const hud = await page.locator(".hud").boundingBox();
-        assert.ok(hud.y + hud.height <= room.y + 1, "the HUD clears the room");
+        const menu = await measureTargetVisibility(page.getByRole("button", { name: "Menu", exact: true }));
+        assert.ok(menu.fullyVisible && menu.hitOk, "the compact Menu remains reachable above the controls");
       }
     }
     await capture("02-cottage-explore");
@@ -167,14 +170,16 @@ async function exercise(width, height, textScale = 1) {
     }
     if (textScale === 1) {
       await walk(page, "home", { x: 5, y: 8 }, "elderhall");
-      await page.locator(".hud-place").filter({ hasText: "Elderhall" }).waitFor();
+      await worldMap(page, "elderhall").waitFor();
       if (!baseline && width === 844 && height === 390) {
-        const objective = await page.locator(".hud-objective-preview").evaluate((element) => {
+        const lantern = await openLantern(page);
+        const objective = await lantern.getByRole("heading", { name: "Go west to Binding Grove", exact: true }).evaluate((element) => {
           const box = element.getBoundingClientRect();
           return { width: box.width, lines: box.height / Number.parseFloat(getComputedStyle(element).lineHeight) };
         });
         assert.ok(objective.width >= 200 && objective.lines <= 3.1,
           `landscape objective has room to read: ${JSON.stringify(objective)}`);
+        await lantern.getByRole("button", { name: "Close", exact: true }).click();
       }
       await capture("03-elderhall");
 
@@ -204,7 +209,7 @@ async function exercise(width, height, textScale = 1) {
 
       await walk(page, "elderhall", { x: 0, y: 10 }, "grove");
       if (elderhallFrame) {
-        await page.locator(".hud-place").filter({ hasText: "Binding Grove" }).waitFor();
+        await worldMap(page, "grove").waitFor();
         const groveFrame = await readWorldFrame();
         const groveHeight = MAPS.grove.ground.length;
         assert.ok(Math.abs(groveFrame.canvas.height - groveFrame.canvas.width * groveHeight / 10) < 1,
@@ -221,8 +226,9 @@ async function exercise(width, height, textScale = 1) {
         await walk(page, "grove", { x: starter.x, y: starter.y + 1 });
         await faceDirection(page, "KeyW", Math.PI);
         if (!baseline) {
-          await page.locator(".world-interaction-hint")
-            .filter({ hasText: new RegExp(`Inspect ${species}`, "i") }).waitFor();
+          const target = new RegExp(`Inspect ${species}`, "i");
+          if (phone) await page.locator(".touch .a-btn").and(page.getByRole("button", { name: target })).waitFor();
+          else await page.locator(".world-interaction-hint").filter({ hasText: target }).waitFor();
         }
         await page.keyboard.press("KeyZ");
         await page.locator(".dialog-name").waitFor();
@@ -244,7 +250,10 @@ async function exercise(width, height, textScale = 1) {
           await page.keyboard.press("KeyX");
           await page.keyboard.press("KeyX");
           assert.equal(await page.locator(".dialog").count(), 0, "Back then Cancel returns to the grove");
-          assert.equal((await page.locator(".hud-companion").innerText()).trim(), "No pact yet");
+          const lantern = await openLantern(page);
+          await lantern.getByRole("button", { name: "Save", exact: true }).click();
+          assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")).party.length), 0,
+            "declining the offered pact leaves the party unchanged");
         }
       }
     }

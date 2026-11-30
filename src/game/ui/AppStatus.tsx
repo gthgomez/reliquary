@@ -1,59 +1,128 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { getPwaStatus, registerReliquaryServiceWorker, subscribePwaStatus, type PwaStatus } from "../../pwa/register.ts";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { ReliquaryGame } from "../engine";
+import type { Snapshot } from "../types";
+import { SAVE_RESUMED_MESSAGE } from "../save.ts";
+import {
+  getPwaStatus,
+  refreshReliquaryOfflineStatus,
+  registerReliquaryServiceWorker,
+  retryReliquaryUpdate,
+  subscribePwaStatus,
+  type PwaStatus,
+} from "../../pwa/register.ts";
+import { LocationArrivalBanner } from "./exploration/LocationArrivalBanner.tsx";
+import { noticeMessage, useExplorationNotice } from "./exploration/use-exploration-notice.ts";
 import "./app-status.css";
 
-const labels: Record<PwaStatus, string> = {
+const offlineLabels: Record<PwaStatus, string> = {
   checking: "Checking offline availability…",
-  unsupported: "Offline play unavailable in this browser.",
-  preparing: "Preparing offline play…",
+  unsupported: "Offline play is unavailable in this browser.",
+  preparing: "Download the chapter to play offline.",
   downloading: "Downloading Chapter One for offline play…",
-  unavailable: "Offline preparation is temporarily unavailable. Reconnect to resume.",
+  unavailable: "Reconnect to prepare offline play.",
   ready: "Available offline",
-  updating: "Updating…",
-  blocked: "Update paused — the save could not be written. This session is kept; make storage available and it will retry.",
-  failed: "Offline play not verified. Retry the download when connected.",
+  updating: "An update is ready and will apply when the journey can be saved safely.",
+  blocked: "An update is waiting.",
+  failed: "Offline play could not be verified. Retry the download when connected.",
 };
-
-const READY_NOTICE_MS = 4_000;
 
 function usePwaStatus() {
   return useSyncExternalStore(subscribePwaStatus, getPwaStatus, () => "checking" as const);
 }
 
-export function AppStatus({ showReadyToast = true, showDownloadProgress = true }: {
-  showReadyToast?: boolean;
-  showDownloadProgress?: boolean;
-} = {}) {
-  const status = usePwaStatus();
-  const previous = useRef(status);
-  const [showNotice, setShowNotice] = useState(false);
-  useEffect(() => {
-    const justInstalled = previous.current === "downloading" && status === "ready";
-    previous.current = status;
-    if (status !== "ready" || !showReadyToast) {
-      setShowNotice(false);
-      return;
-    }
-    if (!justInstalled) return;
-    setShowNotice(true);
-    const timeout = window.setTimeout(() => setShowNotice(false), READY_NOTICE_MS);
-    return () => window.clearTimeout(timeout);
-  }, [status, showReadyToast]);
+function saveWarning(issue: Snapshot["saveIssue"], pwa: PwaStatus): string | null {
+  if (issue === "read-only") return pwa === "blocked"
+    ? "Update paused. This tab is read-only. Export your journey before closing it."
+    : "This tab is read-only. Export your journey before closing it.";
+  if (pwa === "blocked") return "Update paused. The save could not be written. Keep this window open and retry.";
+  return issue === "storage" ? "Could not save. Keep this window open and retry, or export a backup." : null;
+}
 
-  if (status === "checking" || status === "unsupported" || status === "preparing" ||
-    (!showDownloadProgress && (status === "downloading" || status === "failed" || status === "unavailable")) ||
-    (status === "ready" && !(showReadyToast && showNotice))) return null;
-  return <p className="app-status app-status-backed" role="status">{labels[status]}</p>;
+type NoticeProps = { game: ReliquaryGame; snap: Snapshot };
+
+function SaveRecoveryActions({ game, pwa, readOnly, inSettings = false }: {
+  game: ReliquaryGame;
+  pwa: PwaStatus;
+  readOnly: boolean;
+  inSettings?: boolean;
+}) {
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
+  return (
+    <div className="save-recovery-actions">
+      {!readOnly ? (
+        <button type="button" className="btn-ghost" onClick={() => {
+          if (pwa === "blocked" && !inSettings) retryReliquaryUpdate();
+          else if (game.retrySaveWrite()) {
+            retryReliquaryUpdate(true);
+            requestAnimationFrame(() => {
+              const selector = inSettings ? ".overlay-panel-close" : ".game-canvas";
+              document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+            });
+          }
+        }}>Retry save</button>
+      ) : null}
+      <button type="button" className="btn-ghost" onClick={() => {
+        setExportMessage(game.exportGame() ? "Backup file prepared." : "Could not export a backup.");
+      }}>Export backup</button>
+      {exportMessage ? <p className="save-recovery-export" role="status">{exportMessage}</p> : null}
+    </div>
+  );
+}
+
+/** Keep exploration feedback in one slot. Menus and battles retain their own status. */
+export function AppStatus({ game, snap, showTransientHealth = true }: NoticeProps & {
+  showTransientHealth?: boolean;
+}) {
+  const pwa = usePwaStatus();
+  const warning = saveWarning(snap.saveIssue, pwa);
+  const world = snap.mode === "world";
+  const busy = Boolean(snap.menu || snap.dialog || snap.namePrompt || snap.transitionArt ||
+    snap.progressionReward || snap.evolutionPresentation);
+  const playable = world && !busy;
+  const notice = useExplorationNotice(snap, game.mapId, pwa, playable && !warning, showTransientHealth);
+  if (!world || snap.menu || (!snap.progressionSaved && (snap.progressionReward || snap.evolutionPresentation))) return null;
+  if (notice && "arrival" in notice) {
+    return <LocationArrivalBanner arrival={notice.arrival} durationMs={notice.remainingMs} />;
+  }
+  const update = playable && pwa === "updating" ? offlineLabels.updating : null;
+  const message = warning ?? (notice ? noticeMessage(notice) : null) ?? update;
+  if (!message) return null;
+  const kind = warning ? "save" : notice?.kind ?? "update";
+  return (
+    <div className="app-status app-status-backed" data-notice-kind={kind}>
+      <p role={warning ? "alert" : "status"}>{message}</p>
+      {warning && playable ? (
+        <SaveRecoveryActions game={game} pwa={pwa} readOnly={!game.canWriteSave} />
+      ) : null}
+    </div>
+  );
+}
+
+/** Battle retains its measured notice slot to keep messages clear of the controls. */
+export function BattleActivityStatus({ snap }: { snap: Snapshot }) {
+  const pwa = usePwaStatus();
+  const warning = saveWarning(snap.saveIssue, pwa);
+  if (warning && snap.battle?.reward && !snap.progressionSaved) return null;
+  const message = warning ? (snap.saveIssue === "read-only" ? "This tab is read-only." : "Save failed. Retry after battle.") : snap.toast;
+  if (!message) return null;
+  const variant = message === SAVE_RESUMED_MESSAGE ? " battle-toast-resumed" : "";
+  return <p role={warning ? "alert" : "status"} className={`toast battle-toast${variant}`}>{message}</p>;
 }
 
 export function TitleOfflineProgress({ worldReady, seed }: { worldReady: boolean; seed: () => Promise<void> }) {
   const status = usePwaStatus();
-  const showStatus = status === "downloading" || status === "failed" || status === "unavailable";
+  const [requested, setRequested] = useState(false);
+  const showStatus = status === "downloading" || status === "failed" || status === "unavailable" || (requested && status === "ready");
+  const canDownload = status === "preparing" || status === "failed";
+  if (!worldReady || (!showStatus && !canDownload)) return null;
   return (
     <div className="title-offline-progress">
-      <span role="status">{worldReady && showStatus ? labels[status] : null}</span>
-      {worldReady && (status === "preparing" || status === "failed") ? (
-        <button className="btn-ghost" type="button" onClick={() => void registerReliquaryServiceWorker(seed)}>
+      {showStatus ? <span role="status">{offlineLabels[status]}</span> : null}
+      {canDownload ? (
+        <button className="btn-ghost" type="button" onClick={() => {
+          setRequested(true);
+          void registerReliquaryServiceWorker(seed);
+        }}>
           {status === "failed" ? "Retry offline download" : "Download for offline play"}
         </button>
       ) : null}
@@ -61,14 +130,48 @@ export function TitleOfflineProgress({ worldReady, seed }: { worldReady: boolean
   );
 }
 
-export function OfflineMenuStatus() {
+export function OfflineMenuStatus({ game }: { game: ReliquaryGame }) {
   const status = usePwaStatus();
+  useEffect(() => { void refreshReliquaryOfflineStatus(); }, []);
   return (
-    <div className="offline-menu-status">
-      <span role="status">{labels[status]}</span>
-      {status === "failed" ? (
-        <button type="button" className="btn-ghost" onClick={() => void registerReliquaryServiceWorker()}>Retry offline download</button>
+    <section aria-label="Offline play" className="offline-menu-status">
+      <h3>Offline play</h3>
+      <p role="status">{offlineLabels[status]}</p>
+      {status === "failed" || status === "preparing" ? (
+        <button type="button" className="btn-ghost" onClick={() => void registerReliquaryServiceWorker(() => game.seedOfflineArtwork())}>
+          {status === "failed" ? "Retry offline download" : "Download for offline play"}
+        </button>
       ) : null}
-    </div>
+    </section>
+  );
+}
+
+/** Feedback belongs beside the action when a sheet owns the screen. */
+export function MenuActivityStatus({ game, snap }: NoticeProps) {
+  const pwa = usePwaStatus();
+  const warning = saveWarning(snap.saveIssue, pwa);
+  if (warning) {
+    return <div className="menu-activity menu-activity-warning">
+      <p role="alert">{warning}</p>
+      <SaveRecoveryActions game={game} pwa={pwa} readOnly={!game.canWriteSave} inSettings />
+    </div>;
+  }
+  return <p className="menu-activity" role="status" aria-atomic="true">{snap.toast}</p>;
+}
+
+export function SaveRecoveryStatus({ game, snap, onlyIssues = false }: NoticeProps & { onlyIssues?: boolean }) {
+  const pwa = usePwaStatus();
+  const warning = saveWarning(snap.saveIssue, pwa);
+  if (!warning && onlyIssues) return null;
+  return (
+    <section aria-label="Save and recovery" className="save-recovery-status">
+      <h3>Save and recovery</h3>
+      {warning ? (
+        <>
+          <p role="alert">{warning}</p>
+          <SaveRecoveryActions game={game} pwa={pwa} readOnly={!game.canWriteSave} inSettings />
+        </>
+      ) : <p>{snap.hasSave ? "A local save is available." : "This journey has no local save yet."}</p>}
+    </section>
   );
 }

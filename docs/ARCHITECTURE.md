@@ -25,6 +25,11 @@ src/game/
   content-validation.ts  cross-reference gate for content data
 ```
 
+The [immersive exploration contract](implementation/IMMERSIVE_EXPLORATION.md)
+documents the HUD defaults, camera boundary, contextual input and recovery
+surfaces. UI overlays may observe committed engine snapshots. Their appearance
+and expiry leave the canvas geometry and gameplay state alone.
+
 The engine intentionally still owns presentation side effects (audio, logs,
 animations, and snapshot emission). New mechanics should be added to a pure
 system first, then called by the engine. Content should reference IDs rather

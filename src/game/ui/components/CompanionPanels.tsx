@@ -1,9 +1,11 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
 import {
   calcStats,
+  companionStatBreakdown,
   currentStats,
   ELEMENTS,
+  ELEMENT_LIST,
   expToNext,
   MAX_LEVEL,
   PRACTICE_COST,
@@ -11,6 +13,7 @@ import {
   SPECIES,
   TEMPERAMENTS,
 } from "../../content";
+import { CLASSIFICATIONS, RARITIES } from "../../creature-classification.ts";
 import type { ReliquaryGame } from "../../engine";
 import {
   describeMorphology,
@@ -25,7 +28,15 @@ import {
 } from "../../systems/species-progression";
 import { evolutionTarget, knownSkillIds } from "../../systems/progression";
 import { STATUS_NAMES } from "../../systems/status";
-import type { Beast, ElementId, Snapshot } from "../../types";
+import {
+  ASCENSION_PATHS, ASCENSION_REQUIREMENTS, bondAccuracyBonus, bondPowerBonus, canAscend,
+  skillMasteryAccuracyBonus, skillMasteryPowerBonus, TRAINING_ATTRIBUTES, TRAINING_MARKS_PER_POINT, type AscensionPath,
+} from "../../systems/companion-development";
+import type { Beast, ElementId, Snapshot, Stats } from "../../types";
+import type { DevelopedBeast } from "../../systems/companion-development";
+import { formatCombatNumber } from "../ui-chrome";
+import { companionHealthCondition } from "../exploration/companion-health.ts";
+import "./companion-development.css";
 import {
   ElementCrests,
   FiligreeSurface,
@@ -36,7 +47,7 @@ import {
 
 const PROGRESSION_ENTRIES = analyzeEvolutionGraph(SPECIES, MAX_LEVEL).entries;
 
-type DetailTab = "overview" | "skills" | "compare";
+type DetailTab = "overview" | "skills" | "development" | "compare";
 type StorageSort = "level" | "number" | "name" | "element";
 
 
@@ -68,7 +79,6 @@ export function CompanionCard({
 }) {
   const sp = SPECIES[beast.speciesId]!;
   const st = currentStats(beast);
-  const t = TEMPERAMENTS[beast.temperament];
   const morph = describeMorphology(beast, sp);
   const hpPct = st.hp > 0 ? Math.max(0, Math.min(100, (beast.hp / st.hp) * 100)) : 0;
   const mpPct = st.mp > 0 ? Math.max(0, Math.min(100, (beast.mp / st.mp) * 100)) : 0;
@@ -78,7 +88,7 @@ export function CompanionCard({
   return (
     <article className={`beast-card rq-card${selected ? " beast-card-active is-selected" : ""}`}>
       <div className="rq-card-aside">
-        <PortraitCrest speciesId={beast.speciesId} alt="" size="md" />
+        <PortraitCrest speciesId={beast.speciesId} alt="" size="md" moonlit={beast.palette === "moonlit"} />
         <ElementCrests elements={sp.elements} />
       </div>
       <div className="rq-card-main">
@@ -89,7 +99,7 @@ export function CompanionCard({
               <small>Lv {beast.level}</small>
             </h3>
             <p className="rq-card-sub">
-              {sp.name} · {sp.combatRole} · {t.name}
+              {sp.name} · {RARITIES[sp.rarity]} · {sp.combatRole}
             </p>
           </div>
           <div className="rq-card-badges">
@@ -174,19 +184,27 @@ export function PartyPanel({
           const stats = currentStats(b);
           const nextExp = expToNext(b.level);
           const status = b.status ? STATUS_NAMES[b.status] : null;
+          const health = companionHealthCondition(b.hp, stats.hp);
+          const healthLabel = health === "fainted" ? "Fainted" : health === "critical" ? "Low HP" : null;
           return (
             <button
               key={b.uid}
               type="button"
               className={`rq-party-row${index === snap.menuIndex ? " is-selected" : ""}`}
               onClick={() => game.openCardMenu(b.uid)}
-              aria-label={`Inspect ${b.nickname}, level ${b.level}. HP ${b.hp} of ${stats.hp}. MP ${b.mp} of ${stats.mp}.${index === 0 ? " Party lead." : ""}${status ? ` Status ${status}.` : ""}`}
+              aria-label={`Inspect ${b.nickname}, level ${b.level}. HP ${b.hp} of ${stats.hp}. MP ${b.mp} of ${stats.mp}.${index === 0 ? " Party lead." : ""}${status ? ` Status ${status}.` : ""}${healthLabel ? ` ${healthLabel}.` : ""}`}
             >
               <span className="rq-party-portrait"><PortraitCrest speciesId={b.speciesId} alt="" size="sm" /></span>
               <span className="rq-party-main">
                 <span className="rq-party-head"><strong>{b.nickname}</strong><small>Lv {b.level} · {species.name}</small></span>
-                <span className="rq-party-meta"><ElementCrests elements={species.elements} />{index === 0 ? <ReliquaryBadge tone="gold">Lead</ReliquaryBadge> : null}{evolutionTarget(b) ? <ReliquaryBadge tone="gold">Evolution ready</ReliquaryBadge> : null}{b.pendingSkills?.length ? <ReliquaryBadge tone="bronze">Skill ready</ReliquaryBadge> : null}{status ? <ReliquaryBadge tone="warning">{status}</ReliquaryBadge> : null}</span>
-                <span className="rq-party-resources"><span>HP {b.hp}/{stats.hp}</span><span>MP {b.mp}/{stats.mp}</span><span>{b.level >= MAX_LEVEL ? "MAX" : `EXP ${b.exp}/${nextExp}`}</span><span>{b.skills.length}/4 skills</span></span>
+                <span className="rq-party-meta"><ElementCrests elements={species.elements} />{index === 0 ? <ReliquaryBadge tone="gold">Lead</ReliquaryBadge> : null}<ReliquaryBadge>{RARITIES[species.rarity]}</ReliquaryBadge>{evolutionTarget(b) ? <ReliquaryBadge tone="gold">Evolution ready</ReliquaryBadge> : null}{b.pendingSkills?.length ? <ReliquaryBadge tone="bronze">Skill ready</ReliquaryBadge> : null}{status ? <ReliquaryBadge tone="warning">{status}</ReliquaryBadge> : null}</span>
+                <span className="rq-party-resources">
+                  <span>HP {formatCombatNumber(b.hp)}/{formatCombatNumber(stats.hp)}</span>
+                  <span>MP {formatCombatNumber(b.mp)}/{formatCombatNumber(stats.mp)}</span>
+                  {healthLabel ? <span className="rq-party-health-warning">{healthLabel}</span> : null}
+                  <span className="rq-party-extra">{b.level >= MAX_LEVEL ? "MAX" : `EXP ${b.exp}/${nextExp}`}</span>
+                  <span className="rq-party-extra">{b.skills.length}/4 skills</span>
+                </span>
               </span>
               <span className="rq-party-inspect">Inspect</span>
             </button>
@@ -227,7 +245,7 @@ export function StoragePanel({
       if (sort === "name") return a.beast.nickname.localeCompare(b.beast.nickname);
       if (sort === "number") return spA.collectionNumber - spB.collectionNumber;
       if (sort === "element") {
-        return (spA.elements[0] ?? "").localeCompare(spB.elements[0] ?? "") || b.beast.level - a.beast.level;
+        return (spA.elements[0] ? ELEMENTS[spA.elements[0]].name : "").localeCompare(spB.elements[0] ? ELEMENTS[spB.elements[0]].name : "") || b.beast.level - a.beast.level;
       }
       return b.beast.level - a.beast.level || spA.collectionNumber - spB.collectionNumber;
     });
@@ -268,7 +286,7 @@ export function StoragePanel({
                 onChange={(e) => setElementFilter(e.target.value as ElementId | "all")}
               >
                 <option value="all">All elements</option>
-                {(Object.keys(ELEMENTS) as ElementId[]).map((el) => (
+                {ELEMENT_LIST.map((el) => (
                   <option key={el} value={el}>{ELEMENTS[el]!.name}</option>
                 ))}
               </select>
@@ -330,10 +348,12 @@ export function CompanionDetailOverlay({
   game,
   snap,
   onViewInReliquary,
+  reliquaryButtonRef,
 }: {
   game: ReliquaryGame;
   snap: Snapshot;
   onViewInReliquary: (speciesId: string, uid: string) => void;
+  reliquaryButtonRef: RefObject<HTMLButtonElement | null>;
 }) {
   const card = snap.cardMenu!;
   const allBeasts = [...snap.party, ...snap.box];
@@ -342,6 +362,8 @@ export function CompanionDetailOverlay({
   const candidates = allBeasts.filter((b) => b.uid !== card.uid);
   const [compareUid, setCompareUid] = useState<string>(candidates[0]?.uid ?? "");
   const [equalLevel, setEqualLevel] = useState(true);
+  const [trainingAttribute, setTrainingAttribute] = useState<keyof Stats>("atk");
+  const [ascensionPath, setAscensionPath] = useState<AscensionPath | "">("");
 
   if (!beast) return null;
   const sp = SPECIES[beast.speciesId]!;
@@ -354,6 +376,13 @@ export function CompanionDetailOverlay({
   const skillCoverage = skillCoverageElements(beast.skills);
   const skillLibrary = knownSkillIds(beast);
   const evolution = evolutionTarget(beast);
+  const developed = beast as DevelopedBeast;
+  const bond = Number.isFinite(developed.bond) ? Math.max(0, Math.floor(developed.bond!)) : 0;
+  const nextBondRank = [25, 50, 75, 100, 150, 200, 300, 500].find((rank) => rank > bond);
+  const nextAscension = canAscend(beast, Boolean(snap.flags.trial));
+  const ascended = beast.ascension ? ASCENSION_PATHS[beast.ascension] : null;
+  const trainingAttributes = Object.keys(TRAINING_ATTRIBUTES) as (keyof Stats)[];
+  const breakdown = tab === "development" ? companionStatBreakdown(beast) : null;
 
   const actionLabels: Record<string, (nickname: string) => string> = {
     lead: (n) => `Make ${n} lead`,
@@ -370,7 +399,7 @@ export function CompanionDetailOverlay({
   const compareLv = equalLevel ? Math.max(beast.level, peer?.level ?? beast.level) : null;
   const baseLeft = compareLv !== null ? calcStats(sp, compareLv, beast.ivs, beast.temperament, beast.morphology) : stats;
   const baseRight = peer && peerSp
-    ? calcStats(peerSp, compareLv ?? peer.level, peer.ivs, peer.temperament, peer.morphology)
+    ? compareLv === null ? currentStats(peer) : calcStats(peerSp, compareLv, peer.ivs, peer.temperament, peer.morphology)
     : null;
 
   return (
@@ -380,6 +409,7 @@ export function CompanionDetailOverlay({
           [
             ["overview", "Overview"],
             ["skills", `Skills (${beast.skills.length})`],
+            ["development", nextAscension ? "Ascension ready" : "Development"],
             ["compare", "Compare"],
           ] as [DetailTab, string][]
         ).map(([id, label]) => (
@@ -397,6 +427,7 @@ export function CompanionDetailOverlay({
         <button
           type="button"
           className="btn-ghost rq-tab-extra"
+          ref={reliquaryButtonRef}
           onClick={() => onViewInReliquary(beast.speciesId, beast.uid)}
         >
           View in Reliquary
@@ -411,6 +442,7 @@ export function CompanionDetailOverlay({
               <div className="reliq-detail-head">
                 <strong>{beast.nickname}</strong>
                 {evolution ? <ReliquaryBadge tone="gold">Evolution ready</ReliquaryBadge> : null}
+                {ascended ? <ReliquaryBadge tone="gold">{ascended.name}</ReliquaryBadge> : null}
                 <ReliquaryBadge tone={morph.isRare ? "rare" : "bronze"}>
                   {morph.build} Build
                 </ReliquaryBadge>
@@ -420,6 +452,7 @@ export function CompanionDetailOverlay({
                 {sp.epithet} · {t.name} (+{t.up.toUpperCase()} / -{t.down.toUpperCase()})
               </p>
               <ElementCrests elements={sp.elements} />
+              <p className="rq-data-line">{RARITIES[sp.rarity]} · {CLASSIFICATIONS[sp.classification]}</p>
               <p className="rq-data-line">
                 Lineage: {prog?.familyIds.map((id) => id === sp.id || snap.seen[id] || snap.caught[id] ? SPECIES[id]!.name : "Undiscovered").join(" → ")}
                 {prog?.category ? ` · ${CATEGORY_LABELS[prog.category]}` : ""}
@@ -438,6 +471,29 @@ export function CompanionDetailOverlay({
               </p>
             </div>
           </div>
+
+          <section className="companion-development" aria-label="Bond and skill mastery">
+            <div className="companion-development-head">
+              <div><h4 className="rq-subhead">Pact Bond</h4><p>Bond {bond}{nextBondRank ? ` · next rank ${nextBondRank}` : ` · next power increase at ${(Math.floor(bond / 100) + 1) * 100}`}</p></div>
+              <ReliquaryBadge tone={developed.palette === "moonlit" ? "rare" : "bronze"}>
+                {developed.palette === "moonlit" ? "Moonlit palette" : "Standard palette"}
+              </ReliquaryBadge>
+            </div>
+            <div className="companion-development-meter" role="meter" aria-label={`Pact bond ${bond}`} aria-valuenow={bond} aria-valuemin={0} aria-valuemax={nextBondRank ?? Math.max(500, bond)}>
+              <span style={{ width: `${nextBondRank ? Math.min(100, (bond / nextBondRank) * 100) : 100}%` }} />
+            </div>
+            <p className="rq-data-line">Bond grants +{bondAccuracyBonus(bond)} accuracy points and +{(bondPowerBonus(bond) * 100).toLocaleString()}% damage.</p>
+            <h4 className="rq-subhead">Skill Mastery</h4>
+            <ul className="companion-mastery-list">
+              {skillLibrary.map((skillId) => {
+                const uses = Math.max(0, Math.floor(developed.skillUses?.[skillId] ?? 0));
+                const bonus = skillMasteryAccuracyBonus(uses);
+                const power = skillMasteryPowerBonus(uses);
+                return <li key={`mastery-${skillId}`}><span>{SKILLS[skillId]?.name ?? skillId}</span><span>{uses} uses · +{bonus} accuracy{power ? ` · +${(power * 100).toLocaleString()}% damage` : ""}</span></li>;
+              })}
+              {skillLibrary.length === 0 ? <li className="companion-mastery-empty">Skills used in battle gain mastery over time.</li> : null}
+            </ul>
+          </section>
 
           <div className="rq-entry-sections">
             <div className="rq-info-block rq-span-2">
@@ -465,6 +521,78 @@ export function CompanionDetailOverlay({
               </p>
             </div>
           </div>
+        </FiligreeSurface>
+      ) : null}
+
+      {breakdown ? (
+        <FiligreeSurface className="rq-dossier-panel">
+          <section className="companion-development">
+            <h4 className="rq-subhead">Attribute training</h4>
+            <p className="rq-data-line">Effective techniques, victories, and bindings develop individual attributes. Four marks grant one point.</p>
+            <div className="companion-development-actions">
+              <label className="rq-inline-select">
+                <span>Attribute</span>
+                <select aria-label="Attribute to train" value={trainingAttribute} onChange={(event) => setTrainingAttribute(event.target.value as keyof Stats)}>
+                  {trainingAttributes.map((key) => <option key={key} value={key}>{TRAINING_ATTRIBUTES[key]}</option>)}
+                </select>
+              </label>
+              <button type="button" className="btn-primary" disabled={snap.gold < PRACTICE_COST || beast.hp <= 0}
+                onClick={() => game.trainCompanionAttribute(beast.uid, trainingAttribute)}>
+                Gain 1 {TRAINING_ATTRIBUTES[trainingAttribute]} · {PRACTICE_COST} crowns
+              </button>
+            </div>
+            <dl className="companion-attributes">
+              {trainingAttributes.map((key) => <div key={key}>
+                <dt>{TRAINING_ATTRIBUTES[key]} <strong>{breakdown.final[key].toLocaleString()}</strong></dt>
+                <dd>{breakdown.natural[key].toLocaleString()} natural
+                  {breakdown.lineage[key] > 0 ? ` · +${breakdown.lineage[key].toLocaleString()} lineage` : ""}
+                  {breakdown.training[key] > 0 ? ` · +${breakdown.training[key].toLocaleString()} training` : ""}
+                  {breakdown.ascension[key] > 0 ? ` · +${breakdown.ascension[key]} Ascension` : ""}
+                  {beast.training?.[key] ? ` · ${beast.training[key] % TRAINING_MARKS_PER_POINT}/${TRAINING_MARKS_PER_POINT} marks` : ""}
+                </dd>
+              </div>)}
+            </dl>
+            <details className="companion-attribute-help">
+              <summary>How attributes work</summary>
+              <p className="rq-data-line">Health absorbs damage. Mana fuels techniques. Attack and Defense govern physical damage. Magic and Resistance govern spells. Speed influences turn order. Luck improves hit and critical chances.</p>
+              <p className="rq-data-line">Species, level, individual attributes, temperament, and build determine natural stats. Lineage knowledge applies to natural stats. Individual training and Ascension add points afterward.</p>
+            </details>
+          </section>
+          <section className="companion-development" aria-label="Ascension">
+            <h4 className="rq-subhead">Ascension</h4>
+            {ascended ? (
+              <p className="rq-data-line"><strong>{ascended.name}</strong> · {ascended.passive}</p>
+            ) : (
+              <>
+                <p className="rq-data-line">Choose one permanent specialization earned through your history together.</p>
+                <ul className="companion-mastery-list">
+                  <li><span>Warden's trial</span><span>{snap.flags.trial ? "Completed" : "Available later in the chapter"}</span></li>
+                  <li><span>Level</span><span>{beast.level} / {ASCENSION_REQUIREMENTS.level}</span></li>
+                  <li><span>Pact bond</span><span>{bond} / {ASCENSION_REQUIREMENTS.bond}</span></li>
+                  <li><span>Victories or successful bindings together</span><span>{beast.deeds ?? 0} / {ASCENSION_REQUIREMENTS.deeds}</span></li>
+                </ul>
+                {nextAscension ? (
+                  <div className="companion-development-actions">
+                    <label className="rq-inline-select">
+                      <span>Ascension path</span>
+                      <select aria-label="Ascension path" value={ascensionPath} onChange={(event) => setAscensionPath(event.target.value as AscensionPath | "")}>
+                        <option value="">Choose a path</option>
+                        {Object.entries(ASCENSION_PATHS).map(([id, path]) => <option key={id} value={id}>{path.name}</option>)}
+                      </select>
+                    </label>
+                    {ascensionPath ? <>
+                      <p className="rq-data-line">{Object.entries(ASCENSION_PATHS[ascensionPath].attributes)
+                        .map(([key, value]) => `+${value} ${TRAINING_ATTRIBUTES[key as keyof Stats]}`).join(" · ")}
+                        {" · "}{ASCENSION_PATHS[ascensionPath].passive}</p>
+                      <button type="button" className="btn-primary" onClick={() => game.ascendOwnedCompanion(beast.uid, ascensionPath)}>
+                        Ascend as {ASCENSION_PATHS[ascensionPath].name}
+                      </button>
+                    </> : null}
+                  </div>
+                ) : beast.hp <= 0 ? <p className="rq-data-line">Rest before Ascending.</p> : null}
+              </>
+            )}
+          </section>
         </FiligreeSurface>
       ) : null}
 

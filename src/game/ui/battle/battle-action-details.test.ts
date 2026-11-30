@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { currentStats, makeBeast } from "../../content.ts";
+import { applyStatus } from "../../systems/status.ts";
 import type { Beast } from "../../types.ts";
 import {
   commandDetails,
@@ -46,9 +47,9 @@ test("skill details come from SKILLS, including element, cost and status chance"
   const details = skillDetails("cinder", 10);
   assert.equal(details.title, "Cinder");
   assert.equal(details.description, "A spit of live coal.");
-  assert.ok(details.meta.some((entry) => entry.label === "Element" && entry.value === "Ember"));
+  assert.ok(details.meta.some((entry) => entry.label === "Element" && entry.value === "Fire"));
   assert.ok(details.meta.some((entry) => entry.label === "Cost" && entry.value === "6 MP"));
-  assert.ok(details.meta.some((entry) => entry.label === "Status" && entry.value === "Burn · 10%"));
+  assert.ok(details.meta.some((entry) => entry.label === "Status" && entry.value === "Burn · 10% on hit"));
   assert.equal(details.availability, "ready");
 });
 
@@ -60,9 +61,9 @@ test("an unaffordable skill stays inspectable and explains the MP gap", () => {
 });
 
 test("damage previews describe the actual foe matchup without implying healing has a foe", () => {
-  const strong = skillDetails("nip", 10, ["gale"]);
-  const resisted = skillDetails("nip", 10, ["ember"]);
-  const mixed = skillDetails("nip", 10, ["gale", "ember"]);
+  const strong = skillDetails("ironbite", 20, ["gale"]);
+  const resisted = skillDetails("ironbite", 20, ["ember"]);
+  const mixed = skillDetails("ironbite", 20, ["gale", "ember"]);
   assert.match(strong.description, /^Strong against this foe/);
   assert.match(resisted.description, /^Resisted by this foe/);
   assert.match(mixed.description, /^Resisted by this foe/);
@@ -72,11 +73,39 @@ test("damage previews describe the actual foe matchup without implying healing h
   assert.doesNotMatch(skillDetails("mossmend", 10, ["tide"]).description, /this foe/);
 });
 
+test("skill preview explains a live elemental reaction and shows ordinary odds again when the condition clears", () => {
+  const foe = makeBeast("mothwisp", 5, { random: quiet });
+  applyStatus(foe, "bind");
+  const state = input({ phase: "skills", skillIds: ["cinder"], foe });
+  const reaction = resolveBattleActionDetails(state);
+  assert.ok(reaction.meta.some((entry) => entry.label === "Reaction on hit" && entry.value.includes("Ignite")));
+  assert.ok(!reaction.meta.some((entry) => entry.label === "Status"), "Ignite replaces the ordinary Burn roll");
+  foe.status = null;
+  const ordinary = resolveBattleActionDetails(state);
+  assert.ok(ordinary.meta.some((entry) => entry.label === "Status" && entry.value === "Burn · 10% on hit"));
+});
+
 test("skills submenu resolves the selected row, not the root command", () => {
   const skills = ["nip", "rootgrasp"];
   const details = resolveBattleActionDetails(input({ phase: "skills", menuIndex: 1, skillIds: skills }));
   assert.equal(details.title, "Rootgrasp");
   assert.match(details.description, /Roots hold fast/);
+});
+
+test("skill previews use engine hit chance and omit it when the engine has no estimate", () => {
+  const accurate = resolveBattleActionDetails(input({
+    phase: "skills",
+    menuIndex: 0,
+    skillAccuracy: () => 73,
+  }));
+  assert.ok(accurate.meta.some((entry) => entry.label === "Accuracy" && entry.value === "73%"));
+
+  const unknown = resolveBattleActionDetails(input({
+    phase: "skills",
+    menuIndex: 0,
+    skillAccuracy: () => null,
+  }));
+  assert.equal(unknown.meta.some((entry) => entry.label === "Accuracy"), false);
 });
 
 test("unknown or missing skill/item data fails safely", () => {

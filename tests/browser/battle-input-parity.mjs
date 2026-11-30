@@ -60,7 +60,7 @@ async function bootBattle(page) {
 }
 
 const phase = (page) => page.locator(".battle-controls").getAttribute("data-battle-phase");
-const title = (page) => page.locator(".battle-details-title").innerText();
+const title = (page) => page.locator(".battle-details-title:visible").first().innerText();
 const selected = (page) => page.locator(".battle-action.is-selected").getAttribute("data-command");
 const command = (page, id) => page.locator(`[data-command="${id}"]`);
 
@@ -90,9 +90,9 @@ try {
     assert.equal(await selected(page), "Strike", "engine selection starts on Strike");
     assert.equal(await title(page), "Strike");
 
-    assert.match(await page.locator(".battle-status-card.me").innerText(), /Verdant/);
-    assert.match(await page.locator(".battle-status-card.foe").innerText(), /Gale/);
-    assert.match(await page.locator(".battle-status-card.me").getAttribute("aria-label"), /Verdant/);
+    assert.match(await page.locator(".battle-status-card.me").innerText(), /Grass/);
+    assert.match(await page.locator(".battle-status-card.foe").innerText(), /Wind/);
+    assert.match(await page.locator(".battle-status-card.me").getAttribute("aria-label"), /Grass/);
     await page.keyboard.press("h");
     const openingLog = page.getByRole("dialog", { name: "Battle log" });
     await openingLog.waitFor({ timeout: 3_000 });
@@ -247,11 +247,118 @@ try {
     await page.locator('[data-command="Skill"]').tap();
     await page.waitForSelector(".battle-controls[data-battle-phase='skills']");
     assert.equal(await phase(page), "skills");
-    assert.match(await page.locator(".battle-details-copy").innerText(), /Strong against this foe/i);
+    assert.match(await page.locator(".battle-details-copy").innerText(), /A quick bite/i);
+    await page.locator('[data-battle-row="0"]').tap();
+    assert.equal(await phase(page), "skills", "touch preview must not spend a turn before cancellation");
     await page.locator(".battle-back").tap();
     await page.waitForSelector(".battle-controls[data-battle-phase='command']");
+    await page.locator('[data-command="Skill"]').tap();
+    await page.waitForSelector(".battle-controls[data-battle-phase='skills']");
+    await page.locator('[data-battle-row="1"]').tap();
+    assert.equal(await phase(page), "skills", "touch row selection previews without committing the action");
+    assert.equal(await title(page), "Rootgrasp", "the previewed row and details stay in sync");
+    const detailsToggle = page.locator(".battle-submenu-details");
+    await detailsToggle.waitFor({ state: "visible" });
+    await detailsToggle.tap();
+    assert.equal(await detailsToggle.getAttribute("aria-expanded"), "true");
+    assert.equal(await page.locator(".battle-detail-expansion > summary").evaluate((summary) => getComputedStyle(summary).display), "none",
+      "the action-bar Details button is the only touch disclosure control");
+    const fullDetails = page.locator("#battle-full-details");
+    await fullDetails.waitFor({ state: "visible" });
+    assert.equal(await page.locator(".battle-details-panel > .battle-details .battle-details-copy").isVisible(), false,
+      "expanded portrait details replace the short description");
+    assert.match(await fullDetails.innerText(), /Element\s+Grass/i);
+    assert.match(await fullDetails.innerText(), /Power\s+35/i);
+    assert.match(await fullDetails.innerText(), /Accuracy\s+\d+(?:\.\d+)?%/i);
+    const detailGeometry = await measureTargetVisibility(fullDetails);
+    assert.ok(detailGeometry.fullyVisible && detailGeometry.hitOk,
+      `expanded Details drawer must be visible and reachable ${JSON.stringify(detailGeometry)}`);
+    for (const control of [detailsToggle, page.locator(".battle-submenu-apply"), page.locator(".battle-back")]) {
+      const geometry = await measureTargetVisibility(control);
+      assert.ok(geometry.fullyVisible && geometry.hitOk && geometry.box.width >= 44 && geometry.box.height >= 44,
+        `submenu action remains reachable with details open ${JSON.stringify(geometry)}`);
+    }
+    if (process.env.RELIQUARY_BROWSER_ARTIFACTS) {
+      await mkdir(process.env.RELIQUARY_BROWSER_ARTIFACTS, { recursive: true });
+      await page.screenshot({ path: join(process.env.RELIQUARY_BROWSER_ARTIFACTS, "battle-submenu-full-details-390x844.png") });
+    }
+    await page.keyboard.press("Escape");
+    assert.equal(await phase(page), "skills", "closing details must leave the previewed action intact");
+    assert.equal(await detailsToggle.getAttribute("aria-expanded"), "false");
+    const apply = page.locator(".battle-submenu-apply");
+    await apply.waitFor({ state: "visible" });
+    assert.match(await apply.getAttribute("aria-label"), /Rootgrasp/);
+    await apply.tap();
+    await page.waitForFunction(() => document.querySelector(".battle-controls")?.getAttribute("data-battle-phase") !== "skills");
+    await page.waitForFunction(() => ["command", "win", "lose"].includes(document.querySelector(".battle-controls")?.getAttribute("data-battle-phase")));
+    await page.getByRole("button", { name: "Battle log" }).tap();
+    const battleLog = page.getByRole("dialog", { name: "Battle log" });
+    await battleLog.waitFor();
+    assert.match(await battleLog.innerText(), /Rootgrasp/, "Apply executes the exact previewed technique");
     console.log("[battle-input-parity] ok touch tap targets and hints");
   }, { context: { hasTouch: true } });
+
+  // At compact landscape size with enlarged text, every forced-switch row is
+  // keyboard reachable and scrolls fully into view, including unavailable rows.
+  await withBrowser(async (page) => {
+    await page.setViewportSize({ width: 640, height: 320 });
+    await bootBattle(page);
+    await page.evaluate(() => window.__reliquary.seedForcedSwitch(6));
+    await page.waitForSelector(".battle-controls[data-battle-phase='party']");
+    assert.equal(await page.locator(".battle-back").count(), 0, "forced switching cannot be cancelled");
+    assert.equal(await page.locator(".battle-submenu-details").count(), 0,
+      "forced-switch list keeps its compact height");
+    const rows = page.locator("[data-battle-row]");
+    assert.equal(await rows.count(), 6);
+    assert.equal(await rows.first().getAttribute("aria-disabled"), "true");
+    assert.equal(await rows.first().evaluate((el) => el.matches(":disabled")), false,
+      "unavailable rows remain focusable for details");
+    await rows.first().focus();
+    assert.equal(await page.locator(".battle-submenu-apply").isDisabled(), true,
+      "Apply stays disabled for the fainted active companion");
+    for (let index = 1; index < 6; index += 1) {
+      await page.keyboard.press("ArrowDown");
+      await page.waitForFunction((rowIndex) => {
+        const selected = document.querySelector(`[data-battle-row="${rowIndex}"]`);
+        return selected === document.activeElement;
+      }, index);
+      const active = page.locator(`[data-battle-row="${index}"]`);
+      assert.equal(await active.evaluate((el) => el === document.activeElement), true, `party row ${index} receives keyboard focus`);
+      const visible = await active.evaluate((el) => {
+        const row = el.getBoundingClientRect();
+        const scroll = document.querySelector(".battle-controls-body");
+        const body = scroll.getBoundingClientRect();
+        const rect = (selector) => {
+          const element = document.querySelector(selector);
+          const box = element.getBoundingClientRect();
+          return { top: box.top, bottom: box.bottom, height: box.height };
+        };
+        return {
+          fullyVisible: row.top >= body.top - 1 && row.bottom <= body.bottom + 1,
+          rowTop: row.top,
+          rowBottom: row.bottom,
+          bodyTop: body.top,
+          bodyBottom: body.bottom,
+          scrollTop: scroll.scrollTop,
+          scrollHeight: scroll.scrollHeight,
+          clientHeight: scroll.clientHeight,
+          controls: rect(".battle-controls"),
+          main: rect(".battle-dock-main"),
+          panel: rect(".battle-command-panel"),
+          actions: rect(".battle-controls-actions"),
+        };
+      });
+      assert.equal(visible.fullyVisible, true, `party row ${index} scrolls into view ${JSON.stringify(visible)}`);
+    }
+    const lastName = await rows.nth(5).locator(".cmd-party-name").innerText();
+    assert.equal(await title(page), lastName, "the focused companion and details stay in sync");
+    assert.equal(await page.locator(".battle-submenu-apply").isDisabled(), false,
+      "Apply becomes available for an able reserve");
+    if (process.env.RELIQUARY_BROWSER_ARTIFACTS) {
+      await mkdir(process.env.RELIQUARY_BROWSER_ARTIFACTS, { recursive: true });
+      await page.screenshot({ path: join(process.env.RELIQUARY_BROWSER_ARTIFACTS, "battle-forced-switch-640x320-200.png") });
+    }
+  }, { textScale: 2, context: { hasTouch: true, reducedMotion: "reduce" } });
 
   await withBrowser(async (page) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -265,6 +372,73 @@ try {
     await checkVerticalNavigation(page, "Item", "battle-command-narrow-200");
     console.log("[battle-input-parity] ok narrow double-text controls and focus");
   }, { textScale: 2, context: { hasTouch: true, reducedMotion: "reduce" } });
+
+  await withBrowser(async (page) => {
+    await page.setViewportSize({ width: 640, height: 320 });
+    await bootBattle(page);
+    await page.locator('[data-command="Skill"]').tap();
+    await page.waitForSelector(".battle-controls[data-battle-phase='skills']");
+    await page.locator('[data-battle-row="1"]').tap();
+    await page.locator(".battle-submenu-details").tap();
+    const fullDetails = page.locator("#battle-full-details");
+    await fullDetails.waitFor({ state: "visible" });
+    assert.equal(await page.locator(".battle-details-panel > .battle-details .battle-details-copy").isVisible(), false,
+      "expanded landscape details replace the short description");
+    assert.match(await fullDetails.innerText(), /Power\s+35/i);
+    const accuracy = fullDetails.locator(".battle-details-meta-row").filter({ hasText: "Accuracy" });
+    await accuracy.scrollIntoViewIfNeeded();
+    const accuracyGeometry = await measureTargetVisibility(accuracy);
+    assert.ok(accuracyGeometry.fullyVisible && accuracyGeometry.hitOk,
+      `short-landscape Accuracy row must be reachable ${JSON.stringify(accuracyGeometry)}`);
+    const detailsPanel = await page.locator(".battle-details-panel").evaluate((panel) => ({
+      scrollTop: panel.scrollTop,
+      scrollHeight: panel.scrollHeight,
+      clientHeight: panel.clientHeight,
+    }));
+    assert.ok(detailsPanel.scrollHeight > detailsPanel.clientHeight,
+      "short-landscape full details remain scrollable inside their panel");
+    for (const control of [page.locator(".battle-submenu-apply"), page.locator(".battle-back")]) {
+      const geometry = await measureTargetVisibility(control);
+      assert.ok(geometry.fullyVisible && geometry.hitOk,
+        `short-landscape action remains reachable ${JSON.stringify(geometry)}`);
+    }
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+    const chosenName = page.locator('[data-battle-row="1"] .cmd-skill-name');
+    await chosenName.scrollIntoViewIfNeeded();
+    const chosenGeometry = await measureTargetVisibility(chosenName);
+    assert.ok(chosenGeometry.fullyVisible && chosenGeometry.hitOk,
+      `short-landscape skill name remains readable at 200% text ${JSON.stringify(chosenGeometry)}`);
+    await accuracy.scrollIntoViewIfNeeded();
+    const enlargedAccuracy = await measureTargetVisibility(accuracy);
+    assert.ok(enlargedAccuracy.fullyVisible && enlargedAccuracy.hitOk,
+      `short-landscape Accuracy remains readable at 200% text ${JSON.stringify(enlargedAccuracy)}`);
+  }, { context: { hasTouch: true } });
+
+  await withBrowser(async (page) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await bootBattle(page);
+    await page.evaluate(() => window.__reliquary.seedForcedSwitch(2));
+    await page.waitForSelector(".battle-controls[data-battle-phase='party']");
+    const reserve = page.locator('[data-battle-row="1"]');
+    await reserve.focus();
+    const geometry = await reserve.evaluate((row) => {
+      const box = row.getBoundingClientRect();
+      const body = document.querySelector(".battle-controls-body");
+      const clip = body.getBoundingClientRect();
+      return {
+        rowHeight: box.height,
+        rowTop: box.top,
+        rowBottom: box.bottom,
+        clipTop: clip.top,
+        clipBottom: clip.bottom,
+      };
+    });
+    assert.ok(geometry.rowHeight <= geometry.clipBottom - geometry.clipTop,
+      `compact forced-switch viewport must fit the selected row: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.rowTop >= geometry.clipTop - 1 && geometry.rowBottom <= geometry.clipBottom + 1,
+      `compact forced-switch row must remain fully visible: ${JSON.stringify(geometry)}`);
+    console.log("[battle-input-parity] ok 568x320 forced-switch row reachability");
+  }, { context: { hasTouch: true } });
 
   console.log("[battle-input-parity] parity complete");
 } finally {

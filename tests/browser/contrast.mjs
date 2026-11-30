@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
+import { startStaticServer, selectClassicHud, withBrowser, waitForGameBoot } from "./helpers.mjs";
 
 const artifactDir = process.env.RELIQUARY_BROWSER_ARTIFACTS
   ?? fileURLToPath(new URL("../../artifacts/browser/", import.meta.url));
@@ -233,6 +233,7 @@ const { server, baseUrl } = await startStaticServer(0);
 
 try {
   await withBrowser(async (page) => {
+    await selectClassicHud(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
     await waitForGameBoot(page);

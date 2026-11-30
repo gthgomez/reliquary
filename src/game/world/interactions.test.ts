@@ -33,7 +33,7 @@ test("an interact id with no registry entry is rejected", () => {
 test("registry actions and special interactions are coherent", () => {
   for (const [id, dialog] of Object.entries(NPC_DIALOGS)) {
     if (dialog.kind === "action") {
-      assert.ok(["inn", "shop", "warden"].includes(dialog.action), `${id}: unknown action`);
+      assert.ok(["inn", "shop", "warden", "briar-survey"].includes(dialog.action), `${id}: unknown action`);
     } else {
       // Page builders must produce text under both story states.
       const early = dialog.pages({ flags: {}, strongestLevel: 1 });

@@ -1,5 +1,7 @@
 import { currentStats, ELEMENTS, ITEMS, SKILLS, SPECIES, typeMod } from "../../content.ts";
-import { STATUS_NAMES } from "../../systems/status.ts";
+import { elementalReaction } from "../../systems/affinity-reactions.ts";
+import { basicStrike } from "../../systems/battle-engine.ts";
+import { canApplyOwnSkillStatus, STATUS_EFFECTS, STATUS_NAMES } from "../../systems/status.ts";
 import { skillMpHint } from "../ui-chrome.ts";
 import type { Beast, BattleState, ElementId, ItemDef, Skill, SkillKind } from "../../types.ts";
 import type { BattleCommand } from "../../world/encounters.ts";
@@ -36,12 +38,15 @@ export type BattleDetailsInput = {
   inventory: Record<string, number>;
   skillIds: string[];
   foeElements?: ElementId[];
+  foe?: Beast;
   usableItemIds: string[];
   bindIds: string[];
   bindChance?: (id: string) => number | null;
   menuIndex: number;
   /** Optional engine-owned eligibility for battle items. */
   itemEligible?: (id: string) => boolean;
+  /** Optional live hit chance; null means the engine has no estimate. */
+  skillAccuracy?: (id: string) => number | null;
 };
 
 const SKILL_KIND_LABEL: Record<SkillKind, string> = {
@@ -66,7 +71,13 @@ function titleCase(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-export function skillDetails(skillId: string, currentMp: number, foeElements: ElementId[] = []): ActionDetails {
+export function skillDetails(
+  skillId: string,
+  currentMp: number,
+  foeElements: ElementId[] = [],
+  accuracyOverride?: number | null,
+  participants?: { active: Beast; foe: Beast },
+): ActionDetails {
   const skill: Skill | undefined = SKILLS[skillId];
   if (!skill) {
     return {
@@ -80,6 +91,8 @@ export function skillDetails(skillId: string, currentMp: number, foeElements: El
     };
   }
   const affordable = currentMp >= skill.mp;
+  const selfBlocked = skill.kind === "ward" && participants && !canApplyOwnSkillStatus(participants.active, skill);
+  const reaction = participants && elementalReaction(participants.active, participants.foe, skill);
   const matchup = skill.power > 0 && skill.kind !== "heal" ? typeMod(skill.element, foeElements) : 1;
   const matchupText = matchup > 1 ? "Strong against this foe." : matchup < 1 ? "Resisted by this foe." : "";
   const description = matchupText ? `${matchupText} ${skill.desc}` : skill.desc;
@@ -91,19 +104,30 @@ export function skillDetails(skillId: string, currentMp: number, foeElements: El
   if (skill.power > 0 && skill.kind !== "heal") {
     meta.push({ label: "Matchup", value: matchupLabel(matchup) });
   }
-  if (skill.accuracy < 100) meta.push({ label: "Accuracy", value: `${skill.accuracy}%` });
-  meta.push({ label: "Cost", value: skill.mp > 0 ? `${skill.mp} MP` : "—" });
-  if (skill.status) {
-    const chance = skill.statusChance != null ? ` · ${skill.statusChance}%` : "";
+  const accuracy = accuracyOverride === undefined ? skill.accuracy : accuracyOverride;
+  if (accuracy != null && accuracy < 100) meta.push({ label: "Accuracy", value: `${Number(accuracy.toFixed(1))}%` });
+  if (reaction) {
+    meta.push({ label: "Reaction on hit", value: `${reaction.name} · ${reaction.description}` });
+  } else if (selfBlocked) {
+    meta.push({ label: "Condition", value: "Clear the adverse condition before taking this stance." });
+  } else if (skill.status) {
+    const chance = skill.statusChance != null ? ` · ${skill.statusChance}% on hit` : "";
     meta.push({ label: "Status", value: `${STATUS_NAMES[skill.status]}${chance}` });
+    meta.push({ label: "Condition effect", value: STATUS_EFFECTS[skill.status] });
   }
+  if (skill.penetration) meta.push({ label: "Penetration", value: `${Math.round(skill.penetration * 100)}% of ${skill.kind === "strike" ? "defense" : "resistance"}` });
+  if (skill.drain) meta.push({ label: "Life steal", value: `${Math.round(skill.drain * 100)}% of damage, before recovery modifiers` });
+  if (skill.mpDrain) meta.push({ label: "Mana drained", value: `Up to ${skill.mpDrain} MP on hit` });
+  if (skill.priority) meta.push({ label: "Priority", value: "Acts before the foe’s regular attack" });
+  if (skill.cleanse) meta.push({ label: "Purify", value: "Clears the user’s adverse condition on success" });
+  meta.push({ label: "Cost", value: skill.mp > 0 ? `${skill.mp} MP` : "—" });
   return {
     title: skill.name,
     description,
     meta,
     chips: [ELEMENTS[skill.element]?.name ?? titleCase(skill.element), SKILL_KIND_LABEL[skill.kind] ?? titleCase(skill.kind)],
-    availability: affordable ? "ready" : "insufficient-mp",
-    note: affordable ? null : `${skillMpHint(currentMp, skill.mp)} — inspecting does not spend MP.`,
+    availability: affordable ? (selfBlocked ? "no-effect" : "ready") : "insufficient-mp",
+    note: affordable ? (selfBlocked ? "An adverse condition prevents the stance." : null) : `${skillMpHint(currentMp, skill.mp)} — inspecting does not spend MP.`,
     ariaLabel: `${skill.name}. ${description} ${affordable ? `${skill.mp} MP` : `${skillMpHint(currentMp, skill.mp)}`}.`,
   };
 }
@@ -141,7 +165,8 @@ export function itemDetails(
     meta: [
       { label: "Type", value: ITEM_KIND_LABEL[item.kind] ?? titleCase(item.kind) },
       { label: "Own", value: `×${owned}` },
-      ...(item.power != null && item.kind !== "sigil" ? [{ label: effectLabel, value: String(item.power) }] : []),
+      ...(item.restoreFull ? [{ label: effectLabel, value: "All missing HP" }] :
+        item.power != null && item.kind !== "sigil" ? [{ label: effectLabel, value: String(item.power) }] : []),
     ],
     chips: [ITEM_KIND_LABEL[item.kind] ?? titleCase(item.kind)],
     availability: eligible ? "ready" : "no-effect",
@@ -220,19 +245,25 @@ export function partyDetails(
 export function commandDetails(command: BattleCommand, input: BattleDetailsInput): ActionDetails {
   const active = input.party[input.playerIndex];
   switch (command) {
-    case "Strike":
+    case "Strike": {
+      const skill = active && basicStrike(active);
+      const matchup = skill && input.foeElements && typeMod(skill.element, input.foeElements);
+      const reaction = skill && input.foe && elementalReaction(active, input.foe, skill);
       return {
         title: "Strike",
         description: "A basic physical attack.",
         meta: [
           { label: "Type", value: "Physical" },
+          ...(skill && matchup !== undefined ? [{ label: "Element", value: ELEMENTS[skill.element].name }, { label: "Matchup", value: matchupLabel(matchup) }] : []),
           { label: "Cost", value: "—" },
+          ...(reaction ? [{ label: "Reaction on hit", value: `${reaction.name} · ${reaction.description}` }] : []),
         ],
         chips: ["Physical"],
         availability: "ready",
         note: null,
         ariaLabel: "Strike. A basic physical attack.",
       };
+    }
     case "Skill": {
       const count = input.skillIds.length;
       return {
@@ -367,7 +398,8 @@ export function resolveBattleActionDetails(input: BattleDetailsInput): ActionDet
         ariaLabel: "No techniques learned",
       };
     }
-    return skillDetails(skillId, active.mp, input.foeElements);
+    const accuracy = input.skillAccuracy ? input.skillAccuracy(skillId) : undefined;
+    return skillDetails(skillId, active.mp, input.foeElements, accuracy, input.foe ? { active, foe: input.foe } : undefined);
   }
   if (input.phase === "items") {
     const itemId = input.usableItemIds[input.menuIndex];

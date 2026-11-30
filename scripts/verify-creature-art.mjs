@@ -33,4 +33,28 @@ for (const id of required) {
   if (bytes.length !== item.bytes || statSync(path).size !== item.bytes) throw new Error(`size drift in creature artwork: ${id}`);
   if (pngDimensions(bytes).join(",") !== "256,256") throw new Error(`dimension drift in creature artwork: ${id}`);
 }
-console.log(JSON.stringify({ status: "PASS", generator: record.generator, generation: record.generation, assets: required }));
+const exalted = JSON.parse(readFileSync(join(root, "assets/sprites/reliquary-exalted/manifest.json"), "utf8"));
+const exaltedSizes = {
+  cairnmaw: [256, 256],
+  vesperion: [256, 256],
+  "affinity-crests": [216, 12],
+  "cairn-hearth": [96, 96],
+  "meridian-basin": [96, 96],
+};
+if (exalted.generation !== 1 || exalted.artwork?.creatures?.rights !== "Original-ImageGen-Art" ||
+    exalted.artwork?.crests?.rights !== "Original-Project-Art" ||
+    exalted.artwork?.landmarks?.rights !== "Original-Project-Art") {
+  throw new Error("exalted artwork provenance/generation guard failed");
+}
+for (const [id, dimensions] of Object.entries(exaltedSizes)) {
+  const item = exalted.assets?.[id];
+  if (!item?.path || !/^[0-9a-f]{64}$/.test(item.sha256)) throw new Error(`invalid provenance entry: ${id}`);
+  const bytes = readFileSync(join(root, item.path));
+  if (sha256(bytes) !== item.sha256 || bytes.length !== item.bytes) throw new Error(`exalted artwork drift: ${id}`);
+  if (pngDimensions(bytes).join(",") !== dimensions.join(",") || bytes[24] !== 8 || bytes[25] !== 6) {
+    throw new Error(`invalid exalted RGBA dimensions: ${id}`);
+  }
+}
+console.log(JSON.stringify({
+  status: "PASS", generator: record.generator, generation: record.generation, assets: [...required, ...Object.keys(exaltedSizes)],
+}));

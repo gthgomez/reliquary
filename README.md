@@ -74,6 +74,20 @@ moving to a preview at a different address.
 
 ## Development
 
+For project intent or handoff context, look up `reliquary` in the Engineering
+Knowledge System Project Registry and open its Start Here record when you have
+owner-authorized access, or use owner-provided portable context. Continue with
+repository guidance when neither is available. Verify current status against
+source and verification evidence.
+Return material findings and their evidence as a proposed handoff.
+
+When changing the exploration UI, preserve the single Lantern and its existing
+Menu action. Open the Reliquary to an unselected collection, keep sealed entries
+generic and restore search, filters, scroll and focus after a record closes.
+Party and Storage links may open a specific record and return to the individual.
+See the [Lantern and Creature Codex design contract](docs/implementation/LANTERN_CREATURE_CODEX.md)
+and [canonical project record](https://docs.google.com/document/d/1GN66WZW3ogbddUqKka7VDCafsrxvzjrDEEr8AnFW_U0/edit).
+
 Requires Node.js 24 and npm 11 (see [.nvmrc](.nvmrc)).
 
 ```bash
@@ -115,6 +129,9 @@ distribute, commercialize, create derivative products from, or otherwise use
 Reliquary. See [LICENSE](LICENSE).
 
 ## Contribution policy
+
+For game interface work, read the [immersive exploration contract](docs/implementation/IMMERSIVE_EXPLORATION.md). Keep the default playfield free of permanent informational cards. Use the current engine state for prompts and preserve save recovery, keyboard, touch and enlarged-text behavior.
+
 
 Outside contributions are not currently accepted as a license or permission to
 use the game. Please do not open a pull request expecting rights to reuse the

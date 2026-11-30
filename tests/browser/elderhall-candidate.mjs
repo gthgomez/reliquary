@@ -43,7 +43,13 @@ export const VIEWPOINTS = [
   { id: "west-approach", x: 1, y: 10 },
   { id: "grove-arrival", map: "grove", x: 13, y: 7 },
 ];
-const DIALOGUE_NPCS = [...new Set(Object.values(MAPS).flatMap((map) => map.npcs.map((npc) => npc.id)))];
+// This framing fixture loads the approved Elderhall portrait family on a
+// fresh journey. Recurring appearances have their own progression replay.
+const elderhallPortraits = new Set(ELDERHALL_PORTRAIT_URLS);
+const DIALOGUE_NPCS = [...new Set(Object.values(MAPS).flatMap((map) => map.npcs.flatMap((npc) => {
+  const portrait = resolveNpcPortrait(npc.id, npc.sprite);
+  return portrait && elderhallPortraits.has(portraitSource(portrait, true)) ? [npc.id] : [];
+})))];
 const APPROACHES = [
   { dx: 0, dy: -1, key: "KeyS", yaw: 0 },
   { dx: -1, dy: 0, key: "KeyD", yaw: -Math.PI / 2 },
@@ -88,7 +94,7 @@ async function prepareWorld(page, observations) {
   }
   observations.naturalEntry = await page.evaluate(() => window.__controlsTest.getPos());
   assert.equal(observations.naturalEntry.map, "elderhall", "keyboard exit reaches the village");
-  await page.waitForFunction(() => document.querySelector(".hud-place")?.textContent?.includes("Elderhall"), null, { timeout: 10_000 });
+  await page.locator('[data-world-map="elderhall"]').waitFor({ timeout: 10_000 });
   const villageKeys = new Set(sceneAssetKeys(MAPS.elderhall, {}));
   observations.runtimeVillageAssets = collectGameAssets()
     .filter(({ key, url }) => villageKeys.has(key) && observations.assetUrls.includes(url))
@@ -109,7 +115,7 @@ async function prepareWorld(page, observations) {
     return { path, width: image.naturalWidth, height: image.naturalHeight };
   })), observations.assetUrls);
   assert.equal(observations.decodedAssets.length, observations.assetUrls.length, "all selected candidate images decode");
-  await page.locator("p.app-status").waitFor({ state: "hidden", timeout: 10_000 });
+  await page.locator(".app-status").waitFor({ state: "hidden", timeout: 10_000 });
 }
 
 async function sampleFrameIntervals(page) {
@@ -146,6 +152,7 @@ async function captureView(page, viewport, viewpoint) {
     const ctx = canvas.getContext("2d");
     if (!ctx || !canvas.width || !canvas.height) throw new Error("World canvas unavailable");
     const rect = canvas.getBoundingClientRect();
+    const menu = document.querySelector(".hud-menu")?.getBoundingClientRect();
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     const colors = new Set();
     for (let y = 0; y < canvas.height; y += 16) for (let x = 0; x < canvas.width; x += 16) {
@@ -154,13 +161,16 @@ async function captureView(page, viewport, viewpoint) {
     }
     return { logicalWidth: canvas.width, logicalHeight: canvas.height, cssWidth: rect.width, cssHeight: rect.height,
       sampledColors: colors.size, horizontalOverflow: document.documentElement.scrollWidth > innerWidth,
-      hudHeight: document.querySelector(".hud-chip-grow")?.getBoundingClientRect().height ?? 0 };
+      classicHudVisible: Boolean(document.querySelector(".hud-chip-grow")?.getClientRects().length),
+      menu: menu ? { width: menu.width, height: menu.height, inViewport: menu.top >= 0 && menu.left >= 0 &&
+        menu.bottom <= innerHeight && menu.right <= innerWidth } : null };
   });
   assert.ok(geometry.cssWidth > 0 && geometry.cssHeight > 0 && geometry.sampledColors > 4, "world canvas renders more than a blank surface");
   assert.equal(geometry.horizontalOverflow, false, "exploration has no horizontal document overflow");
   if (viewport.width === 844 && viewpoint.id === "gate-banner") {
-    assert.ok(geometry.hudHeight > 0 && geometry.hudHeight <= 108,
-      `enlarged-text landscape HUD grew into the gate framing (${geometry.hudHeight}px)`);
+    assert.equal(geometry.classicHudVisible, false, "the gate view uses the default immersive HUD");
+    assert.ok(geometry.menu?.inViewport && geometry.menu.width >= 44 && geometry.menu.height >= 44 && geometry.menu.height <= 108,
+      `the enlarged-text Menu fits the gate framing and remains reachable: ${JSON.stringify(geometry.menu)}`);
   }
   const camera = await page.evaluate(() => window.__worldCameraReport ?? null);
   const yaw = await page.evaluate(() => window.__controlsTest.getYaw());
@@ -348,6 +358,7 @@ async function run() {
   }
   if (report.failures.length) {
     console.error(`[elderhall-candidate] ${report.failures.length} failure(s); evidence: ${output}`);
+    for (const failure of report.failures) console.error(failure);
     process.exitCode = 1;
   } else {
     console.log(`[elderhall-candidate] ${report.captures.length} framing captures saved to ${output}`);

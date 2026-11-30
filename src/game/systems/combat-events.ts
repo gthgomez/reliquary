@@ -2,6 +2,7 @@ import { SKILLS } from "../content.ts";
 import type { BattleReward, Beast, CreatureIdentity, ElementId, ExperienceAward, LevelGrowth, StatusId } from "../types.ts";
 import { creatureIdentity } from "./progression.ts";
 import { STATUS_NAMES } from "./status.ts";
+import { AFFINITY_REACTIONS, type ElementalReactionId } from "./affinity-reactions.ts";
 
 export type Combatant = CreatureIdentity & { side: "player" | "foe"; title: string };
 export function combatant(beast: Beast, side: Combatant["side"], trainer?: string): Combatant {
@@ -19,7 +20,8 @@ export type CombatEvent =
   | { kind: "healing"; target: Combatant; amount: number }
   | { kind: "critical" | "miss" | "switch" | "defeat"; actor: Combatant }
   | { kind: "effectiveness"; target: Combatant; multiplier: number }
-  | { kind: "status"; target: Combatant; status: StatusId; turns: number; changed: "applied" | "changed" | "expired" }
+  | { kind: "reaction"; actor: Combatant; target: Combatant; reaction: ElementalReactionId }
+  | { kind: "status"; target: Combatant; source?: Combatant; status: StatusId; turns: number; changed: "applied" | "changed" | "expired" }
   | { kind: "bind-attempt"; target: Combatant; sigil: string }
   | { kind: "bind-result"; target: Combatant; success: boolean }
   | { kind: "experience"; award: ExperienceAward }
@@ -38,6 +40,7 @@ export function combatEventMessage(event: CombatEvent): string | null {
     case "critical": return "Critical hit!";
     case "miss": return `${combatantName(event.actor)} missed.`;
     case "effectiveness": return event.multiplier > 1 ? "It was effective." : "It was resisted.";
+    case "reaction": return `${combatantName(event.actor)} triggered ${AFFINITY_REACTIONS[event.reaction].name}.`;
     case "status": return event.changed === "expired"
       ? `${combatantName(event.target)} recovered from ${STATUS_NAMES[event.status]}.`
       : `${combatantName(event.target)} has ${STATUS_NAMES[event.status]} (${event.turns} turns).`;

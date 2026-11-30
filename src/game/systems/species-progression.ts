@@ -220,12 +220,12 @@ export function elementMatchups(
     const def = elementTable[el];
     if (!def) continue;
     for (const target of def.strong) strongSet.add(elementTable[target]?.name ?? target);
-    for (const target of def.weak) weakSet.add(elementTable[target]?.name ?? target);
   }
   // Defensive matchup uses the same multiplicative resolver as combat. This
   // keeps the bestiary truthful for dual-type creatures and mixed pairs.
   for (const [candidateId, candidate] of Object.entries(elementTable)) {
-    const mod = typeMod(candidateId as ElementId, [...elements]);
+    const mod = typeMod(candidateId as ElementId, elements);
+    if (mod > 1) weakSet.add(candidate.name);
     if (mod < 1) resistsSet.add(candidate.name);
   }
   return {

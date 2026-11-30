@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { measureTargetVisibility, startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
+import { measureTargetVisibility, openLantern, startStaticServer, selectClassicHud, withBrowser, waitForGameBoot } from "./helpers.mjs";
 
 const artifactDir = process.env.RELIQUARY_BROWSER_ARTIFACTS
   ?? fileURLToPath(new URL("../../artifacts/browser/", import.meta.url));
@@ -38,13 +38,10 @@ try {
     await waitForGameBoot(page);
     await bootWorld(page);
 
-    if (await page.locator(".hud-objective-btn").count()) {
-      await page.locator(".hud-objective-btn").first().click();
-      const lantern = page.getByRole("dialog", { name: "Lantern", exact: true });
-      assert.match(await lantern.locator(".sheet-sub").first().innerText(), /Binding Grove/);
-      await lantern.getByRole("button", { name: "Close", exact: true }).click();
-      await page.waitForFunction(() => document.activeElement?.classList.contains("hud-objective-btn"));
-    }
+    const lantern = await openLantern(page);
+    assert.match(await lantern.getByRole("region", { name: "Current objective", exact: true }).innerText(), /Binding Grove/);
+    await lantern.getByRole("button", { name: "Close", exact: true }).click();
+    await page.waitForFunction(() => document.activeElement?.classList.contains("hud-menu"));
 
     await page.click(".hud-menu");
     await page.waitForSelector(".overlay-panel-close");
@@ -170,17 +167,19 @@ try {
             else if (target.bottom > bounds.bottom) body.scrollTop += target.bottom - bounds.bottom;
           });
           const visibility = await measureTargetVisibility(row);
+          const label = await row.getAttribute("aria-label") ?? await row.innerText();
           assert.ok(visibility.fullyVisible && visibility.hitOk,
-            `${enlargedViewport.width}x${enlargedViewport.height}: enlarged row must fit its scrolling body: ${JSON.stringify(visibility)}`);
+            `${enlargedViewport.width}x${enlargedViewport.height}: ${label} must fit its scrolling body: ${JSON.stringify(visibility)}`);
         }
         await page.locator(".overlay-panel-close").focus();
-        for (let i = 0; i < await menuRows.count() + 1; i++) {
+        const focusableControls = page.locator(".overlay-panel button:visible:not([disabled]):not([tabindex='-1'])");
+        for (let i = 0; i < await focusableControls.count(); i++) {
           await page.keyboard.press("Tab");
           const focusVisibility = await measureTargetVisibility(page.locator(".overlay-panel :focus"));
           assert.ok(focusVisibility.fullyVisible && focusVisibility.hitOk,
             `Tab must reveal each enlarged control, including focus wrapping: ${JSON.stringify(focusVisibility)}`);
         }
-        await page.keyboard.press("Tab");
+        await menuRows.first().focus();
         await page.keyboard.press("Shift+Tab");
         assert.equal(await page.locator(".overlay-panel").count(), 1, "Shift+Tab must not trigger the game's cancel shortcut");
         const wrappedVisibility = await measureTargetVisibility(page.locator(".overlay-panel-close:focus"));
@@ -193,6 +192,7 @@ try {
   }
 
   await withBrowser(async (page) => {
+    await selectClassicHud(page);
     await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
     await bootWorld(page);
     const objective = page.getByRole("button", { name: /Objective/i });
@@ -200,14 +200,17 @@ try {
     const lantern = page.getByRole("dialog", { name: "Lantern", exact: true });
     const close = lantern.getByRole("button", { name: "Close", exact: true });
     await close.waitFor();
-    // Initial keyboard focus must not scroll the requested directions away
-    // behind the menu choices in a short landscape viewport.
+    // Opening from the tracked Objective shows the requested directions
+    // while Close remains the keyboard focus target.
     await page.waitForFunction(() => document.activeElement?.closest(".overlay-panel"));
-    const reading = await lantern.locator(".sheet-sub").evaluate((text) => {
-      const body = text.closest(".overlay-panel-body");
-      return { scrollTop: body.scrollTop, visible: text.getBoundingClientRect().top < body.getBoundingClientRect().bottom };
+    await page.waitForFunction(() => {
+      const heading = document.querySelector('.overlay-panel [aria-label="Current objective"] h3');
+      const body = heading?.closest(".overlay-panel-body");
+      if (!heading || !body) return false;
+      const text = heading.getBoundingClientRect();
+      const port = body.getBoundingClientRect();
+      return text.top >= port.top - 1 && text.bottom <= port.bottom + 1;
     });
-    assert.deepEqual(reading, { scrollTop: 0, visible: true });
     assert.equal(await close.evaluate((node) => node === document.activeElement), true);
     await page.keyboard.press("Tab");
     assert.equal(await lantern.getByRole("button", { name: "Party", exact: true }).evaluate((node) => node === document.activeElement), true);

@@ -54,6 +54,23 @@ jobs:
         run: npm run build:web
       - name: Production runtime gate
         run: npm run verify:web:runtime
+      - name: Qualify immersive exploration and offline recovery
+        run: node tests/browser/immersive-behavior.mjs
+      - name: Qualify exploration notice lifecycle
+        run: node tests/browser/immersive-notices.mjs
+      - name: Qualify Lantern and Creature Codex
+        if: ${{ matrix.os == 'ubuntu-latest' }}
+        run: node tests/browser/lantern-codex.mjs
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+          RELIQUARY_CODEX_EVIDENCE: qa-evidence/lantern-codex
+      - name: Upload Lantern and Creature Codex evidence
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lantern-codex
+          path: qa-evidence/lantern-codex
+          if-no-files-found: ignore
       - name: Qualify battle rewards and evolution in the production build
         run: node tests/browser/progression-campaign.mjs
         env:
@@ -208,3 +225,73 @@ jobs:
           # The journeys always create their evidence directories; an empty
           # upload is an unexpected failure, not something to ignore.
           if-no-files-found: error
+
+  ascendant:
+    name: Hollowmere Ascendant candidate journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Build probe-free candidate
+        id: candidate
+        run: npm run build:web && npm run verify:web:runtime
+      - name: Qualify new gameplay through ordinary controls
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        run: |
+          failed=0
+          for journey in elderhall-revisited crownpool-rematch lodge-ledger merchant-loyalty seeded-wildlife exalted-sanctuaries development-ascension reedcrypt briar-survey living-wilds-world; do
+            node "tests/browser/$journey.mjs" || failed=1
+          done
+          exit "$failed"
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+          RELIQUARY_LODGE_EVIDENCE: qa-evidence/lodge-ledger
+          RELIQUARY_BRIAR_EVIDENCE: qa-evidence/briar-survey
+          RELIQUARY_REEDCRYPT_EVIDENCE: qa-evidence/reedcrypt
+          RELIQUARY_WORLD_EVIDENCE: qa-evidence/living-wilds-world
+      - name: Qualify Bramble through ordinary world controls
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        run: node tests/browser/bramble.mjs
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+          VITE_ELDERHALL_CANDIDATE: '1'
+          RELIQUARY_BRAMBLE_EVIDENCE: qa-evidence/bramble
+      - name: Qualify v5, v6 and v7 save upgrades and rollback
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        run: |
+          previous="$RUNNER_TEMP/reliquary-v5"
+          git fetch --depth=1 origin 5c895f0ce1ad77fd688bca90f7895be3125c1eb9
+          git worktree add --detach "$previous" FETCH_HEAD
+          npm ci --prefix "$previous"
+          (cd "$previous" && VERCEL_ENV=production npm run build:web)
+          RELIQUARY_V5_STATIC_ROOT="$previous/.vercel/output/static" node tests/browser/save-v6-transition.mjs
+          ascendant="$RUNNER_TEMP/reliquary-v6"
+          git fetch --depth=1 origin 810e6174d0680bf07458e20bc9660b75d141b496
+          git worktree add --detach "$ascendant" FETCH_HEAD
+          npm ci --prefix "$ascendant"
+          (cd "$ascendant" && npm run build:web)
+          RELIQUARY_PREVIOUS_STATIC_ROOT="$ascendant/.vercel/output/static" \
+            RELIQUARY_PREVIOUS_SAVE_VERSION=6 node tests/browser/save-v6-transition.mjs
+          immersive="$RUNNER_TEMP/reliquary-v7"
+          git fetch --depth=1 origin 336e416532cb8e92bd7e101dd262c841f48aef6d
+          git worktree add --detach "$immersive" FETCH_HEAD
+          npm ci --prefix "$immersive"
+          (cd "$immersive" && npm run build:web)
+          RELIQUARY_PREVIOUS_STATIC_ROOT="$immersive/.vercel/output/static" \
+            RELIQUARY_PREVIOUS_SAVE_VERSION=7 node tests/browser/save-v6-transition.mjs
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+      - name: Upload Ascendant gameplay evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hollowmere-ascendant-evidence
+          path: qa-evidence
+          if-no-files-found: warn
+          retention-days: 7

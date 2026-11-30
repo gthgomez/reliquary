@@ -1,4 +1,5 @@
-import type { Dir, MapObj } from "../types.ts";
+import type { Dir, MapNpc, MapObj } from "../types.ts";
+import { isNpcPresent } from "./npc-presence.ts";
 
 export type InteractionTarget =
 	| { kind: "npc"; id: string; name: string; talk: string }
@@ -6,13 +7,14 @@ export type InteractionTarget =
 
 /** Canonical adjacent-tile target resolution shared by confirm and guidance. */
 export function selectInteractionTarget(
-	npcs: readonly { id: string; name: string; talk: string; x: number; y: number }[],
+	npcs: readonly MapNpc[],
 	objects: readonly MapObj[],
 	fx: number,
 	fy: number,
 	facing: Dir,
+	flags: Record<string, boolean> = {},
 ): InteractionTarget | undefined {
-	const npc = npcs.find((candidate) => candidate.x === fx && candidate.y === fy);
+	const npc = npcs.find((candidate) => candidate.x === fx && candidate.y === fy && isNpcPresent(candidate, flags));
 	if (npc) return { kind: "npc", id: npc.id, name: npc.name, talk: npc.talk };
 	const object = pickInteractObject(objects, fx, fy, facing);
 	return object?.interact ? { kind: "object", object } : undefined;

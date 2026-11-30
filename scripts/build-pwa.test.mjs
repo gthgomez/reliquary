@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import { PNG } from "pngjs";
 import { fileURLToPath } from "node:url";
 import { injectGrokPwaHead } from "./grok-pwa-shared.mjs";
@@ -61,19 +62,16 @@ test("Reliquary public build HTML keeps a single manifest link", () => {
 });
 
 test("generateWebShell writes index.html referencing bundles", () => {
-  const staticDir = join(root, ".vercel/output/static");
-  if (!existsSync(join(staticDir, "assets"))) {
-    assert.ok(true, "skipped without build output");
-    return;
-  }
-  // Work in a temp copy: writing the real .vercel output would strip the
-  // vite-injected tags (description meta, module preload) from the built shell.
   const scratch = mkdtempSync(join(tmpdir(), "web-shell-test-"));
-  cpSync(staticDir, scratch, { recursive: true });
   try {
+    mkdirSync(join(scratch, "assets"));
+    writeFileSync(join(scratch, "assets/index-isolated.js"), "export {};");
+    writeFileSync(join(scratch, "assets/styles-isolated.css"), "body { margin: 0; }");
     const path = generateWebShell(scratch);
+    assert.equal(path, join(scratch, "index.html"));
     const html = readFileSync(path, "utf8");
-    assert.match(html, /index-.*\.js/);
+    assert.match(html, /src="\/assets\/index-isolated\.js"/);
+    assert.match(html, /href="\/assets\/styles-isolated\.css"/);
     assert.match(html, /manifest\.webmanifest/);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -136,4 +134,21 @@ test("real Workbox output rejects a stale bundle and accepts the cleaned build",
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+test("the installing worker waits for its explicit activation request", () => {
+  const activation = Promise.resolve();
+  const handlers = new Map();
+  const self = {
+    registration: { scope: "https://reliquary.invalid/" },
+    addEventListener: (name, handler) => handlers.set(name, handler),
+    skipWaiting: () => activation,
+  };
+  runInNewContext(readFileSync(new URL("./reliquary-offline-worker.js", import.meta.url), "utf8"), {
+    self,
+    RELIQUARY_OFFLINE_ENTRIES: [],
+  });
+  let waited;
+  handlers.get("install")?.({ waitUntil: (promise) => { waited = promise; } });
+  assert.equal(waited, activation);
 });

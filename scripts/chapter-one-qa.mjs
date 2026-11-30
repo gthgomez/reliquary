@@ -4,7 +4,7 @@
  * and the test probe observes coordinates. Controlled random draws make
  * encountered species and binding outcomes reproducible.
  */
-import { launchQaChrome } from "../tests/browser/helpers.mjs";
+import { launchQaChrome, openLantern } from "../tests/browser/helpers.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { faceDirection, walkTo } from "./natural-journey-controls.mjs";
@@ -55,13 +55,14 @@ try {
   await page.screenshot({ path: join(output, "02-intro-world.png") });
 
   const objectiveAt = async (summaryMust, fullMust, hintMust = null) => {
-    const summary = await page.locator(".hud-objective-preview").innerText();
-    if (!summary.match(summaryMust)) throw new Error(`Objective summary expected /${summaryMust.source}/, got: ${summary}`);
-    await page.locator(".hud-objective-btn").click();
-    const region = page.getByRole("dialog", { name: "Lantern", exact: true });
+    const lantern = await openLantern(page);
+    const region = lantern.getByRole("region", { name: "Current objective", exact: true });
+    let summary;
     try {
       await region.waitFor({ state: "visible" });
-      const full = (await region.locator(".sheet-sub").first().textContent()).split("\n\n");
+      summary = await region.getByRole("heading").innerText();
+      if (!summary.match(summaryMust)) throw new Error(`Objective summary expected /${summaryMust.source}/, got: ${summary}`);
+      const full = (await region.locator(".sheet-sub").allTextContents()).flatMap((text) => text.split("\n\n"));
       if (!full[0]?.match(fullMust)) throw new Error(`Full objective expected /${fullMust.source}/, got: ${full[0] ?? "(missing)"}`);
       if (hintMust) {
         if (!full[1]?.match(hintMust)) throw new Error(`Objective context expected /${hintMust.source}/, got: ${full[1] ?? "(missing)"}`);
@@ -69,7 +70,7 @@ try {
         throw new Error(`Expected no extra objective context, got: ${full.slice(1).join(" | ")}`);
       }
     } finally {
-      await region.getByRole("button", { name: "Close", exact: true }).click();
+      await lantern.getByRole("button", { name: "Close", exact: true }).click();
     }
     return summary;
   };
@@ -297,20 +298,20 @@ try {
   position = await page.evaluate(() => window.__controlsTest.getPos());
   if (position.map !== "inn_in") throw new Error(`inn door entry failed, at ${position.map}`);
   await travel("inn_in", { x: 4, y: 5 });
+  const readGold = async () => {
+    const lantern = await openLantern(page);
+    const text = await lantern.locator(".rq-lantern-meta").innerText();
+    await lantern.getByRole("button", { name: "Close", exact: true }).click();
+    const match = text.match(/([\d,]+)\s+(?:crowns|cr)\b/i);
+    if (!match) throw new Error(`Lantern gold is not numeric: ${text}`);
+    return Number(match[1].replaceAll(",", ""));
+  };
+  const goldBefore = await readGold();
   await faceNorth();
   await press("KeyZ");
   const innPrompt = page.locator(".dialog");
   await innPrompt.getByRole("button", { name: "Rest for 15 crowns", exact: true }).waitFor();
   await innPrompt.getByRole("button", { name: "Cancel", exact: true }).waitFor();
-  // Conversation chrome is hidden, but the mounted HUD still reflects state.
-  // innerText omits visibility:hidden content and would turn this into NaN.
-  const readGold = async () => {
-    const text = await page.locator(".hud-gold").textContent();
-    const match = text?.match(/\d+/);
-    if (!match) throw new Error(`HUD gold is not numeric: ${text}`);
-    return Number(match[0]);
-  };
-  const goldBefore = await readGold();
   await press("KeyX");
   await innPrompt.waitFor({ state: "detached" });
   if ((await readGold()) !== goldBefore) throw new Error("inn declined but gold changed");
@@ -319,11 +320,12 @@ try {
   await press("KeyZ");
   await press("KeyZ");
   await page.waitForTimeout(400);
+  await page.screenshot({ path: join(output, "09-inn.png") });
+  await press("KeyZ");
+  await innPrompt.waitFor({ state: "detached" });
   const goldAfterRest = await readGold();
   if (goldAfterRest !== goldBefore - 15)
     throw new Error(`inn rest was not 15 crowns: ${goldBefore} -> ${goldAfterRest}`);
-  await page.screenshot({ path: join(output, "09-inn.png") });
-  await press("KeyZ");
   report.events.push(`Inn rest complete (crowns ${goldBefore} -> ${goldAfterRest})`);
 
   // Exit the inn through its door tile, then save via the menu.
@@ -578,6 +580,9 @@ try {
       JSON.stringify(reopened.inventory) !== JSON.stringify(finalSave.inventory))
     throw new Error("Reopening and talking to the Warden changed the completed state or repeated a reward");
   report.events.push("Reopened the game in Thornkeep; Cael recognized completion and all rewards remained unchanged");
+  if (process.env.RELIQUARY_BRAMBLE_CHAPTER_SAVE) {
+    writeFileSync(process.env.RELIQUARY_BRAMBLE_CHAPTER_SAVE, JSON.stringify(reopened));
+  }
   await page.screenshot({ path: join(output, "16-after-ending-reopen.png") });
   console.log(JSON.stringify(report.events, null, 1));
   await context.close();

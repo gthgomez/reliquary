@@ -1,19 +1,16 @@
+import type { ChronicleState } from "./systems/chronicle.ts";
 import type { CombatEvent } from "./systems/combat-events.ts";
 import type { PortraitKey } from "./portraits.ts";
 
-export type ElementId =
-  | "ember"
-  | "tide"
-  | "verdant"
-  | "stone"
-  | "gale"
-  | "light"
-  | "umbra"
-  | "steel";
+import type { ElementId } from "./affinities.ts";
+export type { ElementId } from "./affinities.ts";
+
+export type NaturalRarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
+export type CreatureClassification = "beast" | "dragon" | "insect" | "plant" | "aquatic" | "avian" | "undead" | "construct" | "demon" | "celestial";
 
 export type SkillKind = "strike" | "spell" | "ward" | "hex" | "heal";
 
-export type StatusId = "burn" | "soak" | "bind" | "daze" | "ward" | "bless";
+export type StatusId = "burn" | "soak" | "bind" | "daze" | "ward" | "bless" | "freeze" | "poison" | "exposed" | "phase" | "curse";
 
 export type Temperament =
   | "fierce"
@@ -68,6 +65,11 @@ export interface Skill {
   status?: StatusId;
   statusChance?: number;
   drain?: number;
+  nonlethal?: boolean;
+  penetration?: number;
+  mpDrain?: number;
+  cleanse?: boolean;
+  priority?: boolean;
 }
 
 export type MeasurementKind = "height" | "length";
@@ -170,6 +172,8 @@ export interface Species {
   epithet: string;
   collectionNumber: number;
   combatRole: CombatRole;
+  rarity: NaturalRarity;
+  classification: CreatureClassification;
   dimensions: SpeciesDimensions;
   elements: ElementId[];
   base: Stats;
@@ -200,6 +204,13 @@ export interface Beast {
   skills: string[];
   knownSkills?: string[];
   nicknameCustomized?: boolean;
+  bond?: number;
+  skillUses?: Record<string, number>;
+  training?: Partial<Stats>;
+  ascension?: import("./systems/companion-development.ts").AscensionPath;
+  deeds?: number;
+  palette?: "standard" | "moonlit";
+  evolutionHistory?: string[];
   pendingSkills?: string[];
   status: StatusId | null;
   statusTurns: number;
@@ -213,6 +224,7 @@ export interface ItemDef {
   kind: "heal" | "ether" | "status" | "revive" | "sigil" | "key" | "field";
   power?: number;
   stone?: number;
+  restoreFull?: boolean;
 }
 
 export interface MapObj {
@@ -253,6 +265,11 @@ export interface MapNpc {
   y: number;
   name: string;
   talk: string;
+  /** Shared character identity across separately placed world encounters. */
+  characterId?: string;
+  requiredFlags?: readonly string[];
+  excludedFlags?: readonly string[];
+  animation?: string;
 }
 
 export interface MapWarp {
@@ -331,6 +348,11 @@ export interface FixedEncounterDef {
   canFlee: boolean;
   requiredFlags: string[];
   onceFlag: string;
+  repeatable?: boolean;
+  uniqueBinding?: boolean;
+  requiresNight?: boolean;
+  trainerName?: string;
+  firstWinItems?: Record<string, number>;
   rewards: { gold: number; items: Record<string, number> };
   intro: string[];
 }
@@ -401,6 +423,10 @@ export interface GameSave {
   milestones?: Record<string, boolean>;
   progressionReward?: BattleReward;
   evolutionPresentation?: EvolutionPresentation;
+  chronicle?: ChronicleState;
+  worldMinutes?: number;
+  journeySeed?: number;
+  encounterSteps?: number;
 }
 
 export interface DialogView {
@@ -473,6 +499,23 @@ export interface SceneArtStatus {
   remaining: import("./asset-scheduler.ts").AssetDiagnostic[];
 }
 
+export interface WorldInteraction {
+  key: string;
+  verb: string;
+  label: string;
+}
+
+export type LocationDiscoveryKind = "settlement" | "route" | "region" | "hidden";
+
+export interface LocationArrival {
+  sequence: number;
+  mapId: string;
+  name: string;
+  region: string;
+  discoveryKind?: LocationDiscoveryKind;
+  initial: boolean;
+}
+
 export interface Snapshot {
   mode: Mode;
   titleArt: (SceneArtStatus & { kind: "new" | "saved"; location: string }) | null;
@@ -483,8 +526,10 @@ export interface Snapshot {
   cssH: number;
   mapName: string;
   region: string;
+  locationArrival?: LocationArrival;
+  locationDiscoveries: readonly LocationArrival[];
   objective: string | null;
-  interactionHint: string | null;
+  interaction: WorldInteraction | null;
   gold: number;
   party: Beast[];
   box: Beast[];
@@ -500,11 +545,16 @@ export interface Snapshot {
   menuIndex: number;
   battle: BattleState | null;
   toast: string | null;
+  saveIssue: "storage" | "read-only" | null;
   namePrompt: NamePromptView | null;
   evolutionNotice: EvolutionNotice | null;
   evolutionPresentation: EvolutionPresentation | null;
   progressionReward: BattleReward | null;
   progressionSaved: boolean;
+  chronicle: ChronicleState;
+  worldMinutes: number;
+  journeySeed: number | null;
+  merchantId: string;
   battleSpeed: BattleSpeed;
   selectedUid: string | null;
   shopIndex: number;

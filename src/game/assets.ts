@@ -2,12 +2,15 @@ import { SPECIES } from "./content.ts";
 import { MAPS, GROUND_TILE } from "./maps.ts";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "./elderhall-assets.ts";
-import { PORTRAITS, portraitSource, resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
+import { bramblePortraitKey, PORTRAITS, portraitSource, resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
 import { elderhallCandidateObject, elderhallTerrainAtlas } from "./render/elderhall-visual.ts";
 import { chapterRouteRows, woodlandPalette } from "./render/terrain-atlas.ts";
 import { FIXED_ENCOUNTERS } from "./encounters.ts";
 import { bakeMapTerrain } from "./world/terrain.ts";
 import { visibleObjects } from "./world/object-state.ts";
+import { isNpcPresent } from "./world/npc-presence.ts";
+import { NPC_ANIMATIONS } from "./world/npc-animation-registry.ts";
+import { getBrambleDialogue, isBrambleDialogueId } from "./world/bramble.ts";
 import { WARDEN_TRIAL_TEAM, WARP_TABLE } from "./world/interactions.ts";
 import type { BattleBg, MapDef } from "./types.ts";
 
@@ -51,6 +54,7 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
   for (const key of PLAYER_FRAMES) add(key, `/game/sprites/player/${key.slice(7)}.png`);
   for (const id of Object.keys(SPECIES)) add(`sprite_${id}`, `/game/sprites/${id}.png`);
   for (const sprite of NPC_SPRITES) add(`npc_${sprite}`, `/game/sprites/npc/${sprite}.png`);
+  for (const [sprite, animation] of Object.entries(NPC_ANIMATIONS)) add(`npc_atlas_${sprite}`, animation.atlasUrl);
   for (const sprite of PROP_SPRITES) {
     if (!candidate && sprite.startsWith("elderhall-") && !["elderhall-verge-grass", "elderhall-road-wear"].includes(sprite)) continue;
     if (ELDERHALL_ENVIRONMENT_IDS.some((id) => sprite === `elderhall-${id}`)) continue;
@@ -112,6 +116,7 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
     keys.add(SPECIES[sprite] ? `sprite_${sprite}` : NPC_SPRITES.has(sprite) ? `npc_${sprite}` : `prop_${sprite}`);
   }
   for (const npc of map.npcs) {
+    if (!isNpcPresent(npc, flags)) continue;
     keys.add(`npc_${npc.sprite}`);
     const portrait = resolveNpcPortrait(npc.id, npc.sprite);
     if (portrait && portraitSource(portrait, isElderhallCandidateBuild())) keys.add(`portrait_${portrait}`);
@@ -122,11 +127,29 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
   return [...keys];
 }
 
+export function sceneNpcDetailKeys(map: MapDef, flags: Record<string, boolean>, reducedMotion: boolean): string[] {
+  const keys = new Set<string>();
+  for (const npc of map.npcs) {
+    if (!isNpcPresent(npc, flags)) continue;
+    if (NPC_ANIMATIONS[npc.sprite]) {
+      // Story flags can wake an actor after the current map already loaded.
+      keys.add(`npc_${npc.sprite}`);
+      if (!reducedMotion) keys.add(`npc_atlas_${npc.sprite}`);
+    }
+    if (isBrambleDialogueId(npc.talk)) {
+      const dialogue = getBrambleDialogue(npc.talk, flags);
+      keys.add(`portrait_${bramblePortraitKey(dialogue.expression)}`);
+      if (dialogue.offer) keys.add(`portrait_${bramblePortraitKey(dialogue.offer.expression)}`);
+    }
+  }
+  return [...keys];
+}
+
 export function adjacentScenes(map: MapDef, flags: Record<string, boolean>, x: number, y: number): string[] {
   const exits = [...map.warps];
   for (const object of visibleObjects(map.objects, flags)) {
     const warp = object.interact && WARP_TABLE[object.interact];
-    if (warp) exits.push({ to: warp.to, x: object.x, y: object.y + object.h - 1, tx: warp.x, ty: warp.y });
+    if (warp && (!warp.gate || flags[warp.gate.flag])) exits.push({ to: warp.to, x: object.x, y: object.y + object.h - 1, tx: warp.x, ty: warp.y });
   }
   const distance = (point: { x: number; y: number }) => Math.abs(point.x - x) + Math.abs(point.y - y);
   return [...new Set(exits
@@ -143,7 +166,7 @@ export function encounterAssetKeys(map: MapDef, flags: Record<string, boolean>, 
   if (!companions.length) return [];
   const wild = [map.encounters, ...(map.encounterRegions ?? []).map((region) => region.encounters)].flat();
   const fixed = Object.values(FIXED_ENCOUNTERS).filter((encounter) =>
-    encounter.mapId === map.id && !flags[encounter.onceFlag] && encounter.requiredFlags.every((flag) => flags[flag]),
+    encounter.mapId === map.id && (encounter.repeatable || !flags[encounter.onceFlag]) && encounter.requiredFlags.every((flag) => flags[flag]),
   ).flatMap((encounter) => encounter.foes.map(({ speciesId }) => speciesId));
   const party = companions.map(({ speciesId }) => speciesId);
   const foes = [...wild.map(({ species }) => species), ...fixed];

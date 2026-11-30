@@ -2,7 +2,15 @@
 
 Renderer-owned hooks for the parallel UI agent (`cursor/compact-battle-hud-93fe`). **Do not** duplicate layout math in CSS for canvas-aligned regions.
 
-## Primary world/battle HUD metric (UI-owned)
+## Current exploration contract
+
+[Immersive](IMMERSIVE_EXPLORATION.md) is the default. The one Menu affordance
+and optional persistent HUD may participate in safe framing. Arrival titles and
+contextual notices overlay the stage independently of this metric. Their
+appearance and expiry leave the canvas unchanged. The notes below record the
+earlier shared HUD and toast implementation.
+
+## Historical world and battle HUD metric
 
 On `.viewport`:
 

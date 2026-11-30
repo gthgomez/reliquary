@@ -1,7 +1,8 @@
+import { useKeyboardInteractionHint } from "./interaction-input";
+import type { WorldInteraction } from "../types";
 import type { MouseEvent, PointerEvent, RefObject } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  currentStats,
   ITEMS,
   PRACTICE_COST,
   PRACTICE_LORE,
@@ -9,67 +10,62 @@ import {
   SPECIES,
 } from "../content";
 import type { ReliquaryGame } from "../engine";
-import { ROOT_MENU, STARTER_PACT_REWARD } from "../engine";
+import { STARTER_PACT_REWARD } from "../engine";
 import type { DialogView, NamePromptView, Snapshot } from "../types";
 import { OverlayPanel } from "./OverlayPanel";
 import { DialogScene } from "./DialogScene";
-import { OfflineMenuStatus, TitleOfflineProgress } from "./AppStatus";
+import { MenuActivityStatus, OfflineMenuStatus, SaveRecoveryStatus, TitleOfflineProgress } from "./AppStatus";
+import { ExplorationHudSettings } from "./exploration/ExplorationHudSettings";
 import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 import { shopBuyAffordability } from "./ui-chrome.ts";
-import { objectiveHint, objectivePreview } from "../systems/objective.ts";
 import { clearTouchHolds, requestAccessibleStep, updateTouchHold, type HoldId } from "./touch-hold.ts";
 import { SceneArtProgress } from "./SceneArtProgress.tsx";
 import { BATTLE_BACKDROP_URL, TITLE_ART_URL } from "../assets.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { portraitSource } from "../portraits.ts";
+import { JourneySlotsPanel } from "./components/JourneySlotsPanel.tsx";
+import type { JourneySlotId } from "../systems/journeys.ts";
+import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
+import { getMovementMultiplier } from "../systems/chronicle.ts";
+import { BRIAR_SURVEY, briarSurvey } from "../world/briar-habitats.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
 import { CompanionDetailOverlay, PartyPanel, StoragePanel } from "./components/CompanionPanels.tsx";
-import { FiligreeSurface, PortraitCrest } from "./components/ReliquaryPrimitives.tsx";
+import { LanternMenu } from "./LanternMenu.tsx";
 
 export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
-  const [confirmingReplace, setConfirmingReplace] = useState(false);
+  const [showJourneys, setShowJourneys] = useState(false);
+  const [slotId, setSlotId] = useState<JourneySlotId>(game.journeySlot);
+  const [openingJourney, setOpeningJourney] = useState(false);
+  const [journeyError, setJourneyError] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const [titleSource, setTitleSource] = useState(TITLE_ART_URL);
-  const titleScreenRef = useRef<HTMLDivElement>(null);
-  const newGameRef = useRef<HTMLButtonElement>(null);
-  const keepSaveRef = useRef<HTMLButtonElement>(null);
-  const confirmationRef = useRef<HTMLDivElement>(null);
-  const confirmationWasShown = useRef(false);
+  const journeyRef = useRef<HTMLDivElement>(null);
+  const journeyButtonRef = useRef<HTMLButtonElement>(null);
+  const journeyBackRef = useRef<HTMLButtonElement>(null);
   const art = snap.titleArt;
   const ready = Boolean(art?.total && art.ready === art.total);
   const newReady = ready && art?.kind === "new";
   const continueReady = ready && art?.kind === "saved";
-  const keepSave = () => {
-    setConfirmingReplace(false);
-    game.prepareContinue();
-  };
-  useOverlayFocusTrap(confirmationRef, confirmingReplace);
-  useLayoutEffect(() => {
-    if (confirmingReplace) {
-      confirmationWasShown.current = true;
-      if (titleScreenRef.current) titleScreenRef.current.scrollTop = 0;
-      keepSaveRef.current?.focus({ preventScroll: true });
-    } else if (confirmationWasShown.current) {
-      newGameRef.current?.focus();
+  const openJourney = async (slot: JourneySlotId, action: "start" | "continue", carry = false, seed?: number) => {
+    if (openingJourney) return;
+    setOpeningJourney(true);
+    setJourneyError(false);
+    if (!await game.openJourney(slot, action, carry, seed)) {
+      setOpeningJourney(false);
+      setJourneyError(true);
     }
-  }, [confirmingReplace]);
+  };
+  const closeJourneys = () => {
+    if (openingJourney) return;
+    setShowJourneys(false);
+    requestAnimationFrame(() => journeyButtonRef.current?.focus({ preventScroll: true }));
+  };
+  useOverlayFocusTrap(journeyRef, showJourneys);
+  useLayoutEffect(() => {
+    if (showJourneys) journeyBackRef.current?.focus({ preventScroll: true });
+  }, [showJourneys]);
   return (
-    <div
-      className="title-screen title-opening"
-      ref={titleScreenRef}
-      onPointerDownCapture={(event) => {
-        if (!confirmingReplace || confirmationRef.current?.contains(event.target as Node)) return;
-        event.preventDefault();
-        keepSaveRef.current?.focus({ preventScroll: true });
-      }}
-      onClickCapture={(event) => {
-        // A second tap on the dialog text can otherwise leave focus on the
-        // document after the opener has disappeared.
-        if (confirmingReplace && event.target instanceof Element && !event.target.closest("button, summary")) {
-          keepSaveRef.current?.focus({ preventScroll: true });
-        }
-      }}
-    >
+    <div className="title-screen title-opening">
       <img src={titleSource} alt="" className="title-bg" fetchPriority="high" onError={(event) => {
         if (titleSource !== TITLE_ART_URL) return;
         event.currentTarget.style.visibility = "hidden";
@@ -78,108 +74,30 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
         });
       }} onLoad={(event) => { event.currentTarget.style.visibility = ""; }} />
       <div className="title-veil" aria-hidden="true" />
-      <div className="title-copy">
+      <div className="title-copy" inert={showJourneys}>
         <h1 className="title-word">Reliquary</h1>
         <p className="title-tag">Bind the wild. Keep the old roads.</p>
-        {!confirmingReplace ? (
-          <SceneArtProgress
-            art={art}
-            label={art?.kind === "saved" ? `Preparing your saved location · ${art.location}` : "Preparing Rowan’s cottage…"}
-            onRetry={() => void game.retryWorldAssets()}
-          />
-        ) : null}
-        {snap.hasSave && confirmingReplace ? (
-          <div
-            className="title-confirm"
-            ref={confirmationRef}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="new-game-confirm-title"
-            aria-describedby="new-game-confirm-detail"
-            onKeyDown={(event) => {
-              if (event.key === "Escape" || event.key === "Backspace") {
-                event.stopPropagation();
-                keepSave();
-              }
-            }}
-          >
-            <h2 className="title-confirm-heading" id="new-game-confirm-title">
-              Replace the saved journey?
-            </h2>
-            <p className="title-confirm-detail" id="new-game-confirm-detail">
-              A new game uses the one save slot. Your current journey stays safe until the new game
-              first saves; after that, it is replaced.
-            </p>
-            <div className="title-actions">
-              <button
-                type="button"
-                className="btn-ghost"
-                ref={keepSaveRef}
-                onClick={keepSave}
-              >
-                Keep current save
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={(event) => {
-                  // A rapid second activation can land on this button after the
-                  // first one opened the question beneath the same pointer.
-                  if (event.detail > 1) {
-                    event.preventDefault();
-                    keepSaveRef.current?.focus({ preventScroll: true });
-                    return;
-                  }
-                  setConfirmingReplace(false);
-                  game.startNew();
-                }}
-                disabled={!newReady}
-              >
-                Begin new game
-              </button>
-            </div>
-            {!newReady ? (
-              <SceneArtProgress art={art} label="Preparing Rowan’s cottage…" onRetry={() => void game.retryWorldAssets()} />
-            ) : null}
-          </div>
-        ) : (
+        <SceneArtProgress
+          art={art}
+          label={art?.kind === "saved" ? `Preparing your saved location · ${art.location}` : "Preparing Rowan’s cottage…"}
+          onRetry={() => void game.retryWorldAssets()}
+        />
+        {!showJourneys ? (
           <div className="title-actions">
-            {snap.hasSave ? (
-              <>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => game.continueGame()}
-                  disabled={!continueReady}
-                >
-                  Continue
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  ref={newGameRef}
-                  onClick={() => {
-                    setConfirmingReplace(true);
-                    game.prepareNewGame();
-                  }}
-                >
-                  New Game
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => game.startNew()}
-                disabled={!newReady}
-              >
-                Start
-              </button>
-            )}
+            {snap.hasSave ? <button type="button" className="btn-primary" onClick={() => game.continueGame()} disabled={!continueReady}>
+              Continue
+            </button> : <button type="button" className="btn-primary" onClick={() => game.startNew()} disabled={!newReady || game.hasNewerSave || game.hasArchivedSave}>
+              Start
+            </button>}
+            {game.canOpenJourneys ? <button ref={journeyButtonRef} type="button" className="btn-ghost" onClick={() => {
+              setSlotId(game.journeySlot);
+              setJourneyError(false);
+              setShowJourneys(true);
+            }}>Journeys</button> : null}
           </div>
-        )}
-        {!confirmingReplace ? <TitleOfflineProgress worldReady={ready} seed={() => game.seedOfflineArtwork()} /> : null}
-        {(game.hasNewerSave || game.hasArchivedSave) && !confirmingReplace ? (
+        ) : null}
+        {!showJourneys ? <TitleOfflineProgress worldReady={ready} seed={() => game.seedOfflineArtwork()} /> : null}
+        {(game.hasNewerSave || game.hasArchivedSave) && !showJourneys ? (
           <div className="title-save-recovery">
             {game.hasNewerSave ? <>
               <p>A journey here was saved by a newer version. Export it here and import the file in that version.</p>
@@ -197,6 +115,23 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           </div>
         ) : null}
       </div>
+      {showJourneys ? (
+        <div ref={journeyRef} className="journey-dialog" role="dialog" aria-modal="true" aria-label="Journeys"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") { event.stopPropagation(); closeJourneys(); }
+          }}>
+          <div className="journey-dialog-sheet">
+            <button ref={journeyBackRef} type="button" className="btn-ghost journey-back" disabled={openingJourney} onClick={closeJourneys}>Back</button>
+            <JourneySlotsPanel slots={game.journeySlots()} selectedSlotId={slotId} onSelect={setSlotId}
+              onContinue={(id) => void openJourney(id, "continue")}
+              onStartFresh={(id, carry, seed) => void openJourney(id, "start", carry, seed)}
+              pending={openingJourney}
+              carryPreview={game.legacySource()} />
+            {openingJourney ? <p role="status" className="journey-feedback">Preparing your journey…</p> : null}
+            {journeyError ? <p role="status" className="journey-feedback">Could not open that journey. Check storage and try again.</p> : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -237,96 +172,6 @@ export function VictoryScreen({ game }: { game: ReliquaryGame }) {
             Walk on
           </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-export function Hud({
-  snap,
-  mapId,
-  onMenu,
-  onObjectiveMenu,
-  onHudFocus,
-  menuButtonRef,
-  dormant = false,
-}: {
-  snap: Snapshot;
-  mapId: string;
-  onMenu: (event: MouseEvent<HTMLButtonElement>) => void;
-  onObjectiveMenu: (event: MouseEvent<HTMLButtonElement>) => void;
-  onHudFocus?: (button: HTMLButtonElement) => void;
-  menuButtonRef?: RefObject<HTMLButtonElement | null>;
-  dormant?: boolean;
-}) {
-  const lead = snap.party[0];
-  const st = lead ? currentStats(lead) : null;
-  const companionCritical = lead && st ? lead.hp > 0 && lead.hp * 4 <= st.hp : false;
-  const companionFainted = lead ? lead.hp <= 0 : false;
-  const hpRatio = lead && st && st.hp > 0 ? Math.max(0, Math.min(1, lead.hp / st.hp)) : 0;
-  const preview = objectivePreview(snap.flags, mapId);
-  return (
-    <div
-      className={`hud${dormant ? " hud-dormant" : ""}`}
-      aria-hidden={dormant}
-      inert={dormant}
-    >
-      <div className="hud-row">
-        <div className="hud-chip hud-chip-grow">
-          <div className="hud-location">
-            <span className="hud-sigil" aria-hidden="true">
-              <svg viewBox="0 0 32 38" focusable="false">
-                <path d="M2 1h28v27l-14 8L2 28z" fill="currentColor" />
-                <path d="M16 27V12m0 9-7-5m7 2 7-6M9 16l-2-4m16 0 2-4M16 12l-3-5m3 5 4-6M10 28h12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                <circle cx="7" cy="11" r="1.6" /><circle cx="13" cy="6" r="1.6" /><circle cx="20" cy="5" r="1.6" /><circle cx="25" cy="7" r="1.6" />
-              </svg>
-            </span>
-            <div className="hud-location-copy">
-              <span className="hud-place">{snap.mapName}</span>
-              <span className="hud-region-sep" aria-hidden="true">·</span>
-              <span className="hud-muted hud-region">{snap.region}</span>
-            </div>
-          </div>
-          {snap.objective ? (
-            <div className="hud-objective-slot">
-              <button
-                type="button"
-                className="hud-objective-btn"
-                aria-haspopup="dialog"
-                aria-label={`Objective: ${preview}. Open full directions in Lantern`}
-                onFocus={(event) => onHudFocus?.(event.currentTarget)}
-                onClick={onObjectiveMenu}
-              >
-                <span className="hud-objective-label">Objective</span>
-                <span className="hud-objective-preview">{preview}</span>
-                <svg className="hud-objective-chevron" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M4 12 12 4M5 4h7v7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-            </div>
-          ) : null}
-          <div className="hud-stats">
-            <span className="hud-gold"><span className="hud-coin" aria-hidden="true">◉</span> {snap.gold} cr</span>
-            {lead && st ? (
-              <span
-                className={`hud-muted hud-companion${companionCritical ? " hud-companion-critical" : ""}${companionFainted ? " hud-companion-fainted" : ""}`}
-                aria-label={`Lead companion ${lead.nickname}, health ${lead.hp} of ${st.hp}${companionFainted ? ", fainted" : companionCritical ? ", critically wounded" : ""}`}
-              >
-                <span className="hud-companion-name">{lead.nickname}</span>
-                <span className="hud-companion-hp">{lead.hp}/{st.hp} HP</span>
-                {companionCritical ? <span className="hud-companion-alert" aria-hidden="true">!</span> : null}
-                <span className="hud-companion-meter" aria-hidden="true">
-                  <span style={{ width: `${Math.round(hpRatio * 100)}%` }} />
-                </span>
-              </span>
-            ) : (
-              <span className="hud-muted hud-companion">No pact yet</span>
-            )}
-          </div>
-        </div>
-        <button type="button" className="hud-menu" ref={menuButtonRef} onFocus={(event) => onHudFocus?.(event.currentTarget)} onClick={onMenu} aria-label="Menu">
-          <span className="hud-menu-icon" aria-hidden="true">☰</span><span className="hud-menu-label">Menu</span>
-        </button>
       </div>
     </div>
   );
@@ -442,15 +287,111 @@ function RenameCompanion({ game, uid, nickname }: { game: ReliquaryGame; uid: st
   );
 }
 
-export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGame; snap: Snapshot; onImportActivate?: () => void }) {
+export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
+  game: ReliquaryGame;
+  snap: Snapshot;
+  onImportActivate?: () => void;
+  codexBackRef: RefObject<(() => void) | null>;
+}) {
+  const [selectedSpeciesId, setSelectedSpeciesId] = useState<string | null>(null);
   const [bestiaryLink, setBestiaryLink] = useState<{
-    speciesId: string;
     returnMenu: "party" | "storage";
     uid: string;
     label: string;
   } | null>(null);
 
+  const companionLinkRef = useRef<HTMLButtonElement>(null);
+  const returningCompanion = useRef<string | null>(null);
+  const backFromCodex = useCallback(() => {
+    if (bestiaryLink) {
+      returningCompanion.current = bestiaryLink.uid;
+      setBestiaryLink(null);
+      setSelectedSpeciesId(null);
+      game.openMenuSection(bestiaryLink.returnMenu, bestiaryLink.uid);
+    } else if (selectedSpeciesId) {
+      setSelectedSpeciesId(null);
+    } else {
+      game.cancel();
+    }
+  }, [bestiaryLink, game, selectedSpeciesId]);
+
+  useLayoutEffect(() => {
+    if (snap.menu !== "reliquary") return;
+    codexBackRef.current = backFromCodex;
+    const onCancelKey = (event: KeyboardEvent) => {
+      const nativeField = event.target instanceof HTMLElement &&
+        event.target.closest("input, textarea, select, [contenteditable='true']");
+      if (event.key !== "Escape" && (event.code !== "KeyX" || nativeField)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) backFromCodex();
+    };
+    // Capture cancellation before the world listener, including the interval
+    // between mounting the collection and assigning initial dialog focus.
+    document.addEventListener("keydown", onCancelKey, true);
+    return () => {
+      codexBackRef.current = null;
+      document.removeEventListener("keydown", onCancelKey, true);
+    };
+  }, [backFromCodex, codexBackRef, snap.menu]);
+
+  useLayoutEffect(() => {
+    if (returningCompanion.current && returningCompanion.current === snap.cardMenu?.uid) {
+      returningCompanion.current = null;
+      companionLinkRef.current?.focus({ preventScroll: true });
+    }
+  }, [snap.cardMenu?.uid]);
+
   if (!snap.menu) return null;
+
+  if (snap.menu === "chronicle") {
+    return <OverlayPanel key="chronicle" title="Living Chronicle" wide onClose={() => game.cancel()} closeLabel="Back">
+      <ChroniclePanel state={snap.chronicle} onStateChange={(next) => game.chooseChronicleTitle(next.displayTitle)} />
+    </OverlayPanel>;
+  }
+
+  if (snap.menu === "lodge") {
+    const discoveries = Object.keys(snap.chronicle.counters).filter((key) => key.startsWith("discovery:")).length;
+    const survey = briarSurvey(snap.flags);
+    const filed = snap.chronicle.counters[BRIAR_SURVEY.receipt] ?? 0;
+    return <OverlayPanel key="lodge" title="Pactwarden Lodge" onClose={() => game.cancel()} closeLabel="Back">
+      <p className="sheet-sub">{snap.chronicle.displayTitle} · {discoveries} discoveries recorded</p>
+      {survey.state !== "available" || filed > 0 ? <section aria-label={BRIAR_SURVEY.name}>
+        <h3>{BRIAR_SURVEY.name}</h3>
+        {filed > 0 ? <p>{filed.toLocaleString()} {filed === 1 ? "survey" : "surveys"} filed</p> : null}
+        {survey.state === "ready" ? <p>Return both notes to the Wayfarer.</p> : null}
+        {survey.state === "active" ? <ul>{survey.missing.map((site) => <li key={site.id}>{site.hint}</li>)}</ul> : null}
+      </section> : null}
+      <ul className="menu-list">
+        <li><button type="button" onClick={() => game.restAtLodge()}>Rest until dawn</button></li>
+        <li><button type="button" onClick={() => game.openMenuSection("storage", null)}>Manage companion storage</button></li>
+        <li><button type="button" onClick={() => game.openMenuSection("chronicle", null)}>Read the Living Chronicle</button></li>
+      </ul>
+    </OverlayPanel>;
+  }
+
+  if (snap.menu === "settings") {
+    const share = Boolean(snap.flags.party_exp_share);
+    const haste = Boolean(snap.flags.traversal_haste);
+    const movement = getMovementMultiplier(snap.chronicle);
+    return <OverlayPanel title="Journey settings" onClose={() => game.cancel()} closeLabel="Back">
+      {snap.journeySeed !== null ? <p className="sheet-sub">Encounter seed {snap.journeySeed.toLocaleString()}</p> : null}
+      <ExplorationHudSettings onDismiss={() => game.cancel()} />
+      <ul className="menu-list">
+        <li><button type="button" aria-pressed={haste} onClick={() => game.setJourneyPreference("traversal_haste", !haste)}>
+          <strong>Travel pace</strong><small>{haste ? "Earned pace" : "Standard pace"} · ×{movement.toFixed(2)} earned</small>
+        </button></li>
+        <li><button type="button" aria-pressed={share} disabled={!game.canSharePartyExperience()}
+          onClick={() => game.setJourneyPreference("party_exp_share", !share)}>
+          <strong>Party EXP sharing</strong><small>{game.canSharePartyExperience()
+            ? (share ? "On · Living reserves earn one third of the base award" : "Off · Participants earn EXP")
+            : "Defeat a story boss to unlock"}</small>
+        </button></li>
+      </ul>
+      <OfflineMenuStatus game={game} />
+      <SaveRecoveryStatus game={game} snap={snap} />
+    </OverlayPanel>;
+  }
 
   if ((snap.menu === "party" || snap.menu === "storage") && snap.cardMenu) {
     const returnMenu = snap.menu;
@@ -459,17 +400,20 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
     if (!cardBeast || !cardSp) return null;
     return (
       <OverlayPanel
+        key={cardBeast.uid}
         wide
         title={cardBeast.nickname}
         subtitle={`#${String(cardSp.collectionNumber).padStart(3, "0")} ${cardSp.name} · Lv ${cardBeast.level} · ${cardSp.combatRole}`}
         onClose={() => game.cancel()}
       >
+        <MenuActivityStatus game={game} snap={snap} />
         {snap.selectedUid === cardBeast.uid ? <RenameCompanion key={cardBeast.uid} game={game} uid={cardBeast.uid} nickname={cardBeast.nickname} /> : <CompanionDetailOverlay
           game={game}
           snap={snap}
+          reliquaryButtonRef={companionLinkRef}
           onViewInReliquary={(speciesId, uid) => {
+            setSelectedSpeciesId(speciesId);
             setBestiaryLink({
-              speciesId,
               returnMenu,
               uid,
               label: `Back to ${cardBeast.nickname}`,
@@ -482,80 +426,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
   }
 
   if (snap.menu === "root") {
-    const totalSpecies = Object.values(SPECIES).filter((sp) => sp.collection !== "legend").length;
-    const boundCount = Object.values(SPECIES).filter((sp) => sp.collection !== "legend" && Boolean(snap.caught[sp.id])).length;
-    const itemCount = Object.values(snap.inventory).reduce((sum, q) => sum + (q > 0 ? q : 0), 0);
-    const lead = snap.party[0];
-    const leadStats = lead ? currentStats(lead) : null;
-    const destinationMeta: Record<string, string> = {
-      Party: `${snap.party.length}/4 active`,
-      Storage: `${snap.box.length} stored`,
-      Reliquary: `${boundCount}/${totalSpecies} bound`,
-      Pack: `${itemCount} carried`,
-      Save: "Write record",
-      Export: "JSON backup",
-      Import: "Load JSON",
-      Sound: snap.soundOff ? "Muted" : "Audible",
-    };
-    return (
-      <OverlayPanel
-        wide
-        title="Lantern"
-        subtitle={snap.objective
-          ? `Objective — ${snap.objective}${objectiveHint(snap.flags, snap.mapName) ? `\n\n${objectiveHint(snap.flags, snap.mapName)}` : ""}`
-          : undefined}
-        closeLabel="Close"
-        onClose={() => {
-          setBestiaryLink(null);
-          game.chooseMenu(ROOT_MENU.length - 1);
-        }}
-        onCloseFocus={() => { game.setMenuIndex(ROOT_MENU.length - 1); game.emitPublic(); }}
-      >
-        <FiligreeSurface className="rq-lantern-summary">
-          <div className="rq-lantern-meta">
-            <div>
-              <span className="rq-lantern-place">{snap.mapName}</span>
-              <strong className="rq-lantern-purse">{snap.gold} crowns</strong>
-            </div>
-            {lead && leadStats ? (
-              <div className="rq-lantern-lead">
-                <PortraitCrest speciesId={lead.speciesId} alt="" size="sm" />
-                <div>
-                  <span className="rq-lantern-lead-name">{lead.nickname} · Lv {lead.level}</span>
-                  <span className="rq-lantern-lead-hp">HP {lead.hp}/{leadStats.hp} · MP {lead.mp}/{leadStats.mp}</span>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </FiligreeSurface>
-        <ul className="menu-list rq-lantern-grid">
-          {ROOT_MENU.slice(0, -1).map((it, i) => {
-            const label = it === "Sound" ? (snap.soundOff ? "Sound: off" : "Sound: on") : it;
-            return (
-              <li key={it}>
-                <button
-                  type="button"
-                  aria-label={label}
-                  className={i === snap.menuIndex ? "active" : ""}
-                  onFocus={() => { game.setMenuIndex(i); game.emitPublic(); }}
-                  onClick={() => {
-                    setBestiaryLink(null);
-                    // Open the picker inside this gesture (Safari-safe); the
-                    // engine ticket effect stays as the fallback path.
-                    if (it === "Import") onImportActivate?.();
-                    game.chooseMenu(i);
-                  }}
-                >
-                  <span className="rq-menu-title">{label}</span>
-                  <em>{destinationMeta[it] ?? ""}</em>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <OfflineMenuStatus />
-      </OverlayPanel>
-    );
+    return <LanternMenu game={game} snap={snap} onImportActivate={onImportActivate} />;
   }
   if (snap.learnMenu) {
     const beast = snap.party.find((b) => b.uid === snap.learnMenu!.uid);
@@ -608,6 +479,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
         subtitle={`Lead walks first in battle. Training costs ${PRACTICE_COST} cr and grants ${PRACTICE_LORE} EXP.`}
         onClose={() => game.cancel()}
       >
+        <MenuActivityStatus game={game} snap={snap} />
         <PartyPanel game={game} snap={snap} />
       </OverlayPanel>
     );
@@ -620,40 +492,28 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
         subtitle={`Party ${snap.party.length}/4 · Stored ${snap.box.length}`}
         onClose={() => game.cancel()}
       >
+        <MenuActivityStatus game={game} snap={snap} />
         <StoragePanel game={game} snap={snap} />
       </OverlayPanel>
     );
   }
   if (snap.menu === "reliquary") {
-    const allSpecies = Object.values(SPECIES);
-    const collectionSpecies = allSpecies.filter((sp) => sp.collection !== "legend");
-    const boundCount = collectionSpecies.filter((sp) => Boolean(snap.caught[sp.id])).length;
-    const seenCount = collectionSpecies.filter((sp) => Boolean(snap.seen[sp.id]) || Boolean(snap.caught[sp.id])).length;
-    const progressPct = collectionSpecies.length ? Math.round((boundCount / collectionSpecies.length) * 100) : 0;
     return (
       <OverlayPanel
+        key="reliquary"
         wide
+        className="creature-codex"
         title="Reliquary"
-        subtitle={`Bound ${boundCount}/${collectionSpecies.length} · Seen ${seenCount}/${collectionSpecies.length} (${progressPct}% complete)`}
-        onClose={() => {
-          setBestiaryLink(null);
-          game.cancel();
+        closeLabel={bestiaryLink?.label ?? (selectedSpeciesId ? "Back to collection" : "Back")}
+        onClose={backFromCodex}
+        onKeyDown={(event) => {
+          if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+            // Keep native scrolling and form navigation inside the collection.
+            event.stopPropagation();
+          }
         }}
       >
-        <BestiaryPanel
-          snap={snap}
-          initialSpeciesId={bestiaryLink?.speciesId ?? null}
-          returnLabel={bestiaryLink?.label ?? null}
-          onReturn={
-            bestiaryLink
-              ? () => {
-                  const target = bestiaryLink;
-                  setBestiaryLink(null);
-                  game.openMenuSection(target.returnMenu, target.uid);
-                }
-              : undefined
-          }
-        />
+        <BestiaryPanel snap={snap} selectedSpeciesId={selectedSpeciesId} onSelectSpecies={setSelectedSpeciesId} />
       </OverlayPanel>
     );
   }
@@ -692,6 +552,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
     );
     return (
       <OverlayPanel title="Pack" onClose={() => game.cancel()}>
+        <MenuActivityStatus game={game} snap={snap} />
         <ul className="menu-list">
           {ids.map((id, i) => (
             <li key={id}>
@@ -765,7 +626,9 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
       : Object.keys(snap.inventory).filter((id) => (snap.inventory[id] ?? 0) > 0 && ITEMS[id]);
   const selectedId = list[snap.shopIndex];
   const selected = selectedId ? ITEMS[selectedId] : null;
-  const canAffordBuy = selected && snap.shopMode === "buy" ? snap.gold >= selected.price : true;
+  const quote = selectedId ? game.shopQuote(selectedId, snap.shopMode) : null;
+  const canAffordBuy = quote?.side === "buy" ? snap.gold >= quote.price : true;
+  const trades = snap.chronicle.merchants[snap.merchantId] ?? 0;
 
   return (
     <OverlayPanel
@@ -795,12 +658,13 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
           Sell
         </button>
       </div>
+      {trades >= 10 ? <p className="sheet-sub">Trade history · {trades.toLocaleString()} completed trades</p> : null}
       <ul className="menu-list shop-list">
         {list.map((id, i) => {
           const it = ITEMS[id]!;
-          const price = snap.shopMode === "buy" ? it.price : Math.floor(it.price / 2);
+          const { base, price } = game.shopQuote(id, snap.shopMode)!;
           const owned = snap.inventory[id] ?? 0;
-          const unaffordable = snap.shopMode === "buy" && shopBuyAffordability(snap.gold, it.price) === "unaffordable";
+          const unaffordable = snap.shopMode === "buy" && shopBuyAffordability(snap.gold, price) === "unaffordable";
           const affordable = snap.shopMode === "buy" && !unaffordable;
           return (
             <li key={id}>
@@ -819,14 +683,15 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                     {price} cr
                     {snap.shopMode === "buy" ? ` · own ×${owned}` : ` · sell ×${owned}`}
                   </em>
-                  {unaffordable ? <span className="shop-row-note">Need {it.price} cr</span> : null}
+                  {unaffordable ? <span className="shop-row-note">Need {price} cr</span> : null}
+                  {base !== price ? <span className="shop-row-note">{base - price > 0 ? `Save ${base - price} cr` : `+${price - base} cr loyalty`}</span> : null}
                 </span>
               </button>
             </li>
           );
         })}
       </ul>
-      {selected && snap.shopMode === "buy" ? (
+      {quote && snap.shopMode === "buy" ? (
         <button
           type="button"
           className="btn-primary shop-buy-btn"
@@ -834,24 +699,25 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
           onClick={() => game.shopConfirm()}
         >
           {canAffordBuy
-            ? `Buy for ${selected.price} cr`
-            : `Need ${selected.price} cr (${snap.gold} in purse)`}
+            ? `Buy for ${quote.price} cr`
+            : `Need ${quote.price} cr (${snap.gold} in purse)`}
         </button>
       ) : null}
-      {selected && snap.shopMode === "sell" ? (
+      {quote && snap.shopMode === "sell" ? (
         <button
           type="button"
           className="btn-primary shop-buy-btn"
           onClick={() => game.shopConfirm()}
         >
-          {`Sell for ${Math.floor(selected.price / 2)} cr`}
+          {`Sell for ${quote.price} cr`}
         </button>
       ) : null}
+      <MenuActivityStatus game={game} snap={snap} />
       {selected ? (
         <p className="sheet-sub shop-detail" aria-live="polite">
           {selected.desc}
           {snap.shopMode === "buy" && !canAffordBuy
-            ? ` — ${selected.price} cr required (short ${selected.price - snap.gold}).`
+            ? ` — ${quote?.price} cr required (short ${(quote?.price ?? 0) - snap.gold}).`
             : null}
         </p>
       ) : null}
@@ -859,15 +725,22 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   );
 }
 
-export function TouchPad({ game, variant = "full", dialog }: {
+export function TouchPad({ game, variant = "full", dialog, interaction, classic, suspended }: {
   game: ReliquaryGame;
   variant?: "full" | "dialog";
   dialog: DialogView | null;
+  interaction: WorldInteraction | null;
+  classic: boolean;
+  suspended: boolean;
 }) {
   const dialogActive = Boolean(dialog);
+  const keyboard = useKeyboardInteractionHint();
+  const worldAction = !suspended && !dialog ? interaction : null;
+  const inert = suspended && !dialog;
   const heldRef = useRef<Map<string, Set<HoldId>>>(new Map());
-  const accessibleStops = useRef(new Set<() => void>());
-  const accessibleSequence = useRef(0);
+  const pressedRef = useRef(new Map<number, { time: number; map: string; x: number; y: number }>());
+  const stepStops = useRef(new Set<() => void>());
+  const stepSequence = useRef(0);
   const hold = (code: string, pointerId: HoldId, on: boolean) => {
     const transition = updateTouchHold(heldRef.current, code, pointerId, on);
     if (transition !== null) game.holdKey(code, transition);
@@ -878,10 +751,12 @@ export function TouchPad({ game, variant = "full", dialog }: {
   // its full pad mounted during dialogue, but a prior movement hold must end.
   useEffect(() => {
     const held = heldRef.current;
-    const stops = accessibleStops.current;
+    const pressed = pressedRef.current;
+    const stops = stepStops.current;
     const release = () => {
       for (const stop of stops) stop();
       stops.clear();
+      pressed.clear();
       for (const code of clearTouchHolds(held)) game.holdKey(code, false);
     };
     const orientation = window.matchMedia("(orientation: portrait)");
@@ -897,48 +772,71 @@ export function TouchPad({ game, variant = "full", dialog }: {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       release();
     };
-  }, [game, variant, dialogActive]);
+  }, [game, variant, dialogActive, suspended]);
+  const requestSingleStep = (code: string) => {
+    const id = `step-${++stepSequence.current}`;
+    const stopRef: { current?: () => void } = {};
+    let done = false;
+    const stop = requestAccessibleStep(
+      () => ({
+        canMove: game.canMoveInWorld(),
+        moving: game.moving,
+        map: game.mapId,
+        x: game.tx,
+        y: game.ty,
+      }),
+      (on) => hold(code, id, on),
+      {
+        frame: (fn) => requestAnimationFrame(fn),
+        cancelFrame: (handle) => cancelAnimationFrame(handle),
+        timeout: (fn, ms) => window.setTimeout(fn, ms),
+        cancelTimeout: (handle) => window.clearTimeout(handle),
+      },
+      () => { done = true; if (stopRef.current) stepStops.current.delete(stopRef.current); },
+    );
+    stopRef.current = stop;
+    if (!done) stepStops.current.add(stop);
+  };
   const dir = (code: string) => ({
-    onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      (e.currentTarget as HTMLButtonElement).setPointerCapture(e.pointerId);
-      hold(code, e.pointerId, true);
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0 || !game.canMoveInWorld()) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      if (!game.moving && heldRef.current.size === 0) {
+        pressedRef.current.set(event.pointerId, {
+          time: event.timeStamp, map: game.mapId, x: game.tx, y: game.ty,
+        });
+      }
+      hold(code, event.pointerId, true);
     },
-    onPointerUp: (e: PointerEvent<HTMLButtonElement>) => hold(code, e.pointerId, false),
-    onPointerCancel: (e: PointerEvent<HTMLButtonElement>) => hold(code, e.pointerId, false),
-    onLostPointerCapture: (e: PointerEvent<HTMLButtonElement>) => hold(code, e.pointerId, false),
-    onClick: (e: MouseEvent<HTMLButtonElement>) => {
-      // Pointer presses already drive a hold. Keyboard and screen-reader
-      // activation generate a detail=0 click; request one discrete step.
-      if (e.detail !== 0) return;
-      const id = `accessible-${++accessibleSequence.current}`;
-      const stopRef: { current?: () => void } = {};
-      let done = false;
-      const stop = requestAccessibleStep(
-        () => ({
-          canMove: game.mode === "world" && !game.dialog && !game.menu,
-          moving: game.moving,
-          map: game.mapId,
-          x: game.tx,
-          y: game.ty,
-        }),
-        (on) => hold(code, id, on),
-        {
-          frame: (fn) => requestAnimationFrame(fn),
-          cancelFrame: (handle) => cancelAnimationFrame(handle),
-          timeout: (fn, ms) => window.setTimeout(fn, ms),
-          cancelTimeout: (handle) => window.clearTimeout(handle),
-        },
-        () => { done = true; if (stopRef.current) accessibleStops.current.delete(stopRef.current); },
-      );
-      stopRef.current = stop;
-      if (!done) accessibleStops.current.add(stop);
+    onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {
+      const press = pressedRef.current.get(event.pointerId);
+      pressedRef.current.delete(event.pointerId);
+      hold(code, event.pointerId, false);
+      if (!press || event.timeStamp - press.time > 140 || heldRef.current.size ||
+          game.moving || game.mapId !== press.map || game.tx !== press.x || game.ty !== press.y) return;
+      const target = event.currentTarget.getBoundingClientRect();
+      if (event.clientX < target.left || event.clientX > target.right ||
+          event.clientY < target.top || event.clientY > target.bottom) return;
+      // A fast tap can end before the engine samples the held direction.
+      requestSingleStep(code);
+    },
+    onPointerCancel: (event: PointerEvent<HTMLButtonElement>) => {
+      pressedRef.current.delete(event.pointerId);
+      hold(code, event.pointerId, false);
+    },
+    onLostPointerCapture: (event: PointerEvent<HTMLButtonElement>) => {
+      pressedRef.current.delete(event.pointerId);
+      hold(code, event.pointerId, false);
+    },
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      if (event.detail === 0) requestSingleStep(code);
     },
   });
   return (
-    <div className={`touch touch-${variant}`} role="group" aria-label={dialogActive ? "Dialog controls" : "Movement controls"}>
+    <div className={`touch touch-${variant}`} inert={inert} role="group" aria-label={dialogActive ? "Dialog controls" : "Movement controls"}>
       {variant === "full" ? (
-        <div className="dpad">
+        <div className="dpad" inert={dialogActive}>
           <button type="button" className="d up" aria-label="North" {...dir("KeyW")}>
             <span aria-hidden="true" />
           </button>
@@ -958,23 +856,27 @@ export function TouchPad({ game, variant = "full", dialog }: {
         </p>
       )}
       <div className="ab">
-        {(!dialogActive || dialog?.secondaryLabel) ? (
-          <button type="button" className="b-btn" aria-label={`B — ${dialog ? dialog.secondaryLabel : "Cancel"}`}
+        {(dialog?.secondaryLabel || (classic && !dialog)) ? (
+          <button key={`back-${dialog?.revision ?? "world"}`} type="button" className="b-btn" aria-label={`B — ${dialog ? dialog.secondaryLabel : "Cancel"}`}
             onPointerDown={(e) => e.preventDefault()}
-            onClick={() => game.activateDialogueAction(dialog?.revision ?? null, "cancel")}>
+            onClick={() => { if (dialog) game.activateDialogueAction(dialog.revision, "cancel"); }}>
             B
           </button>
-        ) : <span className="b-btn-placeholder" aria-hidden="true" />}
-        <button type="button" className="a-btn" aria-label={`A — ${dialog?.primaryLabel ?? "Interact"}`}
-          onPointerDown={(e) => e.preventDefault()}
-          onClick={() => game.activateDialogueAction(dialog?.revision ?? null, "confirm")}>
-          A
-        </button>
+        ) : dialog ? <span className="b-btn-placeholder" aria-hidden="true" /> : null}
+        {(dialog || classic || worldAction) ? (
+          <button key={`action-${dialog?.revision ?? worldAction?.key ?? "world"}`} type="button" className={`a-btn${!classic && worldAction ? " a-btn-context" : ""}`}
+            aria-label={dialog ? `A — ${dialog.primaryLabel}` : worldAction ? worldAction.label : "A — Interact"}
+            aria-keyshortcuts={worldAction ? "Z Enter" : undefined}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (worldAction) game.activateWorldInteraction(worldAction.key);
+              else if (dialog) game.activateDialogueAction(dialog.revision, "confirm");
+            }}>
+            {!classic && worldAction ? worldAction.verb : "A"}
+            {!classic && worldAction && keyboard ? <kbd aria-hidden="true">Z</kbd> : null}
+          </button>
+        ) : null}
       </div>
     </div>
   );
-}
-
-export function Toast({ text, className }: { text: string; className?: string }) {
-  return <div role="status" className={className ? `toast ${className}` : "toast"}>{text}</div>;
 }

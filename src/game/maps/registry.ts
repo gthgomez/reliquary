@@ -1,7 +1,11 @@
 import type { MapDef } from "../types.ts";
 import { house, prop, tree } from "./helpers.ts";
+import { BRIAR_SITES } from "../world/briar-habitats.ts";
+import { CAIRN_VAULT, MERIDIAN_WELL } from "../world/exalted-sanctuaries.ts";
+import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR } from "../world/reedcrypt.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { makeElderhallCandidate, makeElderhallCandidateInterior } from "./elderhall-candidate.ts";
+import { BRAMBLE_APPEARANCES } from "../world/bramble.ts";
 
 export const elderhallBase: MapDef = {
   id: "elderhall",
@@ -268,6 +272,7 @@ const briar_road: MapDef = {
     { id: "chest_briar", sprite: "crate", x: 16, y: 13, w: 1, h: 1, foot: 1, solid: true, interact: "chest_briar" },
     prop("cart_wreck", "crate", 15, 11),
     prop("waystone", "boulder", 5, 8),
+    ...BRIAR_SITES.map(({ object }) => object),
   ],
   encounterRegions: [
     {
@@ -300,6 +305,7 @@ const briar_road: MapDef = {
     },
   ],
   decorations: [
+    { sprite: "living-wilds-briar-road", x: 0, y: 0, w: 20, h: 28, layer: "ground" },
     { sprite: "shrub", x: 4, y: 6, w: 1, h: 1, layer: "ground" },
     { sprite: "shrub", x: 17, y: 14, w: 1, h: 1, layer: "ground" },
     { sprite: "barrel", x: 14, y: 11, w: 1, h: 1, layer: "ground" },
@@ -525,6 +531,7 @@ const ashenbarrow: MapDef = {
     { id: "chest_cave", sprite: "crate", x: 15, y: 2, w: 1, h: 1, foot: 1, solid: true, interact: "chest_cave" },
     prop("ore1", "boulder", 4, 6),
     prop("ore2", "boulder", 12, 11),
+    prop("cairn_vault_entry", "cairn-hearth", 12, 12, "enter_cairn_vault"),
   ],
   npcs: [],
   warps: [
@@ -747,7 +754,14 @@ const crownpool: MapDef = {
       solid: true,
       interact: "slime_king",
     },
+    { id: "crownpool_echo", sprite: "shrine", x: 13, y: 5, w: 2, h: 2, foot: 1, solid: true,
+      interact: "crownpool_rematch" },
     prop("pool_sign", "sign", 3, 8, "sign_crownpool"),
+    { ...prop("meridian_well_entry", "meridian-basin", 15, 10, "enter_meridian_well"), solid: false },
+    { ...prop("reedcrypt_entry", "reedcrypt-grate", 4, 15, "enter_reedcrypt"), solid: false },
+  ],
+  decorations: [
+    { sprite: "living-wilds-crownpool", x: 0, y: 0, w: 20, h: 18, layer: "ground" },
   ],
   npcs: [],
   warps: [{ x: 0, y: 9, to: "mirefen", tx: 18, ty: 7 }],
@@ -806,6 +820,19 @@ export const MAPS: Record<string, MapDef> = {
   warden_hall,
   elderhall_cellar,
   crownpool,
+  reedcrypt_intake: REEDCRYPT_INTAKE,
+  reedcrypt_reservoir: REEDCRYPT_RESERVOIR,
   briar_camp,
+  cairn_vault: CAIRN_VAULT,
+  meridian_well: MERIDIAN_WELL,
 };
+
+for (const { mapId, ...placement } of BRAMBLE_APPEARANCES) {
+  const map = MAPS[mapId];
+  if (!map) throw new Error(`Unknown map for ${placement.id}: ${mapId}`);
+  MAPS[mapId] = {
+    ...map,
+    npcs: [...map.npcs, { ...placement, characterId: "bramble", name: "Bramble", sprite: "bramble", talk: placement.id }],
+  };
+}
 

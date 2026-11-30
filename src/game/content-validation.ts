@@ -3,8 +3,12 @@ import { FIXED_ENCOUNTERS } from "./encounters.ts";
 import { MAPS } from "./maps.ts";
 import { analyzeEvolutionGraph, type DerivedSpeciesProgression } from "./systems/species-progression.ts";
 import { mapIsRectangular, canStandAt } from "./systems/world.ts";
+import { CLASSIFICATIONS, RARITIES } from "./creature-classification.ts";
+import { STATUS_NAMES } from "./systems/status.ts";
 import type { Encounter } from "./types.ts";
-import { validateInteractions } from "./world/interactions.ts";
+import { validateInteractions, WARP_TABLE } from "./world/interactions.ts";
+import { isOccupied } from "./world/movement.ts";
+import { NPC_ANIMATIONS } from "./world/npc-animation-registry.ts";
 
 const SKILL_KINDS = new Set(["strike", "spell", "heal", "ward", "hex"]);
 const ITEM_KINDS = new Set(["heal", "ether", "status", "revive", "field", "sigil", "key"]);
@@ -105,6 +109,7 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
     if (!species.combatRole || !species.combatRole.trim()) {
       errors.push(`species ${id}: missing combatRole`);
     }
+    if (!Object.hasOwn(RARITIES, species.rarity) || !Object.hasOwn(CLASSIFICATIONS, species.classification)) errors.push(`species ${id}: invalid rarity or classification`);
     const dim = species.dimensions;
     if (
       !dim ||
@@ -116,7 +121,7 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
     ) {
       errors.push(`species ${id}: invalid dimensions`);
     }
-    if (species.elements.length === 0 || species.elements.some((element) => !elements[element])) errors.push(`species ${id}: invalid elements`);
+    if (species.elements.length < 1 || species.elements.length > 2 || new Set(species.elements).size !== species.elements.length || species.elements.some((element) => !Object.hasOwn(elements, element))) errors.push(`species ${id}: invalid elements`);
     if (Object.values(species.base).some((value) => !Number.isFinite(value) || value <= 0)) errors.push(`species ${id}: invalid base stats`);
     if (species.catchRate <= 0 || species.catchRate > 255 || species.expYield <= 0) errors.push(`species ${id}: invalid catch/exp values`);
     let previousLevel = 0;
@@ -131,7 +136,7 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
   for (const [id, skill] of Object.entries(skillsTable)) {
     if (id !== skill.id) errors.push(`skill ${id}: id mismatch`);
     if (!elements[skill.element] || !SKILL_KINDS.has(skill.kind) || skill.power < 0 || skill.mp < 0 || skill.accuracy <= 0 || skill.accuracy > 100) errors.push(`skill ${id}: invalid values`);
-    if (skill.status && !["burn", "soak", "bind", "daze", "ward", "bless"].includes(skill.status)) errors.push(`skill ${id}: invalid status`);
+    if (skill.status && !Object.hasOwn(STATUS_NAMES, skill.status)) errors.push(`skill ${id}: invalid status`);
     if (skill.statusChance !== undefined && (skill.statusChance < 0 || skill.statusChance > 100)) errors.push(`skill ${id}: invalid status chance`);
   }
   for (const [id, item] of Object.entries(itemsTable)) {
@@ -140,6 +145,17 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
   }
   for (const [id, map] of Object.entries(mapsTable)) {
     if (id !== map.id || !mapIsRectangular(map) || !canStandAt(map, map.spawn.x, map.spawn.y)) errors.push(`map ${id}: invalid shape or spawn`);
+    for (const npc of map.npcs) {
+      if (!npc.characterId) continue;
+      const flags = Object.fromEntries((npc.requiredFlags ?? []).map((flag) => [flag, true]));
+      const here = (x: number, y: number) => x === npc.x && y === npc.y;
+      const reserved = here(map.spawn.x, map.spawn.y) || map.warps.some((warp) => here(warp.x, warp.y))
+        || Object.values(mapsTable).some((source) => source.warps.some((warp) => warp.to === id && here(warp.tx, warp.ty)))
+        || Object.values(WARP_TABLE).some((warp) => warp.to === id && here(warp.x, warp.y));
+      if (npc.requiredFlags?.some((flag) => npc.excludedFlags?.includes(flag))) errors.push(`map ${id}: npc ${npc.id} has contradictory progression requirements`);
+      if (npc.animation && !Object.hasOwn(NPC_ANIMATIONS[npc.sprite]?.clips ?? {}, npc.animation)) errors.push(`map ${id}: npc ${npc.id} uses an unknown animation`);
+      if (reserved || isOccupied(map, flags, npc.x, npc.y, npc)) errors.push(`map ${id}: npc ${npc.id} obstructs a reserved or occupied tile`);
+    }
     validateEncounterEntries(`map ${id}: invalid encounter`, map.encounters, speciesTable, graph.entries, errors, true);
     for (const region of map.encounterRegions ?? []) {
       if (region.w <= 0 || region.h <= 0 || region.x < 0 || region.y < 0 || !Number.isFinite(region.rate) || region.rate < 0) errors.push(`map ${id}: invalid encounter region ${region.id}`);
@@ -156,9 +172,12 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
     for (const foe of def.foes) {
       if (!speciesIds.has(foe.speciesId)) errors.push(`encounter ${encId}: unknown species ${foe.speciesId}`);
     }
+    if (def.uniqueBinding && (!def.canBind || def.foes.length !== 1 || !def.repeatable)) errors.push(`encounter ${encId}: invalid unique pact`);
     if (def.onceFlag && typeof def.onceFlag !== "string") errors.push(`encounter ${encId}: invalid once flag`);
   }
   for (const [id, element] of Object.entries(elements)) {
+    const targets = [...element.strong, ...element.weak];
+    if (targets.some((target) => !Object.hasOwn(elements, target))) errors.push(`element ${id}: unknown relationship`);
     const clash = element.strong.filter((target) => element.weak.includes(target));
     if (clash.length) errors.push(`element ${id}: ${clash.join(", ")} listed as both strong and weak (weak is unreachable)`);
   }

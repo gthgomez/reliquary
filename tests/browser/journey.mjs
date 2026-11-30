@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
+import { startStaticServer, withBrowser, waitForGameBoot, worldMap } from "./helpers.mjs";
 
 const { server, baseUrl } = await startStaticServer(0);
 
@@ -13,12 +13,11 @@ try {
       await page.locator(".dialog-next").click({ timeout: 2000 }).catch(() => page.keyboard.press("Enter"));
       await page.waitForTimeout(120);
     }
-    await page.waitForSelector(".hud-place", { timeout: 15_000 });
-    const place = await page.locator(".hud-place").textContent();
-    assert.match(place ?? "", /Cottage|Hollowmere|Elderhall/i);
+    await worldMap(page, "home").waitFor({ timeout: 15_000 });
+    assert.equal(await page.locator(".hud-place").count(), 0, "fresh journeys show the immersive HUD");
     await page.click(".hud-menu");
     await page.waitForSelector(".overlay-panel", { timeout: 5000 });
-    await page.evaluate(() => window.__reliquary?.cancel?.());
+    await page.getByRole("button", { name: "Close", exact: true }).click();
   });
 } finally {
   server.close();

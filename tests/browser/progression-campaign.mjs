@@ -141,6 +141,9 @@ try {
     evidence.saveObservations.push({ afterReveal: evolved.party[0], evolution: evolved.evolutionPresentation.notice });
     await next(page).tap();
     await page.getByRole("button", { name: "View in Reliquary" }).tap();
+    const fieldRecord = page.getByRole("dialog", { name: "Reliquary" });
+    assert.equal(await fieldRecord.locator("[data-reliquary-entry-title]").textContent(), "Gravegnaw");
+    await fieldRecord.getByText("Bound Record", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Gravegnaw", exact: true }).waitFor();
     await capture("evolved-reliquary");
     await page.getByRole("button", { name: "Gutterrat", exact: true }).tap();
@@ -151,7 +154,8 @@ try {
     assert.match(await page.locator(".battler.me").innerText(), /Gravegnaw|Gutterrat/);
     await capture("after-reload-battle");
     await page.getByRole("button", { name: "Skill", exact: true }).tap();
-    await page.getByRole("button", { name: /Shadowclaw/ }).tap();
+    await page.locator("[data-battle-row]").filter({ hasText: "Shadowclaw" }).tap();
+    await page.getByRole("button", { name: "Use Shadowclaw", exact: true }).tap();
     await win(page);
     assert.equal((await currentSave(page)).party[0].speciesId, "gravegnaw");
     assert.deepEqual(errors, []);

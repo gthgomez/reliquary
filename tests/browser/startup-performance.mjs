@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { startStaticServer, launchQaChrome, waitForGameBoot } from "./helpers.mjs";
+import { startStaticServer, launchQaChrome, waitForGameBoot, worldMap } from "./helpers.mjs";
 
 const targetUrl = process.env.RELIQUARY_PERF_URL;
 const staticRoot = targetUrl ? null : resolve(process.env.RELIQUARY_STATIC_ROOT ?? ".vercel/output/static");
@@ -28,7 +28,7 @@ const profiles = {
 };
 const selectedProfiles = (process.env.RELIQUARY_PERF_PROFILE ?? (ciMode ? "broadband" : Object.keys(profiles).join(","))).split(",").map((value) => value.trim()).filter(Boolean);
 const requireNearbyOnly = process.env.RELIQUARY_PERF_REQUIRE_NEARBY_ONLY === "1" || ciMode;
-const distantAsset = /\/game\/(?:bg\/bg_cave\.(?:jpg|webp)|sprites\/npc\/warden\.png|sprites\/(?:gravegnaw|rootwight)\.png|props\/(?:boulder|crate)\.png)$/;
+const distantAsset = /\/game\/(?:bg\/bg_cave\.(?:jpg|webp)|sprites\/npc\/warden\.png|sprites\/(?:gravegnaw|rootwight|cairnmaw|vesperion)\.png|props\/(?:boulder|crate|cairn-hearth|meridian-basin)\.png)$/;
 const seededSave = {
   version: 3, worldRevision: 1, playerName: "Rowan", mapId: "elderhall", x: 12, y: 14, dir: 0,
   gold: 137, playTime: 0,
@@ -38,6 +38,8 @@ const seededSave = {
   box: [], inventory: { tonic: 1 }, flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
 };
 const results = [];
+const waitForPlayableWorld = (page, mapId, timeout) =>
+  worldMap(page, mapId).getByRole("button", { name: "Menu", exact: true }).waitFor({ timeout });
 const { server, baseUrl } = targetUrl ? { server: null, baseUrl: targetUrl } : await startStaticServer(0, {
   cacheControl(path) {
     if (/^\/(?:assets|game|icons)\//.test(path)) return "public, max-age=600";
@@ -190,7 +192,7 @@ async function run(profileName, profile, iteration, mode = "cold") {
       if (mode === "offline") {
         await action.waitFor({ state: "visible", timeout: 15_000 });
         await action.click();
-        await page.locator(".hud-place").waitFor({ timeout: 15_000 });
+        await waitForPlayableWorld(page, seededSave.mapId, 15_000);
         // First load installs the worker; reload once online so it takes
         // control, then turn off the network and use the real Continue button.
         await page.evaluate(() => navigator.serviceWorker.ready);
@@ -200,7 +202,7 @@ async function run(profileName, profile, iteration, mode = "cold") {
         await page.reload({ waitUntil: "domcontentloaded", timeout: 20_000 });
         await page.getByRole("button", { name: "Continue", exact: true }).waitFor({ state: "visible", timeout: 20_000 });
         await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await page.locator(".hud-place").waitFor({ timeout: 20_000 });
+        await waitForPlayableWorld(page, seededSave.mapId, 20_000);
         report.offlineContinue = { successful: true, realClickVerified: true, serviceWorkerControlledBeforeDisconnect: true };
         report.offlineRuntime = await page.evaluate(() => ({ longTasks: window.__startupPerf.longTasks, inputs: window.__startupPerf.inputs }));
         report.offlineResources = await browserResources(page);
@@ -208,7 +210,7 @@ async function run(profileName, profile, iteration, mode = "cold") {
       } else {
         const before = Date.now();
         await action.click({ timeout: 15_000 });
-        await page.locator(".hud-place").waitFor({ timeout: 20_000 });
+        await waitForPlayableWorld(page, seededSave.mapId, 20_000);
         report.continueAction = { inputToWorldMs: Date.now() - before, successful: true, realClickVerified: true };
         report.coldRuntime = await page.evaluate(() => ({ longTasks: window.__startupPerf.longTasks, inputs: window.__startupPerf.inputs }));
         report.coldResources = await browserResources(page);
@@ -231,7 +233,7 @@ async function run(profileName, profile, iteration, mode = "cold") {
         const warmTitleMs = Date.now() - timedWarmStart;
         const warmContinueStart = Date.now();
         await page.getByRole("button", { name: "Continue", exact: true }).click({ timeout: 15_000 });
-        await page.locator(".hud-place").waitFor({ timeout: 20_000 });
+        await waitForPlayableWorld(page, seededSave.mapId, 20_000);
         report.warm = {
           titleMs: warmTitleMs, continueToWorldMs: Date.now() - warmContinueStart,
           cacheMode: "http-cache-enabled-sw-blocked",
@@ -359,12 +361,13 @@ async function runNewGame(profileName, profile, iteration) {
     }
     const transitionStart = Date.now();
     await page.keyboard.press("ArrowDown", { delay: 85 });
-    await page.locator(".hud-place").filter({ hasText: /^Elderhall$/ }).waitFor({ timeout: 45_000 });
+    const elderhall = worldMap(page, "elderhall");
+    await waitForPlayableWorld(page, "elderhall", 45_000);
     await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("The lantern is written.", { exact: true }).waitFor({ timeout: 10_000 });
     const adjacentTransition = {
-      to: (await page.locator(".hud-place").innerText()).trim(),
+      to: await elderhall.getAttribute("data-world-map"),
       elapsedMs: Date.now() - transitionStart,
       savedPosition: await page.evaluate(() => {
         const save = JSON.parse(localStorage.getItem("reliquary.save.v3") ?? "null");
