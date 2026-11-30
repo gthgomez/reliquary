@@ -84,7 +84,7 @@ try {
     await walk("inn_in", { x: 6, y: 9 }, "elderhall");
     await name("Menu").click();
     const lantern = page.getByRole("dialog", { name: "Lantern", exact: true });
-    assert.match(await lantern.locator(".rq-lantern-meta").innerText(), /Elderhall.*PM/i);
+    assert.match(await lantern.locator(".rq-lantern-meta").innerText(), /Elderhall\s+\d{1,2}:\d{2} PM/i);
     await lantern.getByRole("button", { name: "Close", exact: true }).click();
     await shot("02-dusk-inn");
     const lamp = await walk("elderhall", { x: 20, y: 14 });

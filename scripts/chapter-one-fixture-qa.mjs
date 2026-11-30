@@ -64,11 +64,15 @@ async function withFixture(name, viewport, fixture, run) {
     if (message.type() === "error") report.errors.push(`[${name}] console: ${message.text()}`);
   });
   try {
+    // Seed before the first game document starts. Reloading an already loaded
+    // title can race the outgoing document's real save lock in Edge.
+    await page.addInitScript((value) => {
+      const key = "reliquary.save.v3";
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(value));
+    }, fixture);
     await page.goto(url, { waitUntil: "load" });
-    await page.evaluate((value) => localStorage.setItem("reliquary.save.v3", JSON.stringify(value)), fixture);
-    await page.reload({ waitUntil: "load" });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await page.waitForFunction(() => window.__reliquary?.canWriteSave?.() === true, null, { timeout: 10_000 }).catch(() => {});
+    await page.waitForFunction(() => window.__reliquary?.canWriteSave?.() === true, null, { timeout: 10_000 });
     await run(page, extend);
     report.scenarios.push(`${name}: ok`);
   } catch (error) {

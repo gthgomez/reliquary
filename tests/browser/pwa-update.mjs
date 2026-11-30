@@ -51,21 +51,38 @@ const { server, baseUrl } = await startStaticServer(0, { getRoot: () => current 
 const buildOf = (page) =>
   page.evaluate(() => document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") ?? null);
 
-async function checkForCandidate(page) {
+async function serveCandidate(page, build) {
+  // Observe the outgoing controller before the server starts serving the
+  // replacement. A fast app-initiated check can otherwise beat the listener.
   await page.evaluate(() => {
-    // A check racing the app's initial check of A can be coalesced by the browser.
-    // Keep requesting the newly served build until Chromium reports its activation.
-    const check = () => {
-      void navigator.serviceWorker.getRegistration().then((registration) => {
-        if (registration && !registration.installing && !registration.waiting) return registration.update();
-      }).catch(() => {});
-    };
-    const timer = setInterval(check, 250);
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-      clearInterval(timer);
+    const workers = navigator.serviceWorker;
+    const outgoing = workers.controller;
+    if (!outgoing) throw new Error("The initial worker must control the page before an update");
+    window.fixtureWorkerChanged = false;
+    const changed = () => {
+      if (!workers.controller || workers.controller === outgoing) return;
       window.fixtureWorkerChanged = true;
-    }, { once: true });
-    check();
+      workers.removeEventListener("controllerchange", changed);
+    };
+    workers.addEventListener("controllerchange", changed);
+  });
+  current = build;
+  await page.evaluate(() => {
+    let attempts = 0;
+    const check = async () => {
+      if (window.fixtureWorkerChanged || attempts >= 30) return;
+      attempts += 1;
+      try {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (registration?.active?.state === "activated" && !registration.installing && !registration.waiting) {
+          await registration.update();
+        }
+      } catch { /* retry the discovery request while the old build remains active */ }
+      // Serialize discovery requests. The app owns activation once it finds
+      // the candidate, including the missed-handoff fixture below.
+      if (!window.fixtureWorkerChanged) setTimeout(check, 1_000);
+    };
+    void check();
   });
 }
 
@@ -84,8 +101,7 @@ try {
     await page.waitForTimeout(500);
     assert.equal(navigations, 1, "first install must not reload the page");
 
-    current = buildB;
-    await checkForCandidate(page);
+    await serveCandidate(page, buildB);
     await page.waitForFunction(
       () => document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") === "B",
       null,
@@ -118,8 +134,7 @@ try {
     const reward = page.getByRole("dialog", { name: "Progression rewards" });
     await reward.getByText("23 Crowns", { exact: true }).waitFor();
 
-    current = buildB;
-    await checkForCandidate(page);
+    await serveCandidate(page, buildB);
     await page.waitForFunction(() => window.fixtureWorkerChanged ||
       document.querySelector('meta[name="reliquary-build"]')?.getAttribute("content") === "B");
     assert.equal(await buildOf(page), "A", "the recovered reward retains the open journey during update");
@@ -215,8 +230,7 @@ try {
         if (data?.type === "RELIQUARY_FIXTURE_MISSED_ACTIVATION") window.fixtureActivationsMissed = data.count;
       });
     });
-    current = waitingBuild;
-    await checkForCandidate(page);
+    await serveCandidate(page, waitingBuild);
     await page.waitForFunction(() => window.fixtureActivationsMissed > 0, null, { timeout: 15_000 });
     const blocked = page.locator('.app-status[data-notice-kind="save"]').getByRole("alert").filter({ hasText: "Update paused" });
     await blocked.waitFor({ timeout: 30_000 });
