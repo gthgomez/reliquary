@@ -1,0 +1,124 @@
+.lantern-menu .overlay-panel-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+
+.lantern-menu .rq-lantern-summary {
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--rq-border-soft);
+  border-radius: 7px;
+  background: linear-gradient(108deg, #322b1e, #1d2a21 75%);
+}
+
+.lantern-menu .rq-lantern-meta {
+  gap: 0.45rem 0.65rem;
+}
+
+.lantern-place {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.13rem;
+  line-height: 1.25;
+  color: var(--rq-muted);
+  overflow-wrap: anywhere;
+}
+
+.lantern-place > strong {
+  font-family: var(--font-display);
+  font-size: 1.06rem;
+  color: #f9e8bd;
+}
+
+.lantern-place > span,
+.lantern-menu .rq-lantern-purse {
+  font-size: 0.8rem;
+}
+
+.lantern-menu .rq-lantern-lead { min-inline-size: 0; }
+.lantern-menu .rq-lantern-lead > div { overflow-wrap: anywhere; }
+.lantern-menu .rq-lantern-lead .rq-portrait { inline-size: 36px; block-size: 36px; }
+.lantern-menu .rq-lantern-lead .rq-portrait img { max-inline-size: 100%; max-block-size: 100%; }
+
+.lantern-menu .menu-list {
+  display: grid;
+  gap: 0.4rem;
+  margin-block-end: 0.6rem;
+}
+
+.lantern-primary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.2rem), 1fr));
+}
+
+.lantern-support {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+.lantern-menu .menu-list button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-content: stretch;
+  gap: 0.43rem;
+  height: 100%;
+  padding: 0.38rem 0.48rem;
+}
+
+.lantern-menu .lantern-primary button {
+  min-block-size: 60px;
+  border-color: #846b43;
+  background-image: linear-gradient(156deg, #344438, #1e2d25);
+}
+
+.lantern-menu .menu-list button:focus-visible,
+.lantern-menu .overlay-panel-close:focus-visible {
+  outline: 2px solid #ffe5a5;
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .lantern-menu .menu-list button:hover { border-color: #edc578; }
+}
+
+.lantern-destination-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 30px;
+  color: #e4b86d;
+}
+
+.lantern-primary .lantern-destination-mark {
+  border-radius: 6px;
+  background: #191f19;
+  box-shadow: inset 0 0 0 1px #866e463f;
+}
+
+.lantern-support .lantern-destination-mark svg { width: 18px; height: 18px; }
+
+.lantern-destination-copy {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.1rem;
+  line-height: 1.2;
+}
+
+.lantern-destination-copy > em {
+  font-size: 0.73rem;
+  color: #dec69b;
+}
+
+.lantern-support-title {
+  margin: 0.65rem 0 0.36rem;
+  font: 600 0.82rem / 1.25 var(--font-ui, system-ui, sans-serif);
+  color: var(--rq-muted);
+}
+
+.lantern-menu .overlay-panel-close,
+.creature-codex .overlay-panel-close {
+  min-block-size: 44px;
+}
+
+@media (orientation: landscape) and (max-height: 360px) {
+  .lantern-menu .lantern-primary button { min-block-size: 44px; }
+  .lantern-menu .lantern-destination-copy > em { display: none; }
+}

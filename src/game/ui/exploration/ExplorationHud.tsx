@@ -6,6 +6,7 @@ import { isNight } from "../../world/world-time.ts";
 import type { ExplorationHudPreferences } from "./hud-preferences.ts";
 import { formatCombatNumber } from "../ui-chrome.ts";
 import { companionHealthCondition } from "./companion-health.ts";
+import { LanternIcon } from "../LanternArt.tsx";
 import "./exploration-hud.css";
 
 export function ExplorationHud({
@@ -97,8 +98,10 @@ export function ExplorationHud({
           onClick={onMenu}
           aria-haspopup="dialog"
           aria-label="Menu"
+          title="Lantern"
+          disabled={dormant}
         >
-          <span className="hud-menu-icon" aria-hidden="true">☰</span><span className="hud-menu-label">Menu</span>
+          <LanternIcon />
         </button>
       </div>
     </div>

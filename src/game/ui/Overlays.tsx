@@ -1,9 +1,8 @@
 import { useKeyboardInteractionHint } from "./interaction-input";
 import type { WorldInteraction } from "../types";
-import type { MouseEvent, PointerEvent } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { MouseEvent, PointerEvent, RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  currentStats,
   ITEMS,
   PRACTICE_COST,
   PRACTICE_LORE,
@@ -11,16 +10,14 @@ import {
   SPECIES,
 } from "../content";
 import type { ReliquaryGame } from "../engine";
-import { ROOT_MENU, STARTER_PACT_REWARD } from "../engine";
+import { STARTER_PACT_REWARD } from "../engine";
 import type { DialogView, NamePromptView, Snapshot } from "../types";
 import { OverlayPanel } from "./OverlayPanel";
 import { DialogScene } from "./DialogScene";
 import { MenuActivityStatus, OfflineMenuStatus, SaveRecoveryStatus, TitleOfflineProgress } from "./AppStatus";
 import { ExplorationHudSettings } from "./exploration/ExplorationHudSettings";
-import { companionHealthCondition } from "./exploration/companion-health.ts";
 import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 import { shopBuyAffordability } from "./ui-chrome.ts";
-import { objectiveHint, objectivePreview } from "../systems/objective.ts";
 import { clearTouchHolds, requestAccessibleStep, updateTouchHold, type HoldId } from "./touch-hold.ts";
 import { SceneArtProgress } from "./SceneArtProgress.tsx";
 import { BATTLE_BACKDROP_URL, TITLE_ART_URL } from "../assets.ts";
@@ -31,10 +28,9 @@ import type { JourneySlotId } from "../systems/journeys.ts";
 import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
 import { getMovementMultiplier } from "../systems/chronicle.ts";
 import { BRIAR_SURVEY, briarSurvey } from "../world/briar-habitats.ts";
-import { worldClockLabel } from "../world/world-time.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
 import { CompanionDetailOverlay, PartyPanel, StoragePanel } from "./components/CompanionPanels.tsx";
-import { FiligreeSurface, PortraitCrest } from "./components/ReliquaryPrimitives.tsx";
+import { LanternMenu } from "./LanternMenu.tsx";
 
 export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
   const [showJourneys, setShowJourneys] = useState(false);
@@ -291,13 +287,60 @@ function RenameCompanion({ game, uid, nickname }: { game: ReliquaryGame; uid: st
   );
 }
 
-export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGame; snap: Snapshot; onImportActivate?: () => void }) {
+export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
+  game: ReliquaryGame;
+  snap: Snapshot;
+  onImportActivate?: () => void;
+  codexBackRef: RefObject<(() => void) | null>;
+}) {
+  const [selectedSpeciesId, setSelectedSpeciesId] = useState<string | null>(null);
   const [bestiaryLink, setBestiaryLink] = useState<{
-    speciesId: string;
     returnMenu: "party" | "storage";
     uid: string;
     label: string;
   } | null>(null);
+
+  const companionLinkRef = useRef<HTMLButtonElement>(null);
+  const returningCompanion = useRef<string | null>(null);
+  const backFromCodex = useCallback(() => {
+    if (bestiaryLink) {
+      returningCompanion.current = bestiaryLink.uid;
+      setBestiaryLink(null);
+      setSelectedSpeciesId(null);
+      game.openMenuSection(bestiaryLink.returnMenu, bestiaryLink.uid);
+    } else if (selectedSpeciesId) {
+      setSelectedSpeciesId(null);
+    } else {
+      game.cancel();
+    }
+  }, [bestiaryLink, game, selectedSpeciesId]);
+
+  useLayoutEffect(() => {
+    if (snap.menu !== "reliquary") return;
+    codexBackRef.current = backFromCodex;
+    const onCancelKey = (event: KeyboardEvent) => {
+      const nativeField = event.target instanceof HTMLElement &&
+        event.target.closest("input, textarea, select, [contenteditable='true']");
+      if (event.key !== "Escape" && (event.code !== "KeyX" || nativeField)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) backFromCodex();
+    };
+    // Capture cancellation before the world listener, including the interval
+    // between mounting the collection and assigning initial dialog focus.
+    document.addEventListener("keydown", onCancelKey, true);
+    return () => {
+      codexBackRef.current = null;
+      document.removeEventListener("keydown", onCancelKey, true);
+    };
+  }, [backFromCodex, codexBackRef, snap.menu]);
+
+  useLayoutEffect(() => {
+    if (returningCompanion.current && returningCompanion.current === snap.cardMenu?.uid) {
+      returningCompanion.current = null;
+      companionLinkRef.current?.focus({ preventScroll: true });
+    }
+  }, [snap.cardMenu?.uid]);
 
   if (!snap.menu) return null;
 
@@ -357,6 +400,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
     if (!cardBeast || !cardSp) return null;
     return (
       <OverlayPanel
+        key={cardBeast.uid}
         wide
         title={cardBeast.nickname}
         subtitle={`#${String(cardSp.collectionNumber).padStart(3, "0")} ${cardSp.name} · Lv ${cardBeast.level} · ${cardSp.combatRole}`}
@@ -366,9 +410,10 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
         {snap.selectedUid === cardBeast.uid ? <RenameCompanion key={cardBeast.uid} game={game} uid={cardBeast.uid} nickname={cardBeast.nickname} /> : <CompanionDetailOverlay
           game={game}
           snap={snap}
+          reliquaryButtonRef={companionLinkRef}
           onViewInReliquary={(speciesId, uid) => {
+            setSelectedSpeciesId(speciesId);
             setBestiaryLink({
-              speciesId,
               returnMenu,
               uid,
               label: `Back to ${cardBeast.nickname}`,
@@ -381,96 +426,7 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
   }
 
   if (snap.menu === "root") {
-    const totalSpecies = Object.values(SPECIES).filter((sp) => sp.collection !== "legend").length;
-    const boundCount = Object.values(SPECIES).filter((sp) => sp.collection !== "legend" && Boolean(snap.caught[sp.id])).length;
-    const itemCount = Object.values(snap.inventory).reduce((sum, q) => sum + (q > 0 ? q : 0), 0);
-    const lead = snap.party[0];
-    const leadStats = lead ? currentStats(lead) : null;
-    const routeHint = objectiveHint(snap.flags, snap.mapName);
-    const partyHealth = { fainted: 0, critical: 0 };
-    for (const companion of snap.party) {
-      const condition = companionHealthCondition(companion.hp, currentStats(companion).hp);
-      if (condition) partyHealth[condition]++;
-    }
-    const partySummary = [`${snap.party.length}/4 active`,
-      partyHealth.fainted && `${partyHealth.fainted} fainted`,
-      partyHealth.critical && `${partyHealth.critical} low HP`].filter(Boolean).join(" · ");
-    const destinationMeta: Record<string, string> = {
-      Party: partySummary,
-      Storage: `${snap.box.length} stored`,
-      Reliquary: `${boundCount}/${totalSpecies} bound`,
-      Pack: `${itemCount} carried`,
-      Chronicle: snap.chronicle.displayTitle,
-      Settings: "Display, travel and offline play",
-      Save: "Write record",
-      Export: "JSON backup",
-      Import: "Load JSON",
-      Sound: snap.soundOff ? "Muted" : "Audible",
-    };
-    return (
-      <OverlayPanel
-        wide
-        title="Lantern"
-        closeLabel="Close"
-        onClose={() => {
-          setBestiaryLink(null);
-          game.chooseMenu(ROOT_MENU.length - 1);
-        }}
-        onCloseFocus={() => { game.setMenuIndex(ROOT_MENU.length - 1); game.emitPublic(); }}
-      >
-        <FiligreeSurface className="rq-lantern-summary">
-          <div className="rq-lantern-meta">
-            <div>
-              <span className="rq-lantern-place">{snap.mapName} · {worldClockLabel(snap.worldMinutes)}</span>
-              <strong className="rq-lantern-purse">{snap.gold} crowns</strong>
-            </div>
-            {lead && leadStats ? (
-              <div className="rq-lantern-lead">
-                <PortraitCrest speciesId={lead.speciesId} alt="" size="sm" />
-                <div>
-                  <span className="rq-lantern-lead-name">{lead.nickname} · Lv {lead.level}</span>
-                  <span className="rq-lantern-lead-hp">HP {lead.hp}/{leadStats.hp} · MP {lead.mp}/{leadStats.mp}</span>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </FiligreeSurface>
-        {snap.objective ? (
-          <section className="lantern-objective" aria-label="Current objective">
-            <h3>{objectivePreview(snap.flags, game.mapId) ?? "Current objective"}</h3>
-            <p className="sheet-sub">{snap.objective}</p>
-            {routeHint ? <p className="sheet-sub">{routeHint}</p> : null}
-          </section>
-        ) : null}
-        <SaveRecoveryStatus game={game} snap={snap} onlyIssues />
-        <ul className="menu-list rq-lantern-grid">
-          {ROOT_MENU.slice(0, -1).map((it, i) => {
-            const label = it === "Sound" ? (snap.soundOff ? "Sound: off" : "Sound: on") : it;
-            return (
-              <li key={it}>
-                <button
-                  type="button"
-                  aria-label={label}
-                  aria-description={it === "Party" ? partySummary : undefined}
-                  className={i === snap.menuIndex ? "active" : ""}
-                  onFocus={() => { game.setMenuIndex(i); game.emitPublic(); }}
-                  onClick={() => {
-                    setBestiaryLink(null);
-                    // Open the picker inside this gesture (Safari-safe); the
-                    // engine ticket effect stays as the fallback path.
-                    if (it === "Import") onImportActivate?.();
-                    game.chooseMenu(i);
-                  }}
-                >
-                  <span className="rq-menu-title">{label}</span>
-                  <em>{destinationMeta[it] ?? ""}</em>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </OverlayPanel>
-    );
+    return <LanternMenu game={game} snap={snap} onImportActivate={onImportActivate} />;
   }
   if (snap.learnMenu) {
     const beast = snap.party.find((b) => b.uid === snap.learnMenu!.uid);
@@ -542,35 +498,22 @@ export function MenuPanel({ game, snap, onImportActivate }: { game: ReliquaryGam
     );
   }
   if (snap.menu === "reliquary") {
-    const allSpecies = Object.values(SPECIES);
-    const collectionSpecies = allSpecies.filter((sp) => sp.collection !== "legend");
-    const boundCount = collectionSpecies.filter((sp) => Boolean(snap.caught[sp.id])).length;
-    const seenCount = collectionSpecies.filter((sp) => Boolean(snap.seen[sp.id]) || Boolean(snap.caught[sp.id])).length;
-    const progressPct = collectionSpecies.length ? Math.round((boundCount / collectionSpecies.length) * 100) : 0;
     return (
       <OverlayPanel
+        key="reliquary"
         wide
+        className="creature-codex"
         title="Reliquary"
-        subtitle={`Bound ${boundCount}/${collectionSpecies.length} · Seen ${seenCount}/${collectionSpecies.length} (${progressPct}% complete)`}
-        onClose={() => {
-          setBestiaryLink(null);
-          game.cancel();
+        closeLabel={bestiaryLink?.label ?? (selectedSpeciesId ? "Back to collection" : "Back")}
+        onClose={backFromCodex}
+        onKeyDown={(event) => {
+          if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+            // Keep native scrolling and form navigation inside the collection.
+            event.stopPropagation();
+          }
         }}
       >
-        <BestiaryPanel
-          snap={snap}
-          initialSpeciesId={bestiaryLink?.speciesId ?? null}
-          returnLabel={bestiaryLink?.label ?? null}
-          onReturn={
-            bestiaryLink
-              ? () => {
-                  const target = bestiaryLink;
-                  setBestiaryLink(null);
-                  game.openMenuSection(target.returnMenu, target.uid);
-                }
-              : undefined
-          }
-        />
+        <BestiaryPanel snap={snap} selectedSpeciesId={selectedSpeciesId} onSelectSpecies={setSelectedSpeciesId} />
       </OverlayPanel>
     );
   }

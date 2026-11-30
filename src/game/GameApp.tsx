@@ -239,6 +239,7 @@ export function GameApp() {
   const interior = (snap.mode === "world" || snap.mode === "shop") && isInteriorRoom(mapId);
   const dialogActive = !!snap.dialog;
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const codexBackRef = useRef<(() => void) | null>(null);
   const modalTriggerRef = useRef<"menu-btn" | "objective-btn" | "shortcut" | null>(null);
   const modalKeyboardTriggerRef = useRef(false);
   const restoringPassiveHudRef = useRef(false);
@@ -289,13 +290,15 @@ export function GameApp() {
         modalKeyboardTriggerRef.current = false;
       }
       wasUiModal.current = true;
-      const frame = requestAnimationFrame(() => {
+      const focusPanel = () => {
+        const panel = document.querySelector<HTMLElement>(".overlay-panel");
+        if (!panel || panel.contains(document.activeElement)) return;
         // Keep the place and objective in view when opening with a pointer.
         // First-row focus would scroll past them on short and enlarged layouts.
         if ((openAtSummary || openAtObjective) && snap.menu === "root") {
-          document.querySelector<HTMLElement>(".overlay-panel-close")?.focus({ preventScroll: true });
+          panel.querySelector<HTMLElement>(".overlay-panel-close")?.focus({ preventScroll: true });
           if (openAtObjective) {
-            const objective = document.querySelector<HTMLElement>(".lantern-objective");
+            const objective = panel.querySelector<HTMLElement>(".lantern-objective");
             const body = objective?.closest<HTMLElement>(".overlay-panel-body");
             if (objective && body) {
               body.scrollTop += objective.getBoundingClientRect().top - body.getBoundingClientRect().top;
@@ -306,16 +309,23 @@ export function GameApp() {
         // S09: actual focus starts on the engine's visible selection, so
         // Enter/Space act on the highlighted row. Listless panels fall back
         // to the close button.
-        const activeRow = document.querySelector<HTMLButtonElement>(
-          ".overlay-panel .menu-list button.active, .overlay-panel .shop-list button.active",
+        const activeRow = panel.querySelector<HTMLButtonElement>(
+          ".menu-list button.active, .shop-list button.active",
         );
         if (activeRow && !activeRow.disabled) {
           // The shared panel reveals focused rows within its scrolling body.
           activeRow.focus({ preventScroll: true });
           return;
         }
-        document.querySelector<HTMLElement>(".overlay-panel-close")?.focus({ preventScroll: true });
-      });
+        panel.querySelector<HTMLElement>(".overlay-panel-close")?.focus({ preventScroll: true });
+      };
+      // A nested sheet can replace the focused element. Restore panel focus
+      // during the commit so Back cannot leave the document owning input.
+      if (!firstOpen) {
+        focusPanel();
+        return;
+      }
+      const frame = requestAnimationFrame(focusPanel);
       return () => cancelAnimationFrame(frame);
     }
     if (!wasUiModal.current) {
@@ -393,7 +403,7 @@ export function GameApp() {
             <div
               className="ui-scrim"
               aria-hidden
-              onClick={() => g.cancel()}
+              onClick={() => (codexBackRef.current ?? g.cancel)()}
               onPointerDown={(event) => event.preventDefault()}
             />
           ) : null}
@@ -430,7 +440,11 @@ export function GameApp() {
           <InteractionPrompt interaction={snap.interaction} visible={clearExploration} classic={classicTouch} onActivate={g.activateWorldInteraction} />
           {snap.mode === "battle" ? <BattleHud game={g} snap={snap} /> : null}
           {snap.dialog ? <DialogBox dialog={snap.dialog} game={g} /> : null}
-          {snap.menu ? <div inert={Boolean(transition)}><MenuPanel game={g} snap={snap} onImportActivate={openImportPicker} /></div> : null}
+          {snap.menu ? (
+            <div inert={Boolean(transition)}>
+              <MenuPanel game={g} snap={snap} onImportActivate={openImportPicker} codexBackRef={codexBackRef} />
+            </div>
+          ) : null}
           {transition ? (
             <div className="scene-transition">
               <SceneArtProgress

@@ -81,6 +81,13 @@ repository guidance when neither is available. Verify current status against
 source and verification evidence.
 Return material findings and their evidence as a proposed handoff.
 
+When changing the exploration UI, preserve the single Lantern and its existing
+Menu action. Open the Reliquary to an unselected collection, keep sealed entries
+generic and restore search, filters, scroll and focus after a record closes.
+Party and Storage links may open a specific record and return to the individual.
+See the [Lantern and Creature Codex design contract](docs/implementation/LANTERN_CREATURE_CODEX.md)
+and [canonical project record](https://docs.google.com/document/d/1GN66WZW3ogbddUqKka7VDCafsrxvzjrDEEr8AnFW_U0/edit).
+
 Requires Node.js 24 and npm 11 (see [.nvmrc](.nvmrc)).
 
 ```bash

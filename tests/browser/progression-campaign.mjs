@@ -141,6 +141,9 @@ try {
     evidence.saveObservations.push({ afterReveal: evolved.party[0], evolution: evolved.evolutionPresentation.notice });
     await next(page).tap();
     await page.getByRole("button", { name: "View in Reliquary" }).tap();
+    const fieldRecord = page.getByRole("dialog", { name: "Reliquary" });
+    assert.equal(await fieldRecord.locator("[data-reliquary-entry-title]").textContent(), "Gravegnaw");
+    await fieldRecord.getByText("Bound Record", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Gravegnaw", exact: true }).waitFor();
     await capture("evolved-reliquary");
     await page.getByRole("button", { name: "Gutterrat", exact: true }).tap();

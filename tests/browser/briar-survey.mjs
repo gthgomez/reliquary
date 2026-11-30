@@ -120,6 +120,18 @@ try {
     await menu.click();
     await button("Chronicle").click();
     await page.getByRole("option", { name: "Briar Road Naturalist", exact: true }).waitFor({ state: "attached" });
+    await button("Back").click();
+    await button("Reliquary").click();
+    const codex = page.getByRole("dialog", { name: "Reliquary", exact: true });
+    await codex.getByRole("button", { name: "Open Dewslime field entry", exact: true }).tap();
+    assert.equal(await codex.locator("[data-reliquary-entry-title]").textContent(), "Dewslime");
+    await codex.getByText("Briar Road · Stone Seep · Daylight", { exact: true }).waitFor();
+    assert.equal(await codex.locator(".rq-stats-grid").count(), 0, "a field observation does not unlock bound attributes");
+    await button("Back to collection").tap();
+    await codex.getByRole("button", { name: "Open Hollowowl field entry", exact: true }).tap();
+    assert.equal(await codex.locator("[data-reliquary-entry-title]").textContent(), "Hollowowl");
+    await codex.getByText("Briar Road · Cedar Perch · After dusk", { exact: true }).waitFor();
+    await capture("recorded-cedar-perch");
 
     await page.reload();
     await button("Continue").click();

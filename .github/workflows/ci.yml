@@ -58,6 +58,19 @@ jobs:
         run: node tests/browser/immersive-behavior.mjs
       - name: Qualify exploration notice lifecycle
         run: node tests/browser/immersive-notices.mjs
+      - name: Qualify Lantern and Creature Codex
+        if: ${{ matrix.os == 'ubuntu-latest' }}
+        run: node tests/browser/lantern-codex.mjs
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+          RELIQUARY_CODEX_EVIDENCE: qa-evidence/lantern-codex
+      - name: Upload Lantern and Creature Codex evidence
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lantern-codex
+          path: qa-evidence/lantern-codex
+          if-no-files-found: ignore
       - name: Qualify battle rewards and evolution in the production build
         run: node tests/browser/progression-campaign.mjs
         env:

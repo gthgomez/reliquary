@@ -147,23 +147,24 @@ try {
     // 3. Reliquary Bestiary spoiler prevention + discovery levels
     await page.getByRole("button", { name: "Reliquary", exact: true }).click();
     // Undiscovered entry (#003 Crownwyrm) has zero name/element/img leak in its card
-    const unheardCell = page.locator('[aria-label*="03 Unheard of"]');
+    assert.equal(await page.locator(".rq-bestiary-entry").count(), 0, "normal opening starts at the collection");
+    const unheardCell = page.getByRole("listitem", { name: "Uncatalogued entry #003", exact: true });
     assert.equal(await unheardCell.count(), 1);
     assert.equal(await unheardCell.locator("img").count(), 0);
     // Encountered-only entry (#002 Pyrefox) has darkened silhouette and hides full stats
-    await page.getByRole("button", { name: /Pyrefox — seen in the wild/ }).click();
+    await page.getByRole("button", { name: "Open Pyrefox field entry", exact: true }).click();
     assert.equal(await page.locator(".rq-portrait.is-silhouette").count(), 1);
     assert.match(await page.locator(".rq-lore-copy").innerText(), /Sighting recorded/i);
     assert.equal(await page.locator(".rq-stats-grid").count(), 0);
     // Bound entry (#001 Emberkit) reveals lore, stats, and tappable Pyrefox link + sealed stage 3
-    await page.getByRole("button", { name: "Back to Entry Grid" }).click();
-    await page.getByRole("button", { name: /Emberkit — bound to your compact/ }).click();
+    await page.getByRole("button", { name: "Back to collection" }).click();
+    await page.getByRole("button", { name: "Open Emberkit field entry", exact: true }).click();
     assert.equal(await page.locator(".rq-lineage-node.is-sealed").count(), 1);
-    await page.getByRole("button", { name: "Back to Entry Grid" }).waitFor();
+    await page.getByRole("button", { name: "Back to collection" }).waitFor();
     await snapShot(page, "06-reliquary-tome-desktop.png");
 
     // 4. Storage filters + sorting
-    await page.getByRole("button", { name: "Back to Entry Grid" }).click();
+    await page.getByRole("button", { name: "Back to collection" }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: "Storage", exact: true }).click();
     assert.equal(await page.locator(".party-grid .beast-card").count(), 4);

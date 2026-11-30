@@ -83,6 +83,8 @@ export function PortraitCrest({
         src={imageSource ?? `/game/sprites/${speciesId}.png`}
         alt={alt}
         loading="lazy"
+        width={size === "lg" ? 128 : size === "md" ? 88 : 48}
+        height={size === "lg" ? 128 : size === "md" ? 88 : 48}
         draggable={false}
       />
     </div>

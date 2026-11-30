@@ -134,7 +134,7 @@ test("the Storage menu entry opens storage", async () => {
   await withGame((game) => {
     game.mode = "world";
     game.menu = "root";
-    game.menuIndex = 1;
+    game.menuIndex = ROOT_MENU.indexOf("Storage");
     game.menuConfirm();
     assert.equal(game.menu, "storage");
   });
@@ -353,6 +353,19 @@ test("root menu wraps over its actions and cancel closes it", async () => {
     assert.equal(game.menu, "root", "a stale index must not close the menu or invoke an action");
     game.cancel();
     assert.equal(game.menu, null);
+  });
+});
+
+test("Lantern prioritizes gameplay destinations and restores the row after Back", async () => {
+  await withGame((game) => {
+    assert.deepEqual(ROOT_MENU.slice(0, 4), ["Party", "Pack", "Reliquary", "Chronicle"]);
+    game.mode = "world";
+    game.menu = "root";
+    game.chooseMenu(ROOT_MENU.indexOf("Reliquary"));
+    assert.equal(game.getSnapshot().menu, "reliquary");
+    game.cancel();
+    assert.equal(game.getSnapshot().menu, "root");
+    assert.equal(game.getSnapshot().menuIndex, ROOT_MENU.indexOf("Reliquary"));
   });
 });
 

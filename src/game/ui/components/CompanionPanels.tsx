@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
 import {
   calcStats,
@@ -348,10 +348,12 @@ export function CompanionDetailOverlay({
   game,
   snap,
   onViewInReliquary,
+  reliquaryButtonRef,
 }: {
   game: ReliquaryGame;
   snap: Snapshot;
   onViewInReliquary: (speciesId: string, uid: string) => void;
+  reliquaryButtonRef: RefObject<HTMLButtonElement | null>;
 }) {
   const card = snap.cardMenu!;
   const allBeasts = [...snap.party, ...snap.box];
@@ -425,6 +427,7 @@ export function CompanionDetailOverlay({
         <button
           type="button"
           className="btn-ghost rq-tab-extra"
+          ref={reliquaryButtonRef}
           onClick={() => onViewInReliquary(beast.speciesId, beast.uid)}
         >
           View in Reliquary

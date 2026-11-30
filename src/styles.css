@@ -763,11 +763,6 @@
   font-size: 0.8rem;
   letter-spacing: 0;
 }
-.hud-menu-icon {
-  font-family: sans-serif;
-  font-size: 1.1rem;
-  line-height: 1;
-}
 /* On a narrow phone, give the objective its own row so directions can wrap. */
 @container (max-width: 540px) {
   .hud-chip { row-gap: 0.15rem; }
@@ -788,8 +783,7 @@
 /* The landscape control rail and enlarged text can both limit line length. */
 @container (max-width: 13.75em) {
   .hud-region,
-  .hud-region-sep,
-  .hud-menu-label { display: none; }
+  .hud-region-sep { display: none; }
   .hud-stats {
     flex: 1 1 auto;
     flex-wrap: wrap;
@@ -2225,11 +2219,6 @@ button:disabled {
   color: var(--rq-muted, #cbb996);
   font-variant-numeric: tabular-nums;
 }
-.rq-lantern-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.42rem;
-}
 .rq-menu-title {
   font-family: var(--font-display);
   font-size: 0.94rem;
@@ -2868,23 +2857,6 @@ button:disabled {
   color: #18201a;
   border: 1px solid #f4da9c;
   font-weight: 700;
-}
-
-@media (max-width: 700px), (orientation: landscape) and (max-height: 440px) {
-  .rq-lantern-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (orientation: landscape) and (max-height: 360px) {
-  /* Keep each action fully inside the short scrollport at enlarged text.
-     The destinations already expose their own counts and descriptions. */
-  .rq-lantern-grid em {
-    display: none;
-  }
-  .rq-lantern-grid .rq-menu-title {
-    line-height: 1.2;
-  }
 }
 
 @media (max-width: 560px) {

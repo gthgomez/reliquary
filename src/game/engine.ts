@@ -155,7 +155,19 @@ export const VIEW_W = 12;
 export const VIEW_H = 9;
 export const VIEW_W_PORT = 10;
 export const VIEW_H_PORT = 16;
-export const ROOT_MENU = ["Party", "Storage", "Reliquary", "Pack", "Chronicle", "Settings", "Save", "Export", "Import", "Sound", "Close"] as const;
+export const ROOT_MENU = [
+	"Party", "Pack", "Reliquary", "Chronicle",
+	"Storage", "Settings", "Save", "Export", "Import", "Sound", "Close",
+] as const;
+const ROOT_MENU_SECTIONS = {
+	Party: "party",
+	Pack: "items",
+	Reliquary: "reliquary",
+	Chronicle: "chronicle",
+	Storage: "storage",
+	Settings: "settings",
+} as const;
+type RootMenuDestination = keyof typeof ROOT_MENU_SECTIONS;
 
 type Dialog = {
 	speaker: string;
@@ -1642,6 +1654,7 @@ export class ReliquaryGame {
 			return;
 		}
 		if (this.menu) {
+			const origin = this.menu;
 			if (this.menu === "root") {
 				this.menuCloseKind = "dismiss";
 				this.menu = null;
@@ -1658,7 +1671,16 @@ export class ReliquaryGame {
 				this.menu = "items";
 				const item = this.packTarget?.item;
 				this.menuIndex = item ? Math.max(0, this.usableItems().indexOf(item)) : 0;
-			} else this.menu = "root";
+			} else {
+				this.menu = "root";
+				const row = ROOT_MENU.findIndex((label) =>
+					label in ROOT_MENU_SECTIONS && ROOT_MENU_SECTIONS[label as RootMenuDestination] === origin,
+				);
+				this.menuIndex = Math.max(0, row);
+				sfxPlay.cancel();
+				this.emit();
+				return;
+			}
 			this.menuIndex = 0;
 			sfxPlay.cancel();
 			this.emit();
@@ -3402,12 +3424,7 @@ export class ReliquaryGame {
 		if (this.menu === "root") {
 			const c = ROOT_MENU[this.menuIndex];
 			if (!c) return;
-			if (c === "Party") this.menu = "party";
-			else if (c === "Storage") this.menu = "storage";
-			else if (c === "Reliquary") this.menu = "reliquary";
-			else if (c === "Pack") this.menu = "items";
-			else if (c === "Chronicle") this.menu = "chronicle";
-			else if (c === "Settings") this.menu = "settings";
+			if (c in ROOT_MENU_SECTIONS) this.menu = ROOT_MENU_SECTIONS[c as RootMenuDestination];
 			else if (c === "Save") {
 				if (this.persist()) {
 					sfxPlay.save();
