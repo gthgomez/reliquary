@@ -16,7 +16,7 @@ import {
 	STARTING_GOLD,
 } from "./content.ts";
 import { MAPS } from "./maps.ts";
-import { resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
+import { bramblePortraitKey, resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
 import { CROWNPOOL_REMATCH } from "./world/crownpool-rematch.ts";
 import { LOCATION_DISCOVERIES } from "./world/location-discoveries.ts";
 import { journeyEncounterRandom, MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
@@ -25,13 +25,17 @@ import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
 import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted } from "./audio.ts";
 import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, cloneSave, findArchivedSave, findNewerSave, loadSave, parseSave, readNameDraft, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSave, type SaveStorage } from "./save.ts";
-import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys } from "./assets.ts";
+import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneNpcDetailKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
 import { mathRandom, type RandomSource } from "./rng.ts";
 import { BATTLE_SIGILS, battleCommands, encounterAt, pickWeightedEncounter, rollEncounter, type BattleCommand } from "./world/encounters.ts";
 import { isOccupied } from "./world/movement.ts";
 import { pickInteractObject, selectInteractionTarget } from "./world/interaction.ts";
+import { brambleDepartureFlag, getBrambleDialogue, isBrambleDialogueId, type BrambleExpression, type BrambleMemory } from "./world/bramble.ts";
+import { NPC_ANIMATIONS } from "./world/npc-animation-registry.ts";
+import { npcAnimationBounds, npcAnimationFrame } from "./world/npc-animation.ts";
+import { isNpcPresent } from "./world/npc-presence.ts";
 import { starterPactFlag, visibleObjects } from "./world/object-state.ts";
 import {
 	CHEST_LOOT,
@@ -174,12 +178,13 @@ type Dialog = {
 	pages: string[];
 	index: number;
 	onDone?: () => void;
-	onCancel?: () => void;
+	onCancel?: (atLastPage: boolean) => void;
 	/** Label for the final page's action when it commits a choice (S13). */
 	doneLabel?: string;
 	npcId: string | null;
 	portraitKey: PortraitKey | null;
 	speciesId?: string;
+	animation?: { clip: string; startedAt: number };
 };
 
 function dialogSecondaryLabel(dialog: Dialog): "Back" | "Close" | "Cancel" | null {
@@ -193,6 +198,8 @@ function dialogSecondaryLabel(dialog: Dialog): "Back" | "Close" | "Cancel" | nul
 type DialogSpeaker = {
 	npcId: string;
 	sprite: string;
+	portrait?: PortraitKey;
+	animation?: string;
 };
 
 const DIRS: Record<Dir, { x: number; y: number; name: string }> = {
@@ -361,6 +368,12 @@ export class ReliquaryGame {
 	private battleIdlePhase = 0;
 	battlePreview: BattlePreview | null = null;
 	private reducedMotion = false;
+	private motionPreference?: MediaQueryList;
+	private onMotionPreference = (event: MediaQueryListEvent): void => {
+		this.reducedMotion = event.matches;
+		this.prepareNearby();
+	};
+	private npcGesture: { npcId: string; clip: string; startedAt: number; endsAt: number } | null = null;
 	private worldCamRelief: WorldCamReliefState = { relief: 0, contentPanY: 0 };
 	private worldCameraSnap: { x: WorldCameraSnapState; y: WorldCameraSnapState } = { x: {}, y: {} };
 	constructor(options: { random?: RandomSource; readOnlySaveSource?: Pick<SaveStorage, "getItem"> } = {}) {
@@ -562,10 +575,12 @@ export class ReliquaryGame {
 		const nearby = adjacentScenes(map, this.flags, this.tx, this.ty).slice(0, 2);
 		const encounters = encounterAssetKeys(map, this.flags, this.party);
 		const keys = [...new Set(nearby.flatMap((id) => sceneAssetKeys(MAPS[id]!, this.flags)))];
-		const signature = JSON.stringify([map.id, nearby, encounters, keys]);
+		const npcDetails = sceneNpcDetailKeys(map, this.flags, this.reducedMotion);
+		const signature = JSON.stringify([map.id, nearby, encounters, keys, npcDetails]);
 		if (signature === this.lastPrefetch) return;
 		this.lastPrefetch = signature;
-		this.art.retainSpeculation([...encounters, ...keys]);
+		this.art.retainSpeculation([...encounters, ...keys, ...npcDetails]);
+		void this.art.prepare(npcDetails, AssetPriority.Prefetch);
 		void this.art.prepare(encounters, AssetPriority.Encounter);
 		void this.art.prepare(keys, AssetPriority.Prefetch);
 	}
@@ -653,7 +668,9 @@ export class ReliquaryGame {
 				const speed = localStorage.getItem("reliquary.battle-speed");
 				if (speed === "normal" || speed === "fast" || speed === "instant") this.battleSpeed = speed;
 			} catch { /* use the default if storage is unavailable */ }
-			this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+			this.motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+			this.reducedMotion = this.motionPreference.matches;
+			this.motionPreference.addEventListener?.("change", this.onMotionPreference);
 		}
 		const save = loadSave(this.saveSource);
 		this.hasSave = Boolean(save);
@@ -684,6 +701,8 @@ export class ReliquaryGame {
 			window.removeEventListener("blur", this.releaseMovement);
 			this.inputOrientation?.removeEventListener?.("change", this.releaseMovement);
 			this.inputOrientation = undefined;
+			this.motionPreference?.removeEventListener?.("change", this.onMotionPreference);
+			this.motionPreference = undefined;
 			document.removeEventListener("visibilitychange", this.visibilityHandler);
 			if (window.__controlsTest === this.probe) delete window.__controlsTest;
 		}
@@ -696,6 +715,7 @@ export class ReliquaryGame {
 		this.animFn = null;
 		this.canvas = null;
 		this.terrain = null;
+		this.npcGesture = null;
 	}
 	cw(): number {
 		return this.viewW * TILE;
@@ -1029,6 +1049,7 @@ export class ReliquaryGame {
 		this.prepareNearby();
 	}
 	private applySave(s: GameSave): void {
+		this.npcGesture = null;
 		this.playerName = s.playerName;
 		this.mapId = s.mapId;
 		this.tx = s.x;
@@ -1424,15 +1445,19 @@ export class ReliquaryGame {
 	private warp(to: string, x: number, y: number, dir: Dir, arrived?: () => void): void {
 		const map = MAPS[to];
 		if (!map) return;
-		this.enterWhenReady(sceneAssetKeys(map, this.flags), map.name, () => {
+		const departure = to !== this.mapId ? brambleDepartureFlag(this.mapId, this.flags) : undefined;
+		const arrivalFlags = departure ? { ...this.flags, [departure]: true } : this.flags;
+		this.enterWhenReady(sceneAssetKeys(map, arrivalFlags), map.name, () => {
 			this.applyWarp(to, x, y, dir, !arrived);
 			arrived?.();
 			this.prepareNearby();
 		}, !arrived);
 	}
 	private applyWarp(to: string, x: number, y: number, dir: Dir, announce = true): void {
-		const changedLocation = this.mapId !== to;
+		const previousMapId = this.mapId;
+		const changedLocation = previousMapId !== to;
 		this.autoEnterLatch = true;
+		this.npcGesture = null;
 		this.resetWorldCameraRelief();
 		this.mapId = to;
 		this.blockedStep = null;
@@ -1443,8 +1468,11 @@ export class ReliquaryGame {
 		this.dir = dir;
 		this.moving = false;
 		if (changedLocation) {
+			const departure = brambleDepartureFlag(previousMapId, this.flags);
+			if (departure) this.flags[departure] = true;
 			if (announce) this.presentLocationArrival(false);
 			else this.locationArrival = undefined;
+			if (departure) this.persist();
 		}
 		sfxPlay.step();
 		this.emit();
@@ -1545,6 +1573,7 @@ export class ReliquaryGame {
 	dismissVictory(): void {
 		this.mode = "world";
 		this.emitPublic();
+		this.prepareNearby();
 	}
 
 	/**
@@ -1628,9 +1657,10 @@ export class ReliquaryGame {
 			if (secondary === "Back") this.dialog.index -= 1;
 			else {
 				const onCancel = this.dialog.onCancel;
+				const atLastPage = this.dialog.index === this.dialog.pages.length - 1;
 				this.dialog = null;
 				if (this.mode === "dialog") this.mode = "world";
-				onCancel?.();
+				onCancel?.(atLastPage);
 			}
 			sfxPlay.cancel();
 			this.emit();
@@ -1879,6 +1909,7 @@ export class ReliquaryGame {
 			this.tx + DIRS[this.dir].x,
 			this.ty + DIRS[this.dir].y,
 			this.dir,
+			this.flags,
 		);
 	}
 	private interact(): void {
@@ -1887,7 +1918,9 @@ export class ReliquaryGame {
 			const map = this.map();
 			const npc = map.npcs.find((candidate) => candidate.id === target.id)!;
 			this.recordChronicle({ type: "interaction", committed: true, locationId: map.id, npcId: npc.id });
-			this.talk(npc.talk, npc.name, { npcId: npc.id, sprite: npc.sprite });
+			const speaker = { npcId: npc.id, sprite: npc.sprite };
+			if (npc.characterId === "bramble") this.talkBramble(npc.talk, npc.name, speaker);
+			else this.talk(npc.talk, npc.name, speaker);
 			return;
 		}
 		if (target?.kind === "object") this.handleInteract(target.object.interact!);
@@ -2286,7 +2319,48 @@ export class ReliquaryGame {
 		this.inventory[id] = Math.min(Number.MAX_SAFE_INTEGER, previous + n);
 		return this.inventory[id] - previous;
 	}
-	openDialog(speaker: string, pages: string[], onDone?: () => void, npc?: DialogSpeaker | null, doneLabel?: string, speciesId?: string, onCancel?: () => void): void {
+	private playNpcGesture(npc: DialogSpeaker, clip: string): void {
+		const profile = NPC_ANIMATIONS[npc.sprite];
+		const frames = profile?.clips[clip]?.frames;
+		if (!frames) return;
+		const duration = frames.reduce((total, frame) => total + frame.durationMs, 0);
+		this.npcGesture = { npcId: npc.npcId, clip, startedAt: this.lastTs, endsAt: this.lastTs + duration };
+	}
+	private completeBrambleBeat(flags: readonly string[] = [], memory?: BrambleMemory): void {
+		const unseenMemory = memory && !this.chronicle.counters[`discovery:${memory.mapId}:${memory.id}`];
+		const newFlags = flags.filter((flag) => !this.flags[flag]);
+		if (!unseenMemory && !newFlags.length) return;
+		for (const flag of newFlags) this.flags[flag] = true;
+		if (unseenMemory) this.recordChronicle({ type: "discovery", committed: true, locationId: memory.mapId, discoveryId: memory.id });
+		this.persist();
+	}
+	private talkBramble(id: string, name: string, npc: DialogSpeaker): void {
+		if (!isBrambleDialogueId(id)) return;
+		const story = getBrambleDialogue(id, this.flags);
+		this.npcGesture = null;
+		const speaker = (expression: BrambleExpression, animation = "talk"): DialogSpeaker => ({
+			...npc, portrait: bramblePortraitKey(expression), animation,
+		});
+		const finish = () => {
+			this.completeBrambleBeat(story.onCompleteFlags);
+			if (story.afterAnimation) this.playNpcGesture(npc, story.afterAnimation);
+		};
+		const offer = story.offer;
+		const confirm = offer ? () => {
+			finish();
+			const complete = () => {
+				this.completeBrambleBeat(offer.flags, offer.memory);
+				if (offer.animation) this.playNpcGesture(npc, offer.animation);
+			};
+			this.openDialog(name, [...offer.pages], complete, speaker(offer.expression), offer.memory ? "Remember" : "Close");
+		} : (story.onCompleteFlags?.some((flag) => !this.flags[flag]) || story.afterAnimation ? finish : undefined);
+		this.openDialog(name, [...story.pages], confirm, speaker(story.expression, story.animation), offer?.label, undefined, offer ? (atLastPage) => {
+			// Declining on the last page still completes the conversation. A
+			// cancellation before hearing the offer leaves story progress alone.
+			if (atLastPage) finish();
+		} : undefined);
+	}
+	openDialog(speaker: string, pages: string[], onDone?: () => void, npc?: DialogSpeaker | null, doneLabel?: string, speciesId?: string, onCancel?: (atLastPage: boolean) => void): void {
 		this.dialogRevision += 1;
 		this.dialog = {
 			speaker,
@@ -2297,7 +2371,8 @@ export class ReliquaryGame {
 			doneLabel,
 			speciesId,
 			npcId: npc?.npcId ?? null,
-			portraitKey: npc ? resolveNpcPortrait(npc.npcId, npc.sprite) : null
+			portraitKey: npc ? npc.portrait ?? resolveNpcPortrait(npc.npcId, npc.sprite) : null,
+			animation: npc?.animation ? { clip: npc.animation, startedAt: this.lastTs } : undefined,
 		};
 		this.emit();
 	}
@@ -3868,24 +3943,41 @@ export class ReliquaryGame {
 			});
 		}
 		for (const n of m.npcs) {
-			if (n.x * TILE >= renderCamX + this.cw() || (n.x + 1) * TILE <= renderCamX || (n.y - .25) * TILE >= visibleBottom || (n.y + 1) * TILE <= visibleTop) continue;
+			if (!isNpcPresent(n, this.flags)) continue;
+			const footY = (n.y + 1) * TILE;
+			const profile = NPC_ANIMATIONS[n.sprite];
+			const bounds = profile ? npcAnimationBounds(profile, (n.x + .5) * TILE, footY)
+				: { x: n.x * TILE, y: footY - TILE * 1.25, w: TILE, h: TILE * 1.25 };
+			if (bounds.x >= renderCamX + this.cw() || bounds.x + bounds.w <= renderCamX || bounds.y >= visibleBottom || bounds.y + bounds.h <= visibleTop) continue;
 			list.push({
-			y: (n.y + 1) * TILE,
-			priority: 1,
-			id: n.id,
-			draw: () => {
-				const img = this.images[`npc_${n.sprite}`];
-				const dx = n.x * TILE - renderCamX;
-				const dw = TILE;
-				const dh = TILE * 1.25;
-				const dy = n.y * TILE + TILE - dh - renderCamY;
-				if (img) {
-					paintWorldActorShadow(ctx, dx, dy + dh - 4, dw);
-					ctx.drawImage(img, dx, dy, dw, dh);
-					if (n.id === "tallow") drawTallowHandLantern(ctx, dx, dy, dw, dh, this.worldMinutes);
-				}
-			}
-		});
+				y: footY,
+				priority: 1,
+				id: n.id,
+				draw: () => {
+					const { w, h } = bounds;
+					const dx = bounds.x - renderCamX;
+					const dy = bounds.y - renderCamY;
+					const img = this.images[`npc_${n.sprite}`];
+					const atlas = profile && this.images[`npc_atlas_${n.sprite}`];
+					if (!img && !atlas) return;
+					paintWorldActorShadow(ctx, n.x * TILE - renderCamX, footY - renderCamY - 4, TILE);
+					if (atlas && profile) {
+						const dialog = this.dialog?.npcId === n.id ? this.dialog.animation : undefined;
+						const gesture = this.npcGesture?.npcId === n.id && this.lastTs < this.npcGesture.endsAt ? this.npcGesture : null;
+						const cue = dialog ?? gesture;
+						const clip = dialog ? "talk" : n.animation ?? "idle";
+						const sample = cue ? npcAnimationFrame(profile, cue.clip, this.lastTs - cue.startedAt, this.reducedMotion) : null;
+						const frame = sample ?? npcAnimationFrame(profile, clip, this.lastTs, this.reducedMotion);
+						if (frame || !img) {
+							const cell = frame?.frame ?? profile.stillFrame;
+							ctx.drawImage(atlas, (cell % profile.columns) * w, Math.floor(cell / profile.columns) * h, w, h, dx, dy, w, h);
+							return;
+						}
+					}
+					if (img) ctx.drawImage(img, dx, dy, w, h);
+					if (n.id === "tallow") drawTallowHandLantern(ctx, dx, dy, w, h, this.worldMinutes);
+				},
+			});
 		}
 		list.push({
 			y: this.py + TILE,

@@ -6,7 +6,9 @@ import { mapIsRectangular, canStandAt } from "./systems/world.ts";
 import { CLASSIFICATIONS, RARITIES } from "./creature-classification.ts";
 import { STATUS_NAMES } from "./systems/status.ts";
 import type { Encounter } from "./types.ts";
-import { validateInteractions } from "./world/interactions.ts";
+import { validateInteractions, WARP_TABLE } from "./world/interactions.ts";
+import { isOccupied } from "./world/movement.ts";
+import { NPC_ANIMATIONS } from "./world/npc-animation-registry.ts";
 
 const SKILL_KINDS = new Set(["strike", "spell", "heal", "ward", "hex"]);
 const ITEM_KINDS = new Set(["heal", "ether", "status", "revive", "field", "sigil", "key"]);
@@ -143,6 +145,17 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
   }
   for (const [id, map] of Object.entries(mapsTable)) {
     if (id !== map.id || !mapIsRectangular(map) || !canStandAt(map, map.spawn.x, map.spawn.y)) errors.push(`map ${id}: invalid shape or spawn`);
+    for (const npc of map.npcs) {
+      if (!npc.characterId) continue;
+      const flags = Object.fromEntries((npc.requiredFlags ?? []).map((flag) => [flag, true]));
+      const here = (x: number, y: number) => x === npc.x && y === npc.y;
+      const reserved = here(map.spawn.x, map.spawn.y) || map.warps.some((warp) => here(warp.x, warp.y))
+        || Object.values(mapsTable).some((source) => source.warps.some((warp) => warp.to === id && here(warp.tx, warp.ty)))
+        || Object.values(WARP_TABLE).some((warp) => warp.to === id && here(warp.x, warp.y));
+      if (npc.requiredFlags?.some((flag) => npc.excludedFlags?.includes(flag))) errors.push(`map ${id}: npc ${npc.id} has contradictory progression requirements`);
+      if (npc.animation && !Object.hasOwn(NPC_ANIMATIONS[npc.sprite]?.clips ?? {}, npc.animation)) errors.push(`map ${id}: npc ${npc.id} uses an unknown animation`);
+      if (reserved || isOccupied(map, flags, npc.x, npc.y, npc)) errors.push(`map ${id}: npc ${npc.id} obstructs a reserved or occupied tile`);
+    }
     validateEncounterEntries(`map ${id}: invalid encounter`, map.encounters, speciesTable, graph.entries, errors, true);
     for (const region of map.encounterRegions ?? []) {
       if (region.w <= 0 || region.h <= 0 || region.x < 0 || region.y < 0 || !Number.isFinite(region.rate) || region.rate < 0) errors.push(`map ${id}: invalid encounter region ${region.id}`);

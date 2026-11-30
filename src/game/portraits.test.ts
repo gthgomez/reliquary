@@ -42,12 +42,17 @@ test("all current placed NPCs resolve to shipped art; registry has no ambiguous 
   }
 });
 
-test("candidate portraits have one distinct URL per role and leave the normal build on SVG art", () => {
+test("portraits preserve Elderhall edition paths and register Bramble's shared expressions", () => {
   const keys = Object.keys(PORTRAITS) as PortraitKey[];
   const pixelUrls = new Set(keys.map((key) => portraitSource(key, true)));
   assert.equal(pixelUrls.size, keys.length);
   for (const key of keys) {
     assert.equal(portraitSource(key, false), PORTRAITS[key].src);
-    assert.match(portraitSource(key, true), /^\/game\/elderhall\/portraits\/[a-z_]+\.png$/);
+    if (key.startsWith("bramble-")) {
+      assert.equal(portraitSource(key, true), `/game/portraits/${key}.png`);
+      assert.equal(portraitSource(key, false), portraitSource(key, true));
+    } else {
+      assert.match(portraitSource(key, true), /^\/game\/elderhall\/portraits\/[a-z_]+\.png$/);
+    }
   }
 });

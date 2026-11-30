@@ -355,3 +355,9 @@ The Elderhall watch lamp, hand-lantern detail, window and doorstep light masks, 
 ## Reedcrypt landmarks
 
 The grate, bypass wheel, watch basin and inscription stone are original project artwork. Their 48 × 48 PNGs in `public/game/props/reedcrypt-*.png` total 2,531 bytes and can be regenerated with `python scripts/draw-reedcrypt-props.py` using Pillow. The generator draws directly from its geometry and palette. The two rooms use the existing original `chapter-route-atlas.png` textures for stone, water and marsh.
+
+## Bramble, the Woodland Dancer
+
+The project owner's approved Bramble concept supplied the character direction. The runtime art was drawn from original pixel geometry and a hand-selected palette. The source script reads no external artwork. The pointed cap and oak leaf are original Reliquary elements. The project license covers the authored assets in this repository. [License](../LICENSE)
+
+The editable master produces the 40 × 44 static sprite, the native atlas, six transparent portrait expressions, and the reference and palette sheets. Run `python assets/bramble/draw_bramble.py` with Pillow to reproduce the PNGs and `python assets/bramble/verify_bramble.py` to check the sheets. The runtime uses its own typed animation metadata and includes the images through the standard asset inventory and offline manifest. The existing AGES exports retain their preview-only status. [Authoring source](../assets/bramble/draw_bramble.py) · [Reference sheet](../assets/bramble/bramble-reference-sheet.png) · [Character record](content/bramble.md)

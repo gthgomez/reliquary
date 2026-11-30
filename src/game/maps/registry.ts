@@ -5,6 +5,7 @@ import { CAIRN_VAULT, MERIDIAN_WELL } from "../world/exalted-sanctuaries.ts";
 import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR } from "../world/reedcrypt.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { makeElderhallCandidate, makeElderhallCandidateInterior } from "./elderhall-candidate.ts";
+import { BRAMBLE_APPEARANCES } from "../world/bramble.ts";
 
 export const elderhallBase: MapDef = {
   id: "elderhall",
@@ -825,4 +826,13 @@ export const MAPS: Record<string, MapDef> = {
   cairn_vault: CAIRN_VAULT,
   meridian_well: MERIDIAN_WELL,
 };
+
+for (const { mapId, ...placement } of BRAMBLE_APPEARANCES) {
+  const map = MAPS[mapId];
+  if (!map) throw new Error(`Unknown map for ${placement.id}: ${mapId}`);
+  MAPS[mapId] = {
+    ...map,
+    npcs: [...map.npcs, { ...placement, characterId: "bramble", name: "Bramble", sprite: "bramble", talk: placement.id }],
+  };
+}
 

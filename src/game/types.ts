@@ -265,6 +265,11 @@ export interface MapNpc {
   y: number;
   name: string;
   talk: string;
+  /** Shared character identity across separately placed world encounters. */
+  characterId?: string;
+  requiredFlags?: readonly string[];
+  excludedFlags?: readonly string[];
+  animation?: string;
 }
 
 export interface MapWarp {

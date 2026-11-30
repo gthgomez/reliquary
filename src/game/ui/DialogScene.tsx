@@ -65,7 +65,7 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
 
   return (
     <div
-      className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && candidatePortrait ? " dialog-scene-pixel" : ""}${starterInspection ? " dialog-scene-starter" : ""}`}
+      className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && (candidatePortrait || portrait?.src?.endsWith(".png")) ? " dialog-scene-pixel" : ""}${starterInspection ? " dialog-scene-starter" : ""}`}
       data-npc-id={dialog.npcId ?? undefined}
       role="dialog"
       aria-label={dialog.speaker || "Story"}

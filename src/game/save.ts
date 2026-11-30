@@ -3,7 +3,8 @@ import { currentStats, ITEMS, MAX_LEVEL, setLineageStatBonus, SKILLS, SPECIES } 
 import { MAPS } from "./maps.ts";
 import { MORPHOLOGY_MASS_MAX, MORPHOLOGY_MASS_MIN, MORPHOLOGY_SIZE_MAX, MORPHOLOGY_SIZE_MIN, NEUTRAL_MORPHOLOGY } from "./systems/morphology.ts";
 import type { Beast, GameSave, Stats, StatusId } from "./types.ts";
-import { isOccupied } from "./world/movement.ts";
+import { DIRS, isOccupied } from "./world/movement.ts";
+import { isNpcPresent } from "./world/npc-presence.ts";
 import { withElderhallRevisited } from "./world/elderhall-revisited.ts";
 import { starterPactFlag } from "./world/object-state.ts";
 import { isLegacyCoordinateValid, resolveSafeSpawn } from "./world/reachability.ts";
@@ -286,7 +287,13 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
     // current default spawn; only moved or obstructed tiles need relocation.
     if (isOccupied(map, save.flags, x, y)) ({ x, y } = resolveSafeSpawn(map, { x, y }, save.flags));
   } else if (isOccupied(map, save.flags, x, y)) {
-    return null;
+    // A same-version save can predate a recurring character's placement.
+    const newcomer = map.npcs.find((npc) => npc.characterId && npc.x === x && npc.y === y && isNpcPresent(npc, flags));
+    if (!newcomer || isOccupied(map, flags, x, y, newcomer)) return null;
+    const neighbor = Object.values(DIRS).map(({ x: dx, y: dy }) => ({ x: x + dx, y: y + dy }))
+      .find((point) => !isOccupied(map, flags, point.x, point.y)
+        && !map.warps.some((warp) => warp.x === point.x && warp.y === point.y));
+    ({ x, y } = neighbor ?? map.spawn);
   }
   return { ...save, ...normalizedBeasts, flags, chronicle, worldMinutes, x, y, version: SAVE_VERSION, worldRevision: WORLD_REVISION };
 }

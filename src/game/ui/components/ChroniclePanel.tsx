@@ -18,6 +18,7 @@ import {
   type ChronicleState,
 } from "../../systems/chronicle";
 import { ElementCrests } from "./ReliquaryPrimitives";
+import { BRAMBLE_MEMORIES } from "../../world/bramble";
 import "./chronicle.css";
 
 const count = (value: number) => value.toLocaleString();
@@ -37,6 +38,7 @@ export function ChroniclePanel({ state, onStateChange }: {
   const steps = state.counters.movement ?? 0;
   const trades = Object.values(state.merchants).reduce((sum, value) => Math.min(Number.MAX_SAFE_INTEGER, sum + value), 0);
   const discovered = Object.keys(state.counters).filter((key) => key.startsWith("discovery:")).length;
+  const memories = BRAMBLE_MEMORIES.filter(({ mapId, id }) => state.counters[`discovery:${mapId}:${id}`]);
   const affinityRows = ELEMENT_LIST.map((id) => ({ id, ...getAffinityProgress(state, id) }))
     .filter(({ uses, victories, research }) => uses || victories || research);
   const recordedRarities = Object.keys(state.counters)
@@ -77,6 +79,13 @@ export function ChroniclePanel({ state, onStateChange }: {
             })}
         </dl>
       </section>
+
+      {memories.length > 0 ? <section className="rq-chronicle-activity">
+        <h3>Shared memories</h3>
+        <ul className="rq-chronicle-list">
+          {memories.map(({ id, title, text }) => <li key={id}><strong>{title}</strong><small>{text}</small></li>)}
+        </ul>
+      </section> : null}
 
       <details className="rq-chronicle-activity">
         <summary>Affinity mastery</summary>

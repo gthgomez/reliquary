@@ -1,3 +1,5 @@
+import { BRAMBLE_APPEARANCES, type BrambleExpression } from "./world/bramble.ts";
+
 /** Resolve named artwork from a placed identity, never from a shared world sprite. */
 type PortraitSpec = {
   src: string | null;
@@ -78,7 +80,17 @@ export const PORTRAITS = {
     role: "Pactwarden",
     npcIds: ["rowan"],
   },
+  "bramble-cheerful": bramblePortrait("cheerful", BRAMBLE_APPEARANCES.map(({ id }) => id)),
+  "bramble-excited": bramblePortrait("excited"),
+  "bramble-surprised": bramblePortrait("surprised"),
+  "bramble-thoughtful": bramblePortrait("thoughtful"),
+  "bramble-concerned": bramblePortrait("concerned"),
+  "bramble-heartfelt": bramblePortrait("heartfelt"),
 } as const satisfies Record<string, PortraitSpec>;
+
+function bramblePortrait(expression: string, npcIds: readonly string[] = []): PortraitSpec {
+  return { src: `/game/portraits/bramble-${expression}.png`, role: "The Woodland Dancer", npcIds };
+}
 
 export type PortraitKey = keyof typeof PORTRAITS;
 const entries = Object.entries(PORTRAITS) as [PortraitKey, PortraitSpec][];
@@ -89,11 +101,17 @@ export function portraitSource(key: PortraitKey, pixelArt: boolean): string | nu
 export function portraitSource(key: PortraitKey, pixelArt: boolean): string | null {
   const spec: PortraitSpec = PORTRAITS[key];
   if (!pixelArt) return spec.src;
+  if (spec.src?.endsWith(".png")) return spec.src;
   const file = spec.pixel ?? spec.src?.slice("/game/portraits/".length, -4);
   return `/game/elderhall/portraits/${file}.png`;
 }
 
-export const ELDERHALL_PORTRAIT_URLS = entries.map(([key]) => portraitSource(key, true));
+export const ELDERHALL_PORTRAIT_URLS = entries.map(([key]) => portraitSource(key, true))
+  .filter((url) => url.startsWith("/game/elderhall/portraits/"));
+
+export function bramblePortraitKey(expression: BrambleExpression): PortraitKey {
+  return `bramble-${expression}`;
+}
 
 export function resolveNpcPortrait(
   npcId: string | null | undefined,

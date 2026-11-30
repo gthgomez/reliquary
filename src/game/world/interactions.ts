@@ -18,6 +18,7 @@ import { ELDERHALL_REVISITED_INTERACT_IDS } from "./elderhall-revisited.ts";
 import { BRIAR_SITES } from "./briar-habitats.ts";
 import { CAIRN_COMPLETE, CAIRN_INSCRIPTION, MERIDIAN_INSCRIPTION } from "./exalted-sanctuaries.ts";
 import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR, REEDCRYPT_SLUICE_OPEN } from "./reedcrypt.ts";
+import { BRAMBLE_APPEARANCES } from "./bramble.ts";
 
 /** A talk/interact context: world state the pages may read. */
 export interface DialogContext {
@@ -330,7 +331,7 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 
 /** Talk ids the registry knows. */
 export function knownTalkIds(): Set<string> {
-	return new Set(Object.keys(NPC_DIALOGS));
+	return new Set([...Object.keys(NPC_DIALOGS), ...BRAMBLE_APPEARANCES.map(({ id }) => id)]);
 }
 
 /**

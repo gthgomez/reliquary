@@ -255,6 +255,13 @@ jobs:
           RELIQUARY_BRIAR_EVIDENCE: qa-evidence/briar-survey
           RELIQUARY_REEDCRYPT_EVIDENCE: qa-evidence/reedcrypt
           RELIQUARY_WORLD_EVIDENCE: qa-evidence/living-wilds-world
+      - name: Qualify Bramble through ordinary world controls
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        run: node tests/browser/bramble.mjs
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+          VITE_ELDERHALL_CANDIDATE: '1'
+          RELIQUARY_BRAMBLE_EVIDENCE: qa-evidence/bramble
       - name: Qualify v5, v6 and v7 save upgrades and rollback
         if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: |

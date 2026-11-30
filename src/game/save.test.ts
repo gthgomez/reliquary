@@ -69,6 +69,20 @@ function legacyV1() {
   return { ...save, version: 1, party: [beast] };
 }
 
+test("a same-version pre-Bramble save parked on his new tile resumes beside him", () => {
+  const npc = MAPS.elderhall.npcs.find((entry) => entry.id === "bramble_intro")!;
+  const oldSave = { ...validSave(), x: npc.x, y: npc.y, worldMinutes: 8 * 60 };
+  const restored = parseSave(JSON.stringify(oldSave));
+  assert.ok(restored);
+  assert.equal(restored.mapId, oldSave.mapId);
+  assert.equal(Math.abs(restored.x - npc.x) + Math.abs(restored.y - npc.y), 1);
+  assert.equal(isOccupied(MAPS.elderhall, restored.flags, restored.x, restored.y), false);
+  assert.equal(restored.gold, oldSave.gold);
+  assert.deepEqual(restored.flags, oldSave.flags);
+  const emptyPlacement = parseSave(JSON.stringify({ ...oldSave, flags: { starter: true } }));
+  assert.deepEqual([emptyPlacement?.x, emptyPlacement?.y], [npc.x, npc.y]);
+});
+
 test("a revision-one save underneath the new village tree is safely relocated", () => {
   const tree = MAPS.elderhall.objects.find((object) => object.id === "green_tree");
   assert.ok(tree);

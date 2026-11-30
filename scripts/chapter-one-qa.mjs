@@ -580,6 +580,9 @@ try {
       JSON.stringify(reopened.inventory) !== JSON.stringify(finalSave.inventory))
     throw new Error("Reopening and talking to the Warden changed the completed state or repeated a reward");
   report.events.push("Reopened the game in Thornkeep; Cael recognized completion and all rewards remained unchanged");
+  if (process.env.RELIQUARY_BRAMBLE_CHAPTER_SAVE) {
+    writeFileSync(process.env.RELIQUARY_BRAMBLE_CHAPTER_SAVE, JSON.stringify(reopened));
+  }
   await page.screenshot({ path: join(output, "16-after-ending-reopen.png") });
   console.log(JSON.stringify(report.events, null, 1));
   await context.close();

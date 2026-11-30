@@ -104,6 +104,7 @@ if (serveOnly) {
       "pwa-update.mjs",
       "journey.mjs",
       "cinematic-dialogue.mjs",
+      "bramble.mjs",
       "ages-animations.mjs",
       "ages-ppc.mjs",
       "ages-ppc-creatures.mjs",
@@ -120,6 +121,7 @@ if (serveOnly) {
     pwa: ["pwa.mjs", "pwa-update.mjs"],
     journey: ["journey.mjs"],
     dialogue: ["cinematic-dialogue.mjs"],
+    bramble: ["bramble.mjs"],
     saves: ["save-permission.mjs", "title-consent.mjs"],
     battle: [
       "battle-hud-layout.mjs",
