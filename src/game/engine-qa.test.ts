@@ -1717,6 +1717,8 @@ test("extreme earned travel resolves one tile and one blockage through the norma
     assert.ok(passage);
     game.mode = "world";
     game.mapId = "home";
+    game.tx = 8;
+    game.ty = 2;
     game.tx = passage.x; game.ty = passage.y;
     game.px = game.tx * TILE; game.py = game.ty * TILE;
     game.flags.traversal_haste = true;
@@ -1818,6 +1820,48 @@ test("attribute training and deliberate Ascension commit through an owned compan
     const { knownSkills: sourceLibrary, ...sourceIdentity } = starter;
     assert.deepEqual(resumedIdentity, { ...sourceIdentity, pendingSkills: undefined });
     assert.deepEqual(new Set(resumedLibrary), new Set(sourceLibrary));
+  });
+});
+
+test("Lodge lessons require home, a live party UID, and crowns; committed points persist individually", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    Object.assign(game, { slotStorage: localStorage });
+    game.mode = "world";
+    game.mapId = "home";
+    game.menu = "lodge";
+    game.setSaveWriteAllowed(true);
+    Object.assign(game, { readOnlySaveSource: false, saveWriteAllowed: true, slotStorage: localStorage });
+    const companion = makeBeast("emberkit", 5);
+    game.party = [companion];
+    game.gold = 90;
+
+    game.trainLodgeCompanionAttribute("unknown-uid", "atk");
+    game.trainLodgeCompanionAttribute(companion.uid, "atk");
+    assert.equal(game.gold, 45);
+    assert.equal(companion.training?.atk, 4);
+    game.trainLodgeCompanionAttribute(companion.uid, "mag");
+    assert.equal(game.gold, 0);
+    assert.equal(companion.training?.mag, 4);
+    assert.equal(game.chronicle.counters.lodgeLesson, 2);
+    game.trainLodgeCompanionAttribute(companion.uid, "def");
+    assert.equal(companion.training?.def, undefined);
+
+    game.menu = "party";
+    game.gold = 45;
+    game.trainLodgeCompanionAttribute(companion.uid, "def");
+    assert.equal(companion.training?.def, undefined);
+    assert.equal(game.gold, 45);
+    game.menu = "lodge";
+    game.setSaveWriteAllowed(false);
+    game.trainLodgeCompanionAttribute(companion.uid, "def");
+    assert.equal(companion.training?.def, undefined);
+    assert.equal(game.gold, 45);
   });
 });
 

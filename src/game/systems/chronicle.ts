@@ -26,7 +26,7 @@ export type ChronicleEvent = ({
   type: keyof LineageChronicle | "bindingFailure";
   lineageId: string;
 } | {
-  type: "movement" | "itemUse" | "interaction" | "discovery" | "evolve" | "skillUse" | "skillMiss" | "blockedStep" | "damage" | "healing" | "statusTaken" | "questComplete" | "battleLost";
+  type: "movement" | "itemUse" | "interaction" | "discovery" | "evolve" | "skillUse" | "skillMiss" | "blockedStep" | "damage" | "healing" | "statusTaken" | "questComplete" | "battleLost" | "lodgeLesson";
   lineageId?: string;
   locationId?: string;
   discoveryId?: string;

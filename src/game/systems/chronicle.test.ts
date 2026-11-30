@@ -22,6 +22,16 @@ test("large unbounded progression remains compact and safely represented", () =>
   assert.equal(Object.keys(state.lineages).length, 1);
 });
 
+test("completed Lodge lessons are compact, durable Chronicle practice records", () => {
+  const base = createChronicleState();
+  assert.equal(reduceChronicle(base, { type: "lodgeLesson", committed: false }), base);
+  const first = reduceChronicle(base, { type: "lodgeLesson", committed: true });
+  const repeated = reduceChronicle(first, { type: "lodgeLesson", amount: 2, committed: true });
+  assert.equal(first.counters.lodgeLesson, 1);
+  assert.equal(repeated.counters.lodgeLesson, 3);
+  assert.equal(isChronicleState(migrateChronicleState(repeated)), true);
+});
+
 test("damage and movement continue growing past exceptional marks", () => {
   let state = reduceChronicle(createChronicleState(), { type: "defeats", lineageId: "mothwisp", amount: 100_000, committed: true });
   assert.ok(getLineageDamageBonus(state, "mothwisp") > 0.1);

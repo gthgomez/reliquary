@@ -12,6 +12,8 @@ import {
 import type { ReliquaryGame } from "../engine";
 import { STARTER_PACT_REWARD } from "../engine";
 import type { DialogView, NamePromptView, Snapshot } from "../types";
+import type { Stats } from "../types";
+import { BOND_MILESTONES, TRAINING_ATTRIBUTES, TRAINING_MARKS_PER_POINT } from "../systems/companion-development.ts";
 import { OverlayPanel } from "./OverlayPanel";
 import { DialogScene } from "./DialogScene";
 import { MenuActivityStatus, OfflineMenuStatus, SaveRecoveryStatus, TitleOfflineProgress } from "./AppStatus";
@@ -352,10 +354,31 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
 
   if (snap.menu === "lodge") {
     const discoveries = Object.keys(snap.chronicle.counters).filter((key) => key.startsWith("discovery:")).length;
+    const lodgeLessons = snap.chronicle.counters.lodgeLesson ?? 0;
     const survey = briarSurvey(snap.flags);
     const filed = snap.chronicle.counters[BRIAR_SURVEY.receipt] ?? 0;
     return <OverlayPanel key="lodge" title="Pactwarden Lodge" onClose={() => game.cancel()} closeLabel="Back">
-      <p className="sheet-sub">{snap.chronicle.displayTitle} · {discoveries} discoveries recorded</p>
+      <p className="sheet-sub">{snap.chronicle.displayTitle} · {discoveries} discoveries · {lodgeLessons.toLocaleString()} {lodgeLessons === 1 ? "Lodge lesson" : "Lodge lessons"} recorded</p>
+      <LodgeCompanionCare game={game} snap={snap} />
+      <section className="rq-lodge-roster" aria-label="Companion care and field notes">
+        <h3>Companion care and field notes</h3>
+        <p>Every pact keeps its own bond, training, and technique record. These grow through play and stay with that companion in the Reliquary.</p>
+        {snap.party.length ? <ul className="rq-lodge-roster-list">{snap.party.map((beast) => {
+          const mastered = Object.entries(beast.skillUses ?? {}).sort((a, b) => b[1] - a[1]);
+          const best = mastered[0];
+          const skill = best ? SKILLS[best[0]]?.name ?? best[0] : null;
+          const bond = beast.bond ?? 0;
+          const nextBond = BOND_MILESTONES.find((rank) => rank > bond);
+          const earned = Object.values(beast.training ?? {}).reduce((sum, marks) => sum + Math.floor(marks / TRAINING_MARKS_PER_POINT), 0);
+          const knownSkills = beast.knownSkills?.length ?? beast.skills.length;
+          return <li key={beast.uid}>
+            <strong>{beast.nickname}</strong><small>{SPECIES[beast.speciesId]?.name ?? beast.speciesId} · {beast.ascension ? `${beast.ascension} path` : "Unsworn path"} · {beast.deeds ?? 0} field deeds</small>
+            <span>Bond {bond}{nextBond ? ` · ${nextBond - bond} to next bond rank` : " · all bond ranks earned"}</span>
+            <span>{earned} earned training {earned === 1 ? "point" : "points"} · {knownSkills} in skill library · {beast.skills.length}/4 equipped</span>
+            <span>{skill ? `Most practiced: ${skill} · ${best![1].toLocaleString()} uses` : "Field note: use a technique in battle to begin its personal record."}</span>
+          </li>;
+        })}</ul> : <p>No companions travel with you yet. Your records will appear here after your first pact.</p>}
+      </section>
       {survey.state !== "available" || filed > 0 ? <section aria-label={BRIAR_SURVEY.name}>
         <h3>{BRIAR_SURVEY.name}</h3>
         {filed > 0 ? <p>{filed.toLocaleString()} {filed === 1 ? "survey" : "surveys"} filed</p> : null}
@@ -578,6 +601,31 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
     );
   }
   return null;
+}
+
+function LodgeCompanionCare({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
+  const [uid, setUid] = useState(snap.party[0]?.uid ?? "");
+  const [attribute, setAttribute] = useState<keyof Stats>("atk");
+  const selected = snap.party.find((beast) => beast.uid === uid);
+  return <section className="rq-lodge-lesson" aria-label="Lodge training">
+    <h3>Take a focused lesson</h3>
+    <p>Give one companion a permanent point in the attribute you choose.</p>
+    {snap.party.length ? <div className="rq-lodge-lesson-controls">
+      <label>Companion<select value={selected?.uid ?? snap.party[0]!.uid} onChange={(event) => setUid(event.target.value)}>
+        {snap.party.map((beast) => <option key={beast.uid} value={beast.uid}>{beast.nickname}</option>)}
+      </select></label>
+      <label>Attribute<select value={attribute} onChange={(event) => setAttribute(event.target.value as keyof Stats)}>
+        {Object.entries(TRAINING_ATTRIBUTES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select></label>
+      <button className="btn-primary" type="button" disabled={!selected || selected.hp <= 0 || snap.gold < PRACTICE_COST || !game.canWriteSave}
+        onClick={() => selected && game.trainLodgeCompanionAttribute(selected.uid, attribute)}>
+        Train for {PRACTICE_COST} crowns
+      </button>
+      {!game.canWriteSave ? <small>This journey is read-only. Reclaim save access before taking a paid lesson.</small> : null}
+      {selected?.hp === 0 ? <small>Rest this companion before a focused lesson.</small> : null}
+      {snap.gold < PRACTICE_COST ? <small>You need {PRACTICE_COST} crowns for a focused lesson.</small> : null}
+    </div> : <p>Make your first pact to begin Lodge lessons.</p>}
+  </section>;
 }
 
 export function Meter({
