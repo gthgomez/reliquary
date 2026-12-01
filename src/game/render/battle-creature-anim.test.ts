@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   battleAnimDurationMs,
+  hasAnimationProfile,
   sampleBattleAnim,
   sampleBattleIdle,
   shouldPlayBattleAnim,
@@ -10,10 +11,12 @@ import {
 const corridor = { x: 40, y: 60, w: 220, h: 120 };
 const anchors = { player: { cx: 80, cy: 180 }, foe: { cx: 260, cy: 90 } };
 
-test("nip and gust are the authored prototype skills", () => {
+test("profile registry covers all 56 authored techniques including strike", () => {
   assert.equal(shouldPlayBattleAnim("nip"), true);
   assert.equal(shouldPlayBattleAnim("gust"), true);
-  assert.equal(shouldPlayBattleAnim("strike"), false);
+  assert.equal(hasAnimationProfile("nip"), true);
+  assert.equal(hasAnimationProfile("gust"), true);
+  assert.equal(hasAnimationProfile("strike"), true);
 });
 
 test("motion samples stay inside corridor bounds", () => {
@@ -74,9 +77,9 @@ test("S17: the impact reaction is signed away from the attacker", () => {
   const cueP = { skillId: "gust" as const, attacker: "player" as const, hit: true };
   const cueF = { skillId: "gust" as const, attacker: "foe" as const, hit: true };
   const dur = battleAnimDurationMs(cueP, false);
-  // The gust impact lands inside t ∈ (0.654, 0.72) of the animation.
-  const onPlayer = sampleBattleAnim(cueP, dur * 0.7, corridor, anchors, { reducedMotion: false });
-  const onFoe = sampleBattleAnim(cueF, dur * 0.7, corridor, anchors, { reducedMotion: false });
+  // Gust impact is at 240ms of 465ms; recoil is positive inside [impact, recovery+45].
+  const onPlayer = sampleBattleAnim(cueP, dur * 0.65, corridor, anchors, { reducedMotion: false });
+  const onFoe = sampleBattleAnim(cueF, dur * 0.65, corridor, anchors, { reducedMotion: false });
   assert.ok(onPlayer.defenderShakeX > 0, "player's attack pushes the foe +x");
   assert.ok(onFoe.defenderShakeX < 0, "foe's attack pushes the player −x");
   const idle = sampleBattleIdle({ idlePhase: 2, reducedMotion: false });

@@ -14,6 +14,26 @@ function audioRandom(): number {
   return variation / 0x100000000;
 }
 
+export const MAX_BATTLE_VOICES = 4;
+export const MAX_BATTLE_GAIN = 0.12;
+
+interface ActiveBattleVoice {
+  stop(): void;
+}
+
+const activeBattleVoices: ActiveBattleVoice[] = [];
+
+export function getActiveBattleVoiceCount(): number {
+  return activeBattleVoices.length;
+}
+
+export function stopBattleVoices(): void {
+  while (activeBattleVoices.length > 0) {
+    const v = activeBattleVoices.pop();
+    try { v?.stop(); } catch { /* already stopped */ }
+  }
+}
+
 export function unlockAudio(): void {
   if (!ctx) {
     if (typeof window === "undefined") return;
@@ -33,7 +53,10 @@ export function unlockAudio(): void {
     // Audio is shared by the game mounts; register once, not once per gesture.
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && ctx?.state === "suspended") void ctx.resume();
-      if (document.visibilityState === "hidden" && ctx?.state === "running") void ctx.suspend();
+      if (document.visibilityState === "hidden") {
+        stopBattleVoices();
+        if (ctx?.state === "running") void ctx.suspend();
+      }
     });
   }
   if (!ctx) return;
@@ -42,6 +65,7 @@ export function unlockAudio(): void {
 
 export function setMuted(v: boolean): void {
   muted = v;
+  if (v) stopBattleVoices();
   if (master && ctx) master.gain.setTargetAtTime(v ? 0 : 0.7, ctx.currentTime, 0.02);
 }
 
@@ -110,6 +134,168 @@ export const sfxPlay = {
     beep(784, 0.18, "square", 0.1);
   },
 };
+
+export interface BattleVoiceSpec {
+  readonly oscType: OscillatorType;
+  readonly frequencyHz: number;
+  readonly endFrequencyHz: number;
+  readonly durationSec: number;
+  readonly gain: number;
+  readonly filterHz?: number;
+}
+
+export function buildBattleVoiceSpec(options: {
+  family: string;
+  frequencyHz: number;
+  durationMs: number;
+  gain: number;
+  phase: "launch" | "impact" | "miss" | "pulse" | "ko" | "faint";
+  gainScale?: number;
+}): BattleVoiceSpec {
+  const safeGain = Math.min(MAX_BATTLE_GAIN, Math.max(0.01, options.gain * (options.gainScale ?? 1)));
+  const durSec = Math.min(0.45, Math.max(0.035, options.durationMs / 1000));
+  if (options.phase === "launch") {
+    return {
+      oscType: options.family === "charge" ? "sine" : "triangle",
+      frequencyHz: Math.max(70, options.frequencyHz * 0.72),
+      endFrequencyHz: Math.max(80, options.frequencyHz * 0.92),
+      durationSec: Math.min(0.09, durSec * 0.45),
+      gain: Math.min(MAX_BATTLE_GAIN, safeGain * 0.55),
+      filterHz: 900,
+    };
+  }
+  if (options.phase === "miss") {
+    return {
+      oscType: "triangle",
+      frequencyHz: Math.max(90, options.frequencyHz * 0.85),
+      endFrequencyHz: Math.max(60, options.frequencyHz * 0.48),
+      durationSec: Math.min(0.14, durSec * 0.65),
+      gain: Math.min(MAX_BATTLE_GAIN, safeGain * 0.65),
+      filterHz: 750,
+    };
+  }
+  if (options.phase === "pulse") {
+    return {
+      oscType: "sine",
+      frequencyHz: Math.max(120, options.frequencyHz),
+      endFrequencyHz: Math.max(120, options.frequencyHz * 1.05),
+      durationSec: 0.08,
+      gain: Math.min(MAX_BATTLE_GAIN, safeGain * 0.6),
+    };
+  }
+  if (options.phase === "ko" || options.phase === "faint") {
+    return {
+      oscType: "triangle",
+      frequencyHz: 110,
+      endFrequencyHz: 58,
+      durationSec: 0.24,
+      gain: Math.min(MAX_BATTLE_GAIN, 0.09),
+      filterHz: 600,
+    };
+  }
+  switch (options.family) {
+    case "charge":
+      return { oscType: "sine", frequencyHz: options.frequencyHz, endFrequencyHz: Math.max(60, options.frequencyHz * 0.78), durationSec: durSec, gain: safeGain, filterHz: 950 };
+    case "projectile":
+      return { oscType: "triangle", frequencyHz: options.frequencyHz * 1.15, endFrequencyHz: Math.max(75, options.frequencyHz * 0.7), durationSec: durSec, gain: safeGain };
+    case "stream":
+      return { oscType: "sawtooth", frequencyHz: options.frequencyHz, endFrequencyHz: options.frequencyHz * 0.9, durationSec: durSec, gain: Math.min(MAX_BATTLE_GAIN, safeGain * 0.8), filterHz: 1200 };
+    case "ground":
+      return { oscType: "triangle", frequencyHz: Math.max(65, options.frequencyHz * 0.7), endFrequencyHz: Math.max(50, options.frequencyHz * 0.45), durationSec: durSec, gain: safeGain, filterHz: 700 };
+    case "vertical":
+      return { oscType: "sine", frequencyHz: options.frequencyHz * 1.25, endFrequencyHz: options.frequencyHz, durationSec: durSec, gain: safeGain };
+    case "tether":
+      return { oscType: "triangle", frequencyHz: options.frequencyHz * 0.9, endFrequencyHz: options.frequencyHz * 1.18, durationSec: durSec, gain: safeGain };
+    case "hex":
+      return { oscType: "square", frequencyHz: options.frequencyHz, endFrequencyHz: options.frequencyHz * 0.85, durationSec: durSec, gain: Math.min(MAX_BATTLE_GAIN, safeGain * 0.75), filterHz: 850 };
+    case "aura":
+      return { oscType: "sine", frequencyHz: options.frequencyHz, endFrequencyHz: options.frequencyHz * 1.25, durationSec: durSec, gain: safeGain };
+    default:
+      return { oscType: "triangle", frequencyHz: options.frequencyHz, endFrequencyHz: Math.max(70, options.frequencyHz * 0.75), durationSec: durSec, gain: safeGain, filterHz: 1400 };
+  }
+}
+
+export function playBattleProfileCue(options: {
+  family: string;
+  frequencyHz: number;
+  durationMs: number;
+  gain: number;
+  phase: "launch" | "impact" | "miss" | "pulse" | "ko" | "faint";
+  gainScale?: number;
+  critical?: boolean;
+  reaction?: string;
+}): void {
+  if (!ctx || !sfx || muted || ctx.state !== "running") return;
+  const spec = buildBattleVoiceSpec(options);
+  while (activeBattleVoices.length >= MAX_BATTLE_VOICES) {
+    const oldest = activeBattleVoices.shift();
+    try { oldest?.stop(); } catch { /* already ended */ }
+  }
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gainNode = ctx.createGain();
+  const filter = spec.filterHz ? ctx.createBiquadFilter() : null;
+  osc.type = spec.oscType;
+  osc.frequency.setValueAtTime(spec.frequencyHz * (1 + (audioRandom() * 2 - 1) * 0.015), now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(40, spec.endFrequencyHz), now + spec.durationSec);
+  gainNode.gain.setValueAtTime(spec.gain, now);
+  gainNode.gain.exponentialRampToValueAtTime(0.001, now + spec.durationSec);
+  if (filter && spec.filterHz) {
+    filter.type = "lowpass";
+    filter.frequency.value = spec.filterHz;
+    osc.connect(filter);
+    filter.connect(gainNode);
+  } else {
+    osc.connect(gainNode);
+  }
+  gainNode.connect(sfx);
+
+  let stopped = false;
+  const voice: ActiveBattleVoice = {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      const idx = activeBattleVoices.indexOf(voice);
+      if (idx >= 0) activeBattleVoices.splice(idx, 1);
+      try { osc.stop(); } catch { /* ignore */ }
+      try { osc.disconnect(); } catch { /* ignore */ }
+      try { filter?.disconnect(); } catch { /* ignore */ }
+      try { gainNode.disconnect(); } catch { /* ignore */ }
+    },
+  };
+  activeBattleVoices.push(voice);
+  osc.onended = () => voice.stop();
+  osc.start(now);
+  osc.stop(now + spec.durationSec + 0.02);
+
+  // At most one brief accent layer for critical/reaction while keeping total <= MAX_BATTLE_VOICES
+  if (options.phase === "impact" && (options.critical || options.reaction) && activeBattleVoices.length < MAX_BATTLE_VOICES) {
+    const accent = ctx.createOscillator();
+    const accentGain = ctx.createGain();
+    accent.type = "sine";
+    accent.frequency.setValueAtTime(options.critical ? 660 : 528, now + 0.02);
+    accentGain.gain.setValueAtTime(Math.min(MAX_BATTLE_GAIN, 0.07), now + 0.02);
+    accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    accent.connect(accentGain);
+    accentGain.connect(sfx);
+    let accentStopped = false;
+    const accentVoice: ActiveBattleVoice = {
+      stop() {
+        if (accentStopped) return;
+        accentStopped = true;
+        const idx = activeBattleVoices.indexOf(accentVoice);
+        if (idx >= 0) activeBattleVoices.splice(idx, 1);
+        try { accent.stop(); } catch { /* ignore */ }
+        try { accent.disconnect(); } catch { /* ignore */ }
+        try { accentGain.disconnect(); } catch { /* ignore */ }
+      },
+    };
+    activeBattleVoices.push(accentVoice);
+    accent.onended = () => accentVoice.stop();
+    accent.start(now + 0.02);
+    accent.stop(now + 0.16);
+  }
+}
 
 const SCALE = [196, 220, 247, 294, 330, 392, 440];
 

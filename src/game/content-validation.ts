@@ -1,6 +1,13 @@
 import { ELEMENTS, ITEMS, MAX_LEVEL, SKILLS, SPECIES } from "./content.ts";
 import { FIXED_ENCOUNTERS } from "./encounters.ts";
 import { MAPS } from "./maps.ts";
+import {
+  CONTEXT_ANIMATION_PROFILES,
+  DYNAMIC_STRIKE_AFFINITIES,
+  TECHNIQUE_ANIMATION_PROFILES,
+  type ContextProfileId,
+  type TechniqueAnimationProfile,
+} from "./render/technique-animation-profiles.ts";
 import { analyzeEvolutionGraph, type DerivedSpeciesProgression } from "./systems/species-progression.ts";
 import { mapIsRectangular, canStandAt } from "./systems/world.ts";
 import { CLASSIFICATIONS, RARITIES } from "./creature-classification.ts";
@@ -12,6 +19,21 @@ import { NPC_ANIMATIONS } from "./world/npc-animation-registry.ts";
 
 const SKILL_KINDS = new Set(["strike", "spell", "heal", "ward", "hex"]);
 const ITEM_KINDS = new Set(["heal", "ether", "status", "revive", "field", "sigil", "key"]);
+const ANIMATION_FAMILIES = new Set(["contact", "charge", "tether", "projectile", "stream", "ground", "vertical", "hex", "aura"]);
+const REQUIRED_CONTEXT_PROFILES: readonly ContextProfileId[] = [
+  "entry",
+  "item",
+  "bind",
+  "flee",
+  "switch-out",
+  "switch-in",
+  "condition-tick",
+  "interrupt",
+  "knockout",
+  "outcome",
+  "evolution-handoff",
+  "idle",
+];
 const MAX_EXCEPTIONAL_UNDER_LEVEL_SHARE = 0.01;
 
 export type ContentTables = {
@@ -21,6 +43,7 @@ export type ContentTables = {
   ITEMS: typeof ITEMS;
   MAPS: typeof MAPS;
   FIXED_ENCOUNTERS: typeof FIXED_ENCOUNTERS;
+  ANIMATION_PROFILES?: Readonly<Record<string, TechniqueAnimationProfile>>;
 };
 
 function validateEncounterEntries(
@@ -182,6 +205,57 @@ export function validateContent(tables: ContentTables = { ELEMENTS, SPECIES, SKI
     if (clash.length) errors.push(`element ${id}: ${clash.join(", ")} listed as both strong and weak (weak is unreachable)`);
   }
   errors.push(...validateInteractions(mapsTable));
+
+  const animationProfiles = tables.ANIMATION_PROFILES ?? TECHNIQUE_ANIMATION_PROFILES;
+  const expectedSkillProfileIds = new Set([...Object.keys(skillsTable), "strike"]);
+  for (const expectedId of expectedSkillProfileIds) {
+    if (!Object.hasOwn(animationProfiles, expectedId)) {
+      errors.push(`animation-profile ${expectedId}: missing technique animation profile`);
+    }
+  }
+  for (const [profileId, profile] of Object.entries(animationProfiles)) {
+    if (!expectedSkillProfileIds.has(profileId)) {
+      errors.push(`animation-profile ${profileId}: orphan technique animation profile`);
+    }
+    if (profile.id !== profileId) errors.push(`animation-profile ${profileId}: id mismatch`);
+    if (!ANIMATION_FAMILIES.has(profile.family)) errors.push(`animation-profile ${profileId}: invalid family ${profile.family}`);
+    const t = profile.timing;
+    if (
+      t.announceMs < 0 ||
+      t.releaseMs < t.announceMs ||
+      t.impactMs < t.releaseMs ||
+      t.recoveryStartMs < t.impactMs ||
+      t.endMs < t.recoveryStartMs ||
+      t.endMs > 900
+    ) {
+      errors.push(`animation-profile ${profileId}: invalid timing order or duration`);
+    }
+    if (profile.sound.gain < 0 || profile.sound.gain > 0.12 || profile.sound.frequencyHz <= 0 || profile.sound.durationMs <= 0) {
+      errors.push(`animation-profile ${profileId}: invalid sound bounds`);
+    }
+    if (profile.reducedMotion.visibleMs <= 0) {
+      errors.push(`animation-profile ${profileId}: invalid reducedMotion.visibleMs`);
+    }
+    const skill = skillsTable[profileId];
+    if (skill) {
+      if (profile.affinity !== skill.element || profile.kind !== skill.kind) {
+        errors.push(`animation-profile ${profileId}: affinity/kind mismatch with skill registry`);
+      }
+    } else if (profileId === "strike" && profile.affinity !== "active-primary") {
+      errors.push(`animation-profile strike: expected active-primary affinity`);
+    }
+  }
+  const strikeAffinities = new Set<string>(DYNAMIC_STRIKE_AFFINITIES);
+  for (const elId of Object.keys(elements)) {
+    if (!strikeAffinities.has(elId)) errors.push(`animation-profile strike: missing dynamic affinity ${elId}`);
+  }
+  for (const ctxId of REQUIRED_CONTEXT_PROFILES) {
+    const ctx = CONTEXT_ANIMATION_PROFILES[ctxId];
+    if (!ctx || ctx.impactMs < 0 || ctx.endMs < ctx.impactMs) {
+      errors.push(`animation-context ${ctxId}: missing or invalid contextual profile`);
+    }
+  }
+
   return errors;
 }
 
