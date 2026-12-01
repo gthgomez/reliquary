@@ -99,7 +99,7 @@
 
 .location-arrival {
   position: absolute;
-  inset-block-start: max(60px, 19%);
+  inset-block-start: 0.6rem;
   inset-inline: 0;
   display: grid;
   justify-items: center;
@@ -108,15 +108,18 @@
 }
 
 .location-arrival-banner {
-  display: grid;
-  justify-items: center;
-  gap: 0.12em;
-  padding: 0.4em 1.25em;
-  max-inline-size: min(82%, 25rem);
-  background: linear-gradient(90deg, transparent, #151913ed 18%, #151913ed 82%, transparent);
-  border-block: 1px solid #d7b47075;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 0.45em;
+  padding: 0.35em 0.75em;
+  max-inline-size: min(calc(100% - 112px), 26rem);
+  background: #151913ed;
+  border: 1px solid #d7b47075;
+  border-radius: var(--radius-sm);
   color: #fff0cc;
-  font-size: clamp(1.05rem, 4vw, 1.55rem);
+  font-size: 1rem;
   font-family: Georgia, "Palatino Linotype", serif;
   text-align: center;
   line-height: 1.17;
@@ -127,8 +130,19 @@
 
 .location-arrival-detail {
   color: #e0c996;
-  font: 550 0.61em / 1.2 var(--font-ui, system-ui, sans-serif);
+  font: 550 0.75em / 1.2 var(--font-ui, system-ui, sans-serif);
   letter-spacing: 0.02em;
+}
+
+.is-major-discovery .location-arrival-banner {
+  display: grid;
+  justify-items: center;
+  row-gap: 0.12em;
+  font-size: 1.2rem;
+}
+
+.game-root:has(.exploration-hud[data-hud-mode="classic"], .exploration-hud[data-hud-mode="compact"], .hud-objective-btn) .location-arrival {
+  inset-block-start: max(60px, 13%);
 }
 
 @keyframes location-arrival-life {

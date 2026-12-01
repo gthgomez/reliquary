@@ -3,10 +3,10 @@
 // takes the real save-writer lock, page B must be visibly denied and must not
 // change any slot — through its own real UI — while A keeps working.
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launchQaChrome, openLantern, startStaticServer, waitForGameBoot } from "./helpers.mjs";
+import { launchQaChrome, openOfflineSettings, startStaticServer, waitForGameBoot } from "./helpers.mjs";
 
 const SAVE_KEY = "reliquary.save.v3";
 const SLOT_KEYS = [
@@ -76,14 +76,13 @@ async function menuSave(page) {
   await page.waitForSelector(".hud-menu");
 }
 
-async function menuImport(page, file) {
-  await page.click(".hud-menu");
-  await page.waitForSelector(".overlay-panel");
-  const chooserPromise = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Import", exact: true }).click();
-  const chooser = await chooserPromise;
+async function chooseBackup(page, settings, file, inputMode) {
+  const button = settings.getByRole("button", { name: "Import backup", exact: true });
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    inputMode === "keyboard" ? button.press("Enter") : button.tap(),
+  ]);
   await chooser.setFiles(file);
-  await page.waitForSelector(".hud-menu");
 }
 
 const { server, baseUrl } = await startStaticServer(0);
@@ -94,7 +93,7 @@ writeFileSync(importFile, JSON.stringify(validSave(777)));
 try {
   const browser = await launchQaChrome();
   try {
-    const context = await browser.newContext({ serviceWorkers: "block" });
+    const context = await browser.newContext({ serviceWorkers: "block", hasTouch: true, acceptDownloads: true });
     const pageA = await context.newPage();
     await pageA.setViewportSize({ width: 390, height: 844 });
     await pageA.goto(baseUrl, { waitUntil: "load" });
@@ -119,20 +118,24 @@ try {
     await pageB.waitForSelector(".hud-menu");
     assert.deepEqual(await slotsOf(pageB), baseline, "denied Save changed no slot");
 
-    // B attempts a valid Import through its real UI: refused, live state not applied.
-    await menuImport(pageB, importFile);
-    await denied.waitFor();
-    assert.match(await denied.innerText(), /This tab is read-only/, "B must be visibly denied after Import");
-    // Settle window: a late-applied async import would surface here.
-    await pageB.waitForTimeout(500);
-    assert.match(await denied.innerText(), /This tab is read-only/, "the warning persists after the import attempt settles");
-    assert.deepEqual(await slotsOf(pageB), baseline, "denied Import changed no slot");
+    // Settings makes the restriction visible; read-only export is still available.
+    const readOnlySettings = await openOfflineSettings(pageB);
+    const readOnlyBackups = readOnlySettings.getByRole("region", { name: "Save & backup" });
+    assert.equal(await readOnlyBackups.getByRole("button", { name: "Import backup" }).isDisabled(), true);
+    assert.match(await readOnlyBackups.getByRole("alert").innerText(), /This tab is read-only/);
+    const [backup] = await Promise.all([
+      pageB.waitForEvent("download"),
+      readOnlyBackups.getByRole("button", { name: "Export backup" }).click(),
+    ]);
+    assert.equal(JSON.parse(readFileSync(await backup.path(), "utf8")).gold, 111);
+    assert.deepEqual(await slotsOf(pageB), baseline, "read-only backup changed no slot");
+    await readOnlySettings.getByRole("button", { name: "Back", exact: true }).click();
     assert.deepEqual(
       await pageB.evaluate(() => localStorage.getItem("reliquary.save.v3") && JSON.parse(localStorage.getItem("reliquary.save.v3")).gold),
       111,
       "B's durable gold is unchanged",
     );
-    const lantern = await openLantern(pageB);
+    const lantern = pageB.getByRole("dialog", { name: "Lantern", exact: true });
     assert.equal(await lantern.locator(".rq-lantern-purse").innerText(), "111 crowns", "B's live purse is unchanged (imported state not applied)");
     await lantern.getByRole("button", { name: "Close", exact: true }).click();
 
@@ -140,8 +143,39 @@ try {
     await menuSave(pageA);
     const afterASave = await slotsOf(pageA);
     assert.notEqual(afterASave[SAVE_KEY], baseline[SAVE_KEY], "A's save still writes (playtime advances)");
-    await menuImport(pageA, importFile);
-    // Deterministic barrier: the import handler applies asynchronously.
+    const settings = await openOfflineSettings(pageA);
+    const sound = settings.getByRole("button", { name: /Game sound/ });
+    await sound.press("Enter");
+    assert.equal(await sound.getAttribute("aria-pressed"), "false");
+    assert.equal(await pageA.evaluate(() => localStorage.getItem("reliquary-muted")), "1");
+    const speed = settings.getByRole("combobox", { name: "Battle animation speed" });
+    await speed.selectOption("fast");
+    assert.equal(await pageA.evaluate(() => localStorage.getItem("reliquary.battle-speed")), "fast");
+
+    let chooserCount = 0;
+    pageA.on("filechooser", () => { chooserCount += 1; });
+    await chooseBackup(pageA, settings, [], "keyboard");
+    assert.deepEqual(await slotsOf(pageA), afterASave, "closing the picker changes no slot");
+
+    await chooseBackup(pageA, settings, {
+      name: "invalid.json", mimeType: "application/json", buffer: Buffer.from("invalid"),
+    }, "keyboard");
+    await settings.getByText(/not a readable Reliquary record/).waitFor();
+    assert.deepEqual(await slotsOf(pageA), afterASave, "invalid data changes no slot");
+
+    const confirmation = pageA.getByRole("dialog", { name: "Import backup", exact: true });
+    await chooseBackup(pageA, settings, importFile, "touch");
+    await confirmation.waitFor();
+    assert.match(await confirmation.innerText(), /Replace the current journey in this slot/);
+    assert.deepEqual(await slotsOf(pageA), afterASave, "a readable file waits for confirmation before writing");
+    await confirmation.getByRole("button", { name: "Cancel", exact: true }).tap();
+    await settings.waitFor();
+    await pageA.waitForFunction(() => document.activeElement?.textContent === "Import backup");
+    assert.deepEqual(await slotsOf(pageA), afterASave, "cancelled replacement changes no slot");
+
+    await chooseBackup(pageA, settings, importFile, "keyboard");
+    await confirmation.getByRole("button", { name: "Replace journey", exact: true }).click();
+    // Deterministic barrier: the import can wait for required artwork.
     await pageA.waitForFunction(
       () => {
         const raw = localStorage.getItem("reliquary.save.v3");
@@ -152,7 +186,11 @@ try {
     );
     const afterAImport = await slotsOf(pageA);
     assert.equal(JSON.parse(afterAImport[SAVE_KEY]).gold, 777, "A's import applies");
-    assert.equal(JSON.parse(afterAImport["reliquary.save.v3.bak"]).gold, 111, "A's import rotates the prior run to backup");
+    assert.equal(JSON.parse(afterAImport["reliquary.save.v3.bak"]).gold, 111, "A's import rotates the prior run to backup exactly once");
+    assert.equal(chooserCount, 4, "each keyboard or touch activation opens exactly one picker");
+    const updatedSettings = await openOfflineSettings(pageA);
+    assert.equal(await updatedSettings.getByRole("button", { name: /Game sound/ }).getAttribute("aria-pressed"), "false");
+    assert.equal(await updatedSettings.getByRole("combobox", { name: "Battle animation speed" }).inputValue(), "fast");
 
     // Release/reload/reacquisition: A closes; B reloads and now holds the lock.
     await pageA.close();

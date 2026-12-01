@@ -162,14 +162,13 @@ export const VIEW_W_PORT = 10;
 export const VIEW_H_PORT = 16;
 export const ROOT_MENU = [
 	"Party", "Pack", "Reliquary", "Chronicle",
-	"Storage", "Settings", "Save", "Export", "Import", "Sound", "Close",
+	"Save", "Settings", "Close",
 ] as const;
 const ROOT_MENU_SECTIONS = {
 	Party: "party",
 	Pack: "items",
 	Reliquary: "reliquary",
 	Chronicle: "chronicle",
-	Storage: "storage",
 	Settings: "settings",
 } as const;
 type RootMenuDestination = keyof typeof ROOT_MENU_SECTIONS;
@@ -1134,11 +1133,15 @@ export class ReliquaryGame {
 	}
 	/** Ask the shell to open a file picker; the chosen text comes back to importGame. */
 	requestImport(): void {
-		if (this.mode !== "world" || this.battle) return;
+		if (this.mode !== "world" || this.menu !== "settings" || this.battle || this.dialog || !this.saveWriteAllowed) return;
 		this.importTicket += 1;
 		this.emit();
 	}
-	importGame(text: string): boolean {
+	importGame(text: string, { confirm = false }: { confirm?: boolean } = {}): boolean {
+		// A file read can finish after the player leaves Settings. Never let
+		// the resulting prompt replace a new scene, battle or other decision.
+		if (confirm && (this.mode !== "world" || this.menu !== "settings" || this.dialog ||
+			this.namePrompt || this.transition || this.progressionReward || this.evolutionPresentation)) return false;
 		if (this.battle) {
 			this.toastMsg("Not in the middle of a fight.");
 			this.emit();
@@ -1154,12 +1157,25 @@ export class ReliquaryGame {
 		}
 		const save = parseSave(text);
 		if (!save) {
-			this.openDialog("The lantern", [
-				"That file is not a readable Reliquary record. Nothing was changed."
-			]);
-			this.emit();
+			const message = "That file is not a readable Reliquary record. Nothing was changed.";
+			if (confirm) this.toastMsg(message);
+			else this.openDialog("The lantern", [message]);
 			return false;
 		}
+		if (!confirm) return this.stageImportedSave(save);
+
+		this.menu = null;
+		this.openDialog("Import backup", [
+			`Replace the current journey in this slot with ${save.playerName}’s record from ${MAPS[save.mapId]!.name}?`,
+		], () => {
+			this.menuCloseKind = "action";
+			this.stageImportedSave(save);
+		}, null, "Replace journey", undefined, () => {
+			this.menu = "settings";
+		});
+		return true;
+	}
+	private stageImportedSave(save: GameSave): boolean {
 		const map = MAPS[save.mapId]!;
 		const keys = sceneAssetKeys(map, save.flags, save.party);
 		if (!this.art || this.art.isReady(keys)) return this.importPreparedSave(save);
@@ -1706,6 +1722,8 @@ export class ReliquaryGame {
 				this.menu = "items";
 				const item = this.packTarget?.item;
 				this.menuIndex = item ? Math.max(0, this.usableItems().indexOf(item)) : 0;
+			} else if (origin === "storage") {
+				this.menu = "party";
 			} else {
 				this.menu = "root";
 				const row = ROOT_MENU.findIndex((label) =>
@@ -1879,6 +1897,13 @@ export class ReliquaryGame {
 		this.persist();
 		this.emit();
 	}
+	toggleGameSound(): void {
+		if (this.mode !== "world" || this.menu !== "settings" || this.dialog) return;
+		const muted = !isMuted();
+		setMuted(muted);
+		setSoundMutedStored(muted);
+		this.emit();
+	}
 	setBattleSpeed(speed: BattleSpeed): void {
 		if (!["normal", "fast", "instant"].includes(speed)) return;
 		this.battleSpeed = speed;
@@ -1895,6 +1920,7 @@ export class ReliquaryGame {
 		if (!result) { this.toastMsg("Keep a capable companion and leave room in your party."); return; }
 		this.party = result.party;
 		this.box = result.box;
+		this.menuIndex = this.cardIndexOf(uid);
 		this.persist();
 		this.emit();
 	}
@@ -3551,27 +3577,11 @@ export class ReliquaryGame {
 				}
 				this.menuCloseKind = "action";
 				this.menu = null;
-			} else if (c === "Export") {
-				this.exportGame();
-				this.menuCloseKind = "action";
-				this.menu = null;
-			} else if (c === "Import") {
-				this.menuCloseKind = "action";
-				this.menu = null;
-				this.requestImport();
-			} else if (c === "Sound") {
-				// Reachable, named in-game silence control (S16); the preference
-				// persists through the shell's settings storage.
-				const next = !isMuted();
-				setMuted(next);
-				setSoundMutedStored(next);
 			} else if (c === "Close") {
 				this.menuCloseKind = "dismiss";
 				this.menu = null;
 			}
-			// The Sound toggle stays highlighted on its own row so repeated
-			// toggles and keyboard focus do not jump back to the top.
-			this.menuIndex = c === "Sound" ? ROOT_MENU.indexOf("Sound") : 0;
+			this.menuIndex = 0;
 			this.emit();
 			return;
 		}

@@ -1,5 +1,7 @@
 import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
+import { MenuActivityStatus } from "../AppStatus";
+import { OverlayPanel } from "../OverlayPanel";
 import {
   calcStats,
   companionStatBreakdown,
@@ -9,6 +11,7 @@ import {
   expToNext,
   MAX_LEVEL,
   PRACTICE_COST,
+  PRACTICE_LORE,
   SKILLS,
   SPECIES,
   TEMPERAMENTS,
@@ -49,6 +52,7 @@ const PROGRESSION_ENTRIES = analyzeEvolutionGraph(SPECIES, MAX_LEVEL).entries;
 
 type DetailTab = "overview" | "skills" | "development" | "compare";
 type StorageSort = "level" | "number" | "name" | "element";
+export type StorageView = { elementFilter: ElementId | "all"; sort: StorageSort };
 
 
 function skillCoverageElements(skillIds: readonly string[]): string[] {
@@ -67,6 +71,7 @@ export function CompanionCard({
   isLead,
   selected,
   onInspect,
+  onInspectFocus,
   inspectLabel = "Inspect details",
   children,
 }: {
@@ -74,6 +79,7 @@ export function CompanionCard({
   isLead?: boolean;
   selected?: boolean;
   onInspect?: () => void;
+  onInspectFocus?: () => void;
   inspectLabel?: string;
   children?: ReactNode;
 }) {
@@ -157,6 +163,9 @@ export function CompanionCard({
               type="button"
               className="btn-ghost"
               onClick={onInspect}
+              onFocus={onInspectFocus}
+              data-companion-inspect=""
+              data-companion-selected={selected || undefined}
               aria-label={`${inspectLabel} for ${beast.nickname}`}
             >
               Details &amp; Compare
@@ -169,7 +178,7 @@ export function CompanionCard({
   );
 }
 
-export function PartyPanel({
+function PartyPanel({
   game,
   snap,
 }: {
@@ -192,6 +201,9 @@ export function PartyPanel({
               type="button"
               className={`rq-party-row${index === snap.menuIndex ? " is-selected" : ""}`}
               onClick={() => game.openCardMenu(b.uid)}
+              onFocus={() => selectCompanionRow(game, index)}
+              data-companion-inspect=""
+              data-companion-selected={index === snap.menuIndex || undefined}
               aria-label={`Inspect ${b.nickname}, level ${b.level}. HP ${b.hp} of ${stats.hp}. MP ${b.mp} of ${stats.mp}.${index === 0 ? " Party lead." : ""}${status ? ` Status ${status}.` : ""}${healthLabel ? ` ${healthLabel}.` : ""}`}
             >
               <span className="rq-party-portrait"><PortraitCrest speciesId={b.speciesId} alt="" size="sm" /></span>
@@ -218,20 +230,18 @@ export function PartyPanel({
               </div>
             ))
           : null}
-        {snap.party.length === 0 ? <p className="empty">No pact spoken yet.</p> : null}
+        {snap.party.length === 0 ? <p className="empty">No pact spoken yet. Visit the Binding Grove west of Elderhall to meet your first companion.</p> : null}
       </div>
   );
 }
 
-export function StoragePanel({
-  game,
-  snap,
-}: {
+function StoragePanel({ game, snap, view, onViewChange }: {
   game: ReliquaryGame;
   snap: Snapshot;
+  view: StorageView;
+  onViewChange: (view: StorageView) => void;
 }) {
-  const [elementFilter, setElementFilter] = useState<ElementId | "all">("all");
-  const [sort, setSort] = useState<StorageSort>("level");
+  const { elementFilter, sort } = view;
 
   const filteredBox = snap.box
     .map((beast, boxIdx) => ({ beast, originalIndex: snap.party.length + boxIdx }))
@@ -261,6 +271,7 @@ export function StoragePanel({
             isLead={index === 0}
             selected={index === snap.menuIndex}
             onInspect={() => game.openCardMenu(b.uid)}
+            onInspectFocus={() => selectCompanionRow(game, index)}
           >
             <button
               type="button"
@@ -283,7 +294,7 @@ export function StoragePanel({
               <select
                 aria-label="Filter stored creatures by element"
                 value={elementFilter}
-                onChange={(e) => setElementFilter(e.target.value as ElementId | "all")}
+                onChange={(e) => onViewChange({ ...view, elementFilter: e.currentTarget.value as StorageView["elementFilter"] })}
               >
                 <option value="all">All elements</option>
                 {ELEMENT_LIST.map((el) => (
@@ -296,7 +307,7 @@ export function StoragePanel({
               <select
                 aria-label="Sort stored creatures"
                 value={sort}
-                onChange={(e) => setSort(e.target.value as StorageSort)}
+                onChange={(e) => onViewChange({ ...view, sort: e.currentTarget.value as StorageSort })}
               >
                 <option value="level">Highest Lv</option>
                 <option value="number">Reliquary #</option>
@@ -315,6 +326,7 @@ export function StoragePanel({
             beast={b}
             selected={originalIndex === snap.menuIndex}
             onInspect={() => game.openCardMenu(b.uid)}
+            onInspectFocus={() => selectCompanionRow(game, originalIndex)}
           >
             <div className="action-with-hint">
               <button
@@ -323,7 +335,7 @@ export function StoragePanel({
                 disabled={snap.party.length >= 4}
                 onClick={() => game.transferBeast(b.uid, "party")}
                 aria-label={`Add ${b.nickname} to party`}
-                aria-describedby={`store-in-hint-${b.uid}`}
+                aria-describedby={snap.party.length >= 4 ? `store-in-hint-${b.uid}` : undefined}
               >
                 Add to party
               </button>
@@ -341,6 +353,82 @@ export function StoragePanel({
         ) : null}
       </div>
     </>
+  );
+}
+
+function selectCompanionRow(game: ReliquaryGame, index: number) {
+  if (game.menuIndex === index) return;
+  game.setMenuIndex(index);
+  game.emitPublic();
+}
+
+export function CompanionManagementPanel({ game, snap, storageView, onStorageViewChange }: {
+  game: ReliquaryGame;
+  snap: Snapshot;
+  storageView: StorageView;
+  onStorageViewChange: (view: StorageView) => void;
+}) {
+  const inStorage = snap.menu === "storage";
+  return (
+    <OverlayPanel
+      wide
+      title={inStorage ? "Creature storage" : "Party"}
+      subtitle={inStorage ? undefined : `Lead walks first in battle. Training costs ${PRACTICE_COST} cr and grants ${PRACTICE_LORE} EXP.`}
+      onClose={game.cancel}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) game.cancel();
+          return;
+        }
+        const button = event.target instanceof HTMLElement ? event.target.closest("button") : null;
+        if (!button) return;
+        if (event.code === "KeyZ") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) button.click();
+          return;
+        }
+        if (!button.hasAttribute("data-companion-inspect")) return;
+        const up = event.code === "ArrowUp" || event.code === "KeyW";
+        const down = event.code === "ArrowDown" || event.code === "KeyS";
+        if (!up && !down) return;
+        // Storage can filter and sort independently of its roster index.
+        const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-companion-inspect]"));
+        const index = rows.indexOf(button);
+        event.preventDefault();
+        event.stopPropagation();
+        rows[(index + (up ? -1 : 1) + rows.length) % rows.length]?.focus();
+      }}
+    >
+      <nav className="companion-management-nav" aria-label="Companion management">
+        <button
+          type="button"
+          className="btn-ghost"
+          aria-label="Party"
+          aria-description={`${snap.party.length} of 4 active`}
+          aria-current={inStorage ? undefined : "page"}
+          onClick={() => { if (inStorage) game.openMenuSection("party", null); }}
+        >
+          Party <small>{snap.party.length}/4</small>
+        </button>
+        <button
+          type="button"
+          className="btn-ghost"
+          aria-label="Storage"
+          aria-description={`${snap.box.length} stored`}
+          aria-current={inStorage ? "page" : undefined}
+          onClick={() => { if (!inStorage) game.openMenuSection("storage", null); }}
+        >
+          Storage <small>{snap.box.length}</small>
+        </button>
+      </nav>
+      <MenuActivityStatus game={game} snap={snap} />
+      {inStorage
+        ? <StoragePanel game={game} snap={snap} view={storageView} onViewChange={onStorageViewChange} />
+        : <PartyPanel game={game} snap={snap} />}
+    </OverlayPanel>
   );
 }
 

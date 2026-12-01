@@ -130,13 +130,20 @@ test("releasing the last turn key enables a contextual action before the next fr
   });
 });
 
-test("the Storage menu entry opens storage", async () => {
+test("companion management opens from Party and Storage returns through Party", async () => {
   await withGame((game) => {
     game.mode = "world";
     game.menu = "root";
-    game.menuIndex = ROOT_MENU.indexOf("Storage");
-    game.menuConfirm();
+    assert.deepEqual(ROOT_MENU, ["Party", "Pack", "Reliquary", "Chronicle", "Save", "Settings", "Close"]);
+    game.chooseMenu(ROOT_MENU.indexOf("Party"));
+    assert.equal(game.menu, "party");
+    game.openMenuSection("storage", null);
     assert.equal(game.menu, "storage");
+    game.cancel();
+    assert.equal(game.menu, "party");
+    game.cancel();
+    assert.equal(game.menu, "root");
+    assert.equal(game.menuIndex, ROOT_MENU.indexOf("Party"));
   });
 });
 
@@ -714,23 +721,50 @@ test("importing a valid file replaces the run and keeps the old save as backup",
   });
 });
 
-test("the root menu offers Export and Import, and Import asks the shell for a file", async () => {
+test("Settings backup validates before replacement and can cancel without applying it", async () => {
   await withGame((game) => {
+    const slots = new Map<string, string>();
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (key: string) => slots.get(key) ?? null,
+      setItem: (key: string, value: string) => slots.set(key, value),
+      removeItem: (key: string) => slots.delete(key),
+    };
     game.mode = "world";
     game.party = [makeBeast("emberkit", 5)];
     game.playerName = "Rowan";
+    game.gold = 180;
+    assert.equal(game.persist(), true);
+    const previous = slots.get(SAVE_KEY);
+    const incoming = JSON.stringify({ ...game.currentSave(), playerName: "Wren", gold: 640 });
     let handed = 0;
     game.exportFile = () => { handed += 1; return true; };
     game.menu = "root";
-    game.menuIndex = ROOT_MENU.indexOf("Export");
-    game.menuConfirm();
-    assert.equal(handed, 1);
     const before = game.getSnapshot().importTicket;
-    game.menu = "root";
-    game.menuIndex = ROOT_MENU.indexOf("Import");
-    game.menuConfirm();
+    game.requestImport();
+    assert.equal(game.importGame(incoming, { confirm: true }), false, "an out-of-context file read is discarded");
+    assert.equal(game.getSnapshot().importTicket, before);
+    game.chooseMenu(ROOT_MENU.indexOf("Settings"));
+    assert.equal(game.exportGame(), true);
+    assert.equal(handed, 1);
+    game.requestImport();
     assert.equal(game.getSnapshot().importTicket, before + 1);
+    assert.equal(game.importGame("invalid", { confirm: true }), false);
+    assert.equal(game.menu, "settings");
+    assert.equal(game.getSnapshot().dialog, null);
+    assert.equal(game.importGame(incoming, { confirm: true }), true);
+    assert.equal(game.getSnapshot().dialog?.primaryLabel, "Replace journey");
+    assert.equal(game.gold, 180, "opening the confirmation does not apply the file");
+    assert.equal(slots.get(SAVE_KEY), previous);
+    game.cancel();
+    assert.equal(game.menu, "settings");
+    assert.equal(game.gold, 180);
+    assert.equal(slots.get(SAVE_KEY), previous);
+    assert.equal(game.importGame(incoming, { confirm: true }), true);
+    game.confirm();
     assert.equal(game.menu, null);
+    assert.equal(game.playerName, "Wren");
+    assert.equal(game.gold, 640);
+    assert.equal(slots.get(SAVE_BACKUP), previous);
   });
 });
 

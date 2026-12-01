@@ -6,7 +6,6 @@ import {
   companionStatBreakdown,
   ITEMS,
   PRACTICE_COST,
-  PRACTICE_LORE,
   SKILLS,
   SPECIES,
 } from "../content";
@@ -17,8 +16,7 @@ import type { Stats } from "../types";
 import { BOND_MILESTONES, TRAINING_ATTRIBUTES, TRAINING_MARKS_PER_POINT } from "../systems/companion-development.ts";
 import { OverlayPanel } from "./OverlayPanel";
 import { DialogScene } from "./DialogScene";
-import { MenuActivityStatus, OfflineMenuStatus, SaveRecoveryStatus, TitleOfflineProgress } from "./AppStatus";
-import { ExplorationHudSettings } from "./exploration/ExplorationHudSettings";
+import { MenuActivityStatus, TitleOfflineProgress } from "./AppStatus";
 import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 import { shopBuyAffordability } from "./ui-chrome.ts";
 import { clearTouchHolds, requestAccessibleStep, updateTouchHold, type HoldId } from "./touch-hold.ts";
@@ -29,10 +27,10 @@ import { portraitSource } from "../portraits.ts";
 import { JourneySlotsPanel } from "./components/JourneySlotsPanel.tsx";
 import type { JourneySlotId } from "../systems/journeys.ts";
 import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
-import { getMovementMultiplier } from "../systems/chronicle.ts";
 import { BRIAR_SURVEY, briarSurvey } from "../world/briar-habitats.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
-import { CompanionDetailOverlay, PartyPanel, StoragePanel } from "./components/CompanionPanels.tsx";
+import { CompanionDetailOverlay, CompanionManagementPanel, type StorageView } from "./components/CompanionPanels.tsx";
+import { JourneySettings } from "./JourneySettings.tsx";
 import { LanternMenu } from "./LanternMenu.tsx";
 
 export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
@@ -84,6 +82,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           art={art}
           label={art?.kind === "saved" ? `Preparing your saved location · ${art.location}` : "Preparing Rowan’s cottage…"}
           onRetry={() => void game.retryWorldAssets()}
+          entry
         />
         {!showJourneys ? (
           <div className="title-actions">
@@ -109,7 +108,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
               </button>
             </> : null}
             {game.hasArchivedSave ? <>
-              <p>A previous version archived a journey. Export it here, then use Import from the Lantern menu to resume it.</p>
+              <p>A previous version archived a journey. Export it here, then open Lantern → Settings → Save &amp; Backup to import it.</p>
               <button type="button" className="btn-ghost" onClick={() => setExportFailed(!game.exportRecoverySave(true))}>
                 Export archived save
               </button>
@@ -297,6 +296,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   codexBackRef: RefObject<(() => void) | null>;
 }) {
   const [selectedSpeciesId, setSelectedSpeciesId] = useState<string | null>(null);
+  const [storageView, setStorageView] = useState<StorageView>({ elementFilter: "all", sort: "level" });
   const [bestiaryLink, setBestiaryLink] = useState<{
     returnMenu: "party" | "storage";
     uid: string;
@@ -395,26 +395,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   }
 
   if (snap.menu === "settings") {
-    const share = Boolean(snap.flags.party_exp_share);
-    const haste = Boolean(snap.flags.traversal_haste);
-    const movement = getMovementMultiplier(snap.chronicle);
-    return <OverlayPanel title="Journey settings" onClose={() => game.cancel()} closeLabel="Back">
-      {snap.journeySeed !== null ? <p className="sheet-sub">Encounter seed {snap.journeySeed.toLocaleString()}</p> : null}
-      <ExplorationHudSettings onDismiss={() => game.cancel()} />
-      <ul className="menu-list">
-        <li><button type="button" aria-pressed={haste} onClick={() => game.setJourneyPreference("traversal_haste", !haste)}>
-          <strong>Travel pace</strong><small>{haste ? "Earned pace" : "Standard pace"} · ×{movement.toFixed(2)} earned</small>
-        </button></li>
-        <li><button type="button" aria-pressed={share} disabled={!game.canSharePartyExperience()}
-          onClick={() => game.setJourneyPreference("party_exp_share", !share)}>
-          <strong>Party EXP sharing</strong><small>{game.canSharePartyExperience()
-            ? (share ? "On · Living reserves earn one third of the base award" : "Off · Participants earn EXP")
-            : "Defeat a story boss to unlock"}</small>
-        </button></li>
-      </ul>
-      <OfflineMenuStatus game={game} />
-      <SaveRecoveryStatus game={game} snap={snap} />
-    </OverlayPanel>;
+    return <JourneySettings game={game} snap={snap} onImportActivate={onImportActivate} />;
   }
 
   if ((snap.menu === "party" || snap.menu === "storage") && snap.cardMenu) {
@@ -450,7 +431,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   }
 
   if (snap.menu === "root") {
-    return <LanternMenu game={game} snap={snap} onImportActivate={onImportActivate} />;
+    return <LanternMenu game={game} snap={snap} />;
   }
   if (snap.learnMenu) {
     const beast = snap.party.find((b) => b.uid === snap.learnMenu!.uid);
@@ -495,31 +476,8 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
       </OverlayPanel>
     );
   }
-  if (snap.menu === "party") {
-    return (
-      <OverlayPanel
-        wide
-        title="Party"
-        subtitle={`Lead walks first in battle. Training costs ${PRACTICE_COST} cr and grants ${PRACTICE_LORE} EXP.`}
-        onClose={() => game.cancel()}
-      >
-        <MenuActivityStatus game={game} snap={snap} />
-        <PartyPanel game={game} snap={snap} />
-      </OverlayPanel>
-    );
-  }
-  if (snap.menu === "storage") {
-    return (
-      <OverlayPanel
-        wide
-        title="Creature storage"
-        subtitle={`Party ${snap.party.length}/4 · Stored ${snap.box.length}`}
-        onClose={() => game.cancel()}
-      >
-        <MenuActivityStatus game={game} snap={snap} />
-        <StoragePanel game={game} snap={snap} />
-      </OverlayPanel>
-    );
+  if (snap.menu === "party" || snap.menu === "storage") {
+    return <CompanionManagementPanel game={game} snap={snap} storageView={storageView} onStorageViewChange={setStorageView} />;
   }
   if (snap.menu === "reliquary") {
     return (

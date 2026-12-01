@@ -8,8 +8,9 @@ const discoveryLabels = {
 } as const;
 
 export function LocationArrivalBanner({ arrival, durationMs }: { arrival: LocationArrival; durationMs: number }) {
+  const majorDiscovery = arrival.discoveryKind === "region" || arrival.discoveryKind === "hidden";
   return (
-    <div className="location-arrival" role="status" aria-live="polite" aria-atomic="true">
+    <div className={`location-arrival${majorDiscovery ? " is-major-discovery" : ""}`} role="status" aria-live="polite" aria-atomic="true">
       <div
         className="location-arrival-banner"
         key={arrival.sequence}

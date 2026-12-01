@@ -168,11 +168,13 @@ try {
   assert.equal(await readSavedBytes(backupKey), backupBytes);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    page.getByRole("button", { name: "Import", exact: true }).click(),
+    page.getByRole("button", { name: "Import backup", exact: true }).click(),
   ]);
   await chooser.setFiles({ name: "elderhall-recovered.json", mimeType: "application/json", buffer: Buffer.from(newerBytes) });
+  await page.getByRole("button", { name: "Replace journey", exact: true }).click();
   await page.getByText("Elderhall", { exact: true }).waitFor();
   const restored = await save();
   assert.deepEqual([restored.worldRevision, restored.mapId, restored.x, restored.y, restored.gold],

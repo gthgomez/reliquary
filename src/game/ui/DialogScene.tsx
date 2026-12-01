@@ -28,6 +28,7 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
   const secondaryLabel = duplicateNonCommittingClose ? null : dialog.secondaryLabel;
   const starterSpecies = dialog.speciesId && dialog.commits ? SPECIES[dialog.speciesId] : undefined;
   const starterInspection = Boolean(starterSpecies);
+  const narration = !dialog.speaker && !dialog.commits && !dialog.speciesId;
   const speciesArt = dialog.speciesId
     ? <img className="dialog-species" src={imageSource?.(`sprite_${dialog.speciesId}`) ?? `/game/sprites/${dialog.speciesId}.png`} alt="" draggable={false} />
     : null;
@@ -65,7 +66,7 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
 
   return (
     <div
-      className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && (candidatePortrait || portrait?.src?.endsWith(".png")) ? " dialog-scene-pixel" : ""}${starterInspection ? " dialog-scene-starter" : ""}`}
+      className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && (candidatePortrait || portrait?.src?.endsWith(".png")) ? " dialog-scene-pixel" : ""}${starterInspection ? " dialog-scene-starter" : ""}${narration ? " dialog-scene-narration" : ""}`}
       data-npc-id={dialog.npcId ?? undefined}
       role="dialog"
       aria-label={dialog.speaker || "Story"}
