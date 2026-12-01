@@ -161,7 +161,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
 
   // Focus follows the visible selection so keyboard play never requires a
   // mouse. Pointer-only sessions still get a focus ring inside the dock.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || root.querySelector(".battle-reading-panel")) return;
     const active = document.activeElement;

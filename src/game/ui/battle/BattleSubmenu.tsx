@@ -40,10 +40,12 @@ export function BattleSubmenu({
     onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
       lastPointerType.current = event.pointerType;
     },
-    onPointerEnter: (event: ReactPointerEvent<HTMLButtonElement>) => {
+    onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => {
+      // Scrolling a selected row beneath a stationary pointer should not
+      // replace the keyboard selection.
       if (event.pointerType === "touch") return;
       lastPointerType.current = event.pointerType;
-      onPreview(index);
+      if (index !== menuIndex) onPreview(index);
     },
     onFocus: () => {
       if (lastPointerType.current === "touch") return;

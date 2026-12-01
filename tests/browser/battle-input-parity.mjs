@@ -209,6 +209,8 @@ try {
     await bootBattle(page);
     await page.locator('[data-command="Item"]').click();
     await page.waitForSelector(".battle-controls[data-battle-phase='items']");
+    assert.equal(await page.locator('[data-battle-row="0"]').evaluate((row) => row === document.activeElement), true,
+      "opening the Pack immediately focuses the selected row");
     await page.keyboard.press("ArrowDown");
     await page.waitForTimeout(200);
     const scrolled = await page.evaluate(() => {
