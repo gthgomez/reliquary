@@ -24,8 +24,10 @@ export function FirstPactConfirmation({ dialog, onAccept, onDecline }: {
     defaultButton.autofocus = true;
     surface.showModal();
     return () => {
+      const hadFocus = surface.contains(document.activeElement);
       surface.close();
-      if (document.activeElement === document.body) {
+      const active = document.activeElement;
+      if (!active || active === document.body || hadFocus || !active.isConnected) {
         document.querySelector<HTMLElement>(".game-canvas")?.focus({ preventScroll: true });
       }
     };
