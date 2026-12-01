@@ -28,6 +28,7 @@
 
 .battle-status-zone {
   position: absolute;
+  isolation: isolate;
   top: 8.1%;
   left: 2.4%;
   right: 2.4%;
@@ -1169,6 +1170,8 @@
     .battle-status-card {
       grid-template-columns: minmax(0, 1fr);
     }
+    .battle-owner-long { display: none; }
+    .battle-owner-short { display: inline; }
     .battle-stat-row {
       grid-template-columns: auto minmax(0, 1fr) auto;
     }

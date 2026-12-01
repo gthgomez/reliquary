@@ -131,6 +131,25 @@ async function checkEnlargedSkillMenu(page, viewport) {
   const details = page.getByRole("dialog", { name: "Details for Cinder" });
   const body = details.locator(".battle-reading-body");
   await body.waitFor({ state: "visible" });
+  const headingStack = await details.evaluate((panel) => {
+    const zone = document.querySelector(".battle-status-zone");
+    const notice = zone.querySelector(".battle-toast");
+    if (!notice) return null;
+    const heading = panel.querySelector("h2").getBoundingClientRect();
+    const toast = notice.getBoundingClientRect();
+    const left = Math.max(heading.left, toast.left);
+    const top = Math.max(heading.top, toast.top);
+    const right = Math.min(heading.right, toast.right);
+    const bottom = Math.min(heading.bottom, toast.bottom);
+    if (left >= right || top >= bottom) return true;
+    // The notice is normally pointer-transparent. Include it temporarily so
+    // hit-testing also detects a notice painted over the heading.
+    notice.style.pointerEvents = "auto";
+    const front = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    notice.style.removeProperty("pointer-events");
+    return panel.contains(front);
+  });
+  assert.notEqual(headingStack, false, "a save notice cannot paint above the reading heading");
   assert.equal(await body.evaluate((panel) => panel === document.activeElement), true,
     `${viewport}: action details receive keyboard focus`);
   await page.keyboard.press("End");
@@ -164,7 +183,7 @@ async function checkEnlargedSkillMenu(page, viewport) {
 }
 
 async function checkWideSilhouettes() {
-  for (const [width, height, textScale] of [[390, 844, 1], [568, 320, 1], [568, 320, 2]]) {
+  for (const [width, height, textScale] of [[390, 844, 1], [568, 320, 1], [568, 320, 2], [320, 568, 2]]) {
     await withBrowser(async (page) => {
       const viewport = `${width}x${height}${textScale === 2 ? "-200pct" : ""}`;
       await page.setViewportSize({ width, height });
@@ -242,8 +261,10 @@ async function checkWideSilhouettes() {
       }
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await dismissIntro(page);
-      await page.getByRole("button", { name: "Menu", exact: true }).click();
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      if (width > 320) {
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+      }
       if (textScale === 2) {
         await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
       }
@@ -261,8 +282,8 @@ async function checkWideSilhouettes() {
           playerCard: rect(".battler.me"),
           foeCard: rect(".battler.foe"),
           controls: rect(".battle-controls"),
-          toast: rect(".toast"),
-          toastRole: document.querySelector(".toast").getAttribute("role"),
+          toast: document.querySelector(".toast")?.getBoundingClientRect().toJSON(),
+          toastRole: document.querySelector(".toast")?.getAttribute("role"),
           clippedStats: [...document.querySelectorAll(".battle-stat-numbers")].flatMap((value) => {
             const text = value.getBoundingClientRect();
             const card = value.closest(".battle-status-card").getBoundingClientRect();
@@ -279,15 +300,17 @@ async function checkWideSilhouettes() {
       assert.ok(player.left >= canvas.left && foe.right <= canvas.right, `${viewport}: silhouettes fit canvas`);
       assert.ok(Math.min(player.top, foe.top) > cards.bottom, `${viewport}: sprites clear the status cards ${JSON.stringify({ player, foe, cards })}`);
       assert.ok(Math.max(player.bottom, foe.bottom) < controls.top, `${viewport}: sprites clear commands`);
-      assert.ok(!rectsOverlap(toast, playerCard) && !rectsOverlap(toast, foeCard),
-        `${viewport}: toast does not cover status cards`);
-      assert.ok(!rectsOverlap(toast, player) && !rectsOverlap(toast, foe),
-        `${viewport}: toast does not cover silhouettes`);
-      assert.equal(toastRole, "status", `${viewport}: save confirmation remains announced`);
+      if (width > 320) {
+        assert.ok(!rectsOverlap(toast, playerCard) && !rectsOverlap(toast, foeCard),
+          `${viewport}: toast does not cover status cards`);
+        assert.ok(!rectsOverlap(toast, player) && !rectsOverlap(toast, foe),
+          `${viewport}: toast does not cover silhouettes`);
+        assert.equal(toastRole, "status", `${viewport}: save confirmation remains announced`);
+      }
       if (textScale === 2) {
         assert.deepEqual(geometry.clippedStats, [], `${viewport}: HP and MP values fit in their cards`);
         assert.deepEqual(geometry.clippedCommands, [], `${viewport}: action labels are fully visible`);
-        await checkEnlargedSkillMenu(page, viewport);
+        if (width > 320) await checkEnlargedSkillMenu(page, viewport);
       }
       console.log(`[battle-stage-browser] wide pairing ok ${viewport}`);
     }, { context: { hasTouch: textScale === 2 } });

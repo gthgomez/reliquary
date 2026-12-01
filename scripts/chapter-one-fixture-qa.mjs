@@ -161,7 +161,7 @@ try {
     // The bind is seeded to fail (0.98 beats no chance), and the foe's
     // response finishes the 1-HP pact beast: the natural loss flow.
     await page.getByRole("button", { name: "Bind", exact: true }).click();
-    await page.getByRole("button", { name: /Common Sigil/ }).click();
+    await page.getByRole("button", { name: /^Common Sigil/ }).click();
     await page.getByRole("button", { name: "Wake in Elderhall", exact: true }).waitFor({ timeout: 25000 });
     await page.screenshot({ path: join(output, "lost-battle.png") });
     await page.getByRole("button", { name: "Wake in Elderhall", exact: true }).click();

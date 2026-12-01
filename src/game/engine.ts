@@ -365,6 +365,7 @@ export class ReliquaryGame {
 	private probe: NonNullable<Window["__controlsTest"]> | null = null;
 	private battleStableReserve: number | null = null;
 	private battleStatusBottomRatio: number | null = null;
+	private battleCommandTopRatio: number | null = null;
 	private battleLayoutCanvasKey: string | null = null;
 	private battleIdlePhase = 0;
 	battlePreview: BattlePreview | null = null;
@@ -4107,8 +4108,9 @@ export class ReliquaryGame {
 		}
 		list.find((sprite) => sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID)?.draw();
 	}
-	setBattleStatusBottomRatio(ratio: number | null): void {
-		this.battleStatusBottomRatio = ratio;
+	setBattleHudBounds(statusBottom: number | null, commandTop: number | null): void {
+		this.battleStatusBottomRatio = statusBottom;
+		this.battleCommandTopRatio = commandTop;
 	}
 	private drawBattle(ctx: CanvasRenderingContext2D): void {
 		const b = this.battle!;
@@ -4127,6 +4129,7 @@ export class ReliquaryGame {
 			stableReserve: true,
 			presentation: battlePresentation(this.cssW, this.cssH),
 			statusBottom: this.battleStatusBottomRatio == null ? undefined : this.battleStatusBottomRatio * ch,
+			commandTopLimit: this.battleCommandTopRatio == null ? undefined : this.battleCommandTopRatio * ch,
 		});
 		const geometryBase = computeBattleStageGeometry(cw, ch, layout, b.phase);
 		const road = this.mapId === "briar_road" ? this.images.bg_briar_road : undefined;

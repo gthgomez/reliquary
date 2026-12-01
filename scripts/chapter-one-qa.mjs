@@ -145,13 +145,13 @@ try {
     (text) => Number(/Mana (\d+) of/.exec(text)?.[1]),
   );
   const beforeCast = await mana();
-  await battleCommand("Skill").click();
+  await battleCommand("Skills").click();
   await battleRow(/Cinder/).click();
   await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
   const afterCast = await mana();
   if (beforeCast - afterCast !== 6) throw new Error("Cinder did not consume six mana");
   report.events.push(`Used Cinder in the wild encounter (mana ${beforeCast} -> ${afterCast})`);
-  await battleCommand("Item").click();
+  await battleCommand("Pack").click();
   await battleRow(/Field Tonic/).click();
   await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
   report.events.push("Used a Field Tonic during the natural wild encounter");
@@ -159,7 +159,7 @@ try {
   // Retry with a favorable draw while keeping the original encounter.
   await seedDraw(0.05);
   await page.getByRole("button", { name: "Bind", exact: true }).click();
-  await page.getByRole("button", { name: /Common Sigil/ }).click();
+  await battleRow(/^Common Sigil/).click();
   // Wait for the resolved turn, not for a control that exists in every phase:
   // the command grid is always mounted, so its presence proved nothing.
   try {
@@ -530,14 +530,14 @@ try {
         (beforeTrial.inventory[name === "Field Tonic" ? "tonic" : "greater_tonic"] ?? 0))
       : undefined;
     if (healName) {
-      await battleCommand("Item").click();
+      await battleCommand("Pack").click();
       await battleRow(new RegExp(healName)).click();
       trialHealing[healName]++;
       report.events.push(`Trial turn ${turn + 1}: used ${healName} at ${hp}/${maxHp} HP`);
     } else {
       const skillName = { Keepdrake: "Cinder", Sunhart: "Gleam", Kindling: "Cinder", Fogmote: "Shade" }[nickname];
       if (!skillName) throw new Error(`Unexpected active Warden challenger ${nickname}`);
-      await battleCommand("Skill").click();
+      await battleCommand("Skills").click();
       const skill = battleRow(new RegExp(skillName));
       if (await skill.count() && await skill.isEnabled()) {
         await skill.click();

@@ -67,6 +67,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   );
   const rootRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
   const readingRef = useRef<HTMLElement>(null);
   const readingReturnRef = useRef<HTMLElement | null>(null);
   const [focusCommand, setFocusCommand] = useState<BattleCommand>(
@@ -80,19 +81,28 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   useLayoutEffect(() => {
     const root = rootRef.current;
     const status = statusRef.current;
-    if (!root || !status) return;
+    const controls = controlsRef.current;
+    if (!root || !status || !controls) return;
+    let commandTop: number | null = null;
     const measure = () => {
       const frame = root.getBoundingClientRect();
+      if (frame.height <= 0) return;
       const bottom = status.getBoundingClientRect().bottom;
-      game.setBattleStatusBottomRatio(frame.height > 0 ? (bottom - frame.top) / frame.height : null);
+      // The compact dock can start earlier at enlarged text. Keep the combat
+      // ground line through reward and defeat, which have different layouts.
+      if (controls.dataset.battlePhase !== "win" && controls.dataset.battlePhase !== "lose") {
+        commandTop = (controls.getBoundingClientRect().top - frame.top) / frame.height;
+      }
+      game.setBattleHudBounds((bottom - frame.top) / frame.height, commandTop);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     observer.observe(status);
+    observer.observe(controls);
     return () => {
       observer.disconnect();
-      game.setBattleStatusBottomRatio(null);
+      game.setBattleHudBounds(null, null);
     };
   }, [game]);
 
@@ -323,7 +333,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         <BattleActivityStatus snap={snap} />
       </div>
 
-      <div className="battle-controls" data-battle-phase={b.phase} inert={expandedReading}
+      <div className="battle-controls" ref={controlsRef} data-battle-phase={b.phase} inert={expandedReading}
         data-routine-reward={routineReward ? "true" : undefined}>
         <div className={`battle-dock-main${terminalReward ? " is-terminal" : ""}`}>
           <section className="battle-command-panel" aria-label="Battle actions">
