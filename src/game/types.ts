@@ -1,5 +1,6 @@
 import type { ChronicleState } from "./systems/chronicle.ts";
 import type { CombatEvent } from "./systems/combat-events.ts";
+import type { CombatResearchV1 } from "./systems/combat-knowledge.ts";
 import type { PortraitKey } from "./portraits.ts";
 
 import type { ElementId } from "./affinities.ts";
@@ -425,6 +426,7 @@ export interface GameSave {
   progressionReward?: BattleReward;
   evolutionPresentation?: EvolutionPresentation;
   chronicle?: ChronicleState;
+  combatResearch?: CombatResearchV1;
   worldMinutes?: number;
   journeySeed?: number;
   encounterSteps?: number;
@@ -553,7 +555,9 @@ export interface Snapshot {
   evolutionPresentation: EvolutionPresentation | null;
   progressionReward: BattleReward | null;
   progressionSaved: boolean;
+  saveSessionOnly?: boolean;
   chronicle: ChronicleState;
+  combatResearch?: CombatResearchV1;
   worldMinutes: number;
   journeySeed: number | null;
   merchantId: string;

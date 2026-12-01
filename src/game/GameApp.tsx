@@ -145,7 +145,8 @@ export function GameApp() {
     // the reload (see register.ts) so unflushed live changes are never lost.
     const updateWouldInterrupt = (s: Snapshot) => Boolean(
       s.mode === "battle" || s.mode === "shop" || s.dialog?.commits || s.namePrompt ||
-      s.progressionReward || s.evolutionPresentation || (s.transitionArt && !s.transitionArt.failed),
+      s.progressionReward || s.evolutionPresentation || (!s.progressionSaved && !s.saveSessionOnly) ||
+      (s.transitionArt && !s.transitionArt.failed),
     );
     setUpdateGuard({
       canReloadNow: () => {
@@ -483,7 +484,9 @@ export function GameApp() {
           <div className="rq-evo-backdrop" role="dialog" aria-modal="true" aria-label="Progression rewards">
             <div className="rq-recovered-reward">
               <BattleRewardPanel reward={recoveredReward} speed={snap.battleSpeed} saved={snap.progressionSaved}
+                readOnly={!g.canWriteSave} sessionOnly={snap.saveSessionOnly}
                 onContinue={() => g.dismissProgressionReward()} onRetry={() => g.retryProgressionSave()}
+                onExport={() => g.exportRecovery()} onContinueSessionOnly={() => g.continueSessionOnly()}
                 onEvolve={(uid) => g.requestEvolution(uid)} />
             </div>
           </div>

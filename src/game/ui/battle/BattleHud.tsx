@@ -377,9 +377,13 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                   reward={terminalReward}
                   speed={snap.battleSpeed}
                   saved={snap.progressionSaved}
+                  readOnly={!game.canWriteSave}
+                  sessionOnly={snap.saveSessionOnly}
                   compact={routineReward}
                   onContinue={() => game.chooseBattle(b.menuIndex)}
                   onRetry={() => game.retryProgressionSave()}
+                  onExport={() => game.exportRecovery()}
+                  onContinueSessionOnly={() => game.continueSessionOnly()}
                   onEvolve={b.kind !== "trial" && terminalReward.outcome === "victory"
                     ? (uid) => {
                         game.chooseBattle(b.menuIndex);

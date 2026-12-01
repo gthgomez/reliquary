@@ -11,14 +11,15 @@ import { starterPactFlag } from "./world/object-state.ts";
 import { isLegacyCoordinateValid, resolveSafeSpawn } from "./world/reachability.ts";
 import { ELDERHALL_WORLD_REVISION } from "./build-flags.ts";
 import { getLineageCompanionBonus, getRootLineageId, isChronicleState, migrateChronicleState, type ChronicleState } from "./systems/chronicle.ts";
+import { emptyCombatResearch, normalizeCombatResearch } from "./systems/combat-knowledge.ts";
 import { ASCENSION_PATHS, TRAINING_ATTRIBUTES, type AscensionPath } from "./systems/companion-development.ts";
 import { STATUS_NAMES } from "./systems/status.ts";
 import { INITIAL_WORLD_MINUTES, isNight } from "./world/world-time.ts";
 import { MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 
-// v10 combined the two v9 previews. The Hollow Crown adds Ashvale map and
-// creature IDs, which v10 must retain intact for export on rollback.
-export const SAVE_VERSION = 11;
+// v10 combined the two v9 previews. v11 added Hollow Crown / Ashvale.
+// v12 adds strict combatResearch observation persistence across saves.
+export const SAVE_VERSION = 12;
 export const SAVE_RESUMED_MESSAGE = "The lantern remembers.";
 // Preview gate posts change collision; a preview save must not be silently
 // mistaken for a compatible production-world save.
@@ -170,11 +171,16 @@ const trainedBeastSchema = developedBeastSchema.extend({
 const trainedSaveFields = {
   ...v6Fields,
   party: z.array(trainedBeastSchema).max(4), box: z.array(trainedBeastSchema),
+  combatResearch: z.unknown().optional(),
 };
 const trainedSaveSchema = z.object({
-  version: z.literal([7, 8, 9, 10, SAVE_VERSION]), ...trainedSaveFields,
+  version: z.literal([7, 8, 9, 10, 11, SAVE_VERSION]), ...trainedSaveFields,
+}).strict().refine((data) => data.version >= 12 || data.combatResearch === undefined, {
+  message: "combatResearch is only supported in save version 12 and later",
+});
+export const GameSaveSchema = z.object({
+  version: z.literal(SAVE_VERSION), ...trainedSaveFields,
 }).strict();
-export const GameSaveSchema = trainedSaveSchema.extend({ version: z.literal(SAVE_VERSION) });
 const companionContentIds = z.object({
   speciesId: baseBeastFields.speciesId, skills: baseBeastFields.skills,
   evolutionHistory: z.array(z.string()).optional(),
@@ -315,7 +321,13 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
         && !map.warps.some((warp) => warp.x === point.x && warp.y === point.y));
     ({ x, y } = neighbor ?? map.spawn);
   }
-  return { ...save, ...normalizedBeasts, flags, chronicle, worldMinutes, x, y, version: SAVE_VERSION, worldRevision: WORLD_REVISION };
+  let combatResearch = emptyCombatResearch();
+  if (save.combatResearch !== undefined) {
+    const normalizedResearch = normalizeCombatResearch(save.combatResearch);
+    if (!normalizedResearch) return null;
+    combatResearch = normalizedResearch;
+  }
+  return { ...save, ...normalizedBeasts, flags, chronicle, combatResearch, worldMinutes, x, y, version: SAVE_VERSION, worldRevision: WORLD_REVISION };
 }
 
 function migrateParsed(value: unknown): GameSave | null {
@@ -474,8 +486,9 @@ export function writeSave(save: GameSave, target: SaveStorage | null = browserSt
       ? protectForwardSave(target, target.getItem(SAVE_BACKUP))
       : "safe";
     if (backupProtection === "storage-failed") return false;
-    // Write the primary before rotating backups or removing legacy slots.
+    // Write the primary and verify exact readback before rotating backups or removing legacy slots.
     target.setItem(SAVE_KEY, text);
+    if (target.getItem(SAVE_KEY) !== text) return false;
     // Backup rotation is best-effort — under quota a failed backup must not
     // undo a durable primary write.
     if (hasBackupCandidate && backupProtection === "safe") {

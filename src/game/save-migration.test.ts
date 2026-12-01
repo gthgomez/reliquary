@@ -302,3 +302,20 @@ test("clamping a relocating legacy save retains the owned lineage stat projectio
   assert.equal(companion.hp, before.hp * 2);
   assert.equal(currentStats(companion).atk, before.atk * 2);
 });
+
+test("SV-01 v11 saves migrate to v12 with empty combatResearch and no fabricated knowledge", () => {
+  const v11 = {
+    ...validSave(),
+    version: 11,
+    seen: { emberkit: true, briarling: true, dewslime: true },
+    caught: { emberkit: true, briarling: true },
+    chronicle: reduceChronicle(createChronicleState(), { type: "defeats", lineageId: "briarling", amount: 12, committed: true }),
+  };
+  const migrated = parseSave(JSON.stringify(v11));
+  assert.ok(migrated);
+  assert.equal(migrated.version, 12);
+  assert.deepEqual(migrated.combatResearch, { schema: 1, matchups: [], reactions: [] });
+
+  // Fake v11 carrying combatResearch is rejected cleanly
+  assert.equal(parseSave(JSON.stringify({ ...v11, combatResearch: { schema: 1, matchups: [], reactions: [] } })), null);
+});

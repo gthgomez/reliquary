@@ -85,19 +85,37 @@ function ExperienceRow({ award, speed, onEvolve }: {
   );
 }
 
-export function ProgressionSaveStatus({ saved, onRetry }: { saved: boolean; onRetry: () => void }) {
-  return saved ? null : <div className="rq-progression-save" role="status">
-    <span>Could not save your progress. Keep this window open and retry.</span>
-    <button type="button" className="btn-small" onClick={onRetry}>Retry Save</button>
+export function ProgressionSaveStatus({ saved, readOnly = false, sessionOnly = false, onRetry, onExport, onContinueSessionOnly }: {
+  saved: boolean;
+  readOnly?: boolean;
+  sessionOnly?: boolean;
+  onRetry: () => void;
+  onExport?: () => void;
+  onContinueSessionOnly?: () => void;
+}) {
+  if (saved) return null;
+  return <div className="rq-progression-save" role="alert">
+    <span>{readOnly
+      ? "This tab is read-only. Progress and research belong to this session only."
+      : "Progress and research could not be saved."}</span>
+    {!readOnly && <button type="button" className="btn-small" onClick={onRetry}>Retry save</button>}
+    {onExport && <button type="button" className="btn-small" onClick={onExport}>Export recovery</button>}
+    {!sessionOnly && onContinueSessionOnly && <button type="button" className="btn-small" onClick={onContinueSessionOnly}>
+      {readOnly ? "Only for this session" : "Continue for this session"}
+    </button>}
   </div>;
 }
 
-export function BattleRewardPanel({ reward, speed, saved, onContinue, onRetry, historyButton, onEvolve, trapFocus = true, compact = false }: {
+export function BattleRewardPanel({ reward, speed, saved, readOnly, sessionOnly, onContinue, onRetry, onExport, onContinueSessionOnly, historyButton, onEvolve, trapFocus = true, compact = false }: {
   reward: BattleReward;
   speed: BattleSpeed;
   saved: boolean;
+  readOnly?: boolean;
+  sessionOnly?: boolean;
   onContinue: () => void;
   onRetry: () => void;
+  onExport?: () => void;
+  onContinueSessionOnly?: () => void;
   historyButton?: ReactNode;
   trapFocus?: boolean;
   compact?: boolean;
@@ -125,7 +143,14 @@ export function BattleRewardPanel({ reward, speed, saved, onContinue, onRetry, h
         {reward.experience.map((award) => <ExperienceRow key={award.uid} award={award} speed={speed} onEvolve={eligible.length > 1 && onEvolve ? () => onEvolve(award.uid) : undefined} />)}
       </ul>
       {reward.discoveries.length > 0 && <p className="rq-progression-highlight">Reliquary entry unlocked for {reward.discoveries.map((id) => SPECIES[id]?.name ?? id).join(", ")}</p>}
-      <ProgressionSaveStatus saved={saved} onRetry={onRetry} />
+      <ProgressionSaveStatus
+        saved={saved}
+        readOnly={readOnly}
+        sessionOnly={sessionOnly}
+        onRetry={onRetry}
+        onExport={onExport}
+        onContinueSessionOnly={onContinueSessionOnly}
+      />
     </div>
     <footer className="rq-progression-actions">
       {compact ? historyButton : null}

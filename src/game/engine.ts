@@ -92,6 +92,8 @@ import { captureChance, storeCapturedBeast } from "./systems/capture.ts";
 import { healBeast, playerActsFirst, skillHitChance, spendSkillMp } from "./systems/combat.ts";
 import { applySkillEvents, basicStrike, chooseFoeSkill, plannedFoeSkill, resolveSkillUse } from "./systems/battle-engine.ts";
 import { combatant, combatantName, combatEventMessage, type CombatEvent } from "./systems/combat-events.ts";
+import { emptyCombatResearch, type CombatResearchV1 } from "./systems/combat-knowledge.ts";
+import { buildRecoveryExport, type FinalizedCheckpoint } from "./systems/save-checkpoint.ts";
 import {
   describeMorphology,
   morphologyVisualScale,
@@ -272,6 +274,9 @@ export class ReliquaryGame {
 	records: Record<string, SpeciesRecord> = {};
 	milestones: Record<string, boolean> = {};
 	chronicle = createChronicleState();
+	combatResearch: CombatResearchV1 = emptyCombatResearch();
+	protected saveSessionOnly = false;
+	protected finalizedCheckpoint: FinalizedCheckpoint | null = null;
 	worldMinutes = INITIAL_WORLD_MINUTES;
 	private journeySeed: number | null = null;
 	private encounterSteps = 0;
@@ -442,6 +447,7 @@ export class ReliquaryGame {
 			records: this.records,
 			milestones: this.milestones,
 			chronicle: this.chronicle,
+			combatResearch: this.combatResearch,
 			worldMinutes: this.worldMinutes,
 			journeySeed: this.journeySeed,
 			merchantId: this.merchantId,
@@ -449,6 +455,7 @@ export class ReliquaryGame {
 			evolutionPresentation: this.evolutionPresentation,
 			progressionReward: this.progressionReward,
 			progressionSaved: this.progressionSaved,
+			saveSessionOnly: this.saveSessionOnly,
 			saveIssue: this.saveIssue,
 			battleSpeed: this.battleSpeed,
 			dialog: this.dialog ? {
@@ -1004,6 +1011,9 @@ export class ReliquaryGame {
 		this.records = {};
 		this.milestones = {};
 		this.chronicle = legacy ? structuredClone(legacy) : createChronicleState();
+		this.combatResearch = emptyCombatResearch();
+		this.saveSessionOnly = false;
+		this.finalizedCheckpoint = null;
 		this.worldMinutes = INITIAL_WORLD_MINUTES;
 		this.journeySeed = seed ?? null;
 		this.encounterSteps = 0;
@@ -1075,6 +1085,9 @@ export class ReliquaryGame {
 		this.records = s.records ? { ...s.records } : {};
 		this.milestones = s.milestones ? { ...s.milestones } : {};
 		this.chronicle = s.chronicle ?? createChronicleState();
+		this.combatResearch = s.combatResearch ?? emptyCombatResearch();
+		this.saveSessionOnly = false;
+		this.finalizedCheckpoint = null;
 		this.worldMinutes = s.worldMinutes ?? INITIAL_WORLD_MINUTES;
 		this.journeySeed = s.journeySeed ?? null;
 		this.encounterSteps = s.encounterSteps ?? 0;
@@ -1103,6 +1116,7 @@ export class ReliquaryGame {
 			seen: this.seen,
 			caught: this.caught,
 			chronicle: this.chronicle,
+			combatResearch: this.combatResearch,
 			worldMinutes: this.worldMinutes,
 			...(this.journeySeed !== null ? { journeySeed: this.journeySeed, encounterSteps: this.encounterSteps } : {}),
 			...(Object.keys(this.habitats).length ? { habitats: this.habitats } : {}),
@@ -1130,6 +1144,34 @@ export class ReliquaryGame {
 		this.toastMsg(written ? "The lantern is copied to a file." : "The file could not be written.");
 		this.emit();
 		return written;
+	}
+	exportRecovery(): boolean {
+		const target = this.finalizedCheckpoint ?? (this.mode !== "title" ? this.currentSave() : null);
+		if (!target) return false;
+		const artifact = buildRecoveryExport(target, this.playerName, {
+			unsavedSession: Boolean(this.saveSessionOnly || this.saveIssue || !this.progressionSaved || this.finalizedCheckpoint),
+		});
+		if (!artifact) {
+			this.toastMsg("The lantern cannot be written as it stands.");
+			this.emit();
+			return false;
+		}
+		if (!this.exportFile) {
+			this.toastMsg("This browser will not hand out save files.");
+			this.emit();
+			return false;
+		}
+		const written = this.exportFile(artifact.filename, artifact.text);
+		this.toastMsg(written ? `${artifact.label} exported.` : "The file could not be written.");
+		this.emit();
+		return written;
+	}
+	continueSessionOnly(): void {
+		this.saveSessionOnly = true;
+		if (this.finalizedCheckpoint && this.finalizedCheckpoint.state !== "verified") {
+			this.finalizedCheckpoint.state = "session-only";
+		}
+		this.emit();
 	}
 	exportRecoverySave(archived = false): boolean {
 		if (this.mode !== "title") return false;
