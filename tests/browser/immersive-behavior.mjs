@@ -59,6 +59,37 @@ async function bounds(page) {
   });
 }
 
+async function assertCenteredArrival(page, name) {
+  const announcement = banner(page).filter({ hasText: name });
+  await announcement.waitFor();
+  const { visibleText, hasCard, centerOffset, pointerEvents } = await announcement.evaluate((element) => {
+    const title = element.getBoundingClientRect();
+    const overlay = element.parentElement;
+    const canvas = overlay.parentElement.querySelector(".game-canvas").getBoundingClientRect();
+    const hasCard = [element, overlay].some((node) => {
+      const style = getComputedStyle(node);
+      return style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.backgroundImage !== "none" ||
+        style.borderTopWidth !== "0px" || style.borderBottomWidth !== "0px" || style.boxShadow !== "none" ||
+        style.backdropFilter !== "none";
+    });
+    return {
+      visibleText: [...element.children]
+        .filter((child) => child.getBoundingClientRect().height > 1)
+        .map((child) => child.textContent),
+      hasCard,
+      centerOffset: Math.max(
+        Math.abs(title.x + title.width / 2 - canvas.x - canvas.width / 2),
+        Math.abs(title.y + title.height / 2 - canvas.y - canvas.height / 2),
+      ),
+      pointerEvents: getComputedStyle(element).pointerEvents,
+    };
+  });
+  assert.equal(hasCard, false, "the game art stays visible behind the title");
+  assert.deepEqual(visibleText, [name]);
+  assert.ok(centerOffset <= 1, "the title is centered in the game scene");
+  assert.equal(pointerEvents, "none");
+}
+
 const { server, baseUrl } = await startStaticServer();
 try {
   // Ordinary controls from a new game to the first outdoor location.
@@ -73,7 +104,7 @@ try {
     const route = pathFor(MAPS.home, initial, { x: 5, y: 8 }, false);
     for (const step of route) await pressStep(page, step.key);
     await map(page, "elderhall").waitFor();
-    await banner(page).filter({ hasText: "Elderhall" }).waitFor();
+    await assertCenteredArrival(page, "Elderhall");
     const announced = await bounds(page);
     await banner(page).waitFor({ state: "detached" });
     assert.deepEqual(await bounds(page), announced, "location expiry leaves the canvas framing alone");
@@ -89,11 +120,12 @@ try {
     // Leave the Crownpool encounter tile available for separate battle tests.
     await page.addInitScript(() => { Math.random = () => 0.99; });
     await loadJourney(page, baseUrl, "mirefen", 18, 7);
-    await pressStep(page, "ArrowRight");
+    const east = page.getByRole("button", { name: "East", exact: true });
+    await east.tap();
     await map(page, "crownpool").waitFor();
-    await banner(page).filter({ hasText: "Crownpool" }).waitFor();
+    await assertCenteredArrival(page, "Crownpool");
     const announced = await bounds(page);
-    await page.getByRole("button", { name: "East", exact: true }).tap();
+    await east.tap();
     await page.waitForTimeout(210);
     assert.equal(await banner(page).filter({ hasText: "Crownpool" }).count(), 1, "movement and announcement coexist");
     assert.deepEqual(await bounds(page), announced, "movement leaves the scene bounds stable");
