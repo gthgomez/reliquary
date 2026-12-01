@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 /**
  * Advance through the Binding Grove starter flow using an explicit state machine.
  *
@@ -5,9 +7,10 @@
  * 1. Starter inspect description.
  * 2. Starter element and skills.
  * 3. Starter confirmation ("Bind <Species>").
- * 4. Naming prompt (nickname input or "Keep <Species>").
- * 5. Elder Maren conclusion dialogue.
- * 6. The named, living starter is committed in the journey record.
+ * 4. Native first-pact confirmation ("Make your first pact with <Species>?", default No -> explicit Yes).
+ * 5. Naming prompt (nickname input or "Keep <Species>").
+ * 6. Elder Maren conclusion dialogue.
+ * 7. The named, living starter is committed in the journey record.
  */
 export async function finishStarterPact(page, options = {}) {
   const timeout = options.timeout ?? 15_000;
@@ -17,10 +20,11 @@ export async function finishStarterPact(page, options = {}) {
 
   while (Date.now() - start < timeout) {
     const dialog = page.locator(".dialog");
+    const confirmation = page.getByRole("dialog", { name: `Make your first pact with ${expectedSpecies}?`, exact: true });
     const namePrompt = page.locator(".name-prompt");
 
-    // 1. If neither dialog nor name prompt is visible, check if starter pact is settled
-    if (!(await dialog.isVisible()) && !(await namePrompt.isVisible())) {
+    // 1. If neither dialog, confirmation, nor name prompt is visible, check if starter pact is settled
+    if (!(await dialog.isVisible()) && !(await confirmation.isVisible()) && !(await namePrompt.isVisible())) {
       const expected = { name: nickname ?? expectedSpecies, speciesId: expectedSpecies.toLowerCase() };
       const committed = await page.evaluate(({ name, speciesId }) => {
         const record = JSON.parse(localStorage.getItem("reliquary.save.v3") ?? "null");
@@ -28,6 +32,20 @@ export async function finishStarterPact(page, options = {}) {
         return Boolean(companion?.hp > 0 && record.flags?.starter && !record.flags?.[`name_offer_starter:${companion.uid}`]);
       }, expected);
       if (committed) return;
+    }
+
+    // 2. Check if default-No first-pact confirmation is open
+    if (await confirmation.isVisible()) {
+      const no = confirmation.getByRole("button", { name: "No", exact: true });
+      const yes = confirmation.getByRole("button", { name: "Yes", exact: true });
+      await no.waitFor({ timeout: 2_000 });
+      assert.ok(
+        await no.evaluate((button) => button === document.activeElement),
+        `first-pact confirmation for ${expectedSpecies} must default focus to No`,
+      );
+      await yes.click();
+      await namePrompt.waitFor({ state: "visible", timeout: 5_000 });
+      continue;
     }
 
     // 2. Check if name prompt is open
