@@ -34,7 +34,6 @@ import {
   applyDraftTrainingMark,
   computeDefeatRecovery,
   distributeDraftBattleExp,
-  findDraftCreature,
   giveDraftItem,
   recordDraftBoundBeast,
   recordDraftFoeDefeat,
@@ -1556,7 +1555,7 @@ export class BattleSession {
   ): Batch {
     const foe = draft.foes[draft.foeIndex]!;
     const me = draft.party[draft.playerIndex]!;
-    let snap = currentSnap;
+    const snap = currentSnap;
 
     if (foe.hp <= 0) {
       const foeRef = toActorRef(foe, "foe", draft.trainerName);
