@@ -20,6 +20,15 @@ const viewports = [
   { width: 844, height: 390, mobile: true, classic: true, safe: true },
 ].filter(({ width, height }) => !onlyViewport || onlyViewport === `${width}x${height}`);
 assert.ok(viewports.length > 0, `Unsupported cinematic dialogue viewport: ${onlyViewport}`);
+
+function assertSeparatePactTargets(bind, yes) {
+  assert.ok(
+    bind.x + bind.width <= yes.x || yes.x + yes.width <= bind.x ||
+    bind.y + bind.height <= yes.y || yes.y + yes.height <= bind.y,
+    `Yes must stay clear of the previous Bind target: ${JSON.stringify({ bind, yes })}`,
+  );
+}
+
 const { server, baseUrl } = await startStaticServer(0);
 const candidateManifestResponse = await fetch(new URL("/game/elderhall/manifest.json", baseUrl));
 assert.ok(
@@ -329,6 +338,9 @@ try {
         assert.match(await readOfflineStatus(), offlineStatus, "offline readiness remains available after portrait dialogue");
         assert.equal(await page.locator(".hud-menu").isVisible(), true);
 
+        const pactConfirmation = page.getByRole("dialog", { name: "Make your first pact with Emberkit?" });
+        const pactNo = pactConfirmation.getByRole("button", { name: "No", exact: true });
+        const pactYes = pactConfirmation.getByRole("button", { name: "Yes", exact: true });
         if (v.width === 390 && v.height === 844 && !v.classic) {
           await page.evaluate(() => document.documentElement.style.fontSize = "200%");
           await speak(page, "grove", 4, 7);
@@ -340,13 +352,22 @@ try {
           await page.locator(".dialog-next").click();
           await page.locator(".dialog-next").click();
           await assertStableStarterAnchors(page, largeStarter);
-          await page.locator(".dialog-back").click();
+          const bind = page.locator(".dialog-next");
+          const enlargedBind = await bind.boundingBox();
+          await bind.tap();
+          await pactNo.waitFor();
+          assert.ok((await measureTargetVisibility(pactNo)).hitOk && (await measureTargetVisibility(pactYes)).hitOk, "both choices fit at 200% text");
+          assertSeparatePactTargets(enlargedBind, await pactYes.boundingBox());
+          if (captures) await page.screenshot({ path: join(captures, `${prefix}-pact-confirmation-200pct.png`) });
+          await pactNo.tap();
+          await pactConfirmation.waitFor({ state: "detached" });
           await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
         }
         await speak(page, "grove", 4, 7);
         assert.equal(await page.locator(".dialog-portrait").count(), 0, "starter uses species art instead of an NPC portrait");
         const starterSprite = page.locator(".dialog-species");
         const inspection = await starterAnchors(page);
+        let bindTarget;
         for (const [primary, secondary] of [["Next", "Cancel"], ["Next", "Back"], ["Bind Emberkit", "Cancel"]]) {
           await assertStableStarterAnchors(page, inspection);
           assert.ok(await imageMatchesResource(starterSprite, "/game/sprites/emberkit.png"));
@@ -358,7 +379,46 @@ try {
             assert.equal(await touchAdvance(primary).count(), 1, "starter advances through the visible touch action");
             assert.equal(await touchBack(secondary).count(), 1, "starter exposes the correct secondary touch action");
           }
-          await page.locator(".dialog-next").click();
+          if (primary === "Bind Emberkit" && !v.mobile) {
+            await page.keyboard.down("Enter");
+            await page.keyboard.down("Enter");
+            await page.keyboard.up("Enter");
+          } else if (primary === "Bind Emberkit") {
+            const bind = page.locator(".dialog-next");
+            bindTarget = await bind.boundingBox();
+            await bind.tap();
+          } else await page.locator(".dialog-next").click();
+        }
+        await pactNo.waitFor();
+        assert.ok(await pactNo.evaluate((button) => button === document.activeElement), "the pact defaults to No");
+        assert.equal(await page.locator(".touch").count(), 0, "only the modal presents choices during confirmation");
+        assert.ok((await measureTargetVisibility(pactNo)).hitOk && (await measureTargetVisibility(pactYes)).hitOk);
+        if (captures) await page.screenshot({ path: join(captures, `${prefix}-pact-confirmation.png`) });
+        if (bindTarget) {
+          assertSeparatePactTargets(bindTarget, await pactYes.boundingBox());
+          await page.touchscreen.tap(bindTarget.x + bindTarget.width / 2, bindTarget.y + bindTarget.height / 2);
+          assert.equal(await page.getByRole("dialog", { name: "Name your creature" }).count(), 0, "another tap at Bind cannot accept the pact");
+          if (!(await pactConfirmation.isVisible())) {
+            await speak(page, "grove", 4, 7);
+            for (let i = 0; i < 3; i++) await page.locator(".dialog-next").tap();
+          }
+          await pactYes.tap();
+        } else {
+          await pactNo.dispatchEvent("keydown", { key: "Tab", code: "Tab", repeat: true });
+          assert.ok(await pactNo.evaluate((button) => button === document.activeElement), "a held Tab leaves No selected");
+          await page.keyboard.press("Tab");
+          assert.ok(await pactYes.evaluate((button) => button === document.activeElement), "Tab can move from No to Yes");
+          await page.keyboard.press("Shift+Tab");
+          assert.ok(await pactNo.evaluate((button) => button === document.activeElement), "focus is contained in the confirmation");
+          await page.keyboard.press("Enter");
+          await pactConfirmation.waitFor({ state: "detached" });
+          assert.equal(await page.getByRole("dialog", { name: "Name your creature" }).count(), 0, "another Enter declines the pact");
+          await speak(page, "grove", 4, 7);
+          for (let i = 0; i < 3; i++) await page.keyboard.press("Enter");
+          await pactNo.waitFor();
+          await page.keyboard.press("ArrowLeft");
+          assert.ok(await pactYes.evaluate((button) => button === document.activeElement), "the left arrow deliberately selects Yes");
+          await page.keyboard.press("KeyZ");
         }
         const namingInput = page.getByRole("textbox", { name: "Creature name", exact: true });
         const namingPanel = page.getByRole("dialog", { name: "Name your creature" });

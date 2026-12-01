@@ -1500,8 +1500,30 @@ test("starter confirmation flow: inspect, cancel, confirm, naming, Rowan follow-
     game.confirm();
     game.confirm();
 
-    // 4. Confirming the bind sets starter, party, and triggers NamePrompt
+    // 4. Showing the confirmation changes no state; generic advance takes No.
+    const inspectionRevision = game.getSnapshot().dialog!.revision;
     game.confirm();
+    const firstConfirmation = game.getSnapshot().dialog!;
+    assert.equal(firstConfirmation.kind, "first-pact-confirmation");
+    assert.equal(firstConfirmation.primaryLabel, "Yes");
+    assert.equal(firstConfirmation.secondaryLabel, "No");
+    game.activateDialogueAction(inspectionRevision, "confirm");
+    assert.equal(game.getSnapshot().dialog?.revision, firstConfirmation.revision, "queued input belongs to the inspection page");
+    game.confirm();
+    assert.equal(game.getSnapshot().dialog, null);
+    assert.equal(game.party.length, 0);
+    assert.equal(game.flags.starter, undefined);
+    assert.equal(game.gold, initialGold);
+    assert.equal(game.inventory.common_sigil, initialSigils);
+    assert.equal(game.getSnapshot().namePrompt, null);
+
+    chooseStarter("emberkit");
+    for (let i = 0; i < 3; i++) game.confirm();
+    const nextConfirmation = game.getSnapshot().dialog!;
+    game.activateDialogueAction(firstConfirmation.revision, "acceptFirstPact");
+    assert.equal(game.party.length, 0, "a stale Yes cannot accept a later confirmation");
+    game.activateDialogueAction(nextConfirmation.revision, "acceptFirstPact");
+    game.activateDialogueAction(nextConfirmation.revision, "acceptFirstPact");
     assert.equal(game.party.length, 1, "exactly one starter bound");
     assert.equal(game.flags.starter, true, "starter flag set");
     assert.equal(game.gold, initialGold + 40, "starter crowns granted");
@@ -1552,7 +1574,10 @@ test("each Grove pact removes only the chosen beast and pays once across reload"
       game.ty = chosen.y + 1;
       game.dir = 3;
       for (let i = 0; i < 4; i += 1) game.confirm();
-      assert.equal(game.party[0]?.speciesId, chosen.sprite, "ordinary confirmation binds the approached species");
+      const confirmation = game.getSnapshot().dialog!;
+      assert.equal(confirmation.kind, "first-pact-confirmation");
+      game.activateDialogueAction(confirmation.revision, "acceptFirstPact");
+      assert.equal(game.party[0]?.speciesId, chosen.sprite, "explicit confirmation binds the approached species");
       const uid = game.party[0]!.uid;
       assert.equal(loadSave()?.party[0]?.uid, uid, "commit is durable before naming");
       game.namePrompt = null;

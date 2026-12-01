@@ -433,6 +433,7 @@ export interface GameSave {
 export interface DialogView {
   /** Changes when the rendered page changes or the dialogue is replaced. */
   revision: number;
+  kind?: "first-pact-confirmation";
   speaker: string;
   text: string;
   /** One-based page position and total pages in the active conversation. */
@@ -449,7 +450,7 @@ export interface DialogView {
    */
   doneLabel: string | null;
   primaryLabel: string;
-  secondaryLabel: "Back" | "Close" | "Cancel" | null;
+  secondaryLabel: "Back" | "Close" | "Cancel" | "No" | null;
   /** The shipped sprite used when inspecting a companion. */
   speciesId: string | null;
   /**

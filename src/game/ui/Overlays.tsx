@@ -15,7 +15,7 @@ import type { DialogView, NamePromptView, Snapshot } from "../types";
 import type { Stats } from "../types";
 import { BOND_MILESTONES, TRAINING_ATTRIBUTES, TRAINING_MARKS_PER_POINT } from "../systems/companion-development.ts";
 import { OverlayPanel } from "./OverlayPanel";
-import { DialogScene } from "./DialogScene";
+import { DialogScene, FirstPactConfirmation } from "./DialogScene";
 import { MenuActivityStatus, TitleOfflineProgress } from "./AppStatus";
 import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 import { shopBuyAffordability } from "./ui-chrome.ts";
@@ -180,6 +180,13 @@ export function VictoryScreen({ game }: { game: ReliquaryGame }) {
 }
 
 export function DialogBox({ dialog, game }: { dialog: DialogView; game: ReliquaryGame }) {
+  if (dialog.kind === "first-pact-confirmation") {
+    return <FirstPactConfirmation
+      dialog={dialog}
+      onAccept={() => game.activateDialogueAction(dialog.revision, "acceptFirstPact")}
+      onDecline={() => game.activateDialogueAction(dialog.revision, "cancel")}
+    />;
+  }
   return <DialogScene
     dialog={dialog}
     imageSource={(key) => game.imageSource(key)}
@@ -848,6 +855,8 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
       if (event.detail === 0) requestSingleStep(code);
     },
   });
+  if (dialog?.kind === "first-pact-confirmation") return null;
+
   return (
     <div className={`touch touch-${variant}`} inert={inert} role="group" aria-label={dialogActive ? "Dialog controls" : "Movement controls"}>
       {variant === "full" ? (

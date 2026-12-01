@@ -244,7 +244,10 @@ test("starter pact follow-up is Rowan addressing the chosen creature", async () 
     open();
     game.confirm();
     game.confirm();
-    game.confirm(); // bind
+    game.confirm(); // open Yes/No
+    const confirmation = game.getSnapshot().dialog;
+    assert.equal(confirmation?.kind, "first-pact-confirmation");
+    game.activateDialogueAction(confirmation!.revision, "acceptFirstPact");
     const naming = game.getSnapshot();
     assert.equal(naming.dialog, null);
     assert.equal(naming.namePrompt?.kind, "starter");

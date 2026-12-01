@@ -1,10 +1,77 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { DialogView } from "../types.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { PORTRAITS, portraitSource } from "../portraits.ts";
 import { SPECIES } from "../content.ts";
 import { ElementCrests } from "./components/ReliquaryPrimitives";
 import "./dialogue.css";
+
+export function FirstPactConfirmation({ dialog, onAccept, onDecline }: {
+  dialog: DialogView;
+  onAccept: () => void;
+  onDecline: () => void;
+}) {
+  const titleId = useId();
+  const textId = useId();
+  const popup = useRef<HTMLDialogElement>(null);
+  const yes = useRef<HTMLButtonElement>(null);
+  const no = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const surface = popup.current;
+    const defaultButton = no.current;
+    if (!surface || !defaultButton) return;
+    defaultButton.autofocus = true;
+    surface.showModal();
+    return () => {
+      surface.close();
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLElement>(".game-canvas")?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={popup}
+      className="first-pact-confirmation"
+      aria-labelledby={titleId}
+      aria-describedby={textId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onDecline();
+      }}
+      onKeyDown={(event) => {
+        const onYes = event.target === yes.current;
+        switch (event.code) {
+          case "ArrowLeft": case "ArrowUp": case "KeyA": case "KeyW":
+            if (!event.repeat) yes.current?.focus();
+            break;
+          case "ArrowRight": case "ArrowDown": case "KeyD": case "KeyS":
+            if (!event.repeat) no.current?.focus();
+            break;
+          case "Tab":
+            if (!event.repeat) (onYes ? no : yes).current?.focus();
+            break;
+          case "KeyZ":
+            if (!event.repeat) (onYes ? onAccept : onDecline)();
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    >
+      <h2 id={titleId}>Make your first pact with {dialog.speaker}?</h2>
+      <p id={textId}>{dialog.text}</p>
+      <div className="dialog-actions first-pact-actions">
+        <button ref={yes} type="button" onClick={onAccept}>Yes</button>
+        <button ref={no} type="button" onClick={onDecline}>No</button>
+      </div>
+    </dialog>
+  );
+}
 
 export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
   dialog: DialogView;

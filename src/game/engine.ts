@@ -139,6 +139,7 @@ import type {
   MapDef,
   Mode,
   Skill,
+  DialogView,
   NamePromptView,
   SceneArtStatus,
   Snapshot,
@@ -174,6 +175,7 @@ const ROOT_MENU_SECTIONS = {
 type RootMenuDestination = keyof typeof ROOT_MENU_SECTIONS;
 
 type Dialog = {
+	kind?: DialogView["kind"];
 	speaker: string;
 	pages: string[];
 	index: number;
@@ -187,7 +189,8 @@ type Dialog = {
 	animation?: { clip: string; startedAt: number };
 };
 
-function dialogSecondaryLabel(dialog: Dialog): "Back" | "Close" | "Cancel" | null {
+function dialogSecondaryLabel(dialog: Dialog): DialogView["secondaryLabel"] {
+	if (dialog.kind === "first-pact-confirmation") return "No";
 	const last = dialog.index === dialog.pages.length - 1;
 	if (dialog.onDone && (dialog.index === 0 || last)) return "Cancel";
 	if (dialog.pages.length === 1) return "Close";
@@ -450,6 +453,7 @@ export class ReliquaryGame {
 			battleSpeed: this.battleSpeed,
 			dialog: this.dialog ? {
 				revision: this.dialogRevision,
+				kind: this.dialog.kind,
 				speaker: this.dialog.speaker,
 				text: this.dialog.pages[this.dialog.index] ?? "",
 				page: this.dialog.index + 1,
@@ -1621,24 +1625,33 @@ export class ReliquaryGame {
 	}
 
 	/** A queued click belongs to the page whose action was rendered under it. */
-	activateDialogueAction = (revision: number, action: "confirm" | "cancel"): void => {
-		if (this.dialog && revision === this.dialogRevision) this[action]();
+	activateDialogueAction = (revision: number, action: "confirm" | "cancel" | "acceptFirstPact"): void => {
+		if (!this.dialog || revision !== this.dialogRevision) return;
+		if (action === "acceptFirstPact") {
+			if (this.dialog.kind !== "first-pact-confirmation") return;
+			unlockAudio();
+			this.advanceDialogue(this.dialog);
+		} else this[action]();
 	};
+
+	private advanceDialogue(dialog: Dialog): void {
+		this.dialogRevision += 1;
+		sfxPlay.confirm();
+		if (dialog.index < dialog.pages.length - 1) dialog.index += 1;
+		else {
+			this.dialog = null;
+			if (this.mode === "dialog") this.mode = "world";
+			dialog.onDone?.();
+		}
+		this.emit();
+	}
 
 	confirm = (): void => {
 		unlockAudio();
 		if (this.mode === "title" || this.transition || this.evolutionPresentation || (this.progressionReward && !this.battle && !this.dialog && !this.namePrompt)) return;
 		if (this.dialog) {
-			this.dialogRevision += 1;
-			sfxPlay.confirm();
-			if (this.dialog.index < this.dialog.pages.length - 1) this.dialog.index += 1;
-			else {
-				const done = this.dialog.onDone;
-				this.dialog = null;
-				if (this.mode === "dialog") this.mode = "world";
-				done?.();
-			}
-			this.emit();
+			if (this.dialog.kind === "first-pact-confirmation") this.cancel();
+			else this.advanceDialogue(this.dialog);
 			return;
 		}
 		if (this.namePrompt) return;
@@ -2330,8 +2343,11 @@ export class ReliquaryGame {
 		this.openDialog(sp.name, [
 			sp.description,
 			`Starting skills: ${skills}.${matchup}${danger}`,
-			`Speak your first pact with ${sp.name}? They will leave the Grove with you. The other two will stay at their stones.`,
-		], () => this.bindStarter(id), null, `Bind ${sp.name}`, id);
+			`${sp.name} will leave the Grove with you as your first companion.`,
+		], () => {
+			this.openDialog(sp.name, ["The other two will stay at their stones."], () => this.bindStarter(id),
+				null, "Yes", id, undefined, "first-pact-confirmation");
+		}, null, `Bind ${sp.name}`, id);
 	}
 	private bindStarter(id: string): void {
 		if (this.flags.starter) return;
@@ -2423,9 +2439,10 @@ export class ReliquaryGame {
 			if (atLastPage) finish();
 		} : undefined);
 	}
-	openDialog(speaker: string, pages: string[], onDone?: () => void, npc?: DialogSpeaker | null, doneLabel?: string, speciesId?: string, onCancel?: (atLastPage: boolean) => void): void {
+	openDialog(speaker: string, pages: string[], onDone?: () => void, npc?: DialogSpeaker | null, doneLabel?: string, speciesId?: string, onCancel?: (atLastPage: boolean) => void, kind?: Dialog["kind"]): void {
 		this.dialogRevision += 1;
 		this.dialog = {
+			kind,
 			speaker,
 			pages,
 			index: 0,
