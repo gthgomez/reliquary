@@ -99,25 +99,38 @@
 
 .location-arrival {
   position: absolute;
-  inset: 0;
+  inset-block-start: max(0.75rem, calc(var(--ui-safe-top-px, 0) * 1px + 0.35rem));
+  inset-inline: 0;
   display: grid;
-  place-items: center;
+  justify-items: center;
   z-index: 7;
   pointer-events: none;
 }
 
 .location-arrival-banner {
-  max-inline-size: calc(100% - 2rem);
+  display: grid;
+  gap: 0.2rem;
+  max-inline-size: min(30rem, calc(100% - 2 * (44px + 1rem)));
   color: var(--color-cream);
-  font-family: var(--font-display);
-  font-size: clamp(1.5rem, 1.125rem + 1.8vmin, 2.25rem);
-  font-weight: 700;
   text-align: center;
   text-shadow: 0 1px 2px var(--color-ink), 0 2px 7px var(--color-ink);
-  line-height: 1.17;
   text-wrap: balance;
   overflow-wrap: anywhere;
   animation: location-arrival-life 3s ease-out both;
+}
+
+.location-arrival-name {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.125rem + 1.8vmin, 2.25rem);
+  font-weight: 700;
+  line-height: 1.17;
+}
+
+.location-arrival-description {
+  font-family: var(--font-sans);
+  font-size: clamp(0.875rem, 0.8rem + 0.5vmin, 1.05rem);
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 @keyframes location-arrival-life {

@@ -59,13 +59,17 @@ async function bounds(page) {
   });
 }
 
-async function assertCenteredArrival(page, name) {
+async function assertTopCenteredArrival(page, name, description) {
   const announcement = banner(page).filter({ hasText: name });
   await announcement.waitFor();
-  const { visibleText, hasCard, centerOffset, pointerEvents } = await announcement.evaluate((element) => {
-    const title = element.getBoundingClientRect();
+  const layout = await announcement.evaluate((element) => {
+    const bannerBox = element.getBoundingClientRect();
     const overlay = element.parentElement;
+    const viewport = overlay.parentElement.getBoundingClientRect();
     const canvas = overlay.parentElement.querySelector(".game-canvas").getBoundingClientRect();
+    const lantern = overlay.parentElement.querySelector(".hud-menu").getBoundingClientRect();
+    const title = element.querySelector(".location-arrival-name");
+    const description = element.querySelector(".location-arrival-description");
     const hasCard = [element, overlay].some((node) => {
       const style = getComputedStyle(node);
       return style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.backgroundImage !== "none" ||
@@ -77,17 +81,20 @@ async function assertCenteredArrival(page, name) {
         .filter((child) => child.getBoundingClientRect().height > 1)
         .map((child) => child.textContent),
       hasCard,
-      centerOffset: Math.max(
-        Math.abs(title.x + title.width / 2 - canvas.x - canvas.width / 2),
-        Math.abs(title.y + title.height / 2 - canvas.y - canvas.height / 2),
-      ),
+      centerOffset: Math.abs(bannerBox.x + bannerBox.width / 2 - canvas.x - canvas.width / 2),
+      topGap: bannerBox.top - viewport.top,
+      clearsLantern: bannerBox.right <= lantern.left || bannerBox.top >= lantern.bottom,
+      smallerDescription: description && parseFloat(getComputedStyle(description).fontSize) < parseFloat(getComputedStyle(title).fontSize),
+      descriptionBelow: description && description.getBoundingClientRect().top >= title.getBoundingClientRect().bottom,
       pointerEvents: getComputedStyle(element).pointerEvents,
     };
   });
-  assert.equal(hasCard, false, "the game art stays visible behind the title");
-  assert.deepEqual(visibleText, [name]);
-  assert.ok(centerOffset <= 1, "the title is centered in the game scene");
-  assert.equal(pointerEvents, "none");
+  assert.equal(layout.hasCard, false, "the game art stays visible behind the announcement");
+  assert.deepEqual(layout.visibleText, [name, description]);
+  assert.ok(layout.centerOffset <= 1 && layout.topGap >= 0 && layout.topGap <= 32, "the announcement is centered near the top of the scene");
+  assert.ok(layout.clearsLantern, "the announcement clears the Lantern control");
+  assert.ok(layout.smallerDescription && layout.descriptionBelow, "smaller place lore sits below the location name");
+  assert.equal(layout.pointerEvents, "none");
 }
 
 const { server, baseUrl } = await startStaticServer();
@@ -104,7 +111,7 @@ try {
     const route = pathFor(MAPS.home, initial, { x: 5, y: 8 }, false);
     for (const step of route) await pressStep(page, step.key);
     await map(page, "elderhall").waitFor();
-    await assertCenteredArrival(page, "Elderhall");
+    await assertTopCenteredArrival(page, "Elderhall", "A village where the old roads meet.");
     const announced = await bounds(page);
     await banner(page).waitFor({ state: "detached" });
     assert.deepEqual(await bounds(page), announced, "location expiry leaves the canvas framing alone");
@@ -123,7 +130,7 @@ try {
     const east = page.getByRole("button", { name: "East", exact: true });
     await east.tap();
     await map(page, "crownpool").waitFor();
-    await assertCenteredArrival(page, "Crownpool");
+    await assertTopCenteredArrival(page, "Crownpool", "A relic basin fringed with reeds.");
     const announced = await bounds(page);
     await east.tap();
     await page.waitForTimeout(210);
