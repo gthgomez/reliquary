@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expToNext, makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY, SAVE_VERSION, WORLD_REVISION } from "../../src/game/save.ts";
-import { startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
+import { observeBattleImages, startStaticServer, waitForBattleImage, withBrowser, worldMap } from "./helpers.mjs";
 
 const evidence = process.env.RELIQUARY_ASHVALE_MOTH_EVIDENCE ?? "qa-evidence/ashvale-moths";
 await mkdir(evidence, { recursive: true });
@@ -51,9 +51,10 @@ try {
 
   let uid;
   await withBrowser(async (page) => {
+    await observeBattleImages(page);
     await start(page, fixture);
     await lure(page);
-    await page.locator(".battler.foe img").evaluate((sprite) => sprite.decode());
+    await waitForBattleImage(page, "game/sprites/sootmantle.png");
     await page.screenshot({ path: join(evidence, "sootmantle-encounter.png") });
     await button(page, "Bind").tap();
     await page.locator("[data-battle-row]").filter({ hasText: /Relic Sigil/ }).tap();

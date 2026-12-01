@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expToNext, makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY, SAVE_VERSION } from "../../src/game/save.ts";
-import { startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
+import { observeBattleImages, startStaticServer, waitForBattleImage, withBrowser, worldMap } from "./helpers.mjs";
 
 const output = process.env.RELIQUARY_MIREFEN_EVIDENCE ?? "qa-evidence/mirefen-lanterns";
 const candidate = resolve(process.env.RELIQUARY_STATIC_ROOT ?? ".vercel/output/static");
@@ -25,6 +25,7 @@ const fixture = {
 };
 
 async function open(page, record) {
+  await observeBattleImages(page);
   await page.addInitScript(({ key, record }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(record));
     localStorage.setItem("reliquary.battle-speed", "instant");
@@ -48,7 +49,7 @@ async function engage(page) {
   await phase(page, "command").waitFor();
   const foe = page.locator(".battler.foe");
   await foe.getByText("Lantern Skater", { exact: true }).waitFor();
-  await foe.locator("img").evaluate((image) => image.decode());
+  await waitForBattleImage(page, "game/sprites/lantern_skater.png");
 }
 
 await mkdir(output, { recursive: true });
@@ -77,6 +78,12 @@ try {
     await page.locator("[data-battle-row]").filter({ hasText: /Relic Sigil/ }).tap();
     await page.locator(".battle-submenu-apply").tap();
     await phase(page, "win").waitFor();
+    const reward = phase(page, "win").getByRole("region", { name: "Pact kept" });
+    await reward.waitFor();
+    const coversArena = await reward.evaluate((panel) =>
+      panel.getBoundingClientRect().height > panel.closest(".battle-hud").clientHeight / 2);
+    assert.equal(coversArena, false, "an ordinary pact summary leaves room for the arena");
+    await page.screenshot({ path: join(output, "lantern-skater-pact-summary.png") });
     const settled = await save(page);
     assert.equal(settled.version, SAVE_VERSION);
     assert.equal(settled.inventory.relic_sigil, 1);

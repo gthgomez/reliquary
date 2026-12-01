@@ -141,7 +141,7 @@ try {
     });
     await key("KeyD");
     await page.locator(".battler.foe").getByText("Hollowowl", { exact: true }).waitFor();
-    await name("Skill").click();
+    await name("Skills").click();
     await page.getByRole("button", { name: /^Restrain/ }).first().waitFor();
     await shot("06-hollowowl");
     assert.deepEqual(errors, []);

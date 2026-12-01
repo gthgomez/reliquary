@@ -1890,10 +1890,11 @@
     gap: min(0.6rem, 12px);
     padding: clamp(10px, 2.1dvh, 16px);
   }
-  .game-root.is-cottage .dialog-scene-narration .dialog {
+  .game-root.is-cottage .dialog-scene-narration:not(.dialog-scene-npc) .dialog {
     /* Keep the action row stationary while enlarged text can use more space
        below the cottage. The reading body still scrolls on shorter screens. */
-    height: min(55dvh, max(11.5rem, calc(18rem - 104px)));
+    height: max(11.5rem, calc(18.5rem - 112px));
+    max-height: min(15rem, 57dvh);
   }
   .game-root.is-cottage .dialog-scene:not(.dialog-scene-npc) .dialog-content {
     flex: 1 1 auto;

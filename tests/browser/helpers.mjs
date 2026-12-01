@@ -164,3 +164,32 @@ export async function imageMatchesResource(locator, path) {
   const expected = createHash("sha256").update(readFileSync(join(staticDir, path))).digest("hex");
   return actual === expected;
 }
+
+/** Record the original bytes of images drawn to the battle canvas. */
+export async function observeBattleImages(page) {
+  await page.addInitScript(() => {
+    const originalDraw = CanvasRenderingContext2D.prototype.drawImage;
+    const hashes = new Map();
+    window.battleImageHashes = hashes;
+    CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+      originalDraw.call(this, source, ...args);
+      if (!(source instanceof HTMLImageElement) || !this.canvas.matches(".is-battle .game-canvas")) return;
+      const url = source.currentSrc;
+      if (url && !hashes.has(url)) {
+        hashes.set(url, fetch(url)
+          .then((response) => response.arrayBuffer())
+          .then((bytes) => crypto.subtle.digest("SHA-256", bytes))
+          .then((digest) => Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(""))
+          .catch(() => null));
+      }
+    };
+  });
+}
+
+export async function waitForBattleImage(page, path) {
+  const expected = createHash("sha256").update(readFileSync(join(staticDir, path))).digest("hex");
+  await page.waitForFunction(async (hash) => {
+    const drawn = await Promise.all(window.battleImageHashes?.values() ?? []);
+    return drawn.includes(hash);
+  }, expected);
+}

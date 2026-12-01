@@ -317,7 +317,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const showBack = submenu && !forcedSwitch;
   const showContinue = phase === "win" || phase === "lose";
   const terminalReward = phase === "win" && b.reward ? b.reward : null;
-  const routineReward = terminalReward?.outcome === "victory" &&
+  const routineReward = terminalReward != null &&
     terminalReward.experience.length === 1 &&
     terminalReward.experience.every((award) => !award.levels.length && !award.evolutionReady && !award.learnedSkills.length);
   const panelHeading = submenu ? battlePanelHeading(phase) : null;
