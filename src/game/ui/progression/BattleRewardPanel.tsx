@@ -92,7 +92,7 @@ export function ProgressionSaveStatus({ saved, onRetry }: { saved: boolean; onRe
   </div>;
 }
 
-export function BattleRewardPanel({ reward, speed, saved, onContinue, onRetry, historyButton, onEvolve, trapFocus = true }: {
+export function BattleRewardPanel({ reward, speed, saved, onContinue, onRetry, historyButton, onEvolve, trapFocus = true, compact = false }: {
   reward: BattleReward;
   speed: BattleSpeed;
   saved: boolean;
@@ -100,6 +100,7 @@ export function BattleRewardPanel({ reward, speed, saved, onContinue, onRetry, h
   onRetry: () => void;
   historyButton?: ReactNode;
   trapFocus?: boolean;
+  compact?: boolean;
   onEvolve?: (uid: string) => void;
 }) {
   const panelRef = useRef<HTMLElement>(null);
@@ -117,7 +118,7 @@ export function BattleRewardPanel({ reward, speed, saved, onContinue, onRetry, h
         <div className="rq-reward-loot">
           {reward.gold > 0 && <strong>{reward.gold} Crowns</strong>}
           {Object.entries(reward.items).map(([id, qty]) => <span key={id}>{qty} × {ITEMS[id]?.name ?? id}</span>)}
-          {historyButton}
+          {compact ? null : historyButton}
         </div>
       </header>
       <ul className="rq-reward-experience">
@@ -127,6 +128,7 @@ export function BattleRewardPanel({ reward, speed, saved, onContinue, onRetry, h
       <ProgressionSaveStatus saved={saved} onRetry={onRetry} />
     </div>
     <footer className="rq-progression-actions">
+      {compact ? historyButton : null}
       {immediateEvolution && <button type="button" className="btn-primary"
         onClick={() => onEvolve?.(immediateEvolution.uid)}>Evolve now</button>}
       <button ref={continueRef} className={eligible.length ? "btn-small battle-continue" : "btn-primary battle-continue"}

@@ -177,7 +177,16 @@ try {
       await button(page, "Strike").tap();
     }
     assert.equal(await controls.getAttribute("data-battle-phase"), "lose");
-    await button(page, "Wake").tap();
+    assert.match(await controls.locator(".battle-outcome").innerText(), /Return to Elderhall.*full HP and MP.*You lose 15 crowns/s);
+    await button(page, "Battle log").tap();
+    const history = page.getByRole("dialog", { name: "Battle log" });
+    await history.waitFor();
+    assert.match(await history.locator("li").last().innerText(), /lantern goes out/i);
+    await page.mouse.click(8, 8);
+    await page.keyboard.press("z");
+    assert.equal(await controls.getAttribute("data-battle-phase"), "lose");
+    await button(history, "Close").tap();
+    await button(page, "Wake in Elderhall").tap();
     await worldMap(page, "elderhall").waitFor();
     await read(page, /You wake in Elderhall/);
     const recovered = await saved(page);

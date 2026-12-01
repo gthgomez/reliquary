@@ -291,12 +291,18 @@ try {
     } finally {
       await page.keyboard.up("ArrowLeft");
     }
-    const portraits = page.locator(".battle-portrait img");
-    assert.equal(await portraits.count(), 2);
-    assert.ok(await portraits.evaluateAll(async (images) => {
-      await Promise.all(images.map((image) => image.decode()));
-      return images.every((image) => image.naturalWidth > 0);
-    }), "both battle portraits decoded offline");
+    const foeName = await page.locator(".battler.foe .battle-status-name").innerText();
+    const fighterIds = [offlineBattleSave.party[0].speciesId, foeName.toLowerCase().replaceAll(" ", "_")];
+    const decodes = await page.evaluate(async (ids) => Promise.all(ids.map(async (id) => {
+      const response = await fetch(`/game/sprites/${id}.png`);
+      if (!response.ok) return false;
+      const sprite = await createImageBitmap(await response.blob());
+      const valid = sprite.width > 0 && sprite.height > 0;
+      sprite.close();
+      return valid;
+    })), fighterIds);
+    assert.deepEqual(decodes, [true, true], "both fighters’ original canvas sprites decode offline");
+    assert.ok(await page.locator(".game-canvas").isVisible(), "the offline battle stage is visible");
     const foeHealth = page.locator(".battler.foe [role=meter]").first();
     const before = Number(await foeHealth.getAttribute("aria-valuenow"));
     await strike.click();

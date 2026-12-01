@@ -105,7 +105,7 @@ try {
       }
       await assertDockStable(page, vp.name);
 
-      await page.getByRole("button", { name: "Skill", exact: true }).click();
+      await page.getByRole("button", { name: "Skills", exact: true }).click();
       await page.waitForSelector('.battle-controls[data-battle-phase="skills"]');
       assert.equal(await page.locator(".battle-back").count(), 1, `${vp.name} skills Back visible`);
       await assertTouchTargets(page, `${vp.name} skills`);
@@ -113,7 +113,7 @@ try {
       await page.locator(".battle-back").click();
       await page.waitForSelector('.battle-controls[data-battle-phase="command"]');
 
-      await page.getByRole("button", { name: "Item", exact: true }).click();
+      await page.getByRole("button", { name: "Pack", exact: true }).click();
       await page.waitForSelector('.battle-controls[data-battle-phase="items"]', { timeout: 5000 });
       await assertTouchTargets(page, `${vp.name} items`);
       await page.locator(".battle-back").click();

@@ -155,7 +155,7 @@ async function winEncounter(page, starter) {
     // as a player. Mirewhelp is stronger casting Torrent than using Strike.
     const mana = Number(await page.locator('.battler.me [role="meter"]').nth(1).getAttribute("aria-valuenow"));
     if (starter === "mirewhelp" && mana >= 6) {
-      await page.getByRole("button", { name: "Skill", exact: true }).tap();
+      await page.getByRole("button", { name: "Skills", exact: true }).tap();
       await page.locator("[data-battle-row]").filter({ hasText: /Torrent/ }).tap();
       await page.locator(".battle-submenu-apply").tap();
     } else {

@@ -153,7 +153,7 @@ try {
     await encounter(page, "KeyD");
     assert.match(await page.locator(".battler.me").innerText(), /Gravegnaw|Gutterrat/);
     await capture("after-reload-battle");
-    await page.getByRole("button", { name: "Skill", exact: true }).tap();
+    await page.getByRole("button", { name: "Skills", exact: true }).tap();
     await page.locator("[data-battle-row]").filter({ hasText: "Shadowclaw" }).tap();
     await page.getByRole("button", { name: "Use Shadowclaw", exact: true }).tap();
     await win(page);

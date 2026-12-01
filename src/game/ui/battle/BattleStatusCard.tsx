@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { ELEMENTS, expToNext, MAX_LEVEL, SPECIES } from "../../content.ts";
 import type { Beast, Stats } from "../../types.ts";
 import { STATUS_NAMES } from "../../systems/status.ts";
@@ -10,7 +9,6 @@ export type BattleStatusCardProps = {
   side: "player" | "foe";
   beast: Beast;
   stats: Stats;
-  imageSource?: string;
   /** Player status shows both resources; the foe card mirrors the reference's HP-only strip. */
   showMana?: boolean;
   showExperience?: boolean;
@@ -46,11 +44,10 @@ function PercentBar({
   );
 }
 
-export function BattleStatusCard({ side, beast, stats, imageSource, showMana = true, showExperience = side === "player", trainerName, intent, sanctuary }: BattleStatusCardProps) {
+export function BattleStatusCard({ side, beast, stats, showMana = true, showExperience = side === "player", trainerName, intent, sanctuary }: BattleStatusCardProps) {
   const species = SPECIES[beast.speciesId];
   const displayName = side === "foe" ? species?.name ?? beast.nickname : beast.nickname;
   const elements = species?.elements.map((element) => ELEMENTS[element].name).join(" · ");
-  const [failedPortrait, setFailedPortrait] = useState<string | null>(null);
   const status = beast.status ? STATUS_NAMES[beast.status] : null;
   const low = stats.hp > 0 && beast.hp / stats.hp <= 0.25;
   const nextExp = expToNext(beast.level);
@@ -69,21 +66,6 @@ export function BattleStatusCard({ side, beast, stats, imageSource, showMana = t
 
   return (
     <article className={`battle-status-card battler ${side === "foe" ? "foe" : "me"}${low ? " is-low-health" : ""}`} aria-label={label}>
-      <div className="battle-portrait" aria-hidden>
-        {failedPortrait === beast.speciesId ? (
-          <span className="battle-portrait-fallback">{(displayName[0] ?? "?").toUpperCase()}</span>
-        ) : (
-          <img
-            src={imageSource ?? `/game/sprites/${beast.speciesId}.png`}
-            alt=""
-            draggable={false}
-            onError={() => {
-              setFailedPortrait(beast.speciesId);
-              console.warn(`[battle] missing portrait for species ${beast.speciesId}`);
-            }}
-          />
-        )}
-      </div>
       <div className="battle-status-body">
         <header className="battle-status-head">
           <h2 className="battle-status-name" title={displayName}>{displayName}</h2>

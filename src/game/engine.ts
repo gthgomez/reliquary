@@ -1781,7 +1781,7 @@ export class ReliquaryGame {
 		if (prompt.kind === "starter") {
 			this.openDialog("Rowan", [
       `The grove goes still. ${nickname} steps down from the stone and comes to my side. Our first road together.`,
-				"East to Elderhall, then north to Briar Road. A sigil works best on a weakened wild beast.",
+				"East to Elderhall, then north to Briar Road. In battle, compare affinities under Skills, heal from the Pack, and weaken a wild beast before casting a sigil.",
 			], undefined, isElderhallCandidateBuild() ? { npcId: "rowan", sprite: "player" } : undefined, undefined, prompt.speciesId);
 			return;
 		}
@@ -3452,17 +3452,24 @@ export class ReliquaryGame {
 		if (this.flags.ending && !this.flags.ending_seen && !this.battle && !this.dialog && !this.namePrompt && !this.progressionReward && !this.evolutionPresentation) this.presentEnding();
 	}
 
+	defeatRecovery() {
+		const destination = "elderhall";
+		const goldAfter = Math.max(0, Math.floor(this.gold * .85));
+		return { destination, name: MAPS[destination]!.name, goldAfter, crownsLost: this.gold - goldAfter };
+	}
+
 	private whiteOut(): void {
+		const recovery = this.defeatRecovery();
 		this.pendingCaptureNameUid = null;
 		this.recordChronicle({ type: "battleLost", committed: true });
 		this.party.forEach(healFull);
-		this.gold = Math.max(0, Math.floor(this.gold * .85));
+		this.gold = recovery.goldAfter;
 		this.battle = null;
 		this.battleStableReserve = null;
 		this.battleIdlePhase = 0;
 		this.mode = "world";
 		this.encounterLock = false;
-		this.warp("elderhall", 12, 14, 0, () => {
+		this.warp(recovery.destination, 12, 14, 0, () => {
 			this.openDialog("", ["You wake in Elderhall. The lantern is dim, but it is still yours."]);
 			this.persist();
 		});

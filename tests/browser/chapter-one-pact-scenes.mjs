@@ -108,7 +108,7 @@ try {
         await page.locator(".battle-action").first().waitFor();
         assert.match(await page.locator(".battler.foe").innerText(), /Gutterrat|Mothwisp/);
         await capture("08-mothwisp-commands");
-        await page.getByRole("button", { name: "Skill", exact: true }).tap();
+        await page.getByRole("button", { name: "Skills", exact: true }).tap();
         await page.getByRole("button", { name: /Rootgrasp 8 MP/ }).waitFor();
         await capture("09-mothwisp-skills");
         await page.getByRole("button", { name: "Back", exact: true }).tap();

@@ -1,4 +1,3 @@
-import { InfoIcon } from "./BattleIcons.tsx";
 import type { BattleSpeed } from "../../types.ts";
 
 export type BattleFooterProps = {
@@ -13,7 +12,6 @@ export type BattleFooterProps = {
 export function BattleFooter({ message, recapOpen, canGoBack, onToggleRecap, speed, onSpeedChange }: BattleFooterProps) {
   return (
     <footer className="battle-footer">
-      <span className="battle-footer-icon" aria-hidden><InfoIcon size={18} /></span>
       <p className="battle-footer-message" aria-live="polite" aria-atomic="true">
         <span className="battle-log-text">{message}</span>
       </p>

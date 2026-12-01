@@ -339,22 +339,20 @@ try {
       await page.locator(".battle-toast-resumed").waitFor({ state: "hidden" });
       await sample(run, "slime-king-battle");
       if (size[0] === 640 && immersive) {
-        const details = page.locator(".battle-detail-expansion > summary");
+        const preview = page.locator(".battle-selection");
+        assert.match(await preview.innerText(), /Strike.*Physical/s);
+        assert.equal(await page.locator(".battle-details").count(), 0,
+          "the root preview leaves the battle art visible");
+        await page.locator('[data-command="Skill"]').tap();
+        const details = page.locator(".battle-submenu-details");
         const target = await measureTargetVisibility(details);
         assert.ok(target.hitOk && target.fullyVisible && target.box.width >= 44 && target.box.height >= 44,
-          "the landscape Details disclosure must have its own reachable touch target");
-        assert.equal(await details.evaluate((summary) => {
-          const description = summary.closest(".battle-details-panel")?.querySelector(":scope > .battle-details .battle-details-copy");
-          if (!description) return false;
-          const a = summary.getBoundingClientRect();
-          const b = description.getBoundingClientRect();
-          return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-        }), false, "the landscape Details disclosure must not cover the action description");
+          "the landscape Details button has its own touch target");
         await details.tap();
-        const opened = page.locator(".battle-detail-expansion[open] .battle-detail-expansion-body");
+        const opened = page.locator("#battle-details-dialog");
         await opened.waitFor();
         await sample(run, "slime-king-battle-details");
-        await details.tap();
+        await opened.getByRole("button", { name: "Close", exact: true }).tap();
         await opened.waitFor({ state: "hidden" });
       }
     });

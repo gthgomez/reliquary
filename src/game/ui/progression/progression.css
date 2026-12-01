@@ -93,4 +93,8 @@
 }
 
 .battle-controls[data-routine-reward="true"] .battle-dock-main.is-terminal { align-self: end; max-height: 100%; }
+.battle-controls[data-routine-reward="true"] .battle-command-panel {
+  inline-size: min(100%, 42rem);
+  margin-inline: auto;
+}
 .battle-controls[data-routine-reward="true"] .rq-progression-panel { height: auto; }

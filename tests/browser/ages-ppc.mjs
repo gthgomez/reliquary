@@ -84,7 +84,7 @@ async function beginBattle(page) {
 }
 
 async function performSkill(page, skill, random) {
-  await page.getByRole("button", { name: "Skill", exact: true }).click();
+  await page.getByRole("button", { name: "Skills", exact: true }).click();
   const button = page.getByRole("button", { name: new RegExp(skill) });
   await button.waitFor();
   await button.evaluate((element, value) => {

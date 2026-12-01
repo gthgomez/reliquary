@@ -5,6 +5,7 @@ import { canApplyOwnSkillStatus, STATUS_EFFECTS, STATUS_NAMES } from "../../syst
 import { skillMpHint } from "../ui-chrome.ts";
 import type { Beast, BattleState, ElementId, ItemDef, Skill, SkillKind } from "../../types.ts";
 import type { BattleCommand } from "../../world/encounters.ts";
+import { battleCommandLabel } from "./battle-commands.ts";
 
 export type ActionDetailMeta = { label: string; value: string };
 
@@ -267,7 +268,7 @@ export function commandDetails(command: BattleCommand, input: BattleDetailsInput
     case "Skill": {
       const count = input.skillIds.length;
       return {
-        title: "Skill",
+        title: battleCommandLabel(command),
         description: count
           ? "Spend MP on a learned technique."
           : "No techniques have been learned yet.",
@@ -284,7 +285,7 @@ export function commandDetails(command: BattleCommand, input: BattleDetailsInput
     case "Item": {
       const count = input.usableItemIds.length;
       return {
-        title: "Item",
+        title: battleCommandLabel(command),
         description: count
           ? "Use something from the pack."
           : "The pack holds nothing usable in battle.",
