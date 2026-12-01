@@ -1890,6 +1890,9 @@
     gap: min(0.6rem, 12px);
     padding: clamp(10px, 2.1dvh, 16px);
   }
+  .game-root.is-cottage .dialog-scene-narration .dialog {
+    height: min(11.5rem, 55dvh);
+  }
   .game-root.is-cottage .dialog-scene:not(.dialog-scene-npc) .dialog-content {
     flex: 1 1 auto;
   }
