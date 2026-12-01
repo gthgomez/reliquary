@@ -105,8 +105,8 @@ try {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("button", { name: /Inspect Mirewhelp/ }).click();
     await page.getByRole("button", { name: "Make Mirewhelp lead", exact: true }).click();
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.getByRole("button", { name: "Storage", exact: true }).click();
+    const partyPanel = page.getByRole("dialog", { name: "Party", exact: true });
+    await partyPanel.getByRole("button", { name: "Storage", exact: true }).click();
     await page.getByRole("button", { name: "Add Mothwisp to party" }).click();
     await page.getByRole("button", { name: "Store Kindling" }).click();
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
@@ -120,9 +120,13 @@ try {
     await page.reload({ waitUntil: "load" });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("button", { name: "Menu", exact: true }).click();
-    await page.getByRole("button", { name: "Storage", exact: true }).click();
-    await page.getByRole("button", { name: "Add Kindling to party" }).waitFor();
-    await page.getByRole("button", { name: "Back", exact: true }).click();
+    const lantern = page.getByRole("dialog", { name: "Lantern", exact: true });
+    await lantern.getByRole("button", { name: "Party", exact: true }).click();
+    await partyPanel.getByRole("button", { name: "Storage", exact: true }).click();
+    const storage = page.getByRole("dialog", { name: "Creature storage", exact: true });
+    await storage.getByRole("button", { name: "Add Kindling to party" }).waitFor();
+    await storage.getByRole("button", { name: "Back", exact: true }).click();
+    await partyPanel.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("dialog", { name: "Lantern" }).getByRole("button", { name: "Close", exact: true }).click();
 
     const transitions = [];
