@@ -34,8 +34,8 @@ function selectionFact({ label, value }: ActionDetailMeta): string {
     case "Reaction on hit": return `${value.split(" · ")[0]} on hit`;
     case "Chance": return `${value} bind chance`;
     case "Type":
-    case "Element":
-    case "Matchup": return value;
+    case "Element": return value;
+    case "Matchup": return value.split(" · ")[0];
     default: return `${label} ${value}`;
   }
 }
