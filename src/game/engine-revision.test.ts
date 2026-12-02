@@ -240,7 +240,15 @@ test("S08: Phoenix Ash is not offered in battle but revives a fainted reserve fr
     window.__controlsTest?.startWild?.();
     assert.equal(game.mode, "battle");
     assert.equal(game.usableItems().includes("phoenix_ash"), false, "the battle item list excludes revive-kind items");
+    (game as unknown as {
+      battleSession: unknown;
+      battlePresentation: { dispose(): void } | null;
+    }).battlePresentation?.dispose();
+    (game as unknown as { battleSession: unknown; battlePresentation: unknown }).battleSession = null;
+    (game as unknown as { battlePresentation: unknown }).battlePresentation = null;
     game.battle = null;
+    game.party = [active, faintedA, faintedB];
+    game.inventory = { phoenix_ash: 1 };
     game.mode = "world";
     game.encounterLock = false;
     // Field use: two fainted targets open the picker; exactly one Ash is

@@ -409,6 +409,26 @@ test("BT-07 covers items, exact bind boundary +-1e-6, Restrain >=1 HP, flee, and
   assert.ok(winSession.getDraftSnapshot().gold > 100);
 });
 
+test("a terminal hit records before victory and settlement is repeatable without mutation", () => {
+  const foe = makeLeveledBeast("dewslime", 8);
+  foe.hp = 1;
+  const session = readySession({
+    foes: [foe],
+    random: new QueueRng([0.1, 0.1, 0.9, 0.5, 0.99], 0.5).next,
+  });
+  const { batch } = mustDrain(session, session.decision(), { kind: "skill", techniqueId: "cinder" });
+  assert.equal(batch.next, "victory");
+  const pending = session.selectSkillMatchup("cinder");
+  assert.equal(pending.kind, "observed");
+  assert.equal(pending.kind === "observed" ? pending.pending : false, true);
+  const first = session.buildSettledOutcome();
+  const second = session.buildSettledOutcome();
+  assert.deepEqual(second.combatResearch, first.combatResearch);
+  assert.equal(first.combatResearch.matchups.length, 1);
+  assert.equal(first.combatResearch.matchups[0]!.defender, "dewslime");
+  assert.equal(first.combatResearch.matchups[0]!.technique, "cinder");
+});
+
 test("AP-04 selectors expose pending observations and settlement folds them once", () => {
   const session = readySession({
     party: [makeLeveledBeast("briarling", 8)],

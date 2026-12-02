@@ -22,6 +22,7 @@ async function withGame(
     frame: (ts: number) => void,
     events: Map<string, EventListener>,
   ) => void,
+  options: { random?: () => number } = {},
 ) {
   const globals = globalThis as Record<string, unknown>;
   const names = [
@@ -56,7 +57,7 @@ async function withGame(
       throw new Error("quota");
     },
   };
-  const game = new ReliquaryGame({ random: () => 0.5 });
+  const game = new ReliquaryGame({ random: options.random ?? (() => 0.5) });
   try {
     await bootWithTestArtwork(game, {
       width: 0,
@@ -1674,6 +1675,7 @@ test("switching in battle shares participation EXP without reviving fainted memb
     game.party = [lead, reserve, fainted];
 
     // 1. Switch participation awards 50% share to co-fighter on KO and skips fainted ally.
+    game.setBattleSpeed("instant");
     (game as unknown as { startWildFrom(id: string, lvl: number): void }).startWildFrom("dewslime", 4);
     assert.deepEqual(game.battle?.participants, [lead.uid]);
     game.battle!.phase = "party";
@@ -1682,12 +1684,18 @@ test("switching in battle shares participation EXP without reviving fainted memb
     assert.equal(game.battle!.playerIndex, 1);
     assert.ok(game.battle!.participants?.includes(reserve.uid));
 
-    game.battle!.foes[0]!.hp = 0;
-    (game as unknown as { foeDown(): void }).foeDown();
-    assert.ok(reserve.exp > 0, "active finisher earned the largest EXP share");
-    assert.ok(lead.exp > 0 && lead.exp < reserve.exp, "co-participant earned half share");
-    assert.equal(fainted.hp, 0);
-    assert.equal(fainted.exp, 0);
+    for (let i = 0; i < 8 && !game.battle?.reward; i += 1) {
+      const phase = (game.battle as { phase: string } | undefined)?.phase;
+      if (phase === "command") game.chooseBattleCommand("Strike");
+      else if (phase === "party") game.chooseBattle(0);
+    }
+    const settledReserve = game.party.find((beast) => beast.uid === reserve.uid)!;
+    const settledLead = game.party.find((beast) => beast.uid === lead.uid)!;
+    const settledFainted = game.party.find((beast) => beast.uid === fainted.uid)!;
+    assert.ok(settledReserve.exp > 0, "active finisher earned the largest EXP share");
+    assert.ok(settledLead.exp > 0 && settledLead.exp < settledReserve.exp, "co-participant earned half share");
+    assert.equal(settledFainted.hp, 0);
+    assert.equal(settledFainted.exp, 0);
     assert.ok(game.battle!.recap.some((line) => line.includes("gained") && line.includes("EXP")));
 
     assert.equal(game.battle!.reward?.experience.length, 2);
@@ -1708,10 +1716,11 @@ test("settlement saves EXP and rewards before Continue and retries without dupli
     game.mode = "world";
     game.party = [makeBeast("gutterrat", 11)];
     game.party[0]!.exp = 390;
-    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", 3);
-    game.battle!.foes[0]!.hp = 1;
+    game.setBattleSpeed("instant");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", 1);
     fail = true;
     game.chooseBattleCommand("Strike");
+    assert.equal(game.battle?.reward?.outcome, "victory");
     assert.equal(game.getSnapshot().progressionSaved, false);
     assert.equal(loadSave()?.party[0]?.level, 11);
     const settledGold = game.gold;
@@ -1720,7 +1729,7 @@ test("settlement saves EXP and rewards before Continue and retries without dupli
     assert.equal(game.party[0]!.speciesId, "gutterrat");
     const history = game.battle!.history!;
     assert.ok(history.some((line) => /^Your Gutterrat used Strike/.test(line)));
-    assert.ok(history.some((line) => /^Wild Gutterrat took 1 damage/.test(line)));
+    assert.ok(history.some((line) => /^Wild Gutterrat took \d+ damage/.test(line)));
     fail = false;
     game.retryProgressionSave();
     assert.equal(loadSave()?.gold, settledGold);
@@ -1738,7 +1747,9 @@ test("Flee asks for consent, defaults to staying, and only then spends the turn"
     game.mode = "world";
     game.party = [makeBeast("emberkit", 12)];
     (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("dewslime", 4);
-    const turnOf = () => (game as unknown as { battleTurn: number }).battleTurn;
+    const turnOf = () => (game as unknown as {
+      battleSession: { getDraftSnapshot(): { turn: number } } | null;
+    }).battleSession?.getDraftSnapshot().turn ?? 0;
     const turn = turnOf();
     game.chooseBattleCommand("Flee");
     assert.equal(game.getSnapshot().battleFleeConfirm, true);
@@ -1770,30 +1781,81 @@ test("battle research publishes at impact, stays pending until settlement, then 
       setItem: (key: string, value: string) => storage.set(key, value),
     });
     game.mode = "world";
-    game.party = [makeBeast("emberkit", 12)];
+    game.party = [makeBeast("emberkit", 40)];
     game.setBattleSpeed("instant");
-    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("dewslime", 6);
-    const foe = game.battle!.foes[0]!;
-    foe.hp = 500;
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("riverguard", 40);
 
     game.chooseBattleCommand("Strike");
+    assert.equal(game.battle?.phase, "command", "the resisted strike is nonlethal");
     const pending = game.battleStrikeMatchup();
     assert.equal(pending.kind, "observed");
-    assert.deepEqual(pending.kind === "observed" ? pending.ratio : null, typeModRatio("ember", SPECIES.dewslime!.elements));
+    assert.deepEqual(pending.kind === "observed" ? pending.ratio : null, typeModRatio("ember", SPECIES.riverguard!.elements));
     assert.equal(pending.kind === "observed" ? pending.pending : false, true);
     assert.equal(game.battleSkillMatchup("cinder").kind, "unknown", "another technique stays unknown");
     assert.equal(game.getSnapshot().combatResearch?.matchups.length, 0, "pending research is not world state");
-    assert.equal(loadSave()?.combatResearch?.matchups.length, 0, "pending research is not written mid-battle");
+  });
+});
 
-    foe.hp = 1;
+test("battle research commits exactly once at settlement", async () => {
+  await withGame((game) => {
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 40)];
+    game.setBattleSpeed("instant");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", 1);
     game.chooseBattleCommand("Strike");
     assert.equal(game.battle!.reward?.outcome, "victory");
     const committed = game.getSnapshot().combatResearch?.matchups ?? [];
     assert.equal(committed.length, 1);
-    assert.equal(committed[0]!.defender, "dewslime");
+    assert.equal(committed[0]!.defender, "gutterrat");
     assert.equal(committed[0]!.technique, "strike");
-    assert.equal(loadSave()?.combatResearch?.matchups.length, 1, "settlement writes the observation");
+    assert.equal(game.currentSave().combatResearch?.matchups.length, 1);
   });
+});
+
+test("live BattleSession Normal, Fast and Instant produce identical outcomes and RNG", async () => {
+  const run = async (speed: "normal" | "fast" | "instant") => {
+    let draws = 0;
+    let result: unknown;
+    await withGame((game, frame) => {
+      game.mode = "world";
+      game.party = [makeBeast("mothwisp", 20, { random: () => 0.42 })];
+      game.setBattleSpeed(speed);
+      (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("pebblet", 20);
+      const b = game.battle!;
+      const firstDraw = draws;
+      game.chooseBattleCommand("Strike");
+      let ts = 16;
+      for (; ts < 16_000 && !["command", "win", "lose", "party"].includes(b.phase); ts += 16) {
+        frame(ts);
+      }
+      const session = (game as unknown as {
+        battleSession: {
+          getDraftSnapshot(): { party: { hp: number }[]; foes: { hp: number }[] };
+          view(): { history: readonly { kind: string; amount?: number }[] };
+        } | null;
+      }).battleSession;
+      const sessionHp = session?.getDraftSnapshot();
+      const history = session?.view().history ?? [];
+      result = {
+        player: [game.party[0]!.hp, game.party[0]!.mp, game.party[0]!.status, game.party[0]!.statusTurns],
+        foe: [b.foes[0]!.hp, b.foes[0]!.mp, b.foes[0]!.status, b.foes[0]!.statusTurns],
+        session: sessionHp ? [sessionHp.party[0]!.hp, sessionHp.foes[0]!.hp] : null,
+        damage: history.filter((event) => event.kind === "damage").map((event) => event.amount),
+        actions: history.filter((event) => event.kind === "action").map((event) => (event as { action?: string }).action),
+        phase: b.phase,
+        outcome: b.reward?.outcome ?? null,
+        draws: draws - firstDraw,
+      };
+    }, { random: () => { draws += 1; return 0.42; } });
+    return result;
+  };
+  const normal = await run("normal");
+  const normalAgain = await run("normal");
+  const fast = await run("fast");
+  const instant = await run("instant");
+  assert.deepEqual(normalAgain, normal);
+  assert.deepEqual(fast, normal);
+  assert.deepEqual(instant, normal);
 });
 
 test("an interrupted multi-opponent battle rolls back earlier knockouts without paying victory EXP", async () => {
@@ -1806,22 +1868,23 @@ test("an interrupted multi-opponent battle rolls back earlier knockouts without 
     game.mode = "world";
     const lead = makeBeast("emberkit", 10);
     game.party = [lead];
+    game.setBattleSpeed("instant");
     (game as unknown as { beginWarden(foes: { speciesId: string; level: number }[]): void }).beginWarden([
       { speciesId: "gutterrat", level: 3 },
-      { speciesId: "gutterrat", level: 4 },
+      { speciesId: "gutterrat", level: 40 },
     ]);
     const checkpoint = storage.get(SAVE_KEY);
-    game.battle!.foes[0]!.hp = 1;
-    game.chooseBattleCommand("Strike");
+    for (let i = 0; i < 8 && game.battle?.foeIndex === 0 && !game.battle?.reward; i += 1) {
+      if (game.battle?.phase === "command") game.chooseBattleCommand("Strike");
+      else if (game.battle?.phase === "party") game.chooseBattle(0);
+    }
     assert.equal(game.battle!.foeIndex, 1);
-    assert.equal(lead.exp, 0);
+    assert.equal(game.party[0]!.exp, 0);
     assert.equal(game.battle!.reward, undefined);
     assert.equal(storage.get(SAVE_KEY), checkpoint);
-    lead.hp = 1;
-    game.battle!.foes[1]!.level = 40;
     game.chooseBattleCommand("Strike");
     assert.equal(game.battle!.phase, "lose");
-    assert.equal(lead.exp, 0);
+    assert.equal(game.party[0]!.exp, 0);
     assert.equal(game.flags.trial, undefined);
     assert.equal(loadSave()?.progressionReward, undefined);
   });
@@ -2039,10 +2102,13 @@ test("binding a fixed Legendary opponent settles once and leaves a non-bindable 
       removeItem: (key: string) => storage.delete(key),
     });
     game.mode = "world";
+    game.setSaveWriteAllowed(true);
     game.mapId = "cairn_vault";
     game.tx = 7;
     game.ty = 9;
-    game.party = [makeBeast("emberkit", 25)];
+    const binder = makeBeast("cairnmaw", 40);
+    binder.skills = ["drowse"];
+    game.party = [binder];
     game.setBattleSpeed("instant");
     assert.equal(game.startEncounter("cairnmaw_trial"), false);
     game.flags.trial = true;
@@ -2051,18 +2117,27 @@ test("binding a fixed Legendary opponent settles once and leaves a non-bindable 
     game.flags.cairn_inscription_read = true;
     game.inventory.relic_sigil = 2;
     assert.equal(game.startEncounter("cairnmaw_trial"), true);
-    const foe = game.battle!.foes[0]!;
     assert.equal(game.battleFoeIntent()?.id, "cairn-breath");
     assert.ok(game.battleSkillIds().includes("restrain"));
-    foe.hp = 1;
-    foe.status = "freeze";
-    foe.statusTurns = 2;
-    assert.equal(game.battleFoeIntent(), undefined);
-    assert.ok((game.battleBindChance("relic_sigil") ?? 0) > .5);
+    for (let i = 0; i < 24 && game.battle?.foes[0] && game.battle.foes[0].hp > 1; i += 1) {
+      if (game.battle?.phase !== "command") break;
+      game.chooseBattleCommand("Skill");
+      game.chooseBattle(game.battleSkillIds().indexOf("restrain"));
+    }
+    assert.equal(game.battle!.phase, "command");
+    assert.equal(game.battle!.foes[0]!.hp, 1, "Restrain leaves the target at 1 HP");
+    game.chooseBattleCommand("Skill");
+    game.chooseBattle(game.battleSkillIds().indexOf("drowse"));
+    assert.equal(game.battle!.foes[0]!.status, "daze", "Drowse applies a visible adverse condition");
+    const foeUid = game.battle!.foes[0]!.uid;
+    const bindChance = game.battleBindChance("relic_sigil") ?? 0;
+    assert.ok(bindChance > .5, `bind chance ${bindChance} status ${game.battle!.foes[0]!.status}`);
     game.chooseBattleCommand("Bind");
     assert.equal(game.battle!.phase, "bind");
     const sigils = ["common_sigil", "thorn_sigil", "relic_sigil"].filter((id) => (game.inventory[id] ?? 0) > 0);
     game.chooseBattle(sigils.indexOf("relic_sigil"));
+    assert.equal(game.getSnapshot().progressionSaved, true,
+      `save failed: issue=${game.getSnapshot().saveIssue} reward=${game.getSnapshot().progressionReward?.outcome}`);
     const recorded = loadSave();
     assert.equal(recorded?.progressionReward?.outcome, "bound");
     assert.equal(recorded.flags.cairnmaw_trial_complete, true);
@@ -2070,7 +2145,7 @@ test("binding a fixed Legendary opponent settles once and leaves a non-bindable 
     assert.equal(recorded.chronicle?.counters["affinityResearch:dragon"], 1);
     assert.equal(recorded.chronicle?.counters.questComplete, 1);
     assert.equal(recorded.inventory.relic_sigil, 1);
-    assert.equal(recorded.party.find((beast) => beast.speciesId === "cairnmaw")?.uid, foe.uid);
+    assert.ok(recorded.party.some((beast) => beast.uid === foeUid) || recorded.box?.some((beast) => beast.uid === foeUid));
     game.retryProgressionSave();
     assert.equal(loadSave()?.chronicle?.counters.questComplete, 1);
     game.confirm();

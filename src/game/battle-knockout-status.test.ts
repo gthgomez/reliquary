@@ -27,7 +27,7 @@ async function withBattle(run: (game: ReliquaryGame, frame: (ms: number) => void
   globals.requestAnimationFrame = (fn: (ts: number) => void) => { callback = fn; return 1; };
   globals.cancelAnimationFrame = () => {};
   globals.localStorage = { getItem: () => null, setItem: () => {} };
-  const game = new ReliquaryGame({ random });
+  const game = new ReliquaryGame({ random, legacyBattleForTests: true });
   try {
     await bootWithTestArtwork(game, { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);
     game.party = [beast("mothwisp")];

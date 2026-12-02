@@ -24,10 +24,9 @@ import { BATTLE_SIGILS, type BattleCommand as RootBattleCommandName } from "../w
 import {
   applySkillEvents,
   basicStrike,
-  chooseFoeSkill,
-  plannedFoeSkill,
   resolveSkillUse,
 } from "./battle-engine.ts";
+import { selectFoePlan } from "./battle-ai.ts";
 import {
   applyDefeatWakeToDraft,
   applyDraftChronicle,
@@ -248,6 +247,9 @@ export interface BattleDraft extends BattleSettlementDraft {
   outcomeKind: "victory" | "bound" | "fled" | "defeat" | null;
   recovery: DefeatRecoveryInfo | null;
   milestoneNotices: string[];
+  /** Per-appearance authored support and stance budgets for profiled foes. */
+  foeSupportUsed: Map<string, number>;
+  foeStanceUsed: Set<string>;
 }
 
 export interface CreateBattleSessionInput {
@@ -275,6 +277,8 @@ export interface CreateBattleSessionInput {
   confirmedResearch?: CombatResearchV1;
   random: RandomSource;
   introLines?: readonly string[];
+  /** The world owner may have already recorded the active foe sighting. */
+  recordInitialSighting?: boolean;
 }
 
 const MAX_ACTIONS_PER_BATCH = 12;
@@ -353,6 +357,8 @@ function cloneDraft(draft: BattleDraft): BattleDraft {
     reward: draft.reward ? structuredClone(draft.reward) : null,
     recovery: draft.recovery ? { ...draft.recovery } : null,
     milestoneNotices: [...draft.milestoneNotices],
+    foeSupportUsed: new Map(draft.foeSupportUsed),
+    foeStanceUsed: new Set(draft.foeStanceUsed),
   };
 }
 
@@ -487,10 +493,12 @@ export class BattleSession {
       outcomeKind: null,
       recovery: null,
       milestoneNotices: [],
+      foeSupportUsed: new Map(),
+      foeStanceUsed: new Set(),
     };
     // Record ONLY the initial active foe sighting (never unseen reserves!).
     const firstFoe = this.draft.foes[0];
-    if (firstFoe) {
+    if (firstFoe && input.recordInitialSighting !== false) {
       recordDraftSeenBeast(
         this.draft,
         firstFoe,
@@ -558,16 +566,24 @@ export class BattleSession {
     const activeBeast = this.draft.party[this.draft.playerIndex]!;
     const activeFoe = this.draft.foes[this.draft.foeIndex]!;
     const commands = this.buildCommandOptions(activeBeast, foe);
-    const planned = (this.phase === "command" || this.phase === "playing") && activeFoe.hp > 0
-      ? plannedFoeSkill(activeFoe, this.draft.turn - this.draft.foeEnteredAfterTurn + 1, this.draft.encounterId)
-      : undefined;
-    const intent: PublicIntent | null = planned
+    const canTelegraph = activeFoe.hp > 0 && activeFoe.status !== "freeze";
+    const plan = (this.phase === "command" || this.phase === "playing") && canTelegraph
+      ? selectFoePlan({
+          foe: activeFoe,
+          target: activeBeast,
+          round: this.draft.turn - this.draft.foeEnteredAfterTurn + 1,
+          encounterId: this.draft.encounterId,
+          supportUsed: this.draft.foeSupportUsed.get(activeFoe.uid) ?? 0,
+          stanceUsed: this.draft.foeStanceUsed.has(activeFoe.uid),
+        })
+      : null;
+    const intent: PublicIntent | null = plan?.intent
       ? {
           actorUid: foe.uid,
-          skillId: planned.id,
-          skillName: planned.name,
-          kind: "signature",
-          label: `Preparing ${planned.name} · if able`,
+          skillId: plan.intent.skillId,
+          skillName: plan.intent.skillName,
+          kind: plan.intent.kind,
+          label: plan.intent.label,
         }
       : null;
 
@@ -1217,7 +1233,15 @@ export class BattleSession {
   ): PresentedSnapshot {
     if (foe.hp <= 0 || me.hp <= 0 || draft.escaped) return currentSnap;
     const round = draft.turn - draft.foeEnteredAfterTurn;
-    const planned = plannedFoeSkill(foe, round, draft.encounterId);
+    const plan = selectFoePlan({
+      foe,
+      target: me,
+      round,
+      encounterId: draft.encounterId,
+      supportUsed: draft.foeSupportUsed.get(foe.uid) ?? 0,
+      stanceUsed: draft.foeStanceUsed.has(foe.uid),
+    });
+    const planned = plan.intent ? plan.skill : undefined;
     if (conditionStopsAction(foe, this.rng)) {
       const id = nextActionId();
       const eb = new EventBuilder(id, draft.turn);
@@ -1248,7 +1272,9 @@ export class BattleSession {
       return currentSnap;
     }
 
-    const best = planned ?? chooseFoeSkill(foe, me, { encounterId: draft.encounterId });
+    const best = plan.skill;
+    if (plan.support) draft.foeSupportUsed.set(foe.uid, (draft.foeSupportUsed.get(foe.uid) ?? 0) + 1);
+    if (plan.stance) draft.foeStanceUsed.add(foe.uid);
     if (best.mp) foe.mp = Math.max(0, foe.mp - best.mp);
     const target = best.kind === "heal" || best.kind === "ward" ? foe : me;
     return this.resolveSkillExecution(draft, foe, target, true, best, currentSnap, actions, nextActionId);

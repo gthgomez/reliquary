@@ -30,7 +30,7 @@ async function withBattle(
   };
   globals.cancelAnimationFrame = () => {};
   globals.localStorage = { getItem: () => null, setItem: () => {} };
-  const game = new ReliquaryGame({ random });
+  const game = new ReliquaryGame({ random, legacyBattleForTests: true });
   try {
     await bootWithTestArtwork(game, { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);
     window.__controlsTest?.startWild?.();

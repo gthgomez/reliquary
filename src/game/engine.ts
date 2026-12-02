@@ -62,6 +62,8 @@ import {
 import { measureSpriteAlphaBounds } from "./render/sprite-bounds.ts";
 import {
   battleAnimDurationMs,
+  hasAnimationProfile,
+  paintBattleProfileVisual,
   paintGustProjectile,
   sampleBattleAnim,
   sampleBattleIdle,
@@ -90,7 +92,25 @@ import { elderhallCandidateObject, elderhallGateRenderRegions, elderhallTerrainA
 import { captureChance, storeCapturedBeast } from "./systems/capture.ts";
 import { healBeast, playerActsFirst, skillHitChance, spendSkillMp } from "./systems/combat.ts";
 import { applySkillEvents, basicStrike, chooseFoeSkill, plannedFoeSkill, resolveSkillUse } from "./systems/battle-engine.ts";
-import { combatant, combatantName, combatEventMessage, type CombatEvent } from "./systems/combat-events.ts";
+import {
+  BattleSession,
+  captureChanceForDraft,
+  legalSkillIdsForDraft,
+  type ActionResult,
+  type BatchNext,
+  type BattleCommand as SessionBattleCommand,
+} from "./systems/battle-session.ts";
+import {
+  BattlePresentationController,
+  type ScaledActionTiming,
+} from "./render/battle-presentation.ts";
+import {
+  combatant,
+  combatantName,
+  combatEventMessage,
+  publicCombatEventMessage,
+  type CombatEvent,
+} from "./systems/combat-events.ts";
 import {
   candidateFromResolved,
   emptyCombatResearch,
@@ -311,6 +331,9 @@ export class ReliquaryGame {
 	private battlePendingResearch: PendingResearch = emptyPendingResearch();
 	private battleObservationSeq = 0;
 	private battleFleeConfirm = false;
+	private battleSession: BattleSession | null = null;
+	private battlePresentation: BattlePresentationController | null = null;
+	private battleSequence = 0;
 	dialog: Dialog | null = null;
 	private dialogRevision = 0;
 	menu: string | null = null;
@@ -398,9 +421,16 @@ export class ReliquaryGame {
 	private npcGesture: { npcId: string; clip: string; startedAt: number; endsAt: number } | null = null;
 	private worldCamRelief: WorldCamReliefState = { relief: 0, contentPanY: 0 };
 	private worldCameraSnap: { x: WorldCameraSnapState; y: WorldCameraSnapState } = { x: {}, y: {} };
-	constructor(options: { random?: RandomSource; readOnlySaveSource?: Pick<SaveStorage, "getItem"> } = {}) {
+	private readonly legacyBattleForTests: boolean;
+	constructor(options: {
+		random?: RandomSource;
+		readOnlySaveSource?: Pick<SaveStorage, "getItem">;
+		/** Keeps the private-resolver fixtures on the pre-session path. Production never sets this. */
+		legacyBattleForTests?: boolean;
+	} = {}) {
 		this.random = options.random ?? mathRandom;
 		this.readOnlySaveSource = options.readOnlySaveSource;
+		this.legacyBattleForTests = options.legacyBattleForTests === true;
 		if (!this.readOnlySaveSource) {
 			try {
 				const recent = localStorage.getItem(ACTIVE_JOURNEY_KEY);
@@ -1036,6 +1066,9 @@ export class ReliquaryGame {
 		this.evolutionPresentation = null;
 		this.progressionReward = null;
 		this.progressionSaved = true;
+		this.battlePresentation?.dispose();
+		this.battlePresentation = null;
+		this.battleSession = null;
 		this.battle = null;
 		this.menu = null;
 		this.namePrompt = null;
@@ -1110,6 +1143,9 @@ export class ReliquaryGame {
 		this.evolutionPresentation = s.evolutionPresentation ?? null;
 		this.progressionReward = s.progressionReward ?? null;
 		this.progressionSaved = true;
+		this.battlePresentation?.dispose();
+		this.battlePresentation = null;
+		this.battleSession = null;
 		this.presentLocationArrival(true);
 	}
 	/** The live state as a save. Single source of truth for persisting and exporting. */
@@ -1358,6 +1394,9 @@ export class ReliquaryGame {
 		return next !== current && isOccupied(next, this.flags, x, y);
 	}
 	private persistBattleCheckpoint(): boolean {
+		this.battlePresentation?.dispose();
+		this.battlePresentation = null;
+		this.battleSession = null;
 		this.battleExp.clear();
 		this.battleTurn = 0;
 		this.foeEnteredAfterTurn = 0;
@@ -1403,18 +1442,23 @@ export class ReliquaryGame {
 				fn();
 			}
 		}
-		if (this.mode === "battle" && this.battle?.phase === "anim" && this.battle.animCue) {
+		if (this.mode === "battle" && this.battle && this.battlePresentation) {
+			this.battlePresentation.setSpeed(this.battleSpeed);
+			this.battlePresentation.setReducedMotion(this.reducedMotion);
+			this.battlePresentation.setVisible(typeof document === "undefined" || document.visibilityState !== "hidden");
+			this.advanceBattlePresentation(dt * 1000);
+		} else if (this.mode === "battle" && this.battle?.phase === "anim" && this.battle.animCue) {
+			// Legacy private-resolver tests and diagnostics still use the old cue
+			// adapter. Production battles always own a presentation controller.
 			this.battle.animElapsedMs += dt * 1000 / this.battleDelayFactor();
-			const dur = battleAnimDurationMs(this.battle.animCue, this.reducedMotion);
-			if (this.battle.animElapsedMs >= dur) {
+			const duration = battleAnimDurationMs(this.battle.animCue, this.reducedMotion);
+			if (this.battle.animElapsedMs >= duration) {
 				this.battle.animCue = null;
 				this.battle.animElapsedMs = 0;
-				if (this.battle.phase === "anim") {
-					this.battle.phase = "command";
-					this.battle.menuIndex = 0;
-					this.menuIndex = 0;
-					this.emit();
-				}
+				this.battle.phase = "command";
+				this.battle.menuIndex = 0;
+				this.menuIndex = 0;
+				this.emit();
 			}
 		}
 		if (this.mode === "battle") this.battleIdlePhase += dt;
@@ -1617,7 +1661,8 @@ export class ReliquaryGame {
 	confirmBattleFlee(): void {
 		if (!this.battle || !this.battleFleeConfirm) return;
 		this.battleFleeConfirm = false;
-		this.tryFlee();
+		if (this.battleSession) this.startSessionCommand({ kind: "flee" });
+		else this.tryFlee();
 		this.emit();
 	}
 
@@ -1638,6 +1683,12 @@ export class ReliquaryGame {
 
 	/** Battle-item eligibility, shared with the HUD so it can explain greyed rows. */
 	battleItemHasEffect(id: string): boolean {
+		const session = this.battleSession;
+		if (session) {
+			const draft = session.getDraftSnapshot();
+			const active = draft.party[draft.playerIndex];
+			return active ? this.itemHasEffect(id, active, true) : false;
+		}
 		const battle = this.battle;
 		if (!battle) return false;
 		const active = this.party[battle.playerIndex];
@@ -2539,6 +2590,269 @@ export class ReliquaryGame {
 		if (!b.participants) b.participants = [uid];
 		else if (!b.participants.includes(uid)) b.participants.push(uid);
 	}
+	private createBattleSession(input: {
+		kind: BattleState["kind"];
+		bg: BattleBg;
+		encounterId?: string;
+		trainerName?: string;
+		wildMapName?: string;
+		canFlee: boolean;
+		canBind: boolean;
+		foes: readonly Beast[];
+		playerIndex: number;
+		introLines: readonly string[];
+	}): BattleSession {
+		return new BattleSession({
+			battleId: `battle-${++this.battleSequence}`,
+			kind: input.kind,
+			bg: input.bg,
+			encounterId: input.encounterId,
+			trainerName: input.trainerName,
+			wildMapName: input.wildMapName,
+			canFlee: input.canFlee,
+			canBind: input.canBind,
+			party: this.party,
+			box: this.box,
+			foes: input.foes,
+			playerIndex: input.playerIndex,
+			inventory: this.inventory,
+			gold: this.gold,
+			flags: this.flags,
+			seen: this.seen,
+			caught: this.caught,
+			habitats: this.habitats,
+			records: this.records,
+			milestones: this.milestones,
+			chronicle: this.chronicle,
+			confirmedResearch: this.combatResearch,
+			random: this.random,
+			introLines: input.introLines,
+			recordInitialSighting: false,
+		});
+	}
+	private beginSessionBattle(session: BattleSession): void {
+		this.battleSession = session;
+		this.battlePresentation?.dispose();
+		this.battlePresentation = new BattlePresentationController({
+			onAnnounce: (action) => this.onBattleActionAnnounce(action),
+			onImpact: (action) => this.onBattleActionImpact(action),
+			onComplete: (next) => this.onBattleBatchComplete(next),
+			onLaunchCue: (action) => this.onBattleLaunchCue(action),
+			onImpactCue: (_action, timing) => this.onBattleImpactCue(timing),
+			onPulse: () => this.onBattlePulse(),
+			onStopVoices: () => {},
+		}, { speed: this.battleSpeed, reducedMotion: this.reducedMotion });
+		session.finishEntryImmediate();
+		this.syncBattleFromSession();
+		if (this.battle) {
+			this.battle.phase = "command";
+			this.battle.menuIndex = 0;
+		}
+		this.menuIndex = 0;
+	}
+	private syncBattleFromSession(): void {
+		const session = this.battleSession;
+		const b = this.battle;
+		if (!session || !b) return;
+		const draft = session.getDraftSnapshot();
+		this.party = draft.party;
+		this.box = draft.box;
+		this.inventory = draft.inventory;
+		this.gold = draft.gold;
+		b.foes = draft.foes;
+		b.playerIndex = draft.playerIndex;
+		b.foeIndex = draft.foeIndex;
+		b.canBind = draft.canBind;
+		b.canFlee = draft.canFlee;
+		b.escaped = draft.escaped;
+		b.participants = [...draft.participants];
+		b.reward = draft.reward ?? undefined;
+		if (draft.pendingCaptureNameUid) this.pendingCaptureNameUid = draft.pendingCaptureNameUid;
+	}
+	private cueForAction(action: ActionResult): BattleAnimCue | null {
+		const profileId = action.technique?.id ?? action.profileId;
+		if (!hasAnimationProfile(profileId)) return null;
+		return {
+			skillId: profileId,
+			attacker: action.actor?.side === "foe" ? "foe" : "player",
+			hit: action.result === "hit",
+			element: action.technique?.element,
+			bindPulses: action.bindShakes,
+			bindSuccess: action.action === "bind" && action.result === "success",
+		};
+	}
+	private onBattleActionAnnounce(action: ActionResult): void {
+		for (const event of action.announce) {
+			const message = publicCombatEventMessage(event);
+			if (message) this.logBattle(message);
+		}
+		this.emit();
+	}
+	private onBattleActionImpact(action: ActionResult): void {
+		const session = this.battleSession;
+		if (!session) return;
+		session.presentOnce(action.id, action.after, action.impact, action.observations);
+		this.syncBattleFromSession();
+		const b = this.battle;
+		if (!b) return;
+		for (const event of action.impact) {
+			const message = publicCombatEventMessage(event);
+			if (message) this.logBattle(message);
+			if (event.kind === "damage") {
+				const color = event.element ? ELEMENTS[event.element]?.color ?? "#ffd59a" : "#ffd59a";
+				this.pushBattleNumber(event.target.side, `-${event.amount}`, color);
+			} else if (event.kind === "healing") {
+				this.pushBattleNumber(event.target.side, `+${event.amount}`, "#b8f4a0");
+			} else if (event.kind === "ko") {
+				this.battleDefeats[event.actor.side] = { uid: event.actor.uid, at: performance.now() };
+			} else if (event.kind === "reward") {
+				b.reward = event.reward;
+			}
+		}
+		this.playActionSfx(action);
+		this.emit();
+	}
+	private onBattleLaunchCue(action: ActionResult): void {
+		if (!this.battle) return;
+		this.battle.animCue = this.cueForAction(action);
+		this.battle.animElapsedMs = 0;
+	}
+	private onBattleImpactCue(timing: ScaledActionTiming): void {
+		if (!this.battle || this.reducedMotion || !timing.screenShake) return;
+		this.battle.shake = Math.max(this.battle.shake, 1);
+	}
+	private onBattlePulse(): void {
+		if (!this.battle) return;
+		this.battle.shake += 1;
+		sfxPlay.menu();
+	}
+	private pushBattleNumber(target: "player" | "foe", value: string, color: string): void {
+		const now = performance.now();
+		this.battleNumbers = this.battleNumbers.filter((number) => now - number.at < 900).slice(-3);
+		this.battleNumbers.push({ target, value, color, at: now });
+	}
+	private playActionSfx(action: ActionResult): void {
+		const kinds = new Set(action.impact.map((event) => event.kind));
+		if (action.sfx === "crit" || kinds.has("critical")) sfxPlay.crit();
+		else if (action.sfx === "heal" || kinds.has("healing")) sfxPlay.heal();
+		else if (action.sfx === "fail" || action.result === "miss") sfxPlay.fail();
+		else if (action.sfx === "faint" || action.action === "knockout" || kinds.has("ko")) sfxPlay.faint();
+		else if (action.sfx === "catch" || action.action === "bind") sfxPlay.catch();
+		else if (action.sfx === "menu") sfxPlay.menu();
+		else if (action.sfx === "confirm") sfxPlay.confirm();
+		else if (action.sfx === "hit" || kinds.has("damage")) sfxPlay.hit();
+	}
+	private onBattleBatchComplete(next: BatchNext): void {
+		const session = this.battleSession;
+		const b = this.battle;
+		if (!session || !b) return;
+		session.releaseNextDecisionOrFinalize(next);
+		this.syncBattleFromSession();
+		b.animCue = null;
+		b.animElapsedMs = 0;
+		b.shake = 0;
+		b.catchStone = null;
+		this.battleFleeConfirm = false;
+		if (next === "command") {
+			b.phase = "command";
+			b.menuIndex = 0;
+			this.menuIndex = 0;
+		} else if (next === "forced-switch") {
+			b.phase = "party";
+			b.menuIndex = 0;
+			this.menuIndex = 0;
+		} else if (next === "defeat") {
+			b.phase = "lose";
+		} else {
+			this.applySessionSettlement(session);
+			b.phase = "win";
+		}
+		this.emit();
+	}
+	private rejectMessage(reason: string, command: SessionBattleCommand): string | null {
+		if (reason === "no-mana") {
+			const active = this.party[this.battle?.playerIndex ?? 0];
+			return active ? `${active.nickname} doesn't have enough Mana.` : "Not enough Mana.";
+		}
+		if (reason === "no-effect") {
+			if (command.kind === "item") return "That item would have no effect.";
+			if (command.kind === "skill" && SKILLS[command.techniqueId]?.kind === "ward") {
+				return "Clear the harmful condition before taking this stance.";
+			}
+			return "That action would have no effect.";
+		}
+		if (reason === "unavailable") return "That action is not available.";
+		return null;
+	}
+	private startSessionCommand(command: SessionBattleCommand): boolean {
+		const session = this.battleSession;
+		const b = this.battle;
+		if (!session || !b) return false;
+		if (this.battlePresentation?.state().playing) return false;
+		this.battlePresentation?.setSpeed(this.battleSpeed);
+		this.battlePresentation?.setReducedMotion(this.reducedMotion);
+		const result = session.submit({ decision: session.decision(), command });
+		if (!result.ok) {
+			const message = this.rejectMessage(result.reason, command);
+			if (message) this.logBattle(message);
+			sfxPlay.fail();
+			this.emit();
+			return false;
+		}
+		b.recap = [];
+		b.menuIndex = 0;
+		this.menuIndex = 0;
+		b.phase = command.kind === "bind" ? "catch" : "anim";
+		b.catchStone = command.kind === "bind" ? command.sigilId : null;
+		b.shake = 0;
+		this.battlePresentation?.start(result.batch);
+		if (this.battleSpeed === "instant") {
+			for (let i = 0; i < 24 && this.battlePresentation?.state().playing; i += 1) {
+				this.battlePresentation.advance(1_000_000);
+			}
+		}
+		this.emit();
+		return true;
+	}
+	private advanceBattlePresentation(ms: number): void {
+		const presentation = this.battlePresentation;
+		if (!presentation) return;
+		presentation.advance(ms);
+		const state = presentation.state();
+		if (this.battle && state.activeAction && state.playing) {
+			this.battle.animCue = this.cueForAction(state.activeAction);
+			this.battle.animElapsedMs = state.localMs / (this.battleSpeed === "fast" ? 0.45 : 1);
+		}
+	}
+	private applySessionSettlement(session: BattleSession): void {
+		const outcome = session.buildSettledOutcome();
+		this.party = outcome.party;
+		this.box = outcome.box;
+		this.inventory = outcome.inventory;
+		this.gold = outcome.gold;
+		this.flags = outcome.flags;
+		this.seen = outcome.seen;
+		this.caught = outcome.caught;
+		this.habitats = outcome.habitats;
+		this.records = outcome.records;
+		this.milestones = outcome.milestones;
+		this.chronicle = outcome.chronicle;
+		this.combatResearch = outcome.combatResearch;
+		this.pendingCaptureNameUid = outcome.pendingCaptureNameUid;
+		this.progressionReward = outcome.reward;
+		if (this.battle) {
+			this.battle.reward = outcome.reward ?? undefined;
+			this.battle.escaped = outcome.outcomeKind === "fled";
+		}
+		if (outcome.outcomeKind === "fled") this.persist();
+		else {
+			this.progressionSaved = this.persist();
+			this.emit();
+		}
+		this.battlePresentation?.dispose();
+		this.battlePresentation = null;
+		this.battleSession = null;
+	}
 	private prepareBattle(bg: BattleBg, opponents: readonly { speciesId: string; level: number }[], enter: () => void): boolean {
 		const keys = battleAssetKeys(this.map(), bg, [...opponents.map(({ speciesId }) => speciesId), ...this.party.map(({ speciesId }) => speciesId)]);
 		return this.enterWhenReady(keys, "encounter", enter);
@@ -2581,6 +2895,19 @@ export class ReliquaryGame {
 		this.addCombatEvent({ kind: "encounter", opponent: this.battleActor(this.battle.foes[0]!, "foe") });
 		this.mode = "battle";
 		this.menuIndex = 0;
+		if (!this.legacyBattleForTests) {
+			const session = this.createBattleSession({
+				kind: "wild",
+				bg: this.battle.bg,
+				wildMapName: this.map().name,
+				canFlee: true,
+				canBind: SPECIES[speciesId].collection !== "legend",
+				foes: [foe],
+				playerIndex: leadIdx,
+				introLines: this.battle.log,
+			});
+			this.beginSessionBattle(session);
+		}
 		this.emit();
 	}
 	private startWild(): void {
@@ -2636,6 +2963,21 @@ export class ReliquaryGame {
 		this.addCombatEvent({ kind: "encounter", opponent: this.battleActor(this.battle.foes[0]!, "foe") });
 		this.mode = "battle";
 		this.menuIndex = 0;
+		if (!this.legacyBattleForTests) {
+			const session = this.createBattleSession({
+				kind: "fixed",
+				bg: this.battle.bg,
+				encounterId: id,
+				trainerName: trainer,
+				wildMapName: def.canBind ? this.map().name : undefined,
+				canFlee: def.canFlee,
+				canBind: this.battle.canBind,
+				foes,
+				playerIndex: leadIdx,
+				introLines: this.battle.log,
+			});
+			this.beginSessionBattle(session);
+		}
 		this.emit();
 	}
 	private startWarden(): void {
@@ -2673,6 +3015,19 @@ export class ReliquaryGame {
 		this.battle.history = [...this.battle.log];
 		this.addCombatEvent({ kind: "encounter", opponent: this.battleActor(this.battle.foes[0]!, "foe") });
 		this.mode = "battle";
+		if (!this.legacyBattleForTests) {
+			const session = this.createBattleSession({
+				kind: "trial",
+				bg: "keep",
+				trainerName: "Warden Cael",
+				canFlee: false,
+				canBind: false,
+				foes,
+				playerIndex: leadIdx,
+				introLines: this.battle.log,
+			});
+			this.beginSessionBattle(session);
+		}
 		this.emit();
 	}
 	private firstAble(): number {
@@ -2731,6 +3086,8 @@ export class ReliquaryGame {
 		}
 	}
 	battleSkillIds(): string[] {
+		const session = this.battleSession;
+		if (session) return legalSkillIdsForDraft(session.getDraftSnapshot());
 		const b = this.battle;
 		const skills = b ? this.party[b.playerIndex]?.skills ?? [] : [];
 		if (!b) return skills;
@@ -2749,6 +3106,7 @@ export class ReliquaryGame {
 	}
 	/** Observed matchup for the selected Strike, including this battle's pending hit. */
 	battleStrikeMatchup(): MatchupView {
+		if (this.battleSession) return this.battleSession.selectStrikeMatchup();
 		const battle = this.battle;
 		const active = battle ? this.party[battle.playerIndex] : null;
 		const foe = battle?.foes[battle.foeIndex];
@@ -2757,6 +3115,7 @@ export class ReliquaryGame {
 	}
 	/** Observed matchup for one legal technique, with no pre-hit target leakage. */
 	battleSkillMatchup(id: string): MatchupView {
+		if (this.battleSession) return this.battleSession.selectSkillMatchup(id);
 		const battle = this.battle;
 		const foe = battle?.foes[battle.foeIndex];
 		const skill = SKILLS[id];
@@ -2781,6 +3140,11 @@ export class ReliquaryGame {
 		}
 	}
 	battleFoeIntent(): Skill | undefined {
+		const session = this.battleSession;
+		if (session) {
+			const intent = session.view().intent;
+			return intent ? SKILLS[intent.skillId] : undefined;
+		}
 		const b = this.battle;
 		if (!b || b.phase === "win" || b.phase === "lose" || b.phase === "catch" || b.phase === "anim") return undefined;
 		const foe = b.foes[b.foeIndex];
@@ -2812,8 +3176,10 @@ export class ReliquaryGame {
 			// A new command opens a new turn: the recap shown at the next
 			// decision describes exactly the turn about to resolve.
 			b.recap = [];
-			if (c === "Strike") this.playerAction({ type: "strike" });
-			else if (c === "Skill") {
+			if (c === "Strike") {
+				if (this.battleSession) this.startSessionCommand({ kind: "strike" });
+				else this.playerAction({ type: "strike" });
+			} else if (c === "Skill") {
 				b.phase = "skills";
 				b.menuIndex = 0;
 				this.menuIndex = 0;
@@ -2856,10 +3222,8 @@ export class ReliquaryGame {
 				this.emit();
 				return;
 			}
-			this.playerAction({
-				type: "skill",
-				skill: sid
-			});
+			if (this.battleSession) this.startSessionCommand({ kind: "skill", techniqueId: sid });
+			else this.playerAction({ type: "skill", skill: sid });
 			return;
 		}
 		if (b.phase === "items") {
@@ -2870,24 +3234,25 @@ export class ReliquaryGame {
 				this.emit();
 				return;
 			}
-			this.playerAction({
-				type: "item",
-				item: it
-			});
+			if (this.battleSession) this.startSessionCommand({ kind: "item", itemId: it });
+			else this.playerAction({ type: "item", item: it });
 			return;
 		}
 		if (b.phase === "bind") {
 			const st = BATTLE_SIGILS.filter((s) => (this.inventory[s] ?? 0) > 0)[b.menuIndex];
 			if (!st) return;
-			this.playerAction({
-				type: "bind",
-				item: st
-			});
+			if (this.battleSession) this.startSessionCommand({ kind: "bind", sigilId: st });
+			else this.playerAction({ type: "bind", item: st });
 			return;
 		}
 		if (b.phase === "party") {
 			const idx = b.menuIndex;
-			if (!this.party[idx] || this.party[idx].hp <= 0 || idx === b.playerIndex) return;
+			const target = this.party[idx];
+			if (!target || target.hp <= 0 || idx === b.playerIndex) return;
+			if (this.battleSession) {
+				this.startSessionCommand({ kind: "switch", uid: target.uid });
+				return;
+			}
 			if (this.party[b.playerIndex]!.hp <= 0) {
 				b.playerIndex = idx;
 				this.recordParticipant(b, idx);
@@ -2897,10 +3262,7 @@ export class ReliquaryGame {
 				this.emit();
 				return;
 			}
-			this.playerAction({
-				type: "switch",
-				index: idx
-			});
+			this.playerAction({ type: "switch", index: idx });
 		}
 	}
 	usableItems(): string[] {
@@ -3421,6 +3783,14 @@ export class ReliquaryGame {
 	}
 
 	battleBindChance(stone: string): number | null {
+		const session = this.battleSession;
+		if (session) {
+			const draft = session.getDraftSnapshot();
+			const foe = draft.foes[draft.foeIndex];
+			return draft.canBind && foe && ITEMS[stone]?.stone && (draft.inventory[stone] ?? 0) > 0
+				? captureChanceForDraft(draft, foe, stone)
+				: null;
+		}
 		const b = this.battle;
 		const foe = b?.foes[b.foeIndex];
 		const bonus = ITEMS[stone]?.stone;
@@ -3566,6 +3936,9 @@ export class ReliquaryGame {
 		const capturedUid = victory ? this.pendingCaptureNameUid : null;
 		this.pendingCaptureNameUid = null;
 		this.resetWorldCameraRelief();
+		this.battlePresentation?.dispose();
+		this.battlePresentation = null;
+		this.battleSession = null;
 		this.battle = null;
 		this.battleStableReserve = null;
 		this.battleIdlePhase = 0;
@@ -3609,6 +3982,40 @@ export class ReliquaryGame {
 	}
 
 	private whiteOut(): void {
+		const session = this.battleSession;
+		if (session) {
+			session.applyDefeatWake();
+			const outcome = session.buildSettledOutcome();
+			this.party = outcome.party;
+			this.box = outcome.box;
+			this.inventory = outcome.inventory;
+			this.gold = outcome.gold;
+			this.flags = outcome.flags;
+			this.seen = outcome.seen;
+			this.caught = outcome.caught;
+			this.habitats = outcome.habitats;
+			this.records = outcome.records;
+			this.milestones = outcome.milestones;
+			this.chronicle = outcome.chronicle;
+			this.combatResearch = outcome.combatResearch;
+			this.pendingCaptureNameUid = null;
+			this.progressionReward = null;
+			this.battlePresentation?.dispose();
+			this.battlePresentation = null;
+			this.battleSession = null;
+			this.battle = null;
+			this.battleStableReserve = null;
+			this.battleIdlePhase = 0;
+			this.battleFleeConfirm = false;
+			this.mode = "world";
+			this.encounterLock = false;
+			const recovery = outcome.recovery ?? this.defeatRecovery();
+			this.warp(recovery.destination, 12, 14, 0, () => {
+				this.openDialog("", ["You wake in Elderhall. The lantern is dim, but it is still yours."]);
+				this.persist();
+			});
+			return;
+		}
 		const recovery = this.defeatRecovery();
 		this.pendingCaptureNameUid = null;
 		this.recordChronicle({ type: "battleLost", committed: true });
@@ -4356,6 +4763,26 @@ export class ReliquaryGame {
 			}
 		}
 		if (motion.projectile) paintGustProjectile(ctx, motion.projectile);
+		if (b.animCue) {
+			const duration = battleAnimDurationMs(b.animCue, this.reducedMotion) /
+				(this.battleSpeed === "fast" ? 0.45 : 1);
+			const playerAnchor = {
+				x: layout.player.cx - layout.player.targetHeight / 2,
+				y: layout.player.feetY - layout.player.targetHeight,
+				w: layout.player.targetHeight,
+				h: layout.player.targetHeight,
+				side: "player" as const,
+			};
+			paintBattleProfileVisual(ctx, {
+				cue: b.animCue,
+				elapsedMs: b.animElapsedMs,
+				durationMs: duration,
+				corridor: geometryBase.animCorridor,
+				playerAnchor,
+				foeAnchor: { x: layout.foe.x, y: layout.foe.y, w: layout.foe.w, h: layout.foe.h, side: "foe" },
+				reducedMotion: this.reducedMotion,
+			});
+		}
 		preview?.overlay(ctx, layout);
 		this.drawCombatNumbers(ctx, anchors);
 	}
