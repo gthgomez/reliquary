@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { currentStats, SPECIES } from "../../content.ts";
+import { currentStats } from "../../content.ts";
 import { FIXED_ENCOUNTERS } from "../../encounters.ts";
 import type { ReliquaryGame } from "../../engine.ts";
 import type { BattleSpeed, BattleState, Snapshot } from "../../types.ts";
@@ -69,6 +69,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const statusRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const readingRef = useRef<HTMLElement>(null);
+  const fleeRef = useRef<HTMLElement>(null);
   const readingReturnRef = useRef<HTMLElement | null>(null);
   const [focusCommand, setFocusCommand] = useState<BattleCommand>(
     () => firstAvailableCommand(slots) ?? "Strike",
@@ -76,7 +77,14 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const [reading, setReading] = useState<"history" | "details" | null>(null);
   const [touchInput, setTouchInput] = useState(false);
   const recapOpen = reading === "history";
+  const fleeConfirm = snap.battleFleeConfirm;
   useOverlayFocusTrap(readingRef, reading !== null);
+  useOverlayFocusTrap(fleeRef, fleeConfirm);
+
+  useEffect(() => {
+    if (!fleeConfirm) return;
+    fleeRef.current?.querySelector<HTMLButtonElement>(".battle-flee-stay")?.focus({ preventScroll: true });
+  }, [fleeConfirm]);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -304,7 +312,8 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         inventory: snap.inventory,
         skillIds,
         foe,
-        foeElements: foe ? SPECIES[foe.speciesId]?.elements : undefined,
+        strikeMatchup: game.battleStrikeMatchup(),
+        skillMatchup: (id) => game.battleSkillMatchup(id),
         bindChance: (id) => game.battleBindChance(id),
         usableItemIds,
         bindIds,
@@ -333,7 +342,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         <BattleActivityStatus snap={snap} />
       </div>
 
-      <div className="battle-controls" ref={controlsRef} data-battle-phase={b.phase} inert={expandedReading}
+      <div className="battle-controls" ref={controlsRef} data-battle-phase={b.phase} inert={expandedReading || fleeConfirm}
         data-routine-reward={routineReward ? "true" : undefined}>
         <div className={`battle-dock-main${terminalReward ? " is-terminal" : ""}`}>
           <section className="battle-command-panel" aria-label="Battle actions">
@@ -489,6 +498,33 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
             <p className="battle-submenu-empty">Nothing has happened yet.</p>
           )}
         </section>
+      ) : null}
+      {fleeConfirm ? (
+        <>
+          <div className="battle-flee-scrim" aria-hidden="true" onPointerDown={(event) => event.preventDefault()} />
+          <section
+            className="battle-flee-confirm"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="battle-flee-title"
+            aria-describedby="battle-flee-copy"
+            ref={fleeRef}
+            tabIndex={-1}
+          >
+            <h2 id="battle-flee-title">Leave this battle?</h2>
+            <p id="battle-flee-copy">
+              Fleeing can fail. If it does, the foe still gets its turn.
+            </p>
+            <div className="battle-flee-actions">
+              <button type="button" className="btn-primary battle-flee-stay" onClick={() => game.cancel()}>
+                Stay
+              </button>
+              <button type="button" className="btn-ghost battle-flee-leave" onClick={() => game.confirmBattleFlee()}>
+                Leave battle
+              </button>
+            </div>
+          </section>
+        </>
       ) : null}
     </div>
   );

@@ -284,6 +284,7 @@ try {
     assert.match(await battleHistory(page), /Cairnmaw[^\n]*Cairn Breath/i, "the AI executes its telegraphed technique");
     await random(page, 0.01);
     await button(page, "Flee").tap();
+    await button(page, "Leave battle").tap();
     await button(page, "Leave").tap();
     const fled = await save(page);
     assert.equal(fled.flags.cairnmaw_trial_complete, undefined);

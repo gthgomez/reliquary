@@ -12,7 +12,6 @@ import {
   SKILLS,
   skillsForLevel,
   SPECIES,
-  typeMod,
 	STARTING_GOLD,
 } from "./content.ts";
 import { MAPS } from "./maps.ts";
@@ -92,7 +91,17 @@ import { captureChance, storeCapturedBeast } from "./systems/capture.ts";
 import { healBeast, playerActsFirst, skillHitChance, spendSkillMp } from "./systems/combat.ts";
 import { applySkillEvents, basicStrike, chooseFoeSkill, plannedFoeSkill, resolveSkillUse } from "./systems/battle-engine.ts";
 import { combatant, combatantName, combatEventMessage, type CombatEvent } from "./systems/combat-events.ts";
-import { emptyCombatResearch, type CombatResearchV1 } from "./systems/combat-knowledge.ts";
+import {
+  candidateFromResolved,
+  emptyCombatResearch,
+  emptyPendingResearch,
+  mergeForCheckpoint,
+  observeAtImpact,
+  selectMatchup,
+  type CombatResearchV1,
+  type MatchupView,
+  type PendingResearch,
+} from "./systems/combat-knowledge.ts";
 import { buildRecoveryExport, type FinalizedCheckpoint } from "./systems/save-checkpoint.ts";
 import {
   describeMorphology,
@@ -107,7 +116,7 @@ import { purchaseItem, quoteTrade, sellItem } from "./systems/economy.ts";
 import {
   createChronicleState, getAdverseStatusDuration, getLineageCaptureBonus, getLineageCompanionBonus, getLineageDamageMultiplier,
   getAffinityProgress, getLegendaryFeatDamageBonus, getLineageEscapeBonus, getMerchantPriceMultiplier, getMovementMultiplier, getRootLineageId,
-  reduceChronicle, selectChronicleTitle, type ChronicleEvent,
+  grantResearchAchievements, reduceChronicle, selectChronicleTitle, type ChronicleEvent,
 } from "./systems/chronicle.ts";
 import { isJourneySlotId, journeySlotStorage, listJourneySlots, type JourneySlotId } from "./systems/journeys.ts";
 import {
@@ -299,6 +308,9 @@ export class ReliquaryGame {
 	private battleDefeats: Partial<Record<BattleAnimSide, { uid: string; at: number }>> = {};
 	private battleNumbers: { target: "player" | "foe"; value: string; color: string; at: number }[] = [];
 	private battleDiscoveryBaseline: Record<string, boolean> = {};
+	private battlePendingResearch: PendingResearch = emptyPendingResearch();
+	private battleObservationSeq = 0;
+	private battleFleeConfirm = false;
 	dialog: Dialog | null = null;
 	private dialogRevision = 0;
 	menu: string | null = null;
@@ -517,6 +529,7 @@ export class ReliquaryGame {
 			menu: this.menu,
 			menuIndex: this.menuIndex,
 			battle: this.battle,
+			battleFleeConfirm: this.battleFleeConfirm,
 			toast: this.toast,
 			namePrompt: this.namePrompt,
 			selectedUid: this.selectedUid,
@@ -1351,6 +1364,9 @@ export class ReliquaryGame {
 		this.battleDefeats = {};
 		this.battleNumbers = [];
 		this.battleDiscoveryBaseline = { ...this.caught };
+		this.battlePendingResearch = emptyPendingResearch();
+		this.battleObservationSeq = 0;
+		this.battleFleeConfirm = false;
 		this.safeCheckpoint = cloneSave(this.currentSave());
 		if (!this.saveWriteAllowed) {
 			this.noteSaveIssue("read-only");
@@ -1595,6 +1611,14 @@ export class ReliquaryGame {
 		this.chooseBattle(index);
 	}
 
+	/** Accept the open Flee question. Generic confirm/cancel always stays safe. */
+	confirmBattleFlee(): void {
+		if (!this.battle || !this.battleFleeConfirm) return;
+		this.battleFleeConfirm = false;
+		this.tryFlee();
+		this.emit();
+	}
+
 	/** Highlight a battle option without committing to it (emits so the HUD updates). */
 	previewBattle(i: number): void {
 		this.setMenuIndex(i);
@@ -1744,6 +1768,12 @@ export class ReliquaryGame {
 			return;
 		}
 		if (this.battle) {
+			if (this.battleFleeConfirm) {
+				this.battleFleeConfirm = false;
+				sfxPlay.cancel();
+				this.emit();
+				return;
+			}
 			if (this.battle.phase === "party" && this.party[this.battle.playerIndex]!.hp <= 0) return;
 			if (this.battle.phase === "skills" || this.battle.phase === "items" || this.battle.phase === "party" || this.battle.phase === "bind") {
 				this.battle.phase = "command";
@@ -2376,15 +2406,9 @@ export class ReliquaryGame {
 		const strikeElement = ELEMENTS[sp.elements[0]!];
 		const favored = strikeElement?.strong.length ? new Intl.ListFormat("en").format(strikeElement.strong.map((id) => ELEMENTS[id].name)) : "";
 		const matchup = favored ? ` ${strikeElement.name} is strong against ${favored}.` : "";
-		const threats = (Object.keys(ELEMENTS) as (keyof typeof ELEMENTS)[])
-			.filter((element) => typeMod(element, sp.elements) > 1)
-			.map((element) => ELEMENTS[element].name);
-		const danger = threats.length
-			? ` Incoming ${new Intl.ListFormat("en").format(threats)} ${threats.length === 1 ? "hits" : "hit"} harder.`
-			: "";
 		this.openDialog(sp.name, [
 			sp.description,
-			`Starting skills: ${skills}.${matchup}${danger}`,
+			`Starting skills: ${skills}.${matchup} Basic Strike uses ${strikeElement.name}, your primary affinity.`,
 			`${sp.name} will leave the Grove with you as your first companion.`,
 		], () => {
 			this.openDialog(sp.name, ["The other two will stay at their stones."], () => this.bindStarter(id),
@@ -2721,6 +2745,39 @@ export class ReliquaryGame {
 		const foe = this.battle?.foes[this.battle.foeIndex];
 		return skillHitChance(skill, active, bonus, foe);
 	}
+	/** Observed matchup for the selected Strike, including this battle's pending hit. */
+	battleStrikeMatchup(): MatchupView {
+		const battle = this.battle;
+		const active = battle ? this.party[battle.playerIndex] : null;
+		const foe = battle?.foes[battle.foeIndex];
+		if (!battle || !active || !foe) return { kind: "none" };
+		return selectMatchup(this.combatResearch, this.battlePendingResearch, foe, basicStrike(active));
+	}
+	/** Observed matchup for one legal technique, with no pre-hit target leakage. */
+	battleSkillMatchup(id: string): MatchupView {
+		const battle = this.battle;
+		const foe = battle?.foes[battle.foeIndex];
+		const skill = SKILLS[id];
+		if (!battle || !foe || !skill) return { kind: "none" };
+		return selectMatchup(this.combatResearch, this.battlePendingResearch, foe, skill);
+	}
+	/**
+	 * Fold this battle's pending observations into the journey record exactly
+	 * once. Pending rows never reach storage before a legitimate settlement.
+	 */
+	private commitBattleResearch(): boolean {
+		if (this.battlePendingResearch.matchups.size === 0 && this.battlePendingResearch.reactions.size === 0) return true;
+		try {
+			const merged = mergeForCheckpoint(this.combatResearch, this.battlePendingResearch);
+			this.combatResearch = merged;
+			this.chronicle = grantResearchAchievements(this.chronicle, merged);
+			this.battlePendingResearch = emptyPendingResearch();
+			return true;
+		} catch (error) {
+			console.error("Combat research settlement failed", error);
+			return false;
+		}
+	}
 	battleFoeIntent(): Skill | undefined {
 		const b = this.battle;
 		if (!b || b.phase === "win" || b.phase === "lose" || b.phase === "catch" || b.phase === "anim") return undefined;
@@ -2762,7 +2819,19 @@ export class ReliquaryGame {
 				b.phase = "party";
 				b.menuIndex = 0;
 				this.menuIndex = 0;
-			} else if (c === "Flee") this.tryFlee();
+			} else if (c === "Flee") {
+				if (this.battleFleeConfirm) {
+					// Repeat Enter/Z on the default action is Stay, never a surprise escape.
+					this.battleFleeConfirm = false;
+					sfxPlay.cancel();
+					this.emit();
+					return;
+				}
+				this.battleFleeConfirm = true;
+				sfxPlay.menu();
+				this.emit();
+				return;
+			}
 			sfxPlay.confirm();
 			this.emit();
 			return;
@@ -2840,6 +2909,7 @@ export class ReliquaryGame {
 	}
 	private tryFlee(): void {
 		const b = this.battle!;
+		this.battleFleeConfirm = false;
 		this.addCombatEvent({ kind: "turn", turn: ++this.battleTurn });
 		this.addCombatEvent({ kind: "action", actor: this.battleActor(this.party[b.playerIndex]!, "player"), action: "Flee" });
 		const me = currentStats(this.party[b.playerIndex]!);
@@ -2864,6 +2934,7 @@ export class ReliquaryGame {
 			this.recordChronicle({ type: "escapes", committed: true, lineageId });
 			b.escaped = true;
 			b.phase = "win";
+			this.commitBattleResearch();
 			this.persist();
 			sfxPlay.confirm();
 		} else {
@@ -2989,6 +3060,20 @@ export class ReliquaryGame {
 			if (event.kind === "miss") this.recordChronicle({ type: "skillMiss", committed: true });
 		}
 		applySkillEvents(atk, def, skill, events);
+		// Publish research at the same impact as HP/status. Enemy actions never
+		// teach the player a technique, and support/miss events yield no rows.
+		if (!foeSide) {
+			const activeFoe = b.foes[b.foeIndex];
+			if (activeFoe) {
+				this.battleObservationSeq += 1;
+				const actionId = `${this.battleTurn}:${this.battleObservationSeq}:${skill.id}`;
+				const observations = candidateFromResolved(
+					{ side: "player", defenderFormId: activeFoe.speciesId, skill },
+					event,
+				);
+				this.battlePendingResearch = observeAtImpact(this.battlePendingResearch, actionId, observations);
+			}
+		}
 		this.addCombatEvent({ kind: "action", actor, action: skill.name });
 		if (event.kind === "miss") this.addCombatEvent({ kind: "miss", actor });
 		else {
@@ -3212,6 +3297,7 @@ export class ReliquaryGame {
 		b.reward = { outcome, opponent: creatureIdentity(opponent), gold, items, experience, discoveries };
 		this.progressionReward = b.reward;
 		this.addCombatEvent({ kind: "completed", outcome, reward: b.reward });
+		this.commitBattleResearch();
 		this.retryProgressionSave();
 		if (experience.some((award) => award.levels.length)) sfxPlay.level();
 	}
@@ -3480,6 +3566,7 @@ export class ReliquaryGame {
 		this.battle = null;
 		this.battleStableReserve = null;
 		this.battleIdlePhase = 0;
+		this.battleFleeConfirm = false;
 		this.mode = "world";
 		this.encounterLock = false;
 		if (capturedUid) this.flags[nameOfferFlag("tame", capturedUid)] = true;
@@ -3527,10 +3614,12 @@ export class ReliquaryGame {
 		this.battle = null;
 		this.battleStableReserve = null;
 		this.battleIdlePhase = 0;
+		this.battleFleeConfirm = false;
 		this.mode = "world";
 		this.encounterLock = false;
 		this.warp(recovery.destination, 12, 14, 0, () => {
 			this.openDialog("", ["You wake in Elderhall. The lantern is dim, but it is still yours."]);
+			this.commitBattleResearch();
 			this.persist();
 		});
 	}

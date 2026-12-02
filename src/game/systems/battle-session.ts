@@ -52,6 +52,7 @@ import {
   getLineageDamageMultiplier,
   getLineageEscapeBonus,
   getRootLineageId,
+  grantResearchAchievements,
   type ChronicleState,
 } from "./chronicle.ts";
 import {
@@ -67,6 +68,7 @@ import {
   emptyPendingResearch,
   formatMatchupRatio,
   matchupLabelForRatio,
+  mergeForCheckpoint,
   observeAtImpact,
   ratioFromMultiplier,
   selectMatchup,
@@ -1670,6 +1672,67 @@ export class BattleSession {
     }
 
     return { decision, actions, next: "command" };
+  }
+
+  /** Lookup active Strike matchup from confirmed + pending battle research. */
+  selectStrikeMatchup(): MatchupView {
+    const active = this.draft.party[this.draft.playerIndex];
+    const foe = this.presented.foe;
+    if (!active) return { kind: "none" };
+    return selectMatchup(this.confirmedResearch, this.pendingResearch, foe, basicStrike(active));
+  }
+
+  /** Lookup a learned skill matchup from confirmed + pending battle research. */
+  selectSkillMatchup(techniqueId: string): MatchupView {
+    const skill = SKILLS[techniqueId];
+    if (!skill) return { kind: "none" };
+    return selectMatchup(this.confirmedResearch, this.pendingResearch, this.presented.foe, skill);
+  }
+
+  /**
+   * Build the immutable post-battle world fields with pending research folded into
+   * confirmed combatResearch and atomic Chronicle research achievements awarded.
+   */
+  buildSettledOutcome(): {
+    party: Beast[];
+    box: Beast[];
+    inventory: Record<string, number>;
+    gold: number;
+    flags: Record<string, boolean>;
+    seen: Record<string, boolean>;
+    caught: Record<string, boolean>;
+    habitats: Record<string, string[]>;
+    records: Record<string, SpeciesRecord>;
+    milestones: Record<string, boolean>;
+    chronicle: ChronicleState;
+    combatResearch: CombatResearchV1;
+    pendingCaptureNameUid: string | null;
+    reward: BattleReward | null;
+    outcomeKind: BattleDraft["outcomeKind"];
+    recovery: DefeatRecoveryInfo | null;
+  } {
+    const combatResearch = mergeForCheckpoint(this.confirmedResearch, this.pendingResearch);
+    const chronicle = grantResearchAchievements(structuredClone(this.draft.chronicle), combatResearch);
+    const copiedHabitats: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(this.draft.habitats)) copiedHabitats[k] = [...v];
+    return {
+      party: structuredClone(this.draft.party),
+      box: structuredClone(this.draft.box),
+      inventory: { ...this.draft.inventory },
+      gold: this.draft.gold,
+      flags: { ...this.draft.flags },
+      seen: { ...this.draft.seen },
+      caught: { ...this.draft.caught },
+      habitats: copiedHabitats,
+      records: structuredClone(this.draft.records),
+      milestones: { ...this.draft.milestones },
+      chronicle,
+      combatResearch,
+      pendingCaptureNameUid: this.draft.pendingCaptureNameUid,
+      reward: this.draft.reward ? structuredClone(this.draft.reward) : null,
+      outcomeKind: this.draft.outcomeKind,
+      recovery: this.draft.recovery ? { ...this.draft.recovery } : null,
+    };
   }
 }
 

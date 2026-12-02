@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createChronicleState, getAdverseStatusDuration, getAvailableChronicleTitles, getChronicleAchievements, getLineageDamageBonus, getLineageDamageMultiplier, getLineageCompanionBonus, getLineageCaptureBonus, getMerchantPriceMultiplier, getMovementMultiplier, getNextLineageDamageThreshold, getNextMovementThreshold, getRootLineageId, isChronicleState, migrateChronicleState, reduceChronicle, selectChronicleTitle } from "./chronicle.ts";
+import { createChronicleState, getAdverseStatusDuration, getAvailableChronicleTitles, getChronicleAchievements, getLineageDamageBonus, getLineageDamageMultiplier, getLineageCompanionBonus, getLineageCaptureBonus, getMerchantPriceMultiplier, getMovementMultiplier, getNextLineageDamageThreshold, getNextMovementThreshold, getRootLineageId, grantResearchAchievements, isChronicleState, migrateChronicleState, reduceChronicle, selectChronicleTitle } from "./chronicle.ts";
+import { SKILLS, SPECIES } from "../content.ts";
+import { currentMatchupToken, typeModRatio, type CombatResearchV1 } from "./combat-knowledge.ts";
 
 test("committed defeats earn permanent lineage thresholds, including large increments", () => {
   const base = createChronicleState();
@@ -118,4 +120,32 @@ test("merchant and item mastery continues beyond early ranks without reducing ot
   assert.ok(getMerchantPriceMultiplier(late, "glen", "tonic", "buy") < getMerchantPriceMultiplier(late, "glen", "salve", "buy"));
   assert.equal(getMerchantPriceMultiplier(late, "other", "tonic", "buy"), 1);
   assert.ok(getMerchantPriceMultiplier(late, "glen", "tonic", "sell") > getMerchantPriceMultiplier(early, "glen", "tonic", "sell"));
+});
+
+test("research milestones are one-time, cosmetic, and tied to durable current observations", () => {
+  const speciesIds = Object.keys(SPECIES).filter((id) => SPECIES[id]?.collection !== "legend").slice(0, 8);
+  const affinities = ["ember", "tide", "gale"] as const;
+  const damaging = Object.values(SKILLS).filter((skill) => skill.power > 0 && skill.kind !== "heal" && skill.kind !== "ward");
+  const rows = speciesIds.map((defender, index) => {
+    const affinity = affinities[index % affinities.length]!;
+    const technique = damaging.find((skill) => skill.element === affinity)!;
+    const revision = currentMatchupToken(defender, technique.id, affinity)!;
+    const ratio = typeModRatio(affinity, SPECIES[defender]!.elements);
+    return { defender, technique: technique.id, affinity, revision, n: ratio.n, d: ratio.d };
+  });
+  assert.equal(rows.length, 8);
+
+  const threeSpecies: CombatResearchV1 = { schema: 1, matchups: rows.slice(0, 3), reactions: [] };
+  const observer = grantResearchAchievements(createChronicleState(), threeSpecies);
+  assert.equal(observer.counters["research:field-observer"], 1);
+  assert.equal(observer.counters["research:pact-researcher"], undefined);
+  assert.ok(getChronicleAchievements(observer).some((achievement) => achievement.title === "Field Observer"));
+  assert.ok(getAvailableChronicleTitles(observer).includes("Field Observer"));
+  assert.equal(grantResearchAchievements(observer, threeSpecies), observer, "an earned milestone is never re-awarded");
+
+  const eightSpecies: CombatResearchV1 = { schema: 1, matchups: rows, reactions: [] };
+  const researcher = grantResearchAchievements(observer, eightSpecies);
+  assert.equal(researcher.counters["research:pact-researcher"], 1);
+  assert.ok(getAvailableChronicleTitles(researcher).includes("Pact Researcher"));
+  assert.deepEqual(grantResearchAchievements(researcher, eightSpecies), researcher);
 });

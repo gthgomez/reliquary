@@ -154,7 +154,10 @@ try {
         .map((key) => String(SPECIES.emberkit.base[key])), "codex values match the content source");
       const fieldProfile = codex.getByRole("heading", { name: "Habitats & Elemental Profile" }).locator("..");
       await fieldProfile.getByText("Recorded habitats: Rowan’s Cottage", { exact: true }).waitFor();
-      await fieldProfile.getByText(/Weak to:.*Resists:/).waitFor();
+      assert.equal(await fieldProfile.getByText(/Weak to:/).count(), 0, "derived weaknesses removed in Art of the Pact");
+      await codex.getByRole("tab", { name: "Combat Research", exact: true }).click();
+      await codex.getByText(/Field notes are empty/i).waitFor();
+      await codex.getByRole("tab", { name: "Overview", exact: true }).click();
       const personalRecords = codex.getByRole("heading", { name: "Physical Profile & Field Records" }).locator("..");
       await personalRecords.getByText(/Bound range:/).waitFor();
       await personalRecords.getByText(/Bound: 1 · Wild victories: 2/).waitFor();

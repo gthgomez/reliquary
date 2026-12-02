@@ -27,7 +27,6 @@ import {
 import {
   analyzeEvolutionGraph,
   CATEGORY_LABELS,
-  elementMatchups,
 } from "../../systems/species-progression";
 import { evolutionTarget, knownSkillIds } from "../../systems/progression";
 import { STATUS_NAMES } from "../../systems/status";
@@ -461,7 +460,6 @@ export function CompanionDetailOverlay({
   const t = TEMPERAMENTS[beast.temperament];
   const morph = describeMorphology(beast, sp);
   const morphMul = morphologyStatMultipliers(beast.morphology);
-  const matchups = elementMatchups(sp.elements);
   const skillCoverage = skillCoverageElements(beast.skills);
   const skillLibrary = knownSkillIds(beast);
   const evolution = evolutionTarget(beast);
@@ -602,11 +600,7 @@ export function CompanionDetailOverlay({
             <div className="rq-info-block rq-span-2">
               <h4 className="rq-subhead">Elemental Profile</h4>
               <p className="rq-data-line">
-                Offensive skill types: {skillCoverage.join(", ") || "Basic Strike"}
-              </p>
-              <p className="rq-data-line">
-                Vulnerable to: {matchups.weakAgainst.join(", ") || "None"} · Resists:{" "}
-                {matchups.resistsAgainst.join(", ") || "None"}
+                Admitted affinities: {sp.elements.map((el) => ELEMENTS[el]?.name ?? el).join(" / ")} · Offensive skill types: {skillCoverage.join(", ") || "Basic Strike"}
               </p>
             </div>
           </div>

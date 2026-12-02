@@ -126,9 +126,25 @@ try {
           const ok = await assertReachable(`.battle-controls button[data-command="${cmd}"]`, `command ${cmd}`, true);
           assert.ok(ok, `${vp.name}: command ${cmd} not reachable — ${rows.failures.join("; ")}`);
           await page.waitForTimeout(150);
-          if (cmd === "Strike" || cmd === "Flee") {
-            // Both resolve the turn and can end the battle (a weak wild foe may
-            // fall to one Strike; a flee may succeed). Wait back to command, or
+          if (cmd === "Flee") {
+            // Flee asks first and defaults to Stay; cancelling must not spend a turn.
+            const confirm = page.getByRole("alertdialog", { name: "Leave this battle?" });
+            await confirm.waitFor({ timeout: 5000 });
+            await page.waitForFunction(
+              () => document.activeElement?.textContent?.trim() === "Stay",
+              null,
+              { timeout: 5000 },
+            );
+            await confirm.getByRole("button", { name: "Stay", exact: true }).click();
+            await page.waitForFunction(
+              () => document.querySelector(".battle-controls")?.getAttribute("data-battle-phase") === "command",
+              null,
+              { timeout: 15_000 },
+            );
+            continue;
+          }
+          if (cmd === "Strike") {
+            // A weak wild foe may fall to one Strike. Wait back to command, or
             // take the win, bank it, and restart the battle for remaining checks.
             await page.waitForFunction(
               () => {

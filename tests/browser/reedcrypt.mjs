@@ -278,6 +278,7 @@ try {
     await page.locator(".battler.foe").getByText("Bogslime", { exact: true }).waitFor();
     assert.ok((await saved(page)).habitats.bogslime.includes("Reedcrypt Reservoir"));
     await button(page, "Flee").tap();
+    await button(page, "Leave battle").tap();
     await button(page, "Leave").tap();
     await worldMap(page, "reedcrypt_reservoir").waitFor();
     await walk(page, "reedcrypt_reservoir", 9, 7);

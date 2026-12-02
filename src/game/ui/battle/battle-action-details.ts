@@ -1,9 +1,10 @@
-import { currentStats, ELEMENTS, ITEMS, SKILLS, SPECIES, typeMod } from "../../content.ts";
+import { currentStats, ELEMENTS, ITEMS, SKILLS, SPECIES } from "../../content.ts";
 import { elementalReaction } from "../../systems/affinity-reactions.ts";
 import { basicStrike } from "../../systems/battle-engine.ts";
+import { formatMatchupRatio, isDamagingTechnique, type MatchupView } from "../../systems/combat-knowledge.ts";
 import { canApplyOwnSkillStatus, STATUS_EFFECTS, STATUS_NAMES } from "../../systems/status.ts";
 import { skillMpHint } from "../ui-chrome.ts";
-import type { Beast, BattleState, ElementId, ItemDef, Skill, SkillKind } from "../../types.ts";
+import type { Beast, BattleState, ItemDef, Skill, SkillKind } from "../../types.ts";
 import type { BattleCommand } from "../../world/encounters.ts";
 import { battleCommandLabel } from "./battle-commands.ts";
 
@@ -21,11 +22,19 @@ export type ActionDetails = {
   ariaLabel: string;
 };
 
-/** Keep the tactical readout tied to the combat resolver's exact modifier. */
-function matchupLabel(modifier: number): string {
-  if (modifier > 1) return `Strong ×${modifier.toFixed(2)}`;
-  if (modifier < 1) return `Resisted ×${modifier.toFixed(2)}`;
-  return "Neutral ×1.00";
+function matchupValue(view: MatchupView | undefined): string {
+  if (!view || view.kind === "none") return "—";
+  // Battle surfaces always say Unknown; "Retest required" belongs to the
+  // public Codex entry after a chart revision, not the pre-hit battle readout.
+  if (view.kind === "unknown") return "Unknown";
+  return `${view.label} ${formatMatchupRatio(view.ratio)}${view.pending ? " · Recorded for this battle" : ""}`;
+}
+
+function matchupAriaPhrase(view: MatchupView | undefined): string {
+  if (!view || view.kind === "none") return "";
+  if (view.kind === "unknown") return "Unknown matchup";
+  const multText = formatMatchupRatio(view.ratio).replace("×", "");
+  return `${view.label}, ${multText} times elemental damage`;
 }
 
 export type BattleDetailsInput = {
@@ -38,7 +47,6 @@ export type BattleDetailsInput = {
   party: Beast[];
   inventory: Record<string, number>;
   skillIds: string[];
-  foeElements?: ElementId[];
   foe?: Beast;
   usableItemIds: string[];
   bindIds: string[];
@@ -48,6 +56,9 @@ export type BattleDetailsInput = {
   itemEligible?: (id: string) => boolean;
   /** Optional live hit chance; null means the engine has no estimate. */
   skillAccuracy?: (id: string) => number | null;
+  /** Observed matchup selectors (zero pre-hit target leakage). */
+  strikeMatchup?: MatchupView;
+  skillMatchup?: (id: string) => MatchupView;
 };
 
 const SKILL_KIND_LABEL: Record<SkillKind, string> = {
@@ -75,7 +86,7 @@ function titleCase(value: string): string {
 export function skillDetails(
   skillId: string,
   currentMp: number,
-  foeElements: ElementId[] = [],
+  matchupView?: MatchupView,
   accuracyOverride?: number | null,
   participants?: { active: Beast; foe: Beast },
 ): ActionDetails {
@@ -94,21 +105,26 @@ export function skillDetails(
   const affordable = currentMp >= skill.mp;
   const selfBlocked = skill.kind === "ward" && participants && !canApplyOwnSkillStatus(participants.active, skill);
   const reaction = participants && elementalReaction(participants.active, participants.foe, skill);
-  const matchup = skill.power > 0 && skill.kind !== "heal" ? typeMod(skill.element, foeElements) : 1;
-  const matchupText = matchup > 1 ? "Strong against this foe." : matchup < 1 ? "Resisted by this foe." : "";
-  const description = matchupText ? `${matchupText} ${skill.desc}` : skill.desc;
+  const damaging = isDamagingTechnique(skill);
+  const observedView: MatchupView | undefined = damaging ? (matchupView ?? { kind: "unknown", historic: false }) : undefined;
+  const elementName = ELEMENTS[skill.element]?.name ?? titleCase(skill.element);
+  const description = skill.desc;
   const meta: ActionDetailMeta[] = [
     { label: "Type", value: SKILL_KIND_LABEL[skill.kind] ?? titleCase(skill.kind) },
-    { label: "Element", value: ELEMENTS[skill.element]?.name ?? titleCase(skill.element) },
+    { label: "Element", value: elementName },
   ];
   if (skill.power > 0) meta.push({ label: "Power", value: String(skill.power) });
-  if (skill.power > 0 && skill.kind !== "heal") {
-    meta.push({ label: "Matchup", value: matchupLabel(matchup) });
+  if (observedView) {
+    meta.push({ label: "Matchup", value: matchupValue(observedView) });
   }
   const accuracy = accuracyOverride === undefined ? skill.accuracy : accuracyOverride;
   if (accuracy != null && accuracy < 100) meta.push({ label: "Accuracy", value: `${Number(accuracy.toFixed(1))}%` });
   if (reaction) {
-    meta.push({ label: "Reaction on hit", value: `${reaction.name} · ${reaction.description}` });
+    const visibleStatusName = STATUS_NAMES[reaction.condition];
+    meta.push({
+      label: "Reaction on hit",
+      value: `${reaction.name} · Can trigger on a hit against ${visibleStatusName}. ${reaction.description}`,
+    });
   } else if (selfBlocked) {
     meta.push({ label: "Condition", value: "Clear the adverse condition before taking this stance." });
   } else if (skill.status) {
@@ -122,14 +138,18 @@ export function skillDetails(
   if (skill.priority) meta.push({ label: "Priority", value: "Acts before the foe’s regular attack" });
   if (skill.cleanse) meta.push({ label: "Purify", value: "Clears the user’s adverse condition on success" });
   meta.push({ label: "Cost", value: skill.mp > 0 ? `${skill.mp} MP` : "—" });
+  const matchupPhrase = observedView ? matchupAriaPhrase(observedView) : "";
+  const costAria = `${skill.mp} mana`;
+  const ariaParts = [skill.name, elementName, costAria];
+  if (matchupPhrase) ariaParts.push(matchupPhrase);
   return {
     title: skill.name,
     description,
     meta,
-    chips: [ELEMENTS[skill.element]?.name ?? titleCase(skill.element), SKILL_KIND_LABEL[skill.kind] ?? titleCase(skill.kind)],
+    chips: [elementName, SKILL_KIND_LABEL[skill.kind] ?? titleCase(skill.kind)],
     availability: affordable ? (selfBlocked ? "no-effect" : "ready") : "insufficient-mp",
     note: affordable ? (selfBlocked ? "An adverse condition prevents the stance." : null) : `${skillMpHint(currentMp, skill.mp)} — inspecting does not spend MP.`,
-    ariaLabel: `${skill.name}. ${description} ${affordable ? `${skill.mp} MP` : `${skillMpHint(currentMp, skill.mp)}`}.`,
+    ariaLabel: ariaParts.join(", "),
   };
 }
 
@@ -248,21 +268,24 @@ export function commandDetails(command: BattleCommand, input: BattleDetailsInput
   switch (command) {
     case "Strike": {
       const skill = active && basicStrike(active);
-      const matchup = skill && input.foeElements && typeMod(skill.element, input.foeElements);
+      const strikeMatchup: MatchupView | undefined = input.foe
+        ? (input.strikeMatchup ?? { kind: "unknown", historic: false })
+        : input.strikeMatchup;
       const reaction = skill && input.foe && elementalReaction(active, input.foe, skill);
       return {
         title: "Strike",
         description: "A basic physical attack.",
         meta: [
           { label: "Type", value: "Physical" },
-          ...(skill && matchup !== undefined ? [{ label: "Element", value: ELEMENTS[skill.element].name }, { label: "Matchup", value: matchupLabel(matchup) }] : []),
+          ...(skill ? [{ label: "Element", value: ELEMENTS[skill.element].name }] : []),
+          ...(strikeMatchup ? [{ label: "Matchup", value: matchupValue(strikeMatchup) }] : []),
           { label: "Cost", value: "—" },
-          ...(reaction ? [{ label: "Reaction on hit", value: `${reaction.name} · ${reaction.description}` }] : []),
+          ...(reaction ? [{ label: "Reaction on hit", value: `${reaction.name} · Can trigger on a hit against ${STATUS_NAMES[reaction.condition]}. ${reaction.description}` }] : []),
         ],
-        chips: ["Physical"],
+        chips: skill ? [ELEMENTS[skill.element].name, "Physical"] : ["Physical"],
         availability: "ready",
         note: null,
-        ariaLabel: "Strike. A basic physical attack.",
+        ariaLabel: `Strike${skill ? `, ${ELEMENTS[skill.element].name}` : ""}${strikeMatchup ? `, ${matchupAriaPhrase(strikeMatchup)}` : ""}.`,
       };
     }
     case "Skill": {
@@ -400,7 +423,8 @@ export function resolveBattleActionDetails(input: BattleDetailsInput): ActionDet
       };
     }
     const accuracy = input.skillAccuracy ? input.skillAccuracy(skillId) : undefined;
-    return skillDetails(skillId, active.mp, input.foeElements, accuracy, input.foe ? { active, foe: input.foe } : undefined);
+    const matchupView = input.skillMatchup ? input.skillMatchup(skillId) : undefined;
+    return skillDetails(skillId, active.mp, matchupView, accuracy, input.foe ? { active, foe: input.foe } : undefined);
   }
   if (input.phase === "items") {
     const itemId = input.usableItemIds[input.menuIndex];

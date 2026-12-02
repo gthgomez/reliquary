@@ -778,6 +778,50 @@
   background-color: #14110e66;
   pointer-events: auto;
 }
+.battle-flee-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background-color: #14110e88;
+  pointer-events: auto;
+}
+.battle-flee-confirm {
+  position: absolute;
+  inset: auto 0 10%;
+  margin-inline: auto;
+  width: min(88%, 24rem);
+  padding: 14px 16px;
+  background: var(--bq-panel-strong);
+  border: 2px solid var(--bq-border);
+  border-radius: var(--bq-radius);
+  box-shadow: var(--bq-shadow);
+  pointer-events: auto;
+  z-index: 7;
+}
+.battle-flee-confirm:focus {
+  outline: none;
+}
+.battle-flee-confirm h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+}
+.battle-flee-confirm p {
+  margin: 0 0 12px;
+  color: var(--bq-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.battle-flee-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.battle-flee-actions button {
+  min-height: 44px;
+}
 .battle-reading-body {
   overflow-y: auto;
   touch-action: pan-y;

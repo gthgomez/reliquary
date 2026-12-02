@@ -408,3 +408,23 @@ test("BT-07 covers items, exact bind boundary +-1e-6, Restrain >=1 HP, flee, and
   assert.ok(winSession.view().outcome?.reward);
   assert.ok(winSession.getDraftSnapshot().gold > 100);
 });
+
+test("AP-04 selectors expose pending observations and settlement folds them once", () => {
+  const session = readySession({
+    party: [makeLeveledBeast("briarling", 8)],
+    foes: [makeLeveledBeast("dewslime", 8)],
+    random: new QueueRng([0.1, 0.1, 0.1, 0.9, 0.5], 0.5).next,
+  });
+  mustDrain(session, session.decision(), { kind: "skill", techniqueId: "thornlash" });
+
+  const pending = session.selectSkillMatchup("thornlash");
+  assert.equal(pending.kind, "observed");
+  assert.equal(pending.kind === "observed" ? pending.pending : false, true);
+  assert.equal(session.selectSkillMatchup("nip").kind, "unknown", "untested moves stay unknown");
+
+  const settled = session.buildSettledOutcome();
+  assert.equal(settled.combatResearch.matchups.length, 1);
+  assert.equal(settled.combatResearch.matchups[0]!.defender, "dewslime");
+  assert.equal(settled.combatResearch.matchups[0]!.technique, "thornlash");
+  assert.equal(settled.chronicle.counters["research:field-observer"], undefined, "one species is below the threshold");
+});

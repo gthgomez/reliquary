@@ -3,8 +3,13 @@ import { ELEMENTS, ELEMENT_LIST, MAX_LEVEL, SKILLS, SPECIES } from "../../conten
 import {
   analyzeEvolutionGraph,
   CATEGORY_LABELS,
-  elementMatchups,
 } from "../../systems/species-progression";
+import {
+  emptyCombatResearch,
+  formatMatchupRatio,
+  selectResearch,
+} from "../../systems/combat-knowledge.ts";
+import { knownSkillIds } from "../../systems/progression.ts";
 import {
   discoveryKnowledgeLevel,
   formatSizeCm,
@@ -68,6 +73,8 @@ export function BestiaryPanel({
   const [sort, setSort] = useState<SortKind>("number");
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [entryTab, setEntryTab] = useState<"overview" | "research">("overview");
+  const [filterMyTechniques, setFilterMyTechniques] = useState(false);
   const knownSpecies = allSpecies.filter((sp) => isKnown(sp.id));
   const availableElements = ELEMENT_LIST.filter((element) => knownSpecies.some((sp) => sp.elements.includes(element)));
   const availableRarities = (Object.keys(RARITIES) as NaturalRarity[]).filter((rarity) => knownSpecies.some((sp) => sp.rarity === rarity));
@@ -134,7 +141,19 @@ export function BestiaryPanel({
   const activeRecord = activeSp ? snap.records[activeSp.id] : undefined;
   const observedHabitats = activeSp ? (snap.habitats[activeSp.id] ?? []) : [];
   const observedSites = BRIAR_SITES.filter((site) => site.speciesId === activeId && snap.flags[`observed_${site.id}`]);
-  const activeMatchups = activeSp ? elementMatchups(activeSp.elements) : null;
+  const allOwned = [...snap.party, ...snap.box];
+  const knownTechniqueIds = new Set(allOwned.flatMap((b) => knownSkillIds(b)));
+  const equippedTechniqueIds = new Set(snap.party.flatMap((b) => b.skills));
+  const availableStrikeAffinities = [...new Set(snap.party.map((b) => SPECIES[b.speciesId]?.elements[0]).filter((e): e is ElementId => Boolean(e)))];
+  const activeResearch = activeSp
+    ? selectResearch(snap.combatResearch ?? emptyCombatResearch(), { speciesId: activeSp.id }, {
+        isKnown: isKnown(activeSp.id),
+        knownTechniqueIds,
+        equippedTechniqueIds,
+        availableStrikeAffinities,
+        filterMyTechniques,
+      })
+    : null;
   const activeIndex = visibleEntries.findIndex((sp) => sp.id === activeId);
   const previousSpecies = activeIndex > 0 ? visibleEntries[activeIndex - 1] : undefined;
   const nextSpecies = activeIndex >= 0 ? visibleEntries[activeIndex + 1] : undefined;
@@ -241,7 +260,91 @@ export function BestiaryPanel({
               </div>
             </div>
 
-            {activeKnowledge === "full" ? (
+            <div className="rq-tab-strip" role="tablist" aria-label="Reliquary entry sections">
+              {(
+                [
+                  ["overview", "Overview"],
+                  ["research", "Combat Research"],
+                ] as const
+              ).map(([tabId, label]) => (
+                <button
+                  key={tabId}
+                  type="button"
+                  role="tab"
+                  aria-selected={entryTab === tabId}
+                  className={`rq-tab-btn${entryTab === tabId ? " is-active" : ""}`}
+                  onClick={() => setEntryTab(tabId)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {entryTab === "research" && activeResearch ? (
+              <div className="rq-entry-sections" role="tabpanel" aria-label="Combat Research">
+                <div className="rq-info-block rq-span-2">
+                  <div className="rq-research-head">
+                    <h3 className="rq-subhead">Combat Research</h3>
+                    <label className="rq-research-filter">
+                      <input
+                        type="checkbox"
+                        checked={filterMyTechniques}
+                        onChange={(e) => setFilterMyTechniques(e.target.checked)}
+                      />
+                      <span>My techniques</span>
+                    </label>
+                  </div>
+                  {activeResearch.affinitySummaries.length > 0 ? (
+                    <div className="rq-research-summaries">
+                      {activeResearch.affinitySummaries.map((s) => (
+                        <span key={s.affinity} className="rq-research-chip">
+                          {ELEMENTS[s.affinity]?.name ?? s.affinity}: {s.label}
+                          {s.ratio ? ` ${formatMatchupRatio(s.ratio)}` : ""} ({s.confirmedCount})
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                  {activeResearch.rows.length === 0 && activeResearch.reactions.length === 0 ? (
+                    <p className="rq-data-line">
+                      {filterMyTechniques
+                        ? "No recorded techniques match My techniques."
+                        : "Field notes are empty. Land a damaging technique on this creature to learn its matchup."}
+                    </p>
+                  ) : (
+                    <>
+                      <ul className="rq-research-list">
+                        {activeResearch.rows.map((row) => (
+                          <li key={`${row.affinity}:${row.techniqueId}`} className="rq-research-row">
+                            <span>
+                              {ELEMENTS[row.affinity]?.name ?? row.affinity} ·{" "}
+                              <strong>{row.identified ? row.techniqueName : "Technique not yet identified"}</strong>
+                            </span>
+                            <span>
+                              {row.label} {formatMatchupRatio(row.ratio)}
+                              {row.historic ? " · Retest required" : row.pending ? " · Pending" : ""}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      {activeResearch.reactions.length > 0 ? (
+                        <div className="rq-research-reactions">
+                          <h4 className="rq-subhead">Observed Reactions</h4>
+                          {activeResearch.reactions.map((rx) => (
+                            <p key={rx.reaction} className="rq-data-line">
+                              <strong>{rx.name}</strong> · {rx.description} · Seen in a battle with this creature
+                              {rx.historic ? " · Retest required" : ""}
+                            </p>
+                          ))}
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                  <p className="rq-data-line rq-muted-copy">
+                    {activeResearch.testedCount} tested · Other techniques are untested.
+                  </p>
+                </div>
+              </div>
+            ) : activeKnowledge === "full" ? (
               <div className="rq-entry-sections">
                 <div className="rq-info-block">
                   <h3 className="rq-subhead">Physical Profile &amp; Field Records</h3>
@@ -281,13 +384,6 @@ export function BestiaryPanel({
                   {activeSp.elements.map((element) => (
                     <p className="rq-data-line" key={element}>{ELEMENTS[element].name} · {ELEMENTS[element].description}</p>
                   ))}
-                  {activeMatchups ? (
-                    <p className="rq-data-line">
-                      {activeMatchups.strongAgainst.length ? `Hits hard: ${activeMatchups.strongAgainst.join(", ")} · ` : ""}
-                      Weak to: {activeMatchups.weakAgainst.join(", ") || "None"} · Resists:{" "}
-                      {activeMatchups.resistsAgainst.join(", ") || "None"}
-                    </p>
-                  ) : null}
                   {Object.values(AFFINITY_REACTIONS).filter(({ element }) => activeSp.elements.includes(element)).map((reaction) => (
                     <p className="rq-data-line" key={reaction.name}><strong>{reaction.name}</strong> · {reaction.description}</p>
                   ))}

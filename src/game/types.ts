@@ -548,6 +548,8 @@ export interface Snapshot {
   menu: string | null;
   menuIndex: number;
   battle: BattleState | null;
+  /** Flee asks for explicit consent before spending the turn. */
+  battleFleeConfirm: boolean;
   toast: string | null;
   saveIssue: "storage" | "read-only" | null;
   namePrompt: NamePromptView | null;

@@ -108,7 +108,7 @@ try {
     const overviewText = await page.locator(".rq-dossier-panel").innerText();
     assert.match(overviewText, /Colossal Build/);
     assert.match(overviewText, /Build trade-offs/);
-    assert.match(overviewText, /Vulnerable to/);
+    assert.doesNotMatch(overviewText, /Vulnerable to/);
     await snapShot(page, "03-companion-overview.png");
 
     await page.getByRole("tab", { name: /^Skills/ }).click();

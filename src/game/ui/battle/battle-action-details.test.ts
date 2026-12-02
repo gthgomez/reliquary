@@ -32,12 +32,13 @@ function input(overrides: Partial<BattleDetailsInput> = {}): BattleDetailsInput 
   };
 }
 
-test("Strike matches the reference description and physical type", () => {
+test("Strike matches the reference description and physical type without pre-hit leakage", () => {
   const details = resolveBattleActionDetails(input());
   assert.equal(details.title, "Strike");
   assert.equal(details.description, "A basic physical attack.");
   assert.deepEqual(details.meta, [
     { label: "Type", value: "Physical" },
+    { label: "Element", value: "Grass" },
     { label: "Cost", value: "—" },
   ]);
   assert.equal(details.availability, "ready");
@@ -60,17 +61,27 @@ test("an unaffordable skill stays inspectable and explains the MP gap", () => {
   assert.match(details.note ?? "", /does not spend MP/i);
 });
 
-test("damage previews describe the actual foe matchup without implying healing has a foe", () => {
-  const strong = skillDetails("ironbite", 20, ["gale"]);
-  const resisted = skillDetails("ironbite", 20, ["ember"]);
-  const mixed = skillDetails("ironbite", 20, ["gale", "ember"]);
-  assert.match(strong.description, /^Strong against this foe/);
-  assert.match(resisted.description, /^Resisted by this foe/);
-  assert.match(mixed.description, /^Resisted by this foe/);
-  assert.deepEqual(strong.meta.find((entry) => entry.label === "Matchup"), { label: "Matchup", value: "Strong ×1.75" });
-  assert.deepEqual(resisted.meta.find((entry) => entry.label === "Matchup"), { label: "Matchup", value: "Resisted ×0.50" });
-  assert.deepEqual(mixed.meta.find((entry) => entry.label === "Matchup"), { label: "Matchup", value: "Resisted ×0.88" });
-  assert.doesNotMatch(skillDetails("mossmend", 10, ["tide"]).description, /this foe/);
+test("damage previews hide unlearned effectiveness and show observed matchups with exact wording", () => {
+  const unknown = skillDetails("ironbite", 20);
+  assert.doesNotMatch(unknown.description, /Strong against this foe|Resisted by this foe/);
+  assert.deepEqual(unknown.meta.find((entry) => entry.label === "Matchup"), { label: "Matchup", value: "Unknown" });
+  assert.match(unknown.ariaLabel, /Unknown matchup/);
+
+  const strong = skillDetails("ironbite", 20, { kind: "observed", label: "Effective", ratio: { n: 7, d: 4 }, pending: false });
+  assert.deepEqual(strong.meta.find((entry) => entry.label === "Matchup"), { label: "Matchup", value: "Effective ×1.75" });
+  assert.match(strong.ariaLabel, /Effective, 1.75 times elemental damage/);
+
+  const mixed = skillDetails("ironbite", 20, { kind: "observed", label: "Resisted", ratio: { n: 7, d: 8 }, pending: true });
+  assert.deepEqual(mixed.meta.find((entry) => entry.label === "Matchup"), { label: "Matchup", value: "Resisted ×0.875 · Recorded for this battle" });
+
+  const historic = skillDetails("ironbite", 20, { kind: "unknown", historic: true });
+  assert.deepEqual(historic.meta.find((entry) => entry.label === "Matchup"), { label: "Matchup", value: "Unknown" });
+  assert.match(historic.ariaLabel, /Unknown matchup/);
+  assert.doesNotMatch(historic.ariaLabel, /Retest required/);
+
+  const heal = skillDetails("mossmend", 10);
+  assert.equal(heal.meta.some((entry) => entry.label === "Matchup"), false);
+  assert.doesNotMatch(heal.ariaLabel, /matchup/i);
 });
 
 test("skill preview explains a live elemental reaction and shows ordinary odds again when the condition clears", () => {

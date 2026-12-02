@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame, ROOT_MENU, TILE } from "./engine.ts";
-import { currentStats, ELEMENTS, ELEMENT_LIST, makeBeast, setLineageStatBonus, SPECIES, typeMod } from "./content.ts";
+import { currentStats, ELEMENTS, makeBeast, setLineageStatBonus, SPECIES } from "./content.ts";
 import { createChronicleState, reduceChronicle } from "./systems/chronicle.ts";
 import { playerActsFirst } from "./systems/combat.ts";
+import { typeModRatio } from "./systems/combat-knowledge.ts";
 import { SAVE_BACKUP, SAVE_FORWARD_KEY, SAVE_KEY, SAVE_VERSION, WORLD_REVISION, loadSave, parseSave } from "./save.ts";
 import { MAPS } from "./maps.ts";
 import { makeElderhallCandidate } from "./maps/elderhall-candidate.ts";
@@ -1470,9 +1471,9 @@ test("starter confirmation flow: inspect, cancel, confirm, naming, Rowan follow-
       assert.ok(details.includes(`${signature} (${cost} MP)`));
       const starterAffinities = SPECIES[id]!.elements;
       const strengths = ELEMENTS[starterAffinities[0]!].strong.map((affinity) => ELEMENTS[affinity].name);
-      const threats = ELEMENT_LIST.filter((affinity) => typeMod(affinity, starterAffinities) > 1).map((affinity) => ELEMENTS[affinity].name);
       assert.ok(details.includes(`${name} is strong against ${new Intl.ListFormat("en").format(strengths)}.`));
-      assert.ok(details.includes(`Incoming ${new Intl.ListFormat("en").format(threats)} ${threats.length === 1 ? "hits" : "hit"} harder.`));
+      assert.ok(details.includes(`Basic Strike uses ${name}, your primary affinity.`));
+      assert.doesNotMatch(details, /Incoming .*hits? harder/, "species-specific incoming strengths stay hidden");
       game.cancel();
       game.cancel();
       assert.equal(game.party.length, 0, "comparing skills does not make a pact");
@@ -1729,6 +1730,67 @@ test("settlement saves EXP and rewards before Continue and retries without dupli
     assert.equal(game.gold, settledGold);
     assert.equal(game.party[0]!.exp, settledExp);
     assert.equal(loadSave()?.progressionReward, undefined);
+  });
+});
+
+test("Flee asks for consent, defaults to staying, and only then spends the turn", async () => {
+  await withGame((game) => {
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 12)];
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("dewslime", 4);
+    const turnOf = () => (game as unknown as { battleTurn: number }).battleTurn;
+    const turn = turnOf();
+    game.chooseBattleCommand("Flee");
+    assert.equal(game.getSnapshot().battleFleeConfirm, true);
+    assert.equal(turnOf(), turn, "opening the question is not a command");
+
+    game.confirm();
+    assert.equal(game.getSnapshot().battleFleeConfirm, false);
+    assert.equal(turnOf(), turn, "a repeat confirm takes the default Stay");
+
+    game.chooseBattleCommand("Flee");
+    game.cancel();
+    assert.equal(game.getSnapshot().battleFleeConfirm, false);
+    assert.equal(turnOf(), turn, "Stay spends no turn");
+
+    game.chooseBattleCommand("Flee");
+    game.confirmBattleFlee();
+    assert.equal(game.getSnapshot().battleFleeConfirm, false);
+    assert.ok(turnOf() > turn, "the accepted attempt consumes the turn");
+  });
+});
+
+test("battle research publishes at impact, stays pending until settlement, then persists", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 12)];
+    game.setBattleSpeed("instant");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("dewslime", 6);
+    const foe = game.battle!.foes[0]!;
+    foe.hp = 500;
+
+    game.chooseBattleCommand("Strike");
+    const pending = game.battleStrikeMatchup();
+    assert.equal(pending.kind, "observed");
+    assert.deepEqual(pending.kind === "observed" ? pending.ratio : null, typeModRatio("ember", SPECIES.dewslime!.elements));
+    assert.equal(pending.kind === "observed" ? pending.pending : false, true);
+    assert.equal(game.battleSkillMatchup("cinder").kind, "unknown", "another technique stays unknown");
+    assert.equal(game.getSnapshot().combatResearch?.matchups.length, 0, "pending research is not world state");
+    assert.equal(loadSave()?.combatResearch?.matchups.length, 0, "pending research is not written mid-battle");
+
+    foe.hp = 1;
+    game.chooseBattleCommand("Strike");
+    assert.equal(game.battle!.reward?.outcome, "victory");
+    const committed = game.getSnapshot().combatResearch?.matchups ?? [];
+    assert.equal(committed.length, 1);
+    assert.equal(committed[0]!.defender, "dewslime");
+    assert.equal(committed[0]!.technique, "strike");
+    assert.equal(loadSave()?.combatResearch?.matchups.length, 1, "settlement writes the observation");
   });
 });
 
