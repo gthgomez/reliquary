@@ -114,7 +114,7 @@ export function skillDetails(
     { label: "Element", value: elementName },
   ];
   if (skill.power > 0) meta.push({ label: "Power", value: String(skill.power) });
-  if (observedView) {
+  if (observedView && observedView.kind !== "none") {
     meta.push({ label: "Matchup", value: matchupValue(observedView) });
   }
   const accuracy = accuracyOverride === undefined ? skill.accuracy : accuracyOverride;
@@ -278,7 +278,7 @@ export function commandDetails(command: BattleCommand, input: BattleDetailsInput
         meta: [
           { label: "Type", value: "Physical" },
           ...(skill ? [{ label: "Element", value: ELEMENTS[skill.element].name }] : []),
-          ...(strikeMatchup ? [{ label: "Matchup", value: matchupValue(strikeMatchup) }] : []),
+          ...(strikeMatchup && strikeMatchup.kind !== "none" ? [{ label: "Matchup", value: matchupValue(strikeMatchup) }] : []),
           { label: "Cost", value: "—" },
           ...(reaction ? [{ label: "Reaction on hit", value: `${reaction.name} · Can trigger on a hit against ${STATUS_NAMES[reaction.condition]}. ${reaction.description}` }] : []),
         ],
