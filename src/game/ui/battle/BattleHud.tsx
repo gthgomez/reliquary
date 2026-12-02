@@ -71,6 +71,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const readingRef = useRef<HTMLElement>(null);
   const fleeRef = useRef<HTMLElement>(null);
   const readingReturnRef = useRef<HTMLElement | null>(null);
+  const fleeReturnRef = useRef<HTMLElement | null>(null);
   const [focusCommand, setFocusCommand] = useState<BattleCommand>(
     () => firstAvailableCommand(slots) ?? "Strike",
   );
@@ -82,8 +83,15 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   useOverlayFocusTrap(fleeRef, fleeConfirm);
 
   useEffect(() => {
-    if (!fleeConfirm) return;
-    fleeRef.current?.querySelector<HTMLButtonElement>(".battle-flee-stay")?.focus({ preventScroll: true });
+    if (fleeConfirm) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active.closest(".battle-controls")) fleeReturnRef.current = active;
+      fleeRef.current?.querySelector<HTMLButtonElement>(".battle-flee-stay")?.focus({ preventScroll: true });
+      return;
+    }
+    const target = fleeReturnRef.current;
+    fleeReturnRef.current = null;
+    if (target?.isConnected && !target.matches(":disabled")) target.focus({ preventScroll: true });
   }, [fleeConfirm]);
 
   useLayoutEffect(() => {
