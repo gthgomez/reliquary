@@ -1744,6 +1744,8 @@ test("Flee asks for consent, defaults to staying, and only then spends the turn"
     assert.equal(game.getSnapshot().battleFleeConfirm, true);
     assert.equal(turnOf(), turn, "opening the question is not a command");
 
+    // A stray navigation key must not turn the dormant selection into a command.
+    game.battle!.menuIndex = 0;
     game.confirm();
     assert.equal(game.getSnapshot().battleFleeConfirm, false);
     assert.equal(turnOf(), turn, "a repeat confirm takes the default Stay");

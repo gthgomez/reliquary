@@ -840,6 +840,8 @@ export class ReliquaryGame {
 			return;
 		}
 		if (CONTROL_KEYS.has(e.code)) e.preventDefault();
+		if (this.battleFleeConfirm &&
+			!["KeyZ", "Enter", "Space", "KeyX", "Escape", "ShiftLeft"].includes(e.code)) return;
 		if (worldExploration && MOVEMENT_KEYS.has(e.code)) {
 			// A hold canceled by input ownership, blur, or rotation needs a fresh key press.
 			if (!e.repeat) this.keyboardMovement.add(e.code);
@@ -2787,6 +2789,14 @@ export class ReliquaryGame {
 	private battleConfirm(): void {
 		const b = this.battle!;
 		if (!b) return;
+		if (this.battleFleeConfirm) {
+			// The question owns input. Generic confirm always takes Stay, even if
+			// a stray navigation key moved the dormant command selection.
+			this.battleFleeConfirm = false;
+			sfxPlay.cancel();
+			this.emit();
+			return;
+		}
 		if (b.phase === "intro" || b.phase === "anim") return;
 		if (b.phase === "win") {
 			this.endBattle(true);
@@ -2820,13 +2830,6 @@ export class ReliquaryGame {
 				b.menuIndex = 0;
 				this.menuIndex = 0;
 			} else if (c === "Flee") {
-				if (this.battleFleeConfirm) {
-					// Repeat Enter/Z on the default action is Stay, never a surprise escape.
-					this.battleFleeConfirm = false;
-					sfxPlay.cancel();
-					this.emit();
-					return;
-				}
 				this.battleFleeConfirm = true;
 				sfxPlay.menu();
 				this.emit();
