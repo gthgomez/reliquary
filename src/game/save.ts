@@ -559,7 +559,8 @@ export function writeSerializedSave(
       }
     }
     if (history) delete history.unconfirmed;
-    return landed ? "already-written" : "verified";
+    // This writer finished its own replacement, including a retry of its pending write.
+    return "verified";
   } catch {
     return "failed";
   }

@@ -188,6 +188,14 @@ const FIELD_STEP_MINUTES = 1;
 function nameOfferFlag(kind: NamePromptView["kind"], uid: string): string {
 	return `name_offer_${kind}:${uid}`;
 }
+function pendingNameOffer({ party, box, flags }: Pick<GameSave, "party" | "box" | "flags">): { beast: Beast; kind: NamePromptView["kind"] } | undefined {
+	if (!flags.starter) return;
+	for (const beast of party.concat(box)) {
+		if (SPECIES[beast.speciesId]?.name !== beast.nickname) continue;
+		if (flags[nameOfferFlag("starter", beast.uid)] && flags[starterPactFlag(beast.speciesId)]) return { beast, kind: "starter" };
+		if (flags[nameOfferFlag("tame", beast.uid)]) return { beast, kind: "tame" };
+	}
+}
 function firstPactFlag(uid: string): string { return `first_pact_uid:${uid}`; }
 export const VIEW_W = 12;
 export const VIEW_H = 9;
@@ -384,7 +392,7 @@ export class ReliquaryGame {
 	private pendingCaptureNameUid: string | null = null;
 	private primaryRaw: string | null | undefined;
 	private saveWriteHistory: SaveWriteHistory = { advance: true };
-	private importWriteHistory: SaveWriteHistory = {};
+	private importWriteHistory: SaveWriteHistory & { priorNameDraft?: string } = {};
 	private saveWriteAllowed = true;
 	private saveIssue: Snapshot["saveIssue"] = null;
 	private readonly readOnlySaveSource?: Pick<SaveStorage, "getItem">;
@@ -1312,8 +1320,12 @@ export class ReliquaryGame {
 	}
 	private importPreparedSave(save: GameSave, predecessor: string | null | undefined): boolean {
 		const raw = serializeSave(save);
+		const offer = pendingNameOffer(save);
+		const draft = offer && readNameDraft(offer.beast.uid, this.saveSource);
+		const history = this.importWriteHistory;
+		if (history.unconfirmed?.next !== raw) history.priorNameDraft = draft;
 		const result = this.canWriteSave && raw !== null && predecessor !== undefined
-			? writeSerializedSave(raw, this.slotStorage, predecessor, this.importWriteHistory) : "failed";
+			? writeSerializedSave(raw, this.slotStorage, predecessor, history) : "failed";
 		if (result !== "verified" && result !== "already-written") {
 			this.openDialog("The lantern", [
 				result === "conflict" ? "This slot changed. Reopen the journey before replacing its save." : "This browser could not verify the imported record."
@@ -1323,7 +1335,8 @@ export class ReliquaryGame {
 		}
 		this.saveIssue = null;
 		this.applySave(save, raw);
-		if (!this.progressionReward && !this.evolutionPresentation) this.restoreNamePrompt(result === "already-written");
+		// Keep text another writer typed after this import's first attempt.
+		this.restoreNamePrompt(result === "already-written" || draft !== history.priorNameDraft, offer);
 		this.prepareEvolutionArtwork();
 		this.menu = null;
 		this.menuIndex = 0;
@@ -2528,18 +2541,13 @@ export class ReliquaryGame {
 			uid: beast.uid, speciesId: beast.speciesId, speciesName: SPECIES[beast.speciesId]?.name ?? beast.nickname, kind, draft
 		};
 	}
-	private restoreNamePrompt(recoverDraft: boolean): void {
+	private restoreNamePrompt(recoverDraft: boolean, offer = pendingNameOffer(this)): void {
 		this.namePrompt = null;
-		for (const beast of this.party.concat(this.box)) {
-			const speciesName = SPECIES[beast.speciesId]?.name;
-			if (!this.flags.starter || !speciesName || speciesName !== beast.nickname) continue;
-			const kind = this.flags[nameOfferFlag("starter", beast.uid)] && this.flags[starterPactFlag(beast.speciesId)]
-				? "starter" : this.flags[nameOfferFlag("tame", beast.uid)] ? "tame" : null;
-			if (!kind) continue;
-			if (!recoverDraft && this.canWriteSave) writeNameDraft(beast.uid, null, this.slotStorage);
-			this.showNamePrompt(beast, kind, recoverDraft ? readNameDraft(beast.uid, this.saveSource) : undefined);
-			break;
-		}
+		if (!offer) return;
+		const { beast, kind } = offer;
+		if (!recoverDraft && this.canWriteSave) writeNameDraft(beast.uid, null, this.slotStorage);
+		if (this.progressionReward || this.evolutionPresentation) return;
+		this.showNamePrompt(beast, kind, recoverDraft ? readNameDraft(beast.uid, this.saveSource) : undefined);
 	}
 	private offerCapturedName(uid: string): void {
 		const beast = this.party.concat(this.box).find((item) => item.uid === uid);

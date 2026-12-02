@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { makeBeast } from "./content.ts";
 import { ReliquaryGame } from "./engine.ts";
-import { loadSave, parseSave, readNameDraft, SAVE_BACKUP, SAVE_KEY } from "./save.ts";
+import { loadSave, parseSave, readNameDraft, writeNameDraft, SAVE_BACKUP, SAVE_KEY } from "./save.ts";
 import { currentMatchupToken, MAX_REACTION_ROWS } from "./systems/combat-knowledge.ts";
 
 test("import rejects contradictory current research and preserves a full historical journal through victory", () => {
@@ -218,7 +218,7 @@ test("world Retry recognizes its own landed write after play time advances and n
   assert.equal(storage.getItem(SAVE_KEY), foreign);
 });
 
-test("ambiguous import restores only its original rollback point and holds the old world read-only", () => {
+for (const changedDraft of [undefined, "Bracken"]) test(`ambiguous import restores its rollback point with a ${changedDraft ? "newer" : "stale"} name draft`, () => {
   const values = new Map<string, string>();
   let rejectReadback = false;
   let remaining = 0;
@@ -239,7 +239,10 @@ test("ambiguous import restores only its original rollback point and holds the o
   game.gold = 80;
   assert.ok(game.persist());
   const predecessor = storage.getItem(SAVE_KEY);
-  const incoming = JSON.stringify({ ...game.currentSave(), playerName: "Incoming", gold: 90 });
+  const beast = makeBeast("emberkit", 5, { random: () => 0.5 });
+  writeNameDraft(beast.uid, "Old draft", storage);
+  const incoming = JSON.stringify({ ...game.currentSave(), playerName: "Incoming", gold: 90, party: [beast],
+    flags: { starter: true, [`name_offer_tame:${beast.uid}`]: true }, seen: { emberkit: true }, caught: { emberkit: true } });
   rejectReadback = true;
   assert.equal(game.importGame(incoming), false);
   assert.equal(game.gold, 80);
@@ -249,10 +252,28 @@ test("ambiguous import restores only its original rollback point and holds the o
   game.playTime += 2;
   assert.equal(game.persist(), false);
   assert.equal(storage.getItem(SAVE_KEY), landed);
+  if (changedDraft) writeNameDraft(beast.uid, changedDraft, storage);
   game.confirm();
   assert.ok(game.importGame(incoming));
   assert.equal(game.gold, 90);
   assert.equal(storage.getItem(SAVE_BACKUP), predecessor);
+  assert.equal(game.getSnapshot().namePrompt?.draft, changedDraft ?? "Emberkit");
+});
+
+test("importing a binding receipt clears the prior file's draft before the delayed naming offer", t => {
+  const { storage, resolve } = encounter(t, "bound");
+  resolve();
+  const record = loadSave(storage)!;
+  const uid = record.party[1]!.uid;
+  writeNameDraft(uid, "Old draft", storage);
+  const imported = new ReliquaryGame();
+  Object.assign(imported, { mode: "world", slotStorage: storage });
+  assert.ok(record.flags[`name_offer_tame:${uid}`]);
+  assert.ok(imported.importGame(JSON.stringify({ ...record, playerName: "Replacement", flags: { ...record.flags, starter: true } })));
+  assert.ok(imported.getSnapshot().progressionReward);
+  assert.equal(imported.getSnapshot().namePrompt, null);
+  imported.dismissProgressionReward();
+  assert.equal(imported.getSnapshot().namePrompt?.draft, record.party[1]!.nickname);
 });
 
 test("a stale file confirmation acknowledges identical bytes without displacing a second writer's backup", () => {

@@ -34,6 +34,34 @@ try {
         text: p.textContent, visible: p.clientHeight, total: p.scrollHeight,
         line: parseFloat(getComputedStyle(p).lineHeight),
       }));
+      const selection = page.getByRole("group", { name: "Selected action" });
+      const clipped = await selection.evaluate(el => el.scrollHeight > el.clientHeight + 1);
+      if (clipped) {
+        await selection.click({ position: { x: 2, y: 2 } });
+        await page.keyboard.press("End");
+        await page.waitForFunction(() => {
+          const el = document.querySelector(".battle-selection");
+          return el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+        });
+      }
+      const preview = await selection.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const footer = document.querySelector(".battle-footer").getBoundingClientRect();
+        const last = el.lastElementChild;
+        const textRect = () => {
+          const range = document.createRange();
+          range.selectNodeContents(last);
+          return range.getBoundingClientRect();
+        };
+        const endVisible = textRect().top >= box.top - 1 && textRect().bottom <= box.bottom + 1;
+        const separate = box.bottom <= footer.top + 1 || box.right <= footer.left + 1;
+        return { separate, endVisible, height: box.height };
+      });
+      assert.ok(preview.separate && preview.endVisible, `${width}x${height} selected command and feedback must remain readable separately: ${JSON.stringify(preview)}`);
+      if (clipped) {
+        await page.keyboard.press("Home");
+        await page.waitForFunction(() => document.querySelector(".battle-selection").scrollTop === 0);
+      }
       metrics.push({ width, height, ...bounds });
       await page.screenshot({ path: join(output, `command-${width}x${height}.png`) });
       await writeFile(join(output, "metrics.json"), JSON.stringify(metrics, null, 2));

@@ -1204,6 +1204,9 @@
        number of lines in its preview. */
     .battle-controls[data-battle-phase="command"] .battle-selection {
       order: 1;
+      min-block-size: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
     .battle-controls[data-battle-phase="command"] .battle-controls-body {
       flex: 0 0 auto;

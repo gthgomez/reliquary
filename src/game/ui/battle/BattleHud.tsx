@@ -44,7 +44,13 @@ function BattleSelection({ details, submenu }: { details: ActionDetails; submenu
   const labels = submenu ? SUBMENU_FACTS : COMMAND_FACTS;
   const facts = details.meta.filter(({ label, value }) => value !== "—" && labels.includes(label));
   return (
-    <div className="battle-selection">
+    <div className="battle-selection" role="group" aria-label="Selected action" tabIndex={0}
+      onKeyDown={event => {
+        const el = event.currentTarget;
+        if (el.scrollHeight > el.clientHeight && ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) {
+          event.stopPropagation();
+        }
+      }}>
       <strong className="battle-selection-title">{details.title}</strong>
       {facts.map((fact) => (
         <span key={fact.label} title={fact.label === "Reaction on hit" ? fact.value : undefined}>
