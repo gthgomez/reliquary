@@ -1252,6 +1252,20 @@
   .battle-controls {
     --portrait-dock-start: 53%;
   }
+  /* At enlarged text sizes, two rows leave room for both the action facts
+     and the encounter message without moving the dock across the creatures. */
+  @container battle-hud (max-width: 12em) {
+    .battle-action-grid {
+      --battle-command-columns: 3;
+      grid-template-rows: repeat(2, 44px);
+    }
+    .battle-action {
+      justify-content: center;
+    }
+    .battle-action-icon {
+      display: none;
+    }
+  }
 }
 
 /* Portrait tablets share the same dock boundary/anchors as phones; scale the
