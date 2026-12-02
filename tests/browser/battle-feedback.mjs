@@ -76,6 +76,17 @@ try {
       await page.locator(".battle-recap").getByText(/wild Gutterrat/i).first().waitFor();
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Battle log");
+      if (width === 320 || width === 390) {
+        for (const command of ["Flee", "Strike"]) {
+          await page.getByRole("button", { name: command, exact: true }).hover();
+          await page.locator(".battle-selection-title").getByText(command, { exact: true }).waitFor();
+          await selection.click({ position: { x: 2, y: 2 } });
+          for (const key of ["Enter", "z", "Space"]) {
+            await page.keyboard.press(key);
+            assert.equal(await page.locator('.battle-controls[data-battle-phase="command"]:not([inert])').count(), 1, `reading ${command} consumed ${key}`);
+          }
+        }
+      }
     }
     await page.getByRole("button", { name: "Strike", exact: true }).click();
     await page.getByRole("button", { name: "Skip motion", exact: true }).click();

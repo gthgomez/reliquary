@@ -46,10 +46,8 @@ function BattleSelection({ details, submenu }: { details: ActionDetails; submenu
   return (
     <div className="battle-selection" role="group" aria-label="Selected action" tabIndex={0}
       onKeyDown={event => {
-        const el = event.currentTarget;
-        if (el.scrollHeight > el.clientHeight && ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) {
-          event.stopPropagation();
-        }
+        // Native keys scroll the summary. Confirmation belongs to an action button.
+        if (!["h", "escape"].includes(event.key.toLowerCase())) event.stopPropagation();
       }}>
       <strong className="battle-selection-title">{details.title}</strong>
       {facts.map((fact) => (
