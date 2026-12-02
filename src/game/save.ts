@@ -495,7 +495,7 @@ export function writeSerializedSave(
   target: SaveStorage | null = browserStorage(),
   expectedPrimary?: string | null,
   history?: SaveWriteHistory,
-): "verified" | "failed" | "conflict" {
+): "verified" | "already-written" | "failed" | "conflict" {
   if (!target) return "failed";
   let hadLegacySlots = false;
   try {
@@ -504,7 +504,7 @@ export function writeSerializedSave(
     const attempt = history?.unconfirmed;
     if (landed && attempt?.next !== text) {
       if (history) delete history.unconfirmed;
-      return "verified";
+      return "already-written";
     }
     const owned = history?.advance && attempt ? primary === attempt.next || primary === attempt.previous : primary === expectedPrimary;
     if (!landed && expectedPrimary !== undefined && !owned) return "conflict";
@@ -515,7 +515,7 @@ export function writeSerializedSave(
     if (landed && attempt && backupBefore !== attempt.backupBefore) {
       // Another writer has already rotated the slot. Its rollback point belongs to that transaction.
       if (history) delete history.unconfirmed;
-      return "verified";
+      return "already-written";
     }
     hadLegacySlots =
       target.getItem(LEGACY_SAVE_KEY) !== null
@@ -559,7 +559,7 @@ export function writeSerializedSave(
       }
     }
     if (history) delete history.unconfirmed;
-    return "verified";
+    return landed ? "already-written" : "verified";
   } catch {
     return "failed";
   }

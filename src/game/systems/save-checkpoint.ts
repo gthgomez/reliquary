@@ -78,7 +78,8 @@ export function commitFinalizedCheckpoint(
     checkpoint.state = "failed";
     return { ok: false, state: "failed" };
   }
-  checkpoint.state = writeSerializedSave(checkpoint.nextRaw, storage, checkpoint.predecessorRaw, options.history ?? checkpoint.writeHistory);
+  const result = writeSerializedSave(checkpoint.nextRaw, storage, checkpoint.predecessorRaw, options.history ?? checkpoint.writeHistory);
+  checkpoint.state = result === "already-written" ? "verified" : result;
   return { ok: checkpoint.state === "verified", state: checkpoint.state };
 }
 

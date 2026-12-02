@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { makeBeast } from "./content.ts";
 import { ReliquaryGame } from "./engine.ts";
-import { loadSave, parseSave, SAVE_BACKUP, SAVE_KEY } from "./save.ts";
+import { loadSave, parseSave, readNameDraft, SAVE_BACKUP, SAVE_KEY } from "./save.ts";
 import { currentMatchupToken, MAX_REACTION_ROWS } from "./systems/combat-knowledge.ts";
 
 test("import rejects contradictory current research and preserves a full historical journal through victory", () => {
@@ -261,22 +261,27 @@ test("a stale file confirmation acknowledges identical bytes without displacing 
   const storage = {
     getItem: (key: string) => values.get(key) ?? null,
     setItem(key: string, value: string) { writes.push(key); values.set(key, value); },
-    removeItem: (key: string) => { values.delete(key); },
+    removeItem: (key: string) => { writes.push(key); values.delete(key); },
   };
   const first = new ReliquaryGame();
   const second = new ReliquaryGame();
   for (const game of [first, second]) Object.assign(game, { mode: "world", menu: "settings", slotStorage: storage });
   assert.ok(first.persist());
-  const x = JSON.stringify({ ...first.currentSave(), playerName: "Journey X" });
+  const beast = makeBeast("emberkit", 5, { random: () => 0.5 });
+  const x = JSON.stringify({ ...first.currentSave(), playerName: "Journey X", party: [beast],
+    flags: { starter: true, [`name_offer_tame:${beast.uid}`]: true }, seen: { emberkit: true }, caught: { emberkit: true } });
   const y = JSON.stringify({ ...first.currentSave(), playerName: "Journey Y" });
   assert.ok(first.importGame(x, { confirm: true }));
   assert.ok(second.importGame(y));
   assert.ok(second.importGame(x));
+  second.updateCreatureNameDraft("Bracken");
+  assert.equal(readNameDraft(beast.uid, storage), "Bracken");
   const rollback = storage.getItem(SAVE_BACKUP);
   assert.equal(parseSave(rollback!)?.playerName, "Journey Y");
   writes.length = 0;
   first.confirm();
   assert.equal(first.playerName, "Journey X");
+  assert.equal(first.getSnapshot().namePrompt?.draft, "Bracken", "joining the same saved naming offer preserves the typed draft");
   assert.deepEqual(writes, []);
   assert.equal(storage.getItem(SAVE_BACKUP), rollback);
 });

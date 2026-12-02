@@ -1314,7 +1314,7 @@ export class ReliquaryGame {
 		const raw = serializeSave(save);
 		const result = this.canWriteSave && raw !== null && predecessor !== undefined
 			? writeSerializedSave(raw, this.slotStorage, predecessor, this.importWriteHistory) : "failed";
-		if (result !== "verified") {
+		if (result !== "verified" && result !== "already-written") {
 			this.openDialog("The lantern", [
 				result === "conflict" ? "This slot changed. Reopen the journey before replacing its save." : "This browser could not verify the imported record."
 			]);
@@ -1323,7 +1323,7 @@ export class ReliquaryGame {
 		}
 		this.saveIssue = null;
 		this.applySave(save, raw);
-		if (!this.progressionReward && !this.evolutionPresentation) this.restoreNamePrompt(false);
+		if (!this.progressionReward && !this.evolutionPresentation) this.restoreNamePrompt(result === "already-written");
 		this.prepareEvolutionArtwork();
 		this.menu = null;
 		this.menuIndex = 0;
@@ -1354,7 +1354,8 @@ export class ReliquaryGame {
 		const raw = serializeSave(this.currentSave());
 		const result = raw !== null && this.primaryRaw !== undefined
 			? writeSerializedSave(raw, this.slotStorage, this.primaryRaw, this.saveWriteHistory) : "failed";
-		if (result === "verified") {
+		const saved = result === "verified" || result === "already-written";
+		if (saved) {
 			this.primaryRaw = raw;
 			this.hasSave = true;
 			this.saveIssue = null;
@@ -1364,7 +1365,7 @@ export class ReliquaryGame {
 			}
 			this.emit();
 		} else this.noteSaveIssue(result === "conflict" ? "conflict" : "storage");
-		return result === "verified";
+		return saved;
 	}
 	private noteSaveIssue(issue: NonNullable<Snapshot["saveIssue"]>): void {
 		if (this.saveIssue === issue) return;
