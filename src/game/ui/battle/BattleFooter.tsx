@@ -7,15 +7,17 @@ export type BattleFooterProps = {
   onToggleRecap: () => void;
   speed: BattleSpeed;
   onSpeedChange: (speed: BattleSpeed) => void;
+  onSkip?: () => void;
 };
 
-export function BattleFooter({ message, recapOpen, canGoBack, onToggleRecap, speed, onSpeedChange }: BattleFooterProps) {
+export function BattleFooter({ message, recapOpen, canGoBack, onToggleRecap, speed, onSpeedChange, onSkip }: BattleFooterProps) {
   return (
     <footer className="battle-footer">
       <p className="battle-footer-message" aria-live="polite" aria-atomic="true">
         <span className="battle-log-text">{message}</span>
       </p>
       <div className="battle-footer-hints">
+        {onSkip && <button type="button" className="battle-details-toggle" onClick={onSkip}>Skip motion</button>}
         <label className="battle-speed-control">
           <span className="battle-speed-label">Pace</span>
           <select aria-label="Battle animation speed" value={speed} onChange={(event) => onSpeedChange(event.target.value as BattleSpeed)}>

@@ -1208,6 +1208,20 @@
     .battle-controls[data-battle-phase="command"] .battle-controls-body {
       flex: 0 0 auto;
     }
+    /* At large text sizes let the message use the width reserved by the dock.
+       Keep the command rows anchored above it as the message wraps. */
+    .battle-footer {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+    }
+    .battle-footer-message {
+      flex: none;
+      max-block-size: 3.9em;
+    }
+    .battle-footer-hints {
+      justify-content: flex-end;
+    }
     .battle-action-grid {
       grid-template-rows: repeat(3, 44px);
     }
@@ -1313,7 +1327,7 @@
 
 @media (orientation: landscape) and (max-height: 390px) {
   .battle-controls:has(.battle-footer) {
-    grid-template-columns: minmax(0, 1fr) minmax(126px, 26%);
+    grid-template-columns: minmax(0, 1fr) minmax(126px, 32%);
     grid-template-rows: minmax(0, 1fr);
   }
   .battle-controls[data-battle-phase="command"] .battle-selection {

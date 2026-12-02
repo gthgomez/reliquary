@@ -136,27 +136,29 @@ function simulateDuel(teamA, teamB, seed = 1337, opts = {}) {
     if (opts.fixed.requiresNight) game.worldMinutes = WORLD_DUSK_MINUTE;
     if (!game.startEncounter(opts.fixed.id)) throw new Error(`Could not start simulated encounter ${opts.fixed.id}`);
   } else if (teamB.length === 1 && SPECIES[teamB[0].speciesId].collection !== "legend") {
-    game.beginWild(teamB[0].speciesId, teamB[0].level);
-    game.battle.foes = structuredClone(teamB);
+    game.beginWild(structuredClone(teamB[0]));
   } else {
-    game.beginWarden(teamB.map(({ speciesId, level }) => ({ speciesId, level })));
-    if (!opts.productionFoes) game.battle.foes = structuredClone(teamB);
+    game.beginWarden(structuredClone(teamB));
   }
+  const session = game.battleSession;
   const { battle, turns, binds } = playEncounter(game, opts);
-  const events = battle.events ?? [];
+  const events = session.view().history;
+  if (events[0]?.kind !== "encounter") throw new Error("Balance scenario exceeded the retained event history");
   const damage = events.reduce((sum, event) =>
     sum + (event.kind === "damage" && event.target.side === "player" ? event.amount : 0), 0);
-  const playerActions = events.filter((event) => event.kind === "action" && event.actor.side === "player");
+  const interruptions = new Set(events.filter(event => event.kind === "interrupt").map(event => event.actionId));
+  const playerActions = events.filter(event => event.kind === "action" && event.actor.side === "player" && !interruptions.has(event.actionId));
   return {
     won: battle.reward?.outcome === "victory",
     bound: battle.reward?.outcome === "bound",
+    unfinished: battle.phase !== "win" && battle.phase !== "lose",
     turns,
     hpLostRatio: Number((damage / totalHp).toFixed(3)),
     tonicsUsed: items - (game.inventory.tonic ?? 0),
     faints: game.party.filter((beast) => beast.hp <= 0).length,
     reactions: events.filter((event) => event.kind === "reaction" && event.actor.side === "player").length,
     guards: playerActions.filter((event) => event.action === "Brace").length,
-    manaSpent: playerActions.reduce((sum, event) => sum + (Object.values(SKILLS).find((skill) => skill.name === event.action)?.mp ?? 0), 0),
+    manaSpent: playerActions.reduce((sum, event) => sum + (SKILLS[event.techniqueId]?.mp ?? 0), 0),
     bindAttempts: binds,
     commonLegendaryVictory: game.chronicle.counters.commonLegendaryVictory ?? 0,
     commonCelestialVictory: game.chronicle.counters.commonCelestialVictory ?? 0,
@@ -284,7 +286,7 @@ function regionalPilot(mapId, starter, {
     } while (!encounter);
     if (weakest) game.party.sort((left, right) => (left.hp <= 0) - (right.hp <= 0) || left.level - right.level);
     if (runSeed !== undefined) game.encounterSteps = steps;
-    game.beginWild(encounter.species, encounter.level, wildRandom);
+    game.beginWild(makeBeast(encounter.species, encounter.level, { random: wildRandom }));
     if (runSeed !== undefined) wildlife.push(`${encounter.species}:${encounter.level}:${game.battle.foes[0].palette}`);
     const beforeHp = game.party.reduce((sum, beast) => sum + beast.hp, 0);
     const result = playEncounter(game, { useTonics: true, tacticalSwitch: balanced, collect });
@@ -353,7 +355,8 @@ if (presentationPilot.some((row) => JSON.stringify(paceMechanics(row)) !== JSON.
 const fixedEncounterChecks = Object.entries(FIXED_ENCOUNTERS).map(([id, def]) =>
   evalMatchup(
     `fixed(${id}) vsLv11`,
-    () => [makeBeast("emberkit", 11, { temperament: "calm", ivs }), makeBeast("mirewhelp", 11, { temperament: "calm", ivs })],
+    () => ["emberkit", def.guideAffinities?.includes("gale") ? "galeskip" : "mirewhelp"]
+      .map(species => makeBeast(species, 11, { temperament: "calm", ivs })),
     () => def.foes.map((f) => makeBeast(f.speciesId, f.level, { temperament: "calm", ivs })),
     { tonics: 2, useTonics: true, fixed: def },
   ),
@@ -398,6 +401,7 @@ const captureReport = ["dewslime", "gutterrat", "mothwisp", "galeskip", "pebblet
 // 5. Strategy & Starter vs Cael + Fixed Boss Simulations (20 seeds each)
 function evalMatchup(name, makePlayerTeam, makeFoeTeam, opts = {}) {
   let wins = 0;
+  let unfinished = 0;
   let totalTurns = 0;
   let totalHpLost = 0;
   let totalFaints = 0;
@@ -412,6 +416,7 @@ function evalMatchup(name, makePlayerTeam, makeFoeTeam, opts = {}) {
   for (let s = 1; s <= seeds; s += 1) {
     const res = simulateDuel(makePlayerTeam(s), makeFoeTeam(), 1000 + s * 37, opts);
     if (res.won) wins += 1;
+    if (res.unfinished) unfinished += 1;
     totalTurns += res.turns;
     totalHpLost += res.hpLostRatio;
     totalFaints += res.faints;
@@ -425,6 +430,7 @@ function evalMatchup(name, makePlayerTeam, makeFoeTeam, opts = {}) {
   }
   return {
     name,
+    unfinished,
     winRate: Number((wins / seeds).toFixed(2)),
     avgTurns: Number((totalTurns / seeds).toFixed(1)),
     avgHpLostRatio: Number((totalHpLost / seeds).toFixed(2)),

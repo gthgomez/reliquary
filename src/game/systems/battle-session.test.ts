@@ -265,6 +265,25 @@ test("BT-04 triggers Galeskip Stormprong -> Conduct exact oracle and covers all 
   }
 });
 
+test("earned lineage maxima survive entry, working drafts, impact, settlement and box storage", () => {
+  const companion = makeLeveledBeast("gutterrat", 16);
+  const boxed = makeLeveledBeast("gutterrat", 8);
+  const natural = currentStats(companion);
+  const boxedHp = currentStats(boxed).hp;
+  const chronicle = createChronicleState();
+  chronicle.lineages.gutterrat = { ...chronicle.totals, defeats: 1000 };
+  companion.hp = natural.hp * 2 - 7;
+  const s = readySession({ party: [companion], box: [boxed], chronicle, random: () => 0 });
+  assert.equal(s.view().actors.player.hpMax, natural.hp * 2);
+  const { batch } = mustDrain(s, s.decision(), { kind: "flee" });
+  assert.equal(batch.next, "fled");
+  assert.equal(batch.actions.at(-1)!.after.player.hpMax, natural.hp * 2);
+  const outcome = s.buildSettledOutcome();
+  assert.equal(currentStats(outcome.party[0]!).hp, natural.hp * 2);
+  assert.equal(currentStats(outcome.box[0]!).hp, boxedHp * 2);
+  assert.equal(outcome.party[0]!.hp, natural.hp * 2 - 7, "cloning cannot heal existing damage");
+});
+
 test("BT-05 resolves healing caps, cleansing, drain moves, and single DOT tick at round end", () => {
   const caster = makeLeveledBeast("dewslime", 10);
   caster.hp = Math.max(1, currentStats(caster).hp - 10);
@@ -342,6 +361,31 @@ test("BT-06 sequences multi-foe KO -> switch-in UIDs, delayed bestiary sighting,
   assert.equal(swBatch.actions.length, 1);
   assert.equal(swBatch.actions[0]!.action, "switch-in");
   assert.equal(fSession.view().actors.player.uid, reserve.uid);
+});
+
+test("failed escape and binding tick only surviving participants before a forced switch", () => {
+  for (const command of [{ kind: "flee" }, { kind: "bind", sigilId: "common_sigil" }] as const) {
+    const player = makeLeveledBeast("pebblet", 5);
+    const reserve = makeLeveledBeast("briarling", 6);
+    const foe = makeLeveledBeast("mothwisp", 20);
+    player.hp = 1;
+    player.status = "bind";
+    reserve.status = "burn";
+    foe.status = "soak";
+    player.statusTurns = reserve.statusTurns = foe.statusTurns = 3;
+    foe.skills = ["gust"];
+    const draws = command.kind === "bind" ? [0.99] : [];
+    const session = readySession({ party: [player, reserve], foes: [foe], random: new QueueRng(draws, 0.42).next });
+    const { batch, view } = mustDrain(session, session.decision(), command);
+    assert.equal(batch.next, "forced-switch");
+    assert.equal(view.actors.player.hp, 0);
+    assert.equal(view.actors.player.condition?.turns, 3);
+    assert.equal(view.actors.foe.condition?.turns, 2);
+    const after = mustDrain(session, session.decision(), { kind: "switch", uid: reserve.uid }).view;
+    assert.equal(after.actors.player.hp, reserve.hp);
+    assert.equal(after.actors.player.condition?.turns, 3);
+    assert.equal(after.actors.foe.condition?.turns, 2);
+  }
 });
 
 test("BT-06b simultaneous active KO still reaches forced switch or defeat", () => {
@@ -450,6 +494,25 @@ test("BT-06c a displayed signature is retracted when its mana disappears", () =>
   assert.equal(retraction?.kind, "intent-retracted");
   assert.equal(retraction?.skillName, "Cairn Breath");
   assert.equal(retraction?.reason, "mana");
+});
+
+test("a faster Bellflight can interrupt an admitted player technique by draining its Mana", () => {
+  const player = makeLeveledBeast("briarling", 35);
+  player.skills = ["thornlash"];
+  player.mp = SKILLS.thornlash!.mp;
+  player.status = "bind";
+  player.statusTurns = 2;
+  const foe = makeLeveledBeast("bellmantle", 24);
+  foe.skills = ["bellflight"];
+  const s = readySession({ party: [player], foes: [foe], random: () => 0.42 });
+  const { batch } = mustDrain(s, s.decision(), { kind: "skill", techniqueId: "thornlash" });
+  assert.equal(batch.actions[0]?.technique?.id, "bellflight");
+  const blocked = batch.actions.find(a => a.action === "interrupt" && a.actor?.side === "player");
+  assert.ok(blocked);
+  assert.ok(blocked.impact.some(e => e.kind === "interrupt" && e.text.includes("Mana")));
+  assert.equal(s.view().actors.player.mp, player.mp - 6);
+  assert.deepEqual(blocked.observations, []);
+  assert.equal(s.view().phase, "command");
 });
 
 test("BT-06d a technique or switch announces its action once, never at impact", () => {

@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { makeBeast } from "../../src/game/content.ts";
+import { enterBriarRoadBattle, measureTargetVisibility, startStaticServer, withBrowser } from "./helpers.mjs";
+
+const output = process.env.RELIQUARY_FEEDBACK_EVIDENCE ?? "qa-evidence/battle-feedback";
+await mkdir(output, { recursive: true });
+const { server, baseUrl } = await startStaticServer();
+try {
+  await withBrowser(async page => {
+    const { knownSkills: _known, nicknameCustomized: _custom, ...lead } = makeBeast("gravegnaw", 18, { random: () => 0.5 });
+    await page.addInitScript(fixture => {
+      localStorage.setItem("reliquary.save.v3", JSON.stringify(fixture));
+      Math.random = () => 0.01;
+    }, {
+      version: 4, worldRevision: 5, playerName: "Rowan", mapId: "briar_road", x: 4, y: 22, dir: 2,
+      party: [lead], box: [], gold: 230, playTime: 0, inventory: { tonic: 3 },
+      flags: { starter: true }, seen: { gravegnaw: true }, caught: { gravegnaw: true },
+    });
+    await page.goto(baseUrl, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Continue", exact: true }).tap();
+    await enterBriarRoadBattle(page);
+    const metrics = [];
+    for (const [width, height] of [[390, 844], [320, 568], [844, 390], [768, 1024], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+      const message = page.locator(".battle-footer-message");
+      await page.waitForFunction(() => {
+        const message = document.querySelector(".battle-footer-message");
+        return message && message.clientHeight + 1 >= message.scrollHeight;
+      }, undefined, { timeout: 3000 });
+      const bounds = await message.evaluate(p => ({
+        text: p.textContent, visible: p.clientHeight, total: p.scrollHeight,
+        line: parseFloat(getComputedStyle(p).lineHeight),
+      }));
+      metrics.push({ width, height, ...bounds });
+      await page.screenshot({ path: join(output, `command-${width}x${height}.png`) });
+      await writeFile(join(output, "metrics.json"), JSON.stringify(metrics, null, 2));
+      assert.ok(bounds.visible + 1 >= bounds.total, `${width}x${height} encounter message fits at 200% text`);
+      const commands = page.locator(".battle-action");
+      assert.equal(await commands.count(), 6);
+      for (const cmd of await commands.all()) {
+        const hit = await measureTargetVisibility(cmd);
+        assert.ok(hit.fullyVisible && hit.hitOk, `${width}x${height} cannot reach ${await cmd.innerText()}`);
+      }
+      await page.getByRole("button", { name: "Battle log" }).tap();
+      await page.locator(".battle-recap").getByText(/wild Gutterrat/i).first().waitFor();
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Battle log");
+    }
+    await page.getByRole("button", { name: "Strike", exact: true }).click();
+    await page.getByRole("button", { name: "Skip motion", exact: true }).click();
+    await page.locator('.battle-controls[data-battle-phase="win"]').waitFor();
+  }, { context: { viewport: { width: 390, height: 844 }, hasTouch: true } });
+  console.log("[battle-feedback] enlarged feedback, six commands, history return and one-batch skip verified");
+} finally {
+  server.close();
+}

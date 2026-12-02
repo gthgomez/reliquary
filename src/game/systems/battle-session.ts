@@ -2,9 +2,11 @@ import {
   currentStats,
   ELEMENTS,
   expToNext,
+  getLineageStatBonus,
   healFull,
   ITEMS,
   MAX_LEVEL,
+  setLineageStatBonus,
   SKILLS,
   SPECIES,
 } from "../content.ts";
@@ -48,6 +50,7 @@ import {
   getAffinityProgress,
   getLegendaryFeatDamageBonus,
   getLineageCaptureBonus,
+  getLineageCompanionBonus,
   getLineageDamageMultiplier,
   getLineageEscapeBonus,
   getRootLineageId,
@@ -125,6 +128,8 @@ export type ActorView = Readonly<
     hpMax: number;
     mp: number;
     mpMax: number;
+    lineageBonus: number;
+    training?: Readonly<Partial<Stats>>;
     exp: Readonly<{ current: number; next: number }> | null;
     affinities: readonly ElementId[];
     condition: Readonly<{ id: StatusId; turns: number }> | null;
@@ -316,6 +321,8 @@ function toActorView(beast: Beast, side: Side): ActorView {
     hpMax: stats.hp,
     mp: beast.mp,
     mpMax: stats.mp,
+    lineageBonus: getLineageStatBonus(beast),
+    training: beast.training ? { ...beast.training } : undefined,
     exp: side === "player" && beast.level < MAX_LEVEL
       ? { current: beast.exp, next: expToNext(beast.level) }
       : null,
@@ -337,11 +344,21 @@ export function snapshotDraft(draft: Pick<BattleDraft, "party" | "playerIndex" |
   };
 }
 
+function cloneCompanions(roster: readonly Beast[], chronicle: ChronicleState): Beast[] {
+  const copies = structuredClone([...roster]);
+  // Lineage mastery is derived from the journey and keyed by beast identity.
+  // A copy needs its modifier reattached without healing it a second time.
+  for (const beast of copies) {
+    setLineageStatBonus(beast, getLineageCompanionBonus(chronicle, getRootLineageId(beast.speciesId)));
+  }
+  return copies;
+}
+
 function cloneDraft(draft: BattleDraft): BattleDraft {
   return {
     ...draft,
-    party: structuredClone(draft.party),
-    box: structuredClone(draft.box),
+    party: cloneCompanions(draft.party, draft.chronicle),
+    box: cloneCompanions(draft.box, draft.chronicle),
     foes: structuredClone(draft.foes),
     inventory: { ...draft.inventory },
     flags: { ...draft.flags },
@@ -470,8 +487,8 @@ export class BattleSession {
       canFlee: input.canFlee,
       canBind: input.canBind,
       escaped: false,
-      party: structuredClone([...input.party]),
-      box: structuredClone([...input.box]),
+      party: cloneCompanions(input.party, input.chronicle),
+      box: cloneCompanions(input.box, input.chronicle),
       foes: structuredClone([...input.foes]),
       playerIndex: input.playerIndex,
       foeIndex: 0,
@@ -579,13 +596,13 @@ export class BattleSession {
   }
 
   view(): BattleView {
-    const active = this.presented.player;
     const foe = this.presented.foe;
     const activeBeast = this.draft.party[this.draft.playerIndex]!;
     const activeFoe = this.draft.foes[this.draft.foeIndex]!;
-    const commands = this.buildCommandOptions(activeBeast, foe);
+    const commands = this.phase === "command" || this.phase === "forced-switch"
+      ? this.buildCommandOptions(activeBeast, foe) : [];
     const canTelegraph = activeFoe.hp > 0 && activeFoe.status !== "freeze";
-    const plan = (this.phase === "command" || this.phase === "playing") && canTelegraph
+    const plan = this.phase === "command" && canTelegraph
       ? (this.draft.foePlan ??= this.planFoe(this.draft, this.draft.turn - this.draft.foeEnteredAfterTurn + 1))
       : null;
     const intent: PublicIntent | null = plan?.intent
@@ -608,7 +625,6 @@ export class BattleSession {
       };
     }
 
-    void active;
     return {
       decision: this.decision(),
       phase: this.phase,
@@ -961,14 +977,19 @@ export class BattleSession {
 
       if (command.kind === "strike" || command.kind === "skill") {
         const skill = command.kind === "strike" ? basicStrike(me) : SKILLS[command.techniqueId]!;
-        if (conditionStopsAction(me, this.rng)) {
+        const interrupted = conditionStopsAction(me, this.rng);
+        const lacksMana = !interrupted && command.kind === "skill" && !spendSkillMp(me, skill);
+        if (interrupted || lacksMana) {
           const id = nextActionId();
           const eb = new EventBuilder(id, draft.turn);
           const meRef = toActorRef(me, "player", draft.trainerName);
-          const reason = me.status === "freeze" ? "freeze" : "daze";
-          const text = reason === "freeze"
-            ? `${combatantName({ ...creatureIdentity(me), side: "player", title: "Your" })} is frozen and cannot use ${skill.name}.`
-            : `${combatantName({ ...creatureIdentity(me), side: "player", title: "Your" })}'s ${skill.name} falters — it cannot find its bearings.`;
+          const reason = lacksMana ? "mana" : me.status === "freeze" ? "freeze" : "daze";
+          const name = combatantName({ ...creatureIdentity(me), side: "player", title: "Your" });
+          const text = {
+            mana: `${name} no longer has enough Mana for ${skill.name}.`,
+            freeze: `${name} is frozen and cannot use ${skill.name}.`,
+            daze: `${name}'s ${skill.name} falters — it cannot find its bearings.`,
+          }[reason];
           eb.addAnnounce({ kind: "action", actor: meRef, action: skill.name, techniqueId: skill.id, element: skill.element });
           eb.addImpact({ kind: "interrupt", actor: meRef, action: skill.name, reason, text });
           actions.push({
@@ -987,11 +1008,6 @@ export class BattleSession {
             sfx: "fail",
           });
           return;
-        }
-        if (command.kind === "skill") {
-          if (!spendSkillMp(me, skill)) {
-            throw new Error(`Insufficient MP for validated skill ${skill.id}`);
-          }
         }
         currentSnap = this.resolveSkillExecution(draft, me, foe, false, skill, currentSnap, actions, nextActionId);
         return;
@@ -1164,11 +1180,7 @@ export class BattleSession {
           eb.addImpact({ kind: "completed", outcome: "bound" });
 
           // Update inventory & reserves in snapshot without changing visible foe HP.
-          const after = {
-            ...currentSnap,
-            reserves: draft.party.map((b) => toActorView(b, "player")),
-            inventory: { ...draft.inventory },
-          };
+          const after = snapshotDraft(draft);
           actions.push({
             id,
             actor: toActorKey(me, "player"),
@@ -1648,7 +1660,7 @@ export class BattleSession {
         draft.foeIndex = nextFoeIdx;
         draft.foeEnteredAfterTurn = draft.turn;
         const nextFoe = draft.foes[nextFoeIdx]!;
-        recordDraftSeenBeast(draft, nextFoe, undefined, true);
+        recordDraftSeenBeast(draft, nextFoe, draft.wildMapName, true);
         const afterSwitch = snapshotDraft(draft);
         const switchId = nextActionId();
         const switchEb = new EventBuilder(switchId, draft.turn);
@@ -1696,7 +1708,7 @@ export class BattleSession {
           action: "knockout",
           result: "success",
           before: snap,
-          after: snap,
+          after: snapshotDraft(draft),
           announce: koEb.announce,
           impact: koEb.impact,
           observations: [],
@@ -1740,7 +1752,7 @@ export class BattleSession {
 
   /** Lookup active Strike matchup from confirmed + pending battle research. */
   selectStrikeMatchup(): MatchupView {
-    const active = this.draft.party[this.draft.playerIndex];
+    const active = this.draft.party.find(beast => beast.uid === this.presented.player.uid);
     const foe = this.presented.foe;
     if (!active) return { kind: "none" };
     return selectMatchup(this.confirmedResearch, this.pendingResearch, foe, basicStrike(active));
@@ -1780,8 +1792,8 @@ export class BattleSession {
     const copiedHabitats: Record<string, string[]> = {};
     for (const [k, v] of Object.entries(this.draft.habitats)) copiedHabitats[k] = [...v];
     return {
-      party: structuredClone(this.draft.party),
-      box: structuredClone(this.draft.box),
+      party: cloneCompanions(this.draft.party, chronicle),
+      box: cloneCompanions(this.draft.box, chronicle),
       inventory: { ...this.draft.inventory },
       gold: this.draft.gold,
       flags: { ...this.draft.flags },

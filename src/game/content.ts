@@ -463,6 +463,10 @@ export function makeBeast(
 // object so wild enemies never inherit bonuses for an owned lineage.
 const lineageStatBonus = new WeakMap<Beast, number>();
 
+export function getLineageStatBonus(beast: Beast): number {
+  return lineageStatBonus.get(beast) ?? 0;
+}
+
 export function setLineageStatBonus(beast: Beast, bonus: number): void {
   if (bonus > 0) lineageStatBonus.set(beast, bonus);
   else lineageStatBonus.delete(beast);
@@ -470,14 +474,14 @@ export function setLineageStatBonus(beast: Beast, bonus: number): void {
 
 export function currentStats(b: Beast): Stats {
   const natural = calcStats(SPECIES[b.speciesId]!, b.level, b.ivs, b.temperament, b.morphology);
-  const lineage = lineageStatBonus.get(b) ?? 0;
+  const lineage = getLineageStatBonus(b);
   return lineage || b.training || b.ascension ? applyEarnedAttributes(b, natural, lineage) : natural;
 }
 
 export function companionStatBreakdown(b: Beast) {
   const natural = calcStats(SPECIES[b.speciesId]!, b.level, b.ivs, b.temperament, b.morphology);
   const breakdown = { lineage: { ...natural }, training: { ...natural }, ascension: { ...natural } };
-  const final = applyEarnedAttributes(b, { ...natural }, lineageStatBonus.get(b) ?? 0, breakdown);
+  const final = applyEarnedAttributes(b, { ...natural }, getLineageStatBonus(b), breakdown);
   return { natural, ...breakdown, final };
 }
 

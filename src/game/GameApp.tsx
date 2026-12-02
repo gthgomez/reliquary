@@ -484,7 +484,7 @@ export function GameApp() {
           <div className="rq-evo-backdrop" role="dialog" aria-modal="true" aria-label="Progression rewards">
             <div className="rq-recovered-reward">
               <BattleRewardPanel reward={recoveredReward} speed={snap.battleSpeed} saved={snap.progressionSaved}
-                readOnly={!g.canWriteSave} sessionOnly={snap.saveSessionOnly}
+                readOnly={!g.canWriteSave} conflict={snap.saveIssue === "conflict"} sessionOnly={snap.saveSessionOnly}
                 onContinue={() => g.dismissProgressionReward()} onRetry={() => g.retryProgressionSave()}
                 onExport={() => g.exportRecovery()} onContinueSessionOnly={() => g.continueSessionOnly()}
                 onEvolve={(uid) => g.requestEvolution(uid)} />

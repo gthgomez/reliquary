@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { makeBeast } from "./content.ts";
+import { ReliquaryGame } from "./engine.ts";
+import { loadSave, parseSave, SAVE_BACKUP, SAVE_KEY } from "./save.ts";
+
+function encounter(t: TestContext, outcome: "victory" | "bound" | "fled" | "defeat") {
+  const values = new Map<string, string>();
+  let primaryMode: "ok" | "quota" | "throw-after" | "drop" = "ok";
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem(key: string, value: string) {
+      if (key === SAVE_KEY && primaryMode === "quota") throw new Error("quota");
+      if (key === SAVE_KEY && primaryMode === "drop") return;
+      values.set(key, value);
+      if (key === SAVE_KEY && primaryMode === "throw-after") throw new Error("interrupted after write");
+    },
+    removeItem: (key: string) => { values.delete(key); },
+  };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+  const game = new ReliquaryGame({ random: () => 0 });
+  game.mode = "world";
+  game.gold = 100;
+  game.party = [makeBeast("emberkit", outcome === "defeat" ? 1 : 40)];
+  if (outcome === "defeat") game.party[0]!.hp = 1;
+  game.inventory.relic_sigil = 1;
+  game.setBattleSpeed("instant");
+  (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", outcome === "defeat" ? 40 : 1);
+  const predecessor = storage.getItem(SAVE_KEY);
+  assert.ok(predecessor, "production battle entry saved its predecessor");
+  let exported = "";
+  game.exportFile = (_name, text) => { exported = text; return true; };
+  function resolve() {
+    if (outcome === "fled") {
+      game.chooseBattleCommand("Flee");
+      game.confirmBattleFlee();
+    } else if (outcome === "bound") {
+      game.chooseBattleCommand("Bind");
+      game.chooseBattle(1);
+    } else {
+      game.chooseBattleCommand("Strike");
+      if (outcome === "defeat") {
+        assert.equal(game.battle?.phase, "lose");
+        assert.equal(game.gold, 100, "loss awaits Wake consent");
+        game.confirm();
+      }
+    }
+  }
+  return { game, values, storage, predecessor, resolve, exported: () => exported, fault(mode: typeof primaryMode) { primaryMode = mode; } };
+}
+
+for (const outcome of ["victory", "bound", "fled", "defeat"] as const) {
+  test(`production ${outcome} keeps one frozen settlement through failure, export and retry`, (t) => {
+    const { game, storage, predecessor, resolve, exported, fault } = encounter(t, outcome);
+    fault("quota");
+    resolve();
+    assert.equal(game.getSnapshot().progressionSaved, false);
+    assert.equal(storage.getItem(SAVE_KEY), predecessor);
+    assert.equal(game.exportRecovery(), true);
+    const frozen = exported();
+    const settled = parseSave(frozen)!;
+    assert.ok(settled);
+    if (outcome === "defeat") {
+      assert.equal(settled.gold, 85);
+      assert.equal(settled.mapId, "elderhall");
+      assert.ok(settled.party[0]!.hp > 1);
+    } else if (outcome === "bound") {
+      assert.equal(settled.party.length, 2);
+      assert.equal(settled.inventory.relic_sigil, 0);
+    } else if (outcome === "victory") assert.equal(settled.progressionReward?.outcome, "victory");
+    else assert.equal(game.battle?.escaped, true);
+    game.confirm();
+    assert.ok(game.battle, "generic confirmation cannot silently discard the failed settlement");
+    game.playTime += 7; // The engine clock runs while a recovery panel is open.
+    game.party[0]!.nickname = "Changed after settlement";
+    assert.equal(game.exportRecovery(), true);
+    assert.equal(exported(), frozen, "export keeps nested state and clock at settlement");
+    fault("drop");
+    game.retryProgressionSave();
+    assert.equal(game.getSnapshot().progressionSaved, false);
+    fault("ok");
+    game.retryProgressionSave();
+    assert.equal(game.getSnapshot().progressionSaved, true);
+    assert.equal(storage.getItem(SAVE_KEY), frozen);
+    assert.deepEqual(loadSave(storage), parseSave(frozen), "a fresh reader sees exactly one settlement");
+    const backup = storage.getItem(SAVE_BACKUP);
+    game.retryProgressionSave();
+    assert.equal(storage.getItem(SAVE_BACKUP), backup, "repeated Retry cannot rotate backup");
+  });
+}
+
+test("production settlement refuses a replaced journey even before its first commit", (t) => {
+  const { game, values, predecessor, resolve, exported } = encounter(t, "victory");
+  const foreign = JSON.stringify({ ...JSON.parse(predecessor), playerName: "Second writer" });
+  values.set(SAVE_KEY, foreign);
+  resolve();
+  assert.equal(game.getSnapshot().progressionSaved, false);
+  assert.equal(values.get(SAVE_KEY), foreign);
+  game.retryProgressionSave();
+  assert.equal(values.get(SAVE_KEY), foreign);
+  assert.equal(game.exportRecovery(), true);
+  assert.equal(parseSave(exported())?.progressionReward?.outcome, "victory");
+  game.continueSessionOnly();
+  game.confirm();
+  assert.equal(game.mode, "world");
+  assert.equal(game.persist(), false);
+  assert.equal(values.get(SAVE_KEY), foreign, "continuing for this session never overwrites the competing journey");
+});
+
+test("production settlement recognizes an already-landed write and respects revoked ownership", (t) => {
+  const { game, storage, predecessor, resolve, fault, exported } = encounter(t, "fled");
+  game.setSaveWriteAllowed(false);
+  resolve();
+  assert.equal(game.getSnapshot().progressionSaved, false);
+  assert.equal(storage.getItem(SAVE_KEY), predecessor);
+  assert.equal(game.exportRecovery(), true);
+  game.setSaveWriteAllowed(true);
+  fault("throw-after");
+  game.retryProgressionSave();
+  assert.equal(game.getSnapshot().progressionSaved, true);
+  assert.equal(storage.getItem(SAVE_KEY), exported());
+  assert.equal(storage.getItem(SAVE_BACKUP), predecessor, "verified late write still rotates its predecessor");
+});

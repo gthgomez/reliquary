@@ -75,6 +75,8 @@ jobs:
         run: node tests/browser/progression-campaign.mjs
         env:
           RELIQUARY_PROGRESSION_EVIDENCE: qa-evidence/progression-campaign
+      - name: Qualify battle feedback and failed settlement through ordinary controls
+        run: node tests/browser/battle-feedback.mjs && node tests/browser/battle-settlement-recovery.mjs
       - name: Qualify offline evolution with reduced motion and sound off
         if: ${{ matrix.os == 'ubuntu-latest' }}
         run: node tests/browser/progression-campaign.mjs
@@ -86,7 +88,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: progression-gameplay-${{ matrix.os }}
-          path: qa-evidence/progression-*
+          path: |
+            qa-evidence/progression-*
+            qa-evidence/battle-feedback
+            qa-evidence/battle-settlement-recovery
           if-no-files-found: ignore
       - name: Qualify startup and offline performance boundaries
         run: npm run perf:startup

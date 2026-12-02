@@ -20,7 +20,7 @@ import {
 import { resolveBattleActionDetails, type ActionDetailMeta, type ActionDetails } from "./battle-action-details.ts";
 import { battlePanelHeading } from "../battle-chrome.ts";
 import { BattleActivityStatus } from "../AppStatus.tsx";
-import { BattleRewardPanel } from "../progression/BattleRewardPanel.tsx";
+import { BattleRewardPanel, ProgressionSaveStatus } from "../progression/BattleRewardPanel.tsx";
 import { useOverlayFocusTrap } from "../useOverlayFocusTrap.ts";
 import "./battle.css";
 
@@ -338,7 +338,8 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     terminalReward.experience.length === 1 &&
     terminalReward.experience.every((award) => !award.levels.length && !award.evolutionReady && !award.learnedSkills.length);
   const panelHeading = submenu ? battlePanelHeading(phase) : null;
-  const recovery = phase === "lose" ? game.defeatRecovery() : null;
+  const recovery = phase === "lose" && !b.wakeApplied ? game.defeatRecovery() : null;
+  const settled = phase === "win" || Boolean(b.wakeApplied);
   const readingDetails = reading === "details";
   const expandedReading = recapOpen || readingDetails;
 
@@ -346,7 +347,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     <div className={`battle-ui battle-hud${touchInput ? " is-touch" : ""}`} ref={rootRef} onKeyDown={onKeyDown}>
       <div className="battle-status-zone" ref={statusRef}>
         {me && meStats ? <BattleStatusCard side="player" beast={me} stats={meStats} /> : null}
-        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} showMana={false} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={["command", "skills", "party", "items", "bind"].includes(phase) ? game.battleFoeIntent()?.name : undefined} /> : null}
+        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={["command", "skills", "party", "items", "bind"].includes(phase) ? game.battleFoeIntent()?.name : undefined} /> : null}
         <BattleActivityStatus snap={snap} />
       </div>
 
@@ -395,6 +396,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                   speed={snap.battleSpeed}
                   saved={snap.progressionSaved}
                   readOnly={!game.canWriteSave}
+                  conflict={snap.saveIssue === "conflict"}
                   sessionOnly={snap.saveSessionOnly}
                   compact={routineReward}
                   onContinue={() => game.chooseBattle(b.menuIndex)}
@@ -416,12 +418,16 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                 />
               ) : showContinue ? (
                 <div className="battle-outcome">
-                  <h2>{recovery ? "Defeat" : b.escaped ? "Escaped" : "Victory"}</h2>
-                  <p aria-live="polite">{message}</p>
+                  <h2>{b.wakeApplied ? "Awake in Elderhall" : recovery ? "Defeat" : b.escaped ? "Escaped" : "Victory"}</h2>
+                  <p aria-live="polite">{b.wakeApplied ? "Your party has recovered." : message}</p>
                   {recovery ? (
                     <p>Return to {recovery.name}. Your party regains full HP and MP, and conditions clear.{" "}
                       {recovery.crownsLost ? `You lose ${recovery.crownsLost} ${recovery.crownsLost === 1 ? "crown" : "crowns"}.` : "You keep all your crowns."}</p>
                   ) : null}
+                  {settled && <ProgressionSaveStatus saved={snap.progressionSaved} readOnly={!game.canWriteSave}
+                    conflict={snap.saveIssue === "conflict"} sessionOnly={snap.saveSessionOnly}
+                    onRetry={() => game.retryProgressionSave()} onExport={() => game.exportRecovery()}
+                    onContinueSessionOnly={() => game.continueSessionOnly()} />}
                 </div>
               ) : null}
             </div>
@@ -458,7 +464,8 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
               {showContinue && !terminalReward ? (
                 <>
                   <button type="button" className="btn-ghost battle-details-toggle" aria-expanded={recapOpen} aria-controls="battle-recap-panel" aria-label="Battle log" onClick={openRecap}>Battle history</button>
-                  <button type="button" className="btn-primary battle-continue" onClick={() => game.confirm()}>
+                  <button type="button" className="btn-primary battle-continue"
+                    disabled={settled && !snap.progressionSaved && !snap.saveSessionOnly} onClick={() => game.confirm()}>
                     {recovery ? `Wake in ${recovery.name}` : b.escaped ? "Leave" : "Continue"}
                   </button>
                 </>
@@ -473,6 +480,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
           canGoBack={showBack}
           speed={snap.battleSpeed}
           onSpeedChange={(speed: BattleSpeed) => game.setBattleSpeed(speed)}
+          onSkip={phase === "anim" || phase === "catch" ? () => game.skipBattleMotion() : undefined}
           onToggleRecap={openRecap}
         />}
       </div>

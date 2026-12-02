@@ -689,10 +689,52 @@ for (const slot of [SAVE_KEY, SAVE_BACKUP]) {
       assert.equal(game.importGame(JSON.stringify({ ...current, gold: 999 })), false);
       assert.deepEqual(game.currentSave(), current);
       assert.deepEqual(slots, before);
-      assert.match(game.getSnapshot().dialog?.text ?? "", /last save is untouched/i);
+      assert.match(game.getSnapshot().dialog?.text ?? "", /could not verify the imported record/i);
     });
   });
 }
+
+test("Continue compares against the exact record it opened when a second tab changes the primary", async () => {
+  await withGame(game => {
+    const loaded = JSON.stringify({ ...game.currentSave(), playerName: "Rowan", gold: 100 });
+    const changed = JSON.stringify({ ...game.currentSave(), playerName: "Wren", gold: 300 });
+    let first = true;
+    let durable = loaded;
+    Object.assign(localStorage, {
+      getItem(key: string) {
+        if (key !== SAVE_KEY) return null;
+        if (!first) return durable;
+        first = false;
+        durable = changed;
+        return loaded;
+      },
+      setItem(key: string, value: string) { if (key === SAVE_KEY) durable = value; },
+    });
+    game.continueGame();
+    assert.equal(game.playerName, "Rowan");
+    assert.equal(game.mode, "world");
+    assert.equal(game.persist(), false);
+    assert.equal(game.getSnapshot().saveIssue, "conflict");
+    assert.equal(durable, changed);
+  });
+});
+
+test("import confirmation protects a journey replaced while the prompt was open", async () => {
+  await withGame(game => {
+    game.mode = "world";
+    game.menu = "settings";
+    let durable = JSON.stringify(game.currentSave());
+    Object.assign(localStorage, {
+      getItem: (key: string) => key === SAVE_KEY ? durable : null,
+      setItem: (key: string, value: string) => { if (key === SAVE_KEY) durable = value; },
+    });
+    assert.ok(game.importGame(JSON.stringify({ ...game.currentSave(), playerName: "Imported" }), { confirm: true }));
+    durable = JSON.stringify({ ...game.currentSave(), playerName: "Wren" });
+    game.confirm();
+    assert.equal(JSON.parse(durable).playerName, "Wren");
+    assert.match(game.getSnapshot().dialog?.text ?? "", /slot changed/i);
+  });
+});
 
 test("importing a valid file replaces the run and keeps the old save as backup", async () => {
   await withGame((game) => {
@@ -1834,12 +1876,13 @@ test("battle research commits exactly once at settlement", async () => {
 });
 
 test("live BattleSession Normal, Fast and Instant produce identical outcomes and RNG", async () => {
-  const run = async (speed: "normal" | "fast" | "instant") => {
+  const run = async (speed: "normal" | "fast" | "instant", reducedMotion = false) => {
     let draws = 0;
     let result: unknown;
     await withGame((game, frame) => {
       game.mode = "world";
       game.party = [makeBeast("mothwisp", 20, { random: () => 0.42 })];
+      if (reducedMotion) (game as unknown as { onMotionPreference(e: { matches: boolean }): void }).onMotionPreference({ matches: true });
       game.setBattleSpeed(speed);
       (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("pebblet", 20);
       const b = game.battle!;
@@ -1877,6 +1920,49 @@ test("live BattleSession Normal, Fast and Instant produce identical outcomes and
   assert.deepEqual(normalAgain, normal);
   assert.deepEqual(fast, normal);
   assert.deepEqual(instant, normal);
+  assert.deepEqual(await run("normal", true), normal);
+  assert.deepEqual(await run("fast", true), normal);
+});
+
+test("the battle HUD reveals only the current impact, between actions and at settlement", async () => {
+  await withGame((game, frame) => {
+    game.mode = "world";
+    const lead = makeBeast("mothwisp", 20, { random: () => 0.42 });
+    lead.status = "burn";
+    lead.statusTurns = 3;
+    game.party = [lead];
+    game.setBattleSpeed("normal");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("pebblet", 20);
+    const session = (game as unknown as { battleSession: import("./systems/battle-session.ts").BattleSession }).battleSession;
+    const states = new Set<string>();
+    const sample = () => {
+      const { actors } = session.view();
+      const b = game.battle!;
+      const actual = [game.party[b.playerIndex]!, b.foes[b.foeIndex]!].map(beast =>
+        [beast.uid, beast.hp, beast.mp, beast.status, beast.statusTurns]);
+      const expected = [actors.player, actors.foe].map(actor =>
+        [actor.uid, actor.hp, actor.mp, actor.condition?.id ?? null, actor.condition?.turns ?? 0]);
+      assert.deepEqual(actual, expected, "HUD and Canvas must agree with the last presented impact");
+      assert.deepEqual(game.inventory, actors.inventory);
+      states.add(JSON.stringify(actual));
+    };
+    sample();
+    game.chooseBattleCommand("Strike");
+    assert.equal(game.battle!.phase, "anim");
+    sample();
+    let time = 16;
+    for (; time < 16_000 && game.battle!.phase === "anim"; time += 16) { frame(time); sample(); }
+    assert.equal(game.battle!.phase, "command");
+    assert.ok(states.size >= 4, "initial, both attacks and the burn tick were observed");
+    assert.ok(session.view().history.filter(e => e.kind === "action").length >= 2, "both announcements entered History");
+
+    game.chooseBattleCommand("Flee");
+    game.confirmBattleFlee();
+    for (; time < 22_000 && game.battle!.phase === "anim"; time += 16) { frame(time); sample(); }
+    assert.equal(game.battle!.phase, "win");
+    assert.equal(game.battle!.escaped, true);
+    assert.equal(game.battle!.reward, undefined);
+  }, { random: () => 0.1 });
 });
 
 test("the live session batch feeds the AGES preview one resolved cue per technique", async () => {
@@ -1943,11 +2029,13 @@ test("an interrupted multi-opponent battle rolls back earlier knockouts without 
     const lead = makeBeast("emberkit", 10);
     game.party = [lead];
     game.setBattleSpeed("instant");
-    (game as unknown as { beginWarden(foes: { speciesId: string; level: number }[]): void }).beginWarden([
-      { speciesId: "gutterrat", level: 3 },
-      { speciesId: "gutterrat", level: 40 },
+    (game as unknown as { beginWarden(foes: Beast[]): void }).beginWarden([
+      makeBeast("gutterrat", 3),
+      makeBeast("gravegnaw", 40),
     ]);
     const checkpoint = storage.get(SAVE_KEY);
+    assert.ok(checkpoint);
+    assert.equal(JSON.parse(checkpoint).seen.gravegnaw, undefined, "a reserve has not entered the field");
     for (let i = 0; i < 8 && game.battle?.foeIndex === 0 && !game.battle?.reward; i += 1) {
       if (game.battle?.phase === "command") game.chooseBattleCommand("Strike");
       else if (game.battle?.phase === "party") game.chooseBattle(0);
@@ -2128,12 +2216,13 @@ test("Lodge lessons require home, a live party UID, and crowns; committed points
 test("a Lodge lesson batch charges only for committed points and leaves no partial purchase on storage failure", async () => {
   await withGame((game) => {
     const storage = new Map<string, string>();
-    let fail = false;
+    let interrupt: "before" | "after" | null = null;
     Object.assign(localStorage, {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => {
-        if (fail && key === SAVE_KEY) throw new Error("Storage unavailable");
+        if (interrupt === "before" && key === SAVE_KEY) throw new Error("Storage unavailable");
         storage.set(key, value);
+        if (interrupt === "after" && key === SAVE_KEY) throw new Error("Interrupted after write");
       },
       removeItem: (key: string) => storage.delete(key),
     });
@@ -2149,18 +2238,20 @@ test("a Lodge lesson batch charges only for committed points and leaves no parti
     game.trainLodgeCompanionAttribute(companion.uid, "hp", 0.5);
     assert.equal(game.gold, 225);
     assert.equal(companion.training, undefined);
-    fail = true;
+    interrupt = "before";
     game.trainLodgeCompanionAttribute(companion.uid, "hp", 5);
     assert.equal(game.gold, 225);
     assert.equal(companion.hp, original);
     assert.equal(game.chronicle.counters.lodgeLesson, undefined);
     assert.equal(loadSave()?.gold, 225);
 
-    fail = false;
+    interrupt = "after";
     game.trainLodgeCompanionAttribute(companion.uid, "hp", 5);
     assert.equal(game.gold, 0);
     assert.equal(companion.hp, original + 5);
     const saved = loadSave();
+    assert.equal(game.getSnapshot().saveIssue, null);
+    assert.equal(saved?.gold, game.gold);
     assert.equal(saved?.party[0]?.training?.hp, 20);
     assert.equal(saved?.party[0]?.uid, companion.uid);
     assert.equal(saved?.chronicle?.counters.lodgeLesson, 5);

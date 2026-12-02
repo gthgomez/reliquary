@@ -31,6 +31,7 @@ function usePwaStatus() {
 }
 
 function saveWarning(issue: Snapshot["saveIssue"], pwa: PwaStatus): string | null {
+  if (issue === "conflict") return "Another journey changed this slot. Export your journey before closing this window.";
   if (issue === "read-only") return pwa === "blocked"
     ? "Update paused. This tab is read-only. Export your journey before closing it."
     : "This tab is read-only. Export your journey before closing it.";
@@ -106,7 +107,7 @@ export function AppStatus({ game, snap, showTransientHealth = true }: NoticeProp
 export function BattleActivityStatus({ snap }: { snap: Snapshot }) {
   const pwa = usePwaStatus();
   const warning = saveWarning(snap.saveIssue, pwa);
-  if (warning && snap.battle?.reward && !snap.progressionSaved) return null;
+  if (warning && (snap.battle?.phase === "win" || snap.battle?.wakeApplied) && !snap.progressionSaved) return null;
   const message = warning ? (snap.saveIssue === "read-only" ? "This tab is read-only." : "Save failed. Retry after battle.") : snap.toast;
   if (!message) return null;
   const variant = message === SAVE_RESUMED_MESSAGE ? " battle-toast-resumed" : "";
@@ -176,7 +177,7 @@ export function SaveRecoveryStatus({ game, snap, onlyIssues = false, onImport }:
       <h3>{title}</h3>
       {warning
         ? <p role="alert">{warning}</p>
-        : <p>{snap.hasSave ? "A local save is available." : "This journey has no local save yet."}</p>}
+        : <p>{snap.saveSessionOnly ? "Playing for this session. Export your progress before closing." : snap.hasSave ? "A local save is available." : "This journey has no local save yet."}</p>}
       {warning || onImport ? (
         <SaveRecoveryActions
           game={game}

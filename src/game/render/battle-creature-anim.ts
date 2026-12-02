@@ -353,7 +353,7 @@ export function paintBattleProfileVisual(
       }
     } else {
       // item / condition-tick / switch / flee / knockout quiet ring at subject
-      const pt = ctxProfile.id === "knockout" ? targetPt : selfPt;
+      const pt = selfPt;
       const r = reducedMotion ? 16 : 12 + easeOut(t) * 14;
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);

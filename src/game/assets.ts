@@ -11,6 +11,7 @@ import { visibleObjects } from "./world/object-state.ts";
 import { isNpcPresent } from "./world/npc-presence.ts";
 import { NPC_ANIMATIONS } from "./world/npc-animation-registry.ts";
 import { getBrambleDialogue, isBrambleDialogueId } from "./world/bramble.ts";
+import { HOLLOWMERE_LANTERN_OBJECT_ID } from "./world/elderhall-revisited.ts";
 import { WARDEN_TRIAL_TEAM, WARP_TABLE } from "./world/interactions.ts";
 import type { BattleBg, MapDef } from "./types.ts";
 
@@ -112,6 +113,7 @@ function terrainKeys(map: MapDef): Set<string> {
 export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, companions: readonly { speciesId: string }[] = []): string[] {
   const keys = new Set([...terrainKeys(map), ...PLAYER_FRAMES]);
   for (const object of visibleObjects(map.objects, flags)) {
+    if (object.id === HOLLOWMERE_LANTERN_OBJECT_ID) continue; // Drawn directly by the world renderer.
     const sprite = elderhallCandidateObject(map.id, object, isElderhallCandidateBuild()).sprite;
     keys.add(SPECIES[sprite] ? `sprite_${sprite}` : NPC_SPRITES.has(sprite) ? `npc_${sprite}` : `prop_${sprite}`);
   }

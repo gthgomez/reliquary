@@ -1,9 +1,8 @@
 import {
-  cloneSave,
-  SAVE_KEY,
   serializeSave,
-  writeSave,
+  writeSerializedSave,
   type SaveStorage,
+  type SerializedSave,
 } from "../save.ts";
 import type { GameSave } from "../types.ts";
 
@@ -20,41 +19,14 @@ export type FinalizedCheckpointState =
 export interface FinalizedCheckpoint {
   readonly battleId: string;
   readonly outcome: FinalizedCheckpointOutcome;
-  readonly predecessorRaw: string | null;
-  readonly nextSave: Readonly<GameSave>;
-  readonly nextRaw: string;
+  readonly predecessorRaw: string | null | undefined;
+  readonly nextRaw: SerializedSave | null;
   state: FinalizedCheckpointState;
-  published: boolean;
 }
 
 export interface CheckpointCommitResult {
   readonly ok: boolean;
   readonly state: FinalizedCheckpointState;
-}
-
-function deepFreezeSave(save: GameSave): Readonly<GameSave> {
-  const copy = cloneSave(save);
-  Object.freeze(copy.party);
-  Object.freeze(copy.box);
-  Object.freeze(copy.inventory);
-  Object.freeze(copy.flags);
-  Object.freeze(copy.seen);
-  Object.freeze(copy.caught);
-  if (copy.combatResearch) {
-    Object.freeze(copy.combatResearch.matchups);
-    Object.freeze(copy.combatResearch.reactions);
-    Object.freeze(copy.combatResearch);
-  }
-  return Object.freeze(copy);
-}
-
-function readPrimaryRaw(source: Pick<SaveStorage, "getItem"> | null | undefined): { ok: true; value: string | null } | { ok: false } {
-  if (!source) return { ok: false };
-  try {
-    return { ok: true, value: source.getItem(SAVE_KEY) };
-  } catch {
-    return { ok: false };
-  }
 }
 
 /**
@@ -66,22 +38,15 @@ export function prepareFinalizedCheckpoint(input: {
   battleId: string;
   outcome: FinalizedCheckpointOutcome;
   nextSave: GameSave;
-  storage: Pick<SaveStorage, "getItem"> | null;
+  predecessorRaw: string | null | undefined;
 }): FinalizedCheckpoint {
   const nextRaw = serializeSave(input.nextSave);
-  if (nextRaw === null) {
-    throw new Error(`Invalid finalized checkpoint save for battle ${input.battleId} (${input.outcome})`);
-  }
-  const pred = readPrimaryRaw(input.storage);
-  const frozenSave = deepFreezeSave(input.nextSave);
   return {
     battleId: input.battleId,
     outcome: input.outcome,
-    predecessorRaw: pred.ok ? pred.value : null,
-    nextSave: frozenSave,
+    predecessorRaw: input.predecessorRaw,
     nextRaw,
-    state: "pending",
-    published: false,
+    state: nextRaw === null ? "failed" : "pending",
   };
 }
 
@@ -95,55 +60,22 @@ export function commitFinalizedCheckpoint(
   checkpoint: FinalizedCheckpoint,
   options: {
     writeAllowed: boolean;
-    storage: SaveStorage | null;
+    storage?: SaveStorage | null;
   },
 ): CheckpointCommitResult {
+  if (checkpoint.state === "verified") return { ok: true, state: "verified" };
+  if (checkpoint.state === "session-only") return { ok: false, state: "session-only" };
   if (!options.writeAllowed) {
     checkpoint.state = "read-only";
     return { ok: false, state: "read-only" };
   }
-  if (checkpoint.state === "verified") {
-    return { ok: true, state: "verified" };
-  }
   const { storage } = options;
-  if (!storage) {
+  if (checkpoint.nextRaw === null || checkpoint.predecessorRaw === undefined) {
     checkpoint.state = "failed";
     return { ok: false, state: "failed" };
   }
-  const before = readPrimaryRaw(storage);
-  if (!before.ok) {
-    checkpoint.state = "failed";
-    return { ok: false, state: "failed" };
-  }
-  if (before.value === checkpoint.nextRaw) {
-    checkpoint.state = "verified";
-    return { ok: true, state: "verified" };
-  }
-  if (before.value !== checkpoint.predecessorRaw) {
-    checkpoint.state = "conflict";
-    return { ok: false, state: "conflict" };
-  }
-  const ok = writeSave(cloneSave(checkpoint.nextSave as GameSave), storage);
-  if (ok) {
-    checkpoint.state = "verified";
-    return { ok: true, state: "verified" };
-  }
-  // Secondary check: if primary bytes actually landed despite backup/cleanup failure
-  // or throwing after primary write, confirm verified without re-running settlement.
-  const after = readPrimaryRaw(storage);
-  if (after.ok && after.value === checkpoint.nextRaw) {
-    checkpoint.state = "verified";
-    return { ok: true, state: "verified" };
-  }
-  checkpoint.state = "failed";
-  return { ok: false, state: "failed" };
-}
-
-/** Publish to live world at most once per battleId. */
-export function claimCheckpointPublication(checkpoint: FinalizedCheckpoint): boolean {
-  if (checkpoint.published) return false;
-  checkpoint.published = true;
-  return true;
+  checkpoint.state = writeSerializedSave(checkpoint.nextRaw, storage, checkpoint.predecessorRaw);
+  return { ok: checkpoint.state === "verified", state: checkpoint.state };
 }
 
 export function continueCheckpointSessionOnly(checkpoint: FinalizedCheckpoint): void {

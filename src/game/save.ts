@@ -371,28 +371,41 @@ export function cloneSave(save: GameSave): GameSave {
   return structuredClone(save);
 }
 
-export function serializeSave(save: GameSave): string | null {
+/** Exact bytes produced by current-schema validation and normalization. */
+export type SerializedSave = string & { readonly __validatedSave: unique symbol };
+
+export function serializeSave(save: GameSave): SerializedSave | null {
   if (save.version > SAVE_VERSION || (save.worldRevision ?? WORLD_REVISION) > WORLD_REVISION) return null;
   const normalized = { ...save, version: SAVE_VERSION, worldRevision: WORLD_REVISION } as GameSave;
   if (!GameSaveSchema.safeParse(normalized).success) return null;
   const validated = validateSemantics(normalized, { migrate: "none" });
   if (!validated) return null;
-  return JSON.stringify(validated);
+  return JSON.stringify(validated) as SerializedSave;
 }
 
-export function loadSave(source: ReadableSaveStorage | null = browserStorage()): GameSave | null {
-  if (!source) return null;
+/** Undefined means the primary could not be read. Null means a verified empty slot. */
+export function readPrimarySave(source: Pick<SaveStorage, "getItem"> | null = browserStorage()): string | null | undefined {
+  try { return source?.getItem(SAVE_KEY); } catch { return undefined; }
+}
+
+export function loadSaveRecord(source: ReadableSaveStorage | null = browserStorage()): { save: GameSave | null; primary: string | null | undefined } {
+  const primary = readPrimarySave(source);
+  if (!source) return { save: null, primary };
   for (const key of SAVE_SLOTS) {
     try {
-      const raw = source.getItem(key);
+      const raw = key === SAVE_KEY ? primary : source.getItem(key);
       if (!raw) continue;
       const save = parseSave(raw);
-      if (save) return save;
+      if (save) return { save, primary };
     } catch {
       // Try the next recovery slot; a failing storage read must not crash boot.
     }
   }
-  return null;
+  return { save: null, primary };
+}
+
+export function loadSave(source: ReadableSaveStorage | null = browserStorage()): GameSave | null {
+  return loadSaveRecord(source).save;
 }
 
 function isForwardSave(raw: string): boolean {
@@ -466,18 +479,30 @@ function protectForwardSave(
 }
 
 export function writeSave(save: GameSave, target: SaveStorage | null = browserStorage()): boolean {
-  if (!target) return false;
   const text = serializeSave(save);
-  if (text === null) return false;
+  return text !== null && writeSerializedSave(text, target) === "verified";
+}
+
+export function writeSerializedSave(
+  text: SerializedSave,
+  target: SaveStorage | null = browserStorage(),
+  expectedPrimary?: string | null,
+): "verified" | "failed" | "conflict" {
+  if (!target) return "failed";
   let hadLegacySlots = false;
   try {
-    const previous = target.getItem(SAVE_KEY) ?? target.getItem(LEGACY_SAVE_KEY) ?? target.getItem(LEGACY_V1_KEY);
+    const primary = target.getItem(SAVE_KEY);
+    if (expectedPrimary !== undefined) {
+      if (primary === text) return "verified";
+      if (primary !== expectedPrimary) return "conflict";
+    }
+    const previous = primary ?? target.getItem(LEGACY_SAVE_KEY) ?? target.getItem(LEGACY_V1_KEY);
     hadLegacySlots =
       target.getItem(LEGACY_SAVE_KEY) !== null
       || target.getItem(LEGACY_SAVE_BACKUP) !== null
       || target.getItem(LEGACY_V1_KEY) !== null
       || target.getItem(LEGACY_V1_BACKUP) !== null;
-    if (protectForwardSave(target, previous) !== "safe") return false;
+    if (protectForwardSave(target, previous) !== "safe") return "failed";
     const hasBackupCandidate = previous !== null && parseSave(previous) !== null;
     // A distinct newer backup can stay in its slot while the player saves
     // their active run. A failed attempt to preserve the backup still vetoes
@@ -485,10 +510,17 @@ export function writeSave(save: GameSave, target: SaveStorage | null = browserSt
     const backupProtection = hasBackupCandidate
       ? protectForwardSave(target, target.getItem(SAVE_BACKUP))
       : "safe";
-    if (backupProtection === "storage-failed") return false;
+    if (backupProtection === "storage-failed") return "failed";
     // Write the primary and verify exact readback before rotating backups or removing legacy slots.
-    target.setItem(SAVE_KEY, text);
-    if (target.getItem(SAVE_KEY) !== text) return false;
+    if (expectedPrimary !== undefined && target.getItem(SAVE_KEY) !== expectedPrimary) return "conflict";
+    try {
+      target.setItem(SAVE_KEY, text);
+      if (target.getItem(SAVE_KEY) !== text && (expectedPrimary === undefined || readPrimarySave(target) !== text)) return "failed";
+    } catch {
+      // An adapter can throw after applying the write. Confirm the exact bytes,
+      // then finish the same best-effort backup rotation as an ordinary write.
+      if (readPrimarySave(target) !== text) return "failed";
+    }
     // Backup rotation is best-effort — under quota a failed backup must not
     // undo a durable primary write.
     if (hasBackupCandidate && backupProtection === "safe") {
@@ -504,9 +536,9 @@ export function writeSave(save: GameSave, target: SaveStorage | null = browserSt
         } catch { /* retain unreadable legacy slots: primary is durable */ }
       }
     }
-    return true;
+    return "verified";
   } catch {
-    return false;
+    return "failed";
   }
 }
 

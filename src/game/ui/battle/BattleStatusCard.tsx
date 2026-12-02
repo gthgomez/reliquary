@@ -9,8 +9,6 @@ export type BattleStatusCardProps = {
   side: "player" | "foe";
   beast: Beast;
   stats: Stats;
-  /** Player status shows both resources; the foe card mirrors the reference's HP-only strip. */
-  showMana?: boolean;
   showExperience?: boolean;
   trainerName?: string;
   intent?: string;
@@ -44,7 +42,8 @@ function PercentBar({
   );
 }
 
-export function BattleStatusCard({ side, beast, stats, showMana = true, showExperience = side === "player", trainerName, intent, sanctuary }: BattleStatusCardProps) {
+export function BattleStatusCard({ side, beast, stats, showExperience = side === "player", trainerName, intent, sanctuary }: BattleStatusCardProps) {
+  const showMana = stats.mp > 0;
   const species = SPECIES[beast.speciesId];
   const displayName = side === "foe" ? species?.name ?? beast.nickname : beast.nickname;
   const elements = species?.elements.map((element) => ELEMENTS[element].name).join(" · ");
@@ -60,7 +59,7 @@ export function BattleStatusCard({ side, beast, stats, showMana = true, showExpe
     `Health ${beast.hp} of ${stats.hp}`,
     showMana ? `Mana ${beast.mp} of ${stats.mp}` : null,
     showExperience && beast.level < MAX_LEVEL ? `EXP ${beast.exp} of ${nextExp} to next level` : null,
-    status ? `Status ${status}` : null,
+    status ? `Status ${status}, ${beast.statusTurns} turns` : null,
     intent ? `Preparing ${intent}` : null,
   ].filter(Boolean).join(". ");
 

@@ -394,6 +394,7 @@ export interface BattleState {
   animElapsedMs: number;
   catchStone: string | null;
   escaped: boolean;
+  wakeApplied?: boolean;
   canFlee: boolean;
   canBind: boolean;
   encounterId?: string;
@@ -551,7 +552,7 @@ export interface Snapshot {
   /** Flee asks for explicit consent before spending the turn. */
   battleFleeConfirm: boolean;
   toast: string | null;
-  saveIssue: "storage" | "read-only" | null;
+  saveIssue: "storage" | "read-only" | "conflict" | null;
   namePrompt: NamePromptView | null;
   evolutionNotice: EvolutionNotice | null;
   evolutionPresentation: EvolutionPresentation | null;

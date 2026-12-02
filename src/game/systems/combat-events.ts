@@ -70,7 +70,7 @@ export type PublicCombatEventPayload =
   | { kind: "encounter"; opponent: PublicActorRef; intro?: string }
   | { kind: "action"; actor: PublicActorRef; action: string; techniqueId?: string; element?: ElementId }
   | { kind: "miss"; actor: PublicActorRef; action: string }
-  | { kind: "interrupt"; actor: PublicActorRef; action: string; reason: "freeze" | "daze"; text: string }
+  | { kind: "interrupt"; actor: PublicActorRef; action: string; reason: "freeze" | "daze" | "mana"; text: string }
   | { kind: "damage"; target: PublicActorRef; amount: number; element?: ElementId; source: string; nonlethalRestrained?: boolean }
   | { kind: "healing"; target: PublicActorRef; amount: number; source: string }
   | { kind: "mp"; target: PublicActorRef; delta: number; source: string }

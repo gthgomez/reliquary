@@ -85,9 +85,10 @@ function ExperienceRow({ award, speed, onEvolve }: {
   );
 }
 
-export function ProgressionSaveStatus({ saved, readOnly = false, sessionOnly = false, onRetry, onExport, onContinueSessionOnly }: {
+export function ProgressionSaveStatus({ saved, readOnly = false, conflict = false, sessionOnly = false, onRetry, onExport, onContinueSessionOnly }: {
   saved: boolean;
   readOnly?: boolean;
+  conflict?: boolean;
   sessionOnly?: boolean;
   onRetry: () => void;
   onExport?: () => void;
@@ -95,10 +96,12 @@ export function ProgressionSaveStatus({ saved, readOnly = false, sessionOnly = f
 }) {
   if (saved) return null;
   return <div className="rq-progression-save" role="alert">
-    <span>{readOnly
+    <span>{sessionOnly ? "Playing for this session. Export a recovery file before closing."
+      : conflict ? "Another journey changed this slot. Its save has been preserved."
+      : readOnly
       ? "This tab is read-only. Progress and research belong to this session only."
       : "Progress and research could not be saved."}</span>
-    {!readOnly && <button type="button" className="btn-small" onClick={onRetry}>Retry save</button>}
+    {!readOnly && !sessionOnly && <button type="button" className="btn-small" onClick={onRetry}>Retry save</button>}
     {onExport && <button type="button" className="btn-small" onClick={onExport}>Export recovery</button>}
     {!sessionOnly && onContinueSessionOnly && <button type="button" className="btn-small" onClick={onContinueSessionOnly}>
       {readOnly ? "Only for this session" : "Continue for this session"}
@@ -106,11 +109,12 @@ export function ProgressionSaveStatus({ saved, readOnly = false, sessionOnly = f
   </div>;
 }
 
-export function BattleRewardPanel({ reward, speed, saved, readOnly, sessionOnly, onContinue, onRetry, onExport, onContinueSessionOnly, historyButton, onEvolve, trapFocus = true, compact = false }: {
+export function BattleRewardPanel({ reward, speed, saved, readOnly, conflict, sessionOnly, onContinue, onRetry, onExport, onContinueSessionOnly, historyButton, onEvolve, trapFocus = true, compact = false }: {
   reward: BattleReward;
   speed: BattleSpeed;
   saved: boolean;
   readOnly?: boolean;
+  conflict?: boolean;
   sessionOnly?: boolean;
   onContinue: () => void;
   onRetry: () => void;
@@ -124,10 +128,14 @@ export function BattleRewardPanel({ reward, speed, saved, readOnly, sessionOnly,
   const panelRef = useRef<HTMLElement>(null);
   const continueRef = useRef<HTMLButtonElement>(null);
   useOverlayFocusTrap(panelRef, trapFocus);
-  useEffect(() => { continueRef.current?.focus({ preventScroll: true }); }, []);
+  const awaitingRecovery = !saved && !sessionOnly && Boolean(onContinueSessionOnly);
+  useEffect(() => {
+    const target = awaitingRecovery ? panelRef.current?.querySelector<HTMLElement>(".rq-progression-save button") : continueRef.current;
+    target?.focus({ preventScroll: true });
+  }, [awaitingRecovery]);
   const title = reward.outcome === "bound" ? "Pact kept" : reward.outcome === "training" ? "Training" : "Victory";
   const opponent = reward.opponent?.nickname;
-  const eligible = onEvolve ? reward.experience.filter((award) => award.evolutionReady) : [];
+  const eligible = onEvolve && !awaitingRecovery ? reward.experience.filter((award) => award.evolutionReady) : [];
   const immediateEvolution = eligible.length === 1 ? eligible[0] : null;
   return <section ref={panelRef} className="rq-progression-panel" aria-label={title} data-speed={speed}>
     <div className="rq-progression-body">
@@ -146,6 +154,7 @@ export function BattleRewardPanel({ reward, speed, saved, readOnly, sessionOnly,
       <ProgressionSaveStatus
         saved={saved}
         readOnly={readOnly}
+        conflict={conflict}
         sessionOnly={sessionOnly}
         onRetry={onRetry}
         onExport={onExport}
@@ -157,7 +166,7 @@ export function BattleRewardPanel({ reward, speed, saved, readOnly, sessionOnly,
       {immediateEvolution && <button type="button" className="btn-primary"
         onClick={() => onEvolve?.(immediateEvolution.uid)}>Evolve now</button>}
       <button ref={continueRef} className={eligible.length ? "btn-small battle-continue" : "btn-primary battle-continue"}
-        type="button" onClick={onContinue}>
+        type="button" disabled={awaitingRecovery} onClick={onContinue}>
         {eligible.length ? "Evolve later" : "Continue"}
       </button>
     </footer>

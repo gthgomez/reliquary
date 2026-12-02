@@ -6,7 +6,6 @@ import { createChronicleState } from "./chronicle.ts";
 import { currentMatchupToken, emptyCombatResearch, type CombatResearchV1 } from "./combat-knowledge.ts";
 import {
   buildRecoveryExport,
-  claimCheckpointPublication,
   commitFinalizedCheckpoint,
   continueCheckpointSessionOnly,
   prepareFinalizedCheckpoint,
@@ -101,7 +100,7 @@ test("SV-03 writeSave primary readback failure leaves backup and legacy slots in
   assert.equal(store.data.get(SAVE_BACKUP), backupBefore);
 });
 
-test("SV-03 FinalizedCheckpoint freezes bytes, detects conflicts, handles read-only without storage calls, and publishes once", () => {
+test("SV-03 FinalizedCheckpoint freezes bytes, detects conflicts, and handles read-only without storage calls", () => {
   const store = new MemoryStorage();
   assert.equal(writeSave(makeSampleSave(150), store), true);
   const next = makeSampleSave(250);
@@ -109,7 +108,7 @@ test("SV-03 FinalizedCheckpoint freezes bytes, detects conflicts, handles read-o
     battleId: "b-1",
     outcome: "victory",
     nextSave: next,
-    storage: store,
+    predecessorRaw: store.getItem(SAVE_KEY),
   });
 
   // Read-only tab makes ZERO storage calls
@@ -137,16 +136,16 @@ test("SV-03 FinalizedCheckpoint freezes bytes, detects conflicts, handles read-o
   assert.equal(okRes.state, "verified");
   assert.equal(store.data.get(SAVE_KEY), cp.nextRaw);
 
-  // Claim publication idempotent once per battleId
-  assert.equal(claimCheckpointPublication(cp), true);
-  assert.equal(claimCheckpointPublication(cp), false);
+  const backup = store.getItem(SAVE_BACKUP);
+  assert.equal(commitFinalizedCheckpoint(cp, { writeAllowed: true, storage: store }).ok, true);
+  assert.equal(store.getItem(SAVE_BACKUP), backup);
 
   // Stale session conflict detection: external journey wrote SAVE_KEY
   const staleCp = prepareFinalizedCheckpoint({
     battleId: "b-2",
     outcome: "victory",
     nextSave: makeSampleSave(260),
-    storage: store,
+    predecessorRaw: store.getItem(SAVE_KEY),
   });
   store.data.set(SAVE_KEY, JSON.stringify(makeSampleSave(999)));
   const conflictRes = commitFinalizedCheckpoint(staleCp, { writeAllowed: true, storage: store });

@@ -1,4 +1,6 @@
 /** Procedural SFX + a quiet pentatonic bed. Unlocks on first gesture. */
+import type { ActionResult } from "./systems/battle-session.ts";
+import { resolveAnimationProfile } from "./render/technique-animation-profiles.ts";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -213,6 +215,28 @@ export function buildBattleVoiceSpec(options: {
     default:
       return { oscType: "triangle", frequencyHz: options.frequencyHz, endFrequencyHz: Math.max(70, options.frequencyHz * 0.75), durationSec: durSec, gain: safeGain, filterHz: 1400 };
   }
+}
+
+/** Called only by audible timeline markers. Instant and skipped impacts still settle silently. */
+export function playBattleActionCue(action: ActionResult, marker: "launch" | "impact" | "pulse"): void {
+  const resolved = resolveAnimationProfile(action.profileId);
+  if (!resolved) return;
+  const missed = action.result === "miss" || action.result === "failure" || action.result === "blocked";
+  if (resolved.kind === "technique") {
+    const { family, sound } = resolved.profile;
+    if (marker === "launch" && !sound.launch) return;
+    playBattleProfileCue({
+      ...sound, family, phase: marker === "impact" && missed ? "miss" : marker,
+      gainScale: action.soundGainScale, critical: action.critical, reaction: action.reaction,
+    });
+    return;
+  }
+  if (marker === "launch" || (!action.sfx && marker !== "pulse" && !action.impact.some(e => e.kind === "damage"))) return;
+  const frequencyHz = action.sfx === "heal" ? 660 : action.sfx === "catch" ? 523 : missed ? 180 : 392;
+  playBattleProfileCue({
+    family: resolved.profile.family, frequencyHz, durationMs: 150, gain: 0.09,
+    phase: marker === "pulse" ? "pulse" : action.action === "knockout" ? "ko" : missed ? "miss" : "impact",
+  });
 }
 
 export function playBattleProfileCue(options: {

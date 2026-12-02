@@ -99,6 +99,18 @@ export function worldMap(page, id) {
   return page.locator(id ? `[data-world-map="${id}"]` : "[data-world-map]");
 }
 
+/** Walk east from the Briar Road grass fixture once the world accepts input. */
+export async function enterBriarRoadBattle(page) {
+  await worldMap(page, "briar_road").waitFor();
+  const strike = page.getByRole("button", { name: "Strike", exact: true });
+  for (let step = 0; step < 3; step++) {
+    await page.keyboard.press("KeyD", { delay: 110 });
+    if (await strike.isVisible()) return;
+    try { await strike.waitFor({ timeout: 1500 }); return; }
+    catch (error) { if (step === 2 || error.name !== "TimeoutError") throw error; }
+  }
+}
+
 /** Explicitly select the old status HUD for tests that measure its surfaces. */
 export function selectClassicHud(page) {
   return page.addInitScript(() => {
