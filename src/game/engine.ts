@@ -97,6 +97,7 @@ import {
   captureChanceForDraft,
   legalSkillIdsForDraft,
   type ActionResult,
+  type Batch,
   type BatchNext,
   type BattleCommand as SessionBattleCommand,
 } from "./systems/battle-session.ts";
@@ -2717,6 +2718,46 @@ export class ReliquaryGame {
 		this.battle.animCue = this.cueForAction(action);
 		this.battle.animElapsedMs = 0;
 	}
+	/**
+	 * Feed the AGES package preview from the same authoritative batch that
+	 * drives the Canvas profiles. Cues are registered together, as they were
+	 * when the legacy resolver emitted them during turn resolution, so the
+	 * preview's own reaction/faint delays stay anchored to the turn start.
+	 * The preview only receives resolved results; it never decides accuracy,
+	 * damage or defeat.
+	 */
+	private previewBatch(batch: Batch): void {
+		const preview = this.battlePreview;
+		const b = this.battle;
+		if (!preview || !b || this.battleSpeed === "instant") return;
+		for (const action of batch.actions) {
+			if (action.action === "knockout") {
+				if (action.actor) {
+					preview.faint(action.actor.side === "foe" ? "foe" : "player", action.actor.speciesId);
+				}
+				continue;
+			}
+			if (action.action !== "technique" || !action.actor || !action.target) continue;
+			if (action.result !== "hit" && action.result !== "miss") continue;
+			const skill = action.technique ? SKILLS[action.technique.id] : undefined;
+			if (skill && (skill.kind === "heal" || skill.power <= 0)) continue;
+			const actorSide = action.actor.side === "foe" ? "foe" : "player";
+			const targetSide = action.target.side === "foe" ? "foe" : "player";
+			preview.attack(b, {
+				skillId: action.technique?.id ?? action.profileId,
+				side: actorSide,
+				speciesId: action.actor.speciesId,
+				hit: action.result === "hit",
+				targetSide,
+				targetSpeciesId: action.target.speciesId,
+				kind: skill?.kind ?? "strike",
+				element: action.technique?.element ?? SPECIES[action.actor.speciesId]?.elements[0],
+			});
+			if (action.result === "hit" && action.impact.some((event) => event.kind === "ko")) {
+				preview.faint(targetSide, action.target.speciesId);
+			}
+		}
+	}
 	private onBattleImpactCue(timing: ScaledActionTiming): void {
 		if (!this.battle || this.reducedMotion || !timing.screenShake) return;
 		this.battle.shake = Math.max(this.battle.shake, 1);
@@ -2805,6 +2846,7 @@ export class ReliquaryGame {
 		b.phase = command.kind === "bind" ? "catch" : "anim";
 		b.catchStone = command.kind === "bind" ? command.sigilId : null;
 		b.shake = 0;
+		this.previewBatch(result.batch);
 		this.battlePresentation?.start(result.batch);
 		if (this.battleSpeed === "instant") {
 			for (let i = 0; i < 24 && this.battlePresentation?.state().playing; i += 1) {

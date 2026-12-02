@@ -1858,6 +1858,37 @@ test("live BattleSession Normal, Fast and Instant produce identical outcomes and
   assert.deepEqual(instant, normal);
 });
 
+test("the live session batch feeds the AGES preview one resolved cue per technique", async () => {
+  await withGame((game) => {
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 30)];
+    game.setBattleSpeed("normal");
+    const calls: { type: string; cue?: { side: string; skillId: string; hit: unknown }; side?: string }[] = [];
+    game.battlePreview = {
+      attack(_battle: unknown, cue: { side: string; skillId: string; hit: boolean }) {
+        calls.push({ type: "attack", cue: { side: cue.side, skillId: cue.skillId, hit: cue.hit } });
+      },
+      faint(side: string) {
+        calls.push({ type: "faint", side });
+      },
+      faintVisible: () => false,
+      beginFrame: () => {},
+      sprite: () => undefined,
+      overlay: () => {},
+    } as unknown as NonNullable<typeof game.battlePreview>;
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("galeskip", 30);
+    game.chooseBattleCommand("Skill");
+    const chosen = game.battleSkillIds()[0]!;
+    game.chooseBattle(0);
+    const attacks = calls.filter((call) => call.type === "attack");
+    assert.ok(attacks.some((call) => call.cue?.side === "player" && call.cue.skillId === chosen),
+      "the player's resolved technique reaches the preview");
+    assert.ok(attacks.every((call) => typeof call.cue?.hit === "boolean"),
+      "the preview receives resolved hit/miss, never an accuracy roll");
+    assert.equal(game.battle?.phase, "anim", "the live presentation owns the cue timing");
+  });
+});
+
 test("an interrupted multi-opponent battle rolls back earlier knockouts without paying victory EXP", async () => {
   await withGame((game) => {
     const storage = new Map<string, string>();

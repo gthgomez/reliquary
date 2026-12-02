@@ -122,6 +122,10 @@ async function checkEnlargedSkillMenu(page, viewport) {
     backBox.y + backBox.height <= dock.y + dock.height, `${viewport}: Back has a reachable touch target`);
   await back.tap();
   assert.equal(await controls.getAttribute("data-battle-phase"), "command");
+  // Let the command dock settle after the submenu unmounts. A synthetic Enter
+  // dispatched mid-re-render can lose its native button activation on busy CI
+  // workers even though ordinary keyboard play is unaffected.
+  await page.waitForTimeout(150);
   await skill.press("Enter");
   await assertRow("Nip", 0);
   await page.keyboard.press("ArrowDown");
