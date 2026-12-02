@@ -148,9 +148,14 @@ function nextNotice(state: NoticeState, showHealth: boolean) {
 
 export function noticeMessage(notice: Exclude<Notice, { arrival: LocationArrival }>): string {
   if (notice.kind === "achievement") {
-    return notice.achievements.length === 1
-      ? `Chronicle unlocked ${notice.achievements[0]!.title}.`
-      : `${notice.achievements.length} Chronicle achievements unlocked.`;
+    if (notice.achievements.length === 1) return `Chronicle unlocked ${notice.achievements[0]!.title}.`;
+    // Name a short batch so a simultaneous research distinction cannot hide
+    // the authored quest milestone. Keep a bounded generic summary for large
+    // historical batches.
+    if (notice.achievements.length <= 3) {
+      return notice.achievements.map(({ title }) => `Chronicle unlocked ${title}.`).join(" ");
+    }
+    return `${notice.achievements.length} Chronicle achievements unlocked.`;
   }
   if (notice.kind === "health") {
     if (notice.episodes.length === 1) {
