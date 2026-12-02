@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame, ROOT_MENU, TILE } from "./engine.ts";
-import { currentStats, ELEMENTS, makeBeast, setLineageStatBonus, SPECIES } from "./content.ts";
+import { currentStats, ELEMENTS, makeBeast, setLineageStatBonus, SKILLS, SPECIES } from "./content.ts";
 import { createChronicleState, reduceChronicle } from "./systems/chronicle.ts";
 import { playerActsFirst } from "./systems/combat.ts";
 import { typeModRatio } from "./systems/combat-knowledge.ts";
@@ -12,6 +12,7 @@ import { makeElderhallCandidate } from "./maps/elderhall-candidate.ts";
 import { chooseTileVariant } from "./world/terrain.ts";
 import { tileAtlasQuadrant } from "./render/tile-surface.ts";
 import { resolveWorldPropLayout } from "./render/world-actors.ts";
+import { battleAnimDurationMs } from "./render/battle-creature-anim.ts";
 import { isOccupied } from "./world/movement.ts";
 import { visibleObjects } from "./world/object-state.ts";
 import type { Beast } from "./types.ts";
@@ -1773,6 +1774,24 @@ test("Flee asks for consent, defaults to staying, and only then spends the turn"
   });
 });
 
+test("a failed save after Flee is surfaced instead of silently dropped", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: () => { throw new Error("quota"); },
+    });
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 40, { random: () => 0.5 })];
+    game.setBattleSpeed("instant");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("dewslime", 5);
+    game.chooseBattleCommand("Flee");
+    game.confirmBattleFlee();
+    assert.equal(game.battle?.escaped, true);
+    assert.equal(game.getSnapshot().progressionSaved, false);
+  }, { random: () => 0 });
+});
+
 test("battle research publishes at impact, stays pending until settlement, then persists", async () => {
   await withGame((game) => {
     const storage = new Map<string, string>();
@@ -1888,6 +1907,28 @@ test("the live session batch feeds the AGES preview one resolved cue per techniq
     assert.ok(attacks.every((call) => typeof call.cue?.hit === "boolean"),
       "the preview receives resolved hit/miss, never an accuracy roll");
     assert.equal(game.battle?.phase, "anim", "the live presentation owns the cue timing");
+  });
+});
+
+test("Fast battle playback normalizes profile effects to the full duration", async () => {
+  await withGame((game, frame) => {
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 20, { random: () => 0.5 })];
+    game.setBattleSpeed("fast");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("pebblet", 20);
+    const b = game.battle!;
+    const skillId = game.battleSkillIds().find((id) => (SKILLS[id]?.power ?? 0) > 0)!;
+    game.chooseBattleCommand("Skill");
+    game.chooseBattle(game.battleSkillIds().indexOf(skillId));
+    let maxRatio = 0;
+    for (let ts = 16; ts < 16_000 && b.phase === "anim"; ts += 16) {
+      frame(ts);
+      if (b.animCue) {
+        const duration = battleAnimDurationMs(b.animCue, false);
+        if (duration > 0) maxRatio = Math.max(maxRatio, b.animElapsedMs / duration);
+      }
+    }
+    assert.ok(maxRatio > 0.9, `fast playback reached only ${maxRatio.toFixed(3)} of the profile`);
   });
 });
 

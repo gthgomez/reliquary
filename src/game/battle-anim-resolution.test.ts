@@ -19,6 +19,9 @@ async function withBattle(run: (game: ReliquaryGame, frame: (ms: number) => void
   };
   globals.cancelAnimationFrame = () => {};
   globals.localStorage = { getItem: () => null, setItem: () => {} };
+  // These fixtures pin the legacy private-resolver animation semantics.
+  // Production BattleSession parity is covered by engine-qa live-boundary
+  // tests and systems/battle-session.test.ts.
   const game = new ReliquaryGame({ random: () => 0.42, legacyBattleForTests: true });
   try {
     await bootWithTestArtwork(game, { width: 0, height: 0, getContext: () => null } as unknown as HTMLCanvasElement);

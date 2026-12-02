@@ -160,7 +160,7 @@ export function publicCombatEventMessage(event: PublicCombatEvent): string | nul
     case "flee":
       return event.text;
     case "intent-retracted":
-      return `${event.skillName} lost · ${event.reason === "mana" ? "insufficient mana" : "interrupted"}.`;
+      return `${event.skillName} lost · ${event.reason === "mana" ? "insufficient mana" : event.reason === "status" ? "the battle changed" : "interrupted"}.`;
     case "experience":
       return event.award.amount ? `Your ${event.award.nickname} gained ${event.award.amount} EXP.` : null;
     case "level":

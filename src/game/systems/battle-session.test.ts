@@ -6,6 +6,8 @@ import { AFFINITY_REACTIONS, elementalReaction, type ElementalReactionId } from 
 import {
   BattleSession,
   captureChanceForDraft,
+  snapshotDraft,
+  type ActionResult,
   type Batch,
   type BattleCommand,
   type BattleView,
@@ -340,6 +342,132 @@ test("BT-06 sequences multi-foe KO -> switch-in UIDs, delayed bestiary sighting,
   assert.equal(swBatch.actions.length, 1);
   assert.equal(swBatch.actions[0]!.action, "switch-in");
   assert.equal(fSession.view().actors.player.uid, reserve.uid);
+});
+
+test("BT-06b simultaneous active KO still reaches forced switch or defeat", () => {
+  const player = makeLeveledBeast("emberkit", 20);
+  const reserve = makeLeveledBeast("briarling", 10);
+  const foe1 = makeLeveledBeast("briarling", 4);
+  const foe2 = makeLeveledBeast("dewslime", 5);
+
+  const withReserve = readySession({
+    kind: "warden",
+    trainerName: "Warden Test",
+    canBind: false,
+    canFlee: false,
+    party: [player, reserve],
+    foes: [foe1, foe2],
+    random: new QueueRng([], 0.5).next,
+  });
+  // White-box the terminal ordering: no current effect can leave both actives
+  // at 0, but the session must stay recoverable if one ever does.
+  const reserveInternals = withReserve as unknown as {
+    draft: Parameters<typeof snapshotDraft>[0];
+    finalizeTurnOutcome(
+      draft: unknown,
+      snap: ReturnType<typeof snapshotDraft>,
+      actions: ActionResult[],
+      decision: Decision,
+      nextActionId: () => string,
+    ): Batch;
+  };
+  reserveInternals.draft.party[reserveInternals.draft.playerIndex]!.hp = 0;
+  reserveInternals.draft.foes[reserveInternals.draft.foeIndex]!.hp = 0;
+  let reserveAction = 0;
+  const batch = reserveInternals.finalizeTurnOutcome(
+    reserveInternals.draft,
+    snapshotDraft(reserveInternals.draft),
+    [],
+    withReserve.decision(),
+    () => `bt06b-reserve-${reserveAction++}`,
+  );
+  assert.equal(batch.next, "forced-switch");
+  const knockouts = batch.actions.filter((action) => action.action === "knockout");
+  assert.equal(knockouts.length, 2);
+  assert.deepEqual(knockouts.map((action) => action.actor?.side).sort(), ["foe", "player"]);
+  assert.equal(batch.actions.some((action) => action.action === "switch-in" && action.actor?.uid === foe2.uid), true);
+  for (const action of batch.actions) {
+    withReserve.announceOnce(action.id, action.announce);
+    withReserve.presentOnce(action.id, action.after, action.impact, action.observations);
+  }
+  withReserve.releaseNextDecisionOrFinalize(batch.next);
+  assert.equal(withReserve.view().phase, "forced-switch");
+  assert.equal(withReserve.view().actors.player.hp, 0);
+  assert.equal(withReserve.view().actors.foe.uid, foe2.uid);
+  assert.equal(withReserve.validate(withReserve.decision(), { kind: "strike" }), "wrong-phase");
+  assert.equal(withReserve.validate(withReserve.decision(), { kind: "switch", uid: reserve.uid }), null);
+
+  const lastStand = readySession({
+    kind: "warden",
+    trainerName: "Warden Test",
+    canBind: false,
+    canFlee: false,
+    party: [makeLeveledBeast("emberkit", 20)],
+    foes: [makeLeveledBeast("briarling", 4), foe2],
+    random: new QueueRng([], 0.5).next,
+  });
+  const lastInternals = lastStand as unknown as {
+    draft: Parameters<typeof snapshotDraft>[0];
+    finalizeTurnOutcome(
+      draft: unknown,
+      snap: ReturnType<typeof snapshotDraft>,
+      actions: ActionResult[],
+      decision: Decision,
+      nextActionId: () => string,
+    ): Batch;
+  };
+  lastInternals.draft.party[lastInternals.draft.playerIndex]!.hp = 0;
+  lastInternals.draft.foes[lastInternals.draft.foeIndex]!.hp = 0;
+  let lastAction = 0;
+  const defeatBatch = lastInternals.finalizeTurnOutcome(
+    lastInternals.draft,
+    snapshotDraft(lastInternals.draft),
+    [],
+    lastStand.decision(),
+    () => `bt06b-last-${lastAction++}`,
+  );
+  assert.equal(defeatBatch.next, "defeat");
+  assert.equal(defeatBatch.actions.some((action) => action.impact.some((event) => event.kind === "completed" && event.outcome === "defeat")), true);
+});
+
+test("BT-06c a displayed signature is retracted when its mana disappears", () => {
+  const player = makeLeveledBeast("emberkit", 5);
+  const foe = makeLeveledBeast("cairnmaw", 21);
+  const session = readySession({
+    encounterId: "cairnmaw_trial",
+    party: [player],
+    foes: [foe],
+    random: new QueueRng([], 0.5).next,
+  });
+  assert.equal(session.view().intent?.skillName, "Cairn Breath");
+  const internals = session as unknown as { draft: { foes: Beast[]; foeIndex: number } };
+  internals.draft.foes[internals.draft.foeIndex]!.mp = 0;
+  const batch = mustSubmit(session, session.decision(), { kind: "strike" });
+  const foeAction = batch.actions.find((action) => action.actor?.side === "foe" && action.action === "technique");
+  assert.ok(foeAction, "the foe still acts after the retraction");
+  assert.notEqual(foeAction.technique?.id, "cairn-breath");
+  const retraction = foeAction.announce.find((event) => event.kind === "intent-retracted");
+  assert.equal(retraction?.kind, "intent-retracted");
+  assert.equal(retraction?.skillName, "Cairn Breath");
+  assert.equal(retraction?.reason, "mana");
+});
+
+test("BT-06d a technique or switch announces its action once, never at impact", () => {
+  const player = makeLeveledBeast("emberkit", 8);
+  const reserve = makeLeveledBeast("briarling", 8);
+  const session = readySession({ party: [player, reserve] });
+  const strike = mustSubmit(session, session.decision(), { kind: "strike" }).actions.find((action) => action.action === "technique")!;
+  assert.equal(strike.announce.filter((event) => event.kind === "action").length, 1);
+  assert.equal(strike.impact.filter((event) => event.kind === "action").length, 0);
+
+  const switched = readySession({ party: [player, reserve] });
+  const switchBatch = mustSubmit(switched, switched.decision(), { kind: "switch", uid: reserve.uid });
+  const out = switchBatch.actions.find((action) => action.action === "switch-out")!;
+  const into = switchBatch.actions.find((action) => action.action === "switch-in")!;
+  assert.equal(out.announce.filter((event) => event.kind === "switch-out").length, 1);
+  assert.equal(out.impact.length, 0);
+  assert.equal(into.announce.filter((event) => event.kind === "switch-in").length, 1);
+  assert.equal(into.impact.length, 0);
 });
 
 test("BT-07 covers items, exact bind boundary +-1e-6, Restrain >=1 HP, flee, and reward settlement", () => {

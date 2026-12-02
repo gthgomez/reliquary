@@ -26,7 +26,7 @@ import {
   basicStrike,
   resolveSkillUse,
 } from "./battle-engine.ts";
-import { selectFoePlan } from "./battle-ai.ts";
+import { selectFoePlan, type FoePlan } from "./battle-ai.ts";
 import {
   applyDefeatWakeToDraft,
   applyDraftChronicle,
@@ -250,6 +250,8 @@ export interface BattleDraft extends BattleSettlementDraft {
   /** Per-appearance authored support and stance budgets for profiled foes. */
   foeSupportUsed: Map<string, number>;
   foeStanceUsed: Set<string>;
+  /** The plan shown in the command phase, locked for honest telegraphs. */
+  foePlan: FoePlan | null;
 }
 
 export interface CreateBattleSessionInput {
@@ -359,6 +361,7 @@ function cloneDraft(draft: BattleDraft): BattleDraft {
     milestoneNotices: [...draft.milestoneNotices],
     foeSupportUsed: new Map(draft.foeSupportUsed),
     foeStanceUsed: new Set(draft.foeStanceUsed),
+    foePlan: draft.foePlan,
   };
 }
 
@@ -495,6 +498,7 @@ export class BattleSession {
       milestoneNotices: [],
       foeSupportUsed: new Map(),
       foeStanceUsed: new Set(),
+      foePlan: null,
     };
     // Record ONLY the initial active foe sighting (never unseen reserves!).
     const firstFoe = this.draft.foes[0];
@@ -560,6 +564,20 @@ export class BattleSession {
     this.releaseNextDecisionOrFinalize(batch.next);
   }
 
+  private planFoe(draft: BattleDraft, round = draft.turn - draft.foeEnteredAfterTurn): FoePlan | null {
+    const foe = draft.foes[draft.foeIndex];
+    const me = draft.party[draft.playerIndex];
+    if (!foe || !me || foe.hp <= 0 || me.hp <= 0 || draft.escaped) return null;
+    return selectFoePlan({
+      foe,
+      target: me,
+      round,
+      encounterId: draft.encounterId,
+      supportUsed: draft.foeSupportUsed.get(foe.uid) ?? 0,
+      stanceUsed: draft.foeStanceUsed.has(foe.uid),
+    });
+  }
+
   view(): BattleView {
     const active = this.presented.player;
     const foe = this.presented.foe;
@@ -568,14 +586,7 @@ export class BattleSession {
     const commands = this.buildCommandOptions(activeBeast, foe);
     const canTelegraph = activeFoe.hp > 0 && activeFoe.status !== "freeze";
     const plan = (this.phase === "command" || this.phase === "playing") && canTelegraph
-      ? selectFoePlan({
-          foe: activeFoe,
-          target: activeBeast,
-          round: this.draft.turn - this.draft.foeEnteredAfterTurn + 1,
-          encounterId: this.draft.encounterId,
-          supportUsed: this.draft.foeSupportUsed.get(activeFoe.uid) ?? 0,
-          stanceUsed: this.draft.foeStanceUsed.has(activeFoe.uid),
-        })
+      ? (this.draft.foePlan ??= this.planFoe(this.draft, this.draft.turn - this.draft.foeEnteredAfterTurn + 1))
       : null;
     const intent: PublicIntent | null = plan?.intent
       ? {
@@ -765,6 +776,7 @@ export class BattleSession {
 
   releaseNextDecisionOrFinalize(next: BatchNext): void {
     this.revision += 1;
+    this.draft.foePlan = null;
     if (next === "command") {
       this.phase = "command";
     } else if (next === "forced-switch") {
@@ -825,7 +837,6 @@ export class BattleSession {
       const eb = new EventBuilder(id, draft.turn);
       const newRef = toActorRef(newBeast, "player", draft.trainerName);
       eb.addAnnounce({ kind: "switch-in", actor: newRef });
-      eb.addImpact({ kind: "switch-in", actor: newRef });
       actions.push({
         id,
         actor: toActorKey(newBeast, "player"),
@@ -843,6 +854,10 @@ export class BattleSession {
     }
 
     draft.turn += 1;
+    // Lock the plan that the command phase displayed. The player's action may
+    // drain mana or change status; resolution must retract explicitly rather
+    // than silently choose a different technique.
+    if (!draft.foePlan) draft.foePlan = this.planFoe(draft);
 
     // Flee path: preserves exact legacy RNG (0 draws if bound, 1 draw otherwise).
     if (command.kind === "flee") {
@@ -1003,7 +1018,6 @@ export class BattleSession {
         const eb = new EventBuilder(id, draft.turn);
         const meRef = toActorRef(me, "player", draft.trainerName);
         eb.addAnnounce({ kind: "action", actor: meRef, action: def.name });
-        eb.addImpact({ kind: "action", actor: meRef, action: def.name });
         if (def.kind === "heal") {
           eb.addImpact({ kind: "healing", target: meRef, amount: me.hp - hpBefore, source: def.name });
         } else if (def.kind === "ether") {
@@ -1044,7 +1058,6 @@ export class BattleSession {
         const outId = nextActionId();
         const outEb = new EventBuilder(outId, draft.turn);
         outEb.addAnnounce({ kind: "switch-out", actor: oldRef });
-        outEb.addImpact({ kind: "switch-out", actor: oldRef });
         actions.push({
           id: outId,
           actor: toActorKey(oldBeast, "player"),
@@ -1067,7 +1080,6 @@ export class BattleSession {
         const inId = nextActionId();
         const inEb = new EventBuilder(inId, draft.turn);
         inEb.addAnnounce({ kind: "switch-in", actor: newRef });
-        inEb.addImpact({ kind: "switch-in", actor: newRef });
         actions.push({
           id: inId,
           actor: toActorKey(me, "player"),
@@ -1233,7 +1245,7 @@ export class BattleSession {
   ): PresentedSnapshot {
     if (foe.hp <= 0 || me.hp <= 0 || draft.escaped) return currentSnap;
     const round = draft.turn - draft.foeEnteredAfterTurn;
-    const plan = selectFoePlan({
+    const plan = draft.foePlan ?? this.planFoe(draft, round) ?? selectFoePlan({
       foe,
       target: me,
       round,
@@ -1241,7 +1253,7 @@ export class BattleSession {
       supportUsed: draft.foeSupportUsed.get(foe.uid) ?? 0,
       stanceUsed: draft.foeStanceUsed.has(foe.uid),
     });
-    const planned = plan.intent ? plan.skill : undefined;
+    const announcedName = plan.intent?.skillName ?? "Attack";
     if (conditionStopsAction(foe, this.rng)) {
       const id = nextActionId();
       const eb = new EventBuilder(id, draft.turn);
@@ -1250,11 +1262,11 @@ export class BattleSession {
       const text = reason === "freeze"
         ? `${combatantName({ ...creatureIdentity(foe), side: "foe", title: draft.trainerName ? `${draft.trainerName}’s` : "Wild" })} is frozen and cannot act.`
         : `${combatantName({ ...creatureIdentity(foe), side: "foe", title: draft.trainerName ? `${draft.trainerName}’s` : "Wild" })}'s grip fumbles — it cannot find its line.`;
-      if (planned) {
-        eb.addImpact({ kind: "intent-retracted", actor: foeRef, skillName: planned.name, reason: "condition" });
+      if (plan.intent) {
+        eb.addAnnounce({ kind: "intent-retracted", actor: foeRef, skillName: plan.intent.skillName, reason: "condition" });
       }
-      eb.addAnnounce({ kind: "action", actor: foeRef, action: planned?.name ?? "Attack" });
-      eb.addImpact({ kind: "interrupt", actor: foeRef, action: planned?.name ?? "Attack", reason, text });
+      eb.addAnnounce({ kind: "action", actor: foeRef, action: announcedName });
+      eb.addImpact({ kind: "interrupt", actor: foeRef, action: announcedName, reason, text });
       actions.push({
         id,
         actor: toActorKey(foe, "foe"),
@@ -1272,12 +1284,27 @@ export class BattleSession {
       return currentSnap;
     }
 
-    const best = plan.skill;
-    if (plan.support) draft.foeSupportUsed.set(foe.uid, (draft.foeSupportUsed.get(foe.uid) ?? 0) + 1);
-    if (plan.stance) draft.foeStanceUsed.add(foe.uid);
+    let executing = plan;
+    let invalidation: "mana" | "status" | null = null;
+    if (executing.skill.mp > foe.mp) invalidation = "mana";
+    else if (executing.skill.kind === "heal" && foe.hp >= currentStats(foe).hp * 0.36) invalidation = "status";
+    else if (executing.skill.kind === "ward" && isAdverseStatus(foe.status) && !executing.skill.cleanse) invalidation = "status";
+    else if (executing.stance) {
+      const fallback = this.planFoe(draft, round);
+      if (!fallback?.stance || fallback.skill.id !== executing.skill.id) invalidation = "status";
+    }
+    if (invalidation) {
+      executing = this.planFoe(draft, round) ?? executing;
+    }
+    const best = executing.skill;
+    const retraction = invalidation && plan.intent
+      ? { skillName: plan.intent.skillName, reason: invalidation }
+      : undefined;
+    if (executing.support) draft.foeSupportUsed.set(foe.uid, (draft.foeSupportUsed.get(foe.uid) ?? 0) + 1);
+    if (executing.stance) draft.foeStanceUsed.add(foe.uid);
     if (best.mp) foe.mp = Math.max(0, foe.mp - best.mp);
     const target = best.kind === "heal" || best.kind === "ward" ? foe : me;
-    return this.resolveSkillExecution(draft, foe, target, true, best, currentSnap, actions, nextActionId);
+    return this.resolveSkillExecution(draft, foe, target, true, best, currentSnap, actions, nextActionId, retraction);
   }
 
   private resolveSkillExecution(
@@ -1289,6 +1316,7 @@ export class BattleSession {
     currentSnap: PresentedSnapshot,
     actions: ActionResult[],
     nextActionId: () => ActionId,
+    retraction?: { skillName: string; reason: "mana" | "status" | "condition" },
   ): PresentedSnapshot {
     const id = nextActionId();
     const eb = new EventBuilder(id, draft.turn);
@@ -1297,8 +1325,15 @@ export class BattleSession {
     const atkRef = toActorRef(atk, atkSide, draft.trainerName);
     const defRef = toActorRef(def, defSide, draft.trainerName);
 
+    if (retraction) {
+      eb.addAnnounce({
+        kind: "intent-retracted",
+        actor: atkRef,
+        skillName: retraction.skillName,
+        reason: retraction.reason,
+      });
+    }
     eb.addAnnounce({ kind: "action", actor: atkRef, action: skill.name, techniqueId: skill.id, element: skill.element });
-    eb.addImpact({ kind: "action", actor: atkRef, action: skill.name, techniqueId: skill.id, element: skill.element });
 
     const hpBefore = atk.hp;
     const defHpBefore = def.hp;
@@ -1583,7 +1618,7 @@ export class BattleSession {
   ): Batch {
     const foe = draft.foes[draft.foeIndex]!;
     const me = draft.party[draft.playerIndex]!;
-    const snap = currentSnap;
+    let snap = currentSnap;
 
     if (foe.hp <= 0) {
       const foeRef = toActorRef(foe, "foe", draft.trainerName);
@@ -1619,7 +1654,6 @@ export class BattleSession {
         const switchEb = new EventBuilder(switchId, draft.turn);
         const nextFoeRef = toActorRef(nextFoe, "foe", draft.trainerName);
         switchEb.addAnnounce({ kind: "switch-in", actor: nextFoeRef });
-        switchEb.addImpact({ kind: "switch-in", actor: nextFoeRef });
         actions.push({
           id: switchId,
           actor: toActorKey(nextFoe, "foe"),
@@ -1633,40 +1667,44 @@ export class BattleSession {
           observations: [],
           profileId: "switch-in",
         });
-        return { decision, actions, next: "command" };
-      }
-
-      // Final foe defeated -> Victory settlement!
-      const reward = settleVictoryOutcome(draft, foe);
-      draft.outcomeKind = "victory";
-      for (const award of reward.experience) {
-        const ident = { uid: award.uid, speciesId: award.speciesId, nickname: award.nickname };
-        koEb.addImpact({ kind: "experience", award });
-        for (const growth of award.levels) koEb.addImpact({ kind: "level", growth });
-        for (const skillId of award.learnedSkills) {
-          koEb.addImpact({ kind: "skill-learned", creature: ident, skillId });
+        snap = afterSwitch;
+        // A survivor tick can knock out both actives. The reserve foe still
+        // enters, but the player must reach the forced-switch branch rather
+        // than a command phase that rejects every command at 0 HP.
+        if (me.hp > 0) return { decision, actions, next: "command" };
+      } else {
+        // Final foe defeated -> Victory settlement!
+        const reward = settleVictoryOutcome(draft, foe);
+        draft.outcomeKind = "victory";
+        for (const award of reward.experience) {
+          const ident = { uid: award.uid, speciesId: award.speciesId, nickname: award.nickname };
+          koEb.addImpact({ kind: "experience", award });
+          for (const growth of award.levels) koEb.addImpact({ kind: "level", growth });
+          for (const skillId of award.learnedSkills) {
+            koEb.addImpact({ kind: "skill-learned", creature: ident, skillId });
+          }
+          if (award.evolutionReady) {
+            koEb.addImpact({ kind: "evolution-ready", creature: ident });
+          }
         }
-        if (award.evolutionReady) {
-          koEb.addImpact({ kind: "evolution-ready", creature: ident });
-        }
+        koEb.addImpact({ kind: "reward", reward });
+        koEb.addImpact({ kind: "completed", outcome: "victory" });
+        actions.push({
+          id: koId,
+          actor: toActorKey(foe, "foe"),
+          target: toActorKey(foe, "foe"),
+          action: "knockout",
+          result: "success",
+          before: snap,
+          after: snap,
+          announce: koEb.announce,
+          impact: koEb.impact,
+          observations: [],
+          profileId: "knockout",
+          sfx: "faint",
+        });
+        return { decision, actions, next: "victory" };
       }
-      koEb.addImpact({ kind: "reward", reward });
-      koEb.addImpact({ kind: "completed", outcome: "victory" });
-      actions.push({
-        id: koId,
-        actor: toActorKey(foe, "foe"),
-        target: toActorKey(foe, "foe"),
-        action: "knockout",
-        result: "success",
-        before: snap,
-        after: snap,
-        announce: koEb.announce,
-        impact: koEb.impact,
-        observations: [],
-        profileId: "knockout",
-        sfx: "faint",
-      });
-      return { decision, actions, next: "victory" };
     }
 
     if (me.hp <= 0) {

@@ -50,16 +50,22 @@ test("Vesperion cleanses an adverse condition with its once-per-appearance stanc
 });
 
 test("profiled support budgets and pure-support classification stay explicit", () => {
-  const bog = makeBeast("bogslime", 15, { random: () => 0.5 });
+  const fen = makeBeast("fenwitch", 28, { random: () => 0.5 });
+  fen.skills = ["drowse"];
+  fen.ivs = { ...fen.ivs, atk: 0, mag: 0 };
   const me = target();
-  const first = selectFoePlan({ foe: bog, target: me, round: 2, encounterId: "crownpool_rematch" });
-  assert.equal(first.support, isPureSupport(first.skill));
+  me.ivs = { ...me.ivs, def: 100_000, res: 100_000 };
+  const first = selectFoePlan({ foe: fen, target: me, round: 2, encounterId: "reedcrypt_watch" });
+  assert.equal(isPureSupport(first.skill), true);
+  assert.equal(first.support, true);
+  assert.equal(first.skill.id, "drowse");
   const capped = selectFoePlan({
-    foe: bog,
+    foe: fen,
     target: me,
     round: 2,
-    encounterId: "crownpool_rematch",
+    encounterId: "reedcrypt_watch",
     supportUsed: 2,
   });
   assert.equal(capped.support, false);
+  assert.notEqual(capped.skill.id, "drowse");
 });

@@ -2886,11 +2886,8 @@ export class ReliquaryGame {
 			this.battle.reward = outcome.reward ?? undefined;
 			this.battle.escaped = outcome.outcomeKind === "fled";
 		}
-		if (outcome.outcomeKind === "fled") this.persist();
-		else {
-			this.progressionSaved = this.persist();
-			this.emit();
-		}
+		this.progressionSaved = this.persist();
+		this.emit();
 		this.battlePresentation?.dispose();
 		this.battlePresentation = null;
 		this.battleSession = null;
@@ -3182,13 +3179,13 @@ export class ReliquaryGame {
 		}
 	}
 	battleFoeIntent(): Skill | undefined {
+		const b = this.battle;
+		if (!b || !["command", "skills", "party", "items", "bind"].includes(b.phase)) return undefined;
 		const session = this.battleSession;
 		if (session) {
 			const intent = session.view().intent;
 			return intent ? SKILLS[intent.skillId] : undefined;
 		}
-		const b = this.battle;
-		if (!b || b.phase === "win" || b.phase === "lose" || b.phase === "catch" || b.phase === "anim") return undefined;
 		const foe = b.foes[b.foeIndex];
 		return foe && foe.hp > 0 ? plannedFoeSkill(foe, this.battleTurn - this.foeEnteredAfterTurn + 1, b.encounterId) : undefined;
 	}
@@ -4806,8 +4803,10 @@ export class ReliquaryGame {
 		}
 		if (motion.projectile) paintGustProjectile(ctx, motion.projectile);
 		if (b.animCue) {
-			const duration = battleAnimDurationMs(b.animCue, this.reducedMotion) /
-				(this.battleSpeed === "fast" ? 0.45 : 1);
+			// animElapsedMs is already normalized back to the profile's unscaled
+			// clock in advanceBattlePresentation. Dividing the duration by the
+			// fast scale again would stop every effect at 45% progress.
+			const duration = battleAnimDurationMs(b.animCue, this.reducedMotion);
 			const playerAnchor = {
 				x: layout.player.cx - layout.player.targetHeight / 2,
 				y: layout.player.feetY - layout.player.targetHeight,
