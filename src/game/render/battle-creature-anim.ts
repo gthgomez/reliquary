@@ -333,14 +333,33 @@ export function paintBattleProfileVisual(
     ctx.lineWidth = 2;
     ctx.globalAlpha = clamp(1 - Math.abs(t - 0.5) * 1.4, 0.2, 0.9);
 
-    if (ctxProfile.id === "bind") {
-      const rings = Math.min(3, Math.max(1, cue.bindPulses ?? 1));
+    if (ctxProfile.id === "entry") {
+      for (const subject of [selfPt, targetPt]) {
+        const radius = reducedMotion ? 15 : 8 + 14 * easeOut(t);
+        ctx.beginPath();
+        ctx.ellipse(subject.x, subject.y + 9, radius, radius / 3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (ctxProfile.id === "bind") {
+      const profileMs = t * ctxProfile.endMs;
+      const rings = (ctxProfile.pulseTimesMs ?? []).slice(0, cue.bindPulses ?? 1)
+        .filter(marker => marker <= profileMs).length;
+      const revealed = profileMs >= ctxProfile.impactMs;
       const baseX = reducedMotion ? targetPt.x : selfPt.x + (targetPt.x - selfPt.x) * easeOut(Math.min(1, t * 2));
       const baseY = reducedMotion ? targetPt.y : selfPt.y + (targetPt.y - selfPt.y) * easeOut(Math.min(1, t * 2)) - Math.sin(Math.min(1, t * 2) * Math.PI) * 18;
+      ctx.beginPath();
+      ctx.arc(baseX, baseY, 3, 0, Math.PI * 2);
+      ctx.fill();
       for (let i = 0; i < rings; i += 1) {
-        const radius = 10 + i * 7 + (reducedMotion ? 0 : Math.sin(t * Math.PI * 2) * 2);
+        const radius = 10 + i * 5;
         ctx.beginPath();
-        ctx.arc(baseX, baseY, radius, 0, Math.PI * 2);
+        if (revealed && !cue.bindSuccess) {
+          ctx.arc(baseX - 4, baseY, radius, Math.PI * 0.68, Math.PI * 1.32);
+          ctx.moveTo(baseX + 4 + radius * Math.cos(-1), baseY + radius * Math.sin(-1));
+          ctx.arc(baseX + 4, baseY, radius, -1, 1);
+        } else {
+          ctx.arc(baseX, baseY, revealed ? 8 + i : radius, 0, Math.PI * 2);
+        }
         ctx.stroke();
       }
     } else if (ctxProfile.id === "interrupt") {
@@ -353,10 +372,9 @@ export function paintBattleProfileVisual(
       }
     } else {
       // item / condition-tick / switch / flee / knockout quiet ring at subject
-      const pt = selfPt;
       const r = reducedMotion ? 16 : 12 + easeOut(t) * 14;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+      ctx.arc(selfPt.x, selfPt.y, r, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();

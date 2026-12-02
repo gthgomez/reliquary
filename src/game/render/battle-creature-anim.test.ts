@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   battleAnimDurationMs,
   hasAnimationProfile,
+  paintBattleProfileVisual,
   sampleBattleAnim,
   sampleBattleIdle,
   shouldPlayBattleAnim,
@@ -10,6 +11,30 @@ import {
 
 const corridor = { x: 40, y: 60, w: 220, h: 120 };
 const anchors = { player: { cx: 80, cy: 180 }, foe: { cx: 260, cy: 90 } };
+
+test("binding seals and breaks first diverge at the actual impact marker", () => {
+  const geometry = (elapsedMs: number, bindSuccess: boolean, reducedMotion: boolean) => {
+    const arcs: number[][] = [];
+    const ctx = {
+      save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, moveTo() {}, fill() {}, stroke() {},
+      arc(...args: number[]) { arcs.push(args); },
+    } as unknown as CanvasRenderingContext2D;
+    paintBattleProfileVisual(ctx, {
+      cue: { skillId: "bind", attacker: "player", hit: true, bindPulses: 2, bindSuccess },
+      elapsedMs, durationMs: 900, corridor, reducedMotion,
+      playerAnchor: { x: 60, y: 108, w: 24, h: 28, side: "player" },
+      foeAnchor: { x: 180, y: 82, w: 30, h: 32, side: "foe" },
+    });
+    return arcs;
+  };
+  for (const reduced of [false, true]) {
+    assert.equal(geometry(289, true, reduced).length, 1);
+    assert.equal(geometry(290, true, reduced).length, 2);
+    assert.equal(geometry(610, true, reduced).length, 3);
+    assert.deepEqual(geometry(759, true, reduced), geometry(759, false, reduced));
+    assert.notDeepEqual(geometry(760, true, reduced), geometry(760, false, reduced));
+  }
+});
 
 test("profile registry covers all 56 authored techniques including strike", () => {
   assert.equal(shouldPlayBattleAnim("nip"), true);

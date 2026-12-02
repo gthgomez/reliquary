@@ -2660,13 +2660,13 @@ export class ReliquaryGame {
 			},
 			onStopVoices: stopBattleVoices,
 		}, { speed: this.battleSpeed, reducedMotion: this.reducedMotion });
-		session.finishEntryImmediate();
 		this.syncBattleFromSession();
 		if (this.battle) {
 			this.battle.phase = "command";
 			this.battle.menuIndex = 0;
 		}
 		this.menuIndex = 0;
+		this.battlePresentation.start(session.createEntryBatch());
 	}
 	private syncBattleFromSession(): void {
 		const session = this.battleSession;
@@ -2688,7 +2688,7 @@ export class ReliquaryGame {
 		if (draft.pendingCaptureNameUid) this.pendingCaptureNameUid = draft.pendingCaptureNameUid;
 	}
 	private cueForAction(action: ActionResult): BattleAnimCue | null {
-		const profileId = action.technique?.id ?? action.profileId;
+		const profileId = action.profileId;
 		if (!hasAnimationProfile(profileId)) return null;
 		return {
 			skillId: profileId,
@@ -2701,6 +2701,7 @@ export class ReliquaryGame {
 	}
 	private onBattleActionAnnounce(action: ActionResult): void {
 		if (!this.battleSession?.announceOnce(action.id, action.announce)) return;
+		if (action.action === "entry") return; // The encounter introduction is already in the HUD history.
 		for (const event of action.announce) {
 			const message = publicCombatEventMessage(event);
 			if (message) this.logBattle(message);
@@ -2805,6 +2806,7 @@ export class ReliquaryGame {
 		const session = this.battleSession;
 		const b = this.battle;
 		if (!session || !b) return;
+		const entering = session.view().phase === "entry";
 		session.releaseNextDecisionOrFinalize(next);
 		this.syncBattleFromSession();
 		b.animCue = null;
@@ -2814,8 +2816,7 @@ export class ReliquaryGame {
 		this.battleFleeConfirm = false;
 		if (next === "command") {
 			b.phase = "command";
-			b.menuIndex = 0;
-			this.menuIndex = 0;
+			if (!entering) this.setMenuIndex(0);
 		} else if (next === "forced-switch") {
 			b.phase = "party";
 			b.menuIndex = 0;
@@ -2909,6 +2910,11 @@ export class ReliquaryGame {
 			this.battle.wakeApplied = outcome.outcomeKind === "defeat";
 		}
 		if (outcome.recovery) this.applyWarp(outcome.recovery.destination, 12, 14, 0, false, false);
+		if (outcome.unrecordedResearch) {
+			const notice = "Research journal full. Earlier entries are safe. Some new observations could not be recorded.";
+			this.logBattle(notice);
+			this.toastMsg(notice);
+		}
 		this.finalizedCheckpoint = prepareFinalizedCheckpoint({
 			battleId: session.battleId, outcome: outcome.outcomeKind,
 			predecessorRaw: this.primaryRaw, nextSave: this.currentSave(),
@@ -3225,6 +3231,7 @@ export class ReliquaryGame {
 	private battleConfirm(): void {
 		const b = this.battle!;
 		if (!b) return;
+		if (this.battlePresentation?.state().activeAction?.action === "entry") this.battlePresentation.requestSkip();
 		if (this.battleFleeConfirm) {
 			// The question owns input. Generic confirm always takes Stay, even if
 			// a stray navigation key moved the dormant command selection.

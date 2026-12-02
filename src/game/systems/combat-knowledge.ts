@@ -507,6 +507,12 @@ export function normalizeCombatResearch(raw: unknown): CombatResearchV1 | null {
     }
     const reduced = reduceRatio(n as number, d as number);
     if (reduced.n !== n || reduced.d !== d) return null;
+    // Historic content keeps its original value. A row claiming today's
+    // revision must agree with the same affinity chart that produced it.
+    if (getCachedMatchupToken(defender, technique, affinity as ElementId) === revision) {
+      const expected = typeModRatio(affinity as ElementId, SPECIES[defender]!.elements);
+      if (n !== expected.n || d !== expected.d) return null;
+    }
     const normalized: MatchupRecord = {
       defender,
       technique,
@@ -567,7 +573,24 @@ export function normalizeCombatResearch(raw: unknown): CombatResearchV1 | null {
 export function mergeForCheckpoint(
   confirmed: CombatResearchV1,
   pending: PendingResearch,
+  onCapacity?: (unrecorded: number) => void,
 ): CombatResearchV1 {
+  if (!pending.matchups.size && !pending.reactions.size) return confirmed;
+  const size = (record: unknown) => UTF8.encode(JSON.stringify(record)).length;
+  let remaining = MAX_RESEARCH_UTF8_BYTES - size(confirmed);
+  let unrecorded = 0;
+  // Existing entries stay intact when an imported historical journal is full.
+  // Charge only the JSON row and its comma; canonical sorting preserves size.
+  function record<T extends MatchupRecord | ReactionRecord>(map: Map<string, T>, key: string, row: T, limit: number) {
+    const previous = map.get(key);
+    const cost = previous ? size(row) - size(previous) : size(row) + Number(map.size > 0);
+    if ((!previous && map.size >= limit) || cost > remaining) {
+      unrecorded++;
+      return;
+    }
+    remaining -= cost;
+    map.set(key, row);
+  }
   const matchupMap = new Map<string, MatchupRecord>();
   for (const row of confirmed.matchups) {
     matchupMap.set(observationKeyString(row.defender, row.technique, row.affinity), row);
@@ -581,10 +604,7 @@ export function mergeForCheckpoint(
     ) {
       throw new Error(`Contradictory confirmed/pending matchup for ${key}`);
     }
-    matchupMap.set(key, row);
-  }
-  if (matchupMap.size > MAX_MATCHUP_ROWS) {
-    throw new Error(`Combat research matchup capacity exceeded (${matchupMap.size})`);
+    record(matchupMap, key, row, MAX_MATCHUP_ROWS);
   }
 
   const reactionMap = new Map<string, ReactionRecord>();
@@ -592,10 +612,7 @@ export function mergeForCheckpoint(
     reactionMap.set(reactionKeyString(row.defender, row.reaction), row);
   }
   for (const [key, row] of pending.reactions.entries()) {
-    reactionMap.set(key, row);
-  }
-  if (reactionMap.size > MAX_REACTION_ROWS) {
-    throw new Error(`Combat research reaction capacity exceeded (${reactionMap.size})`);
+    record(reactionMap, key, row, MAX_REACTION_ROWS);
   }
 
   const merged: CombatResearchV1 = {
@@ -603,9 +620,7 @@ export function mergeForCheckpoint(
     matchups: [...matchupMap.values()].sort(compareMatchupRows),
     reactions: [...reactionMap.values()].sort(compareReactionRows),
   };
-  if (UTF8.encode(JSON.stringify(merged)).length > MAX_RESEARCH_UTF8_BYTES) {
-    throw new Error("Combat research UTF-8 byte budget exceeded");
-  }
+  if (unrecorded) onCapacity?.(unrecorded);
   return merged;
 }
 

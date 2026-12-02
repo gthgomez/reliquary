@@ -11,6 +11,7 @@ import {
   emptyPendingResearch,
   formatMatchupRatio,
   legitimateResearchMetrics,
+  MAX_RESEARCH_UTF8_BYTES,
   matchupLabelForRatio,
   mergeForCheckpoint,
   normalizeCombatResearch,
@@ -208,6 +209,8 @@ test("normalizeCombatResearch rejects malformed, non-reduced, duplicate-conflict
   });
   assert.ok(normalized);
   assert.equal(normalized.matchups.length, 1);
+  const historic = { ...normalized.matchups[0]!, revision: validToken.replace(/^1:/, "2:"), n: 1, d: 1 };
+  assert.deepEqual(normalizeCombatResearch({ ...normalized, matchups: [historic] })?.matchups, [historic]);
 
   assert.equal(normalizeCombatResearch({
     schema: 1,
@@ -268,4 +271,31 @@ test("legitimateResearchMetrics counts only verified current matchups for valid 
   const metrics = legitimateResearchMetrics(research);
   assert.equal(metrics.speciesCount, 8);
   assert.equal(metrics.affinityCount, 3);
+});
+
+test("a journal at the UTF-8 boundary retains its historic rows when a new observation will not fit", () => {
+  const row = {
+    defender: "old_00000", technique: "former_technique", affinity: "ember" as const,
+    revision: "2:1111111111111111:2222222222222222:3333333333333333", n: 1, d: 1,
+  };
+  const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value), "utf8");
+  const count = Math.floor((MAX_RESEARCH_UTF8_BYTES - size(emptyCombatResearch()) + 1) / (size(row) + 1));
+  const entries = Array.from({ length: count }, (_, i) => ({ ...row, defender: `old_${String(i).padStart(5, "0")}` }));
+  const saved = { ...emptyCombatResearch(), matchups: entries };
+  let padding = MAX_RESEARCH_UTF8_BYTES - size(saved);
+  for (const entry of entries) {
+    if (!padding) break;
+    const extra = Math.min(padding, 63 - entry.technique.length);
+    entry.technique += "x".repeat(extra);
+    padding -= extra;
+  }
+  assert.ok(normalizeCombatResearch(saved));
+  assert.equal(size(saved), MAX_RESEARCH_UTF8_BYTES);
+  const pending = observeAtImpact(emptyPendingResearch(), "observed", [{
+    kind: "reaction", row: { defender: "dewslime", reaction: "ignite", revision: currentReactionToken("ignite")! },
+  }]);
+  let missed = 0;
+  const result = mergeForCheckpoint(saved, pending, count => { missed = count; });
+  assert.equal(missed, 1);
+  assert.deepEqual(result, saved);
 });

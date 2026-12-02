@@ -550,7 +550,6 @@ export class BattleSession {
     const foeRef = toActorRef(foe, "foe", this.draft.trainerName);
     const intro = this.introLines[0];
     events.addAnnounce({ kind: "encounter", opponent: foeRef, intro });
-    events.addImpact({ kind: "encounter", opponent: foeRef, intro });
     const snap = this.presented;
     return {
       decision,
@@ -1782,12 +1781,14 @@ export class BattleSession {
     milestones: Record<string, boolean>;
     chronicle: ChronicleState;
     combatResearch: CombatResearchV1;
+    unrecordedResearch: number;
     pendingCaptureNameUid: string | null;
     reward: BattleReward | null;
     outcomeKind: BattleDraft["outcomeKind"];
     recovery: DefeatRecoveryInfo | null;
   } {
-    const combatResearch = mergeForCheckpoint(this.confirmedResearch, this.pendingResearch);
+    let unrecordedResearch = 0;
+    const combatResearch = mergeForCheckpoint(this.confirmedResearch, this.pendingResearch, count => { unrecordedResearch = count; });
     const chronicle = grantResearchAchievements(structuredClone(this.draft.chronicle), combatResearch);
     const copiedHabitats: Record<string, string[]> = {};
     for (const [k, v] of Object.entries(this.draft.habitats)) copiedHabitats[k] = [...v];
@@ -1804,6 +1805,7 @@ export class BattleSession {
       milestones: { ...this.draft.milestones },
       chronicle,
       combatResearch,
+      unrecordedResearch,
       pendingCaptureNameUid: this.draft.pendingCaptureNameUid,
       reward: this.draft.reward ? structuredClone(this.draft.reward) : null,
       outcomeKind: this.draft.outcomeKind,

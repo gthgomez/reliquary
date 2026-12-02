@@ -3,6 +3,45 @@ import { test, type TestContext } from "node:test";
 import { makeBeast } from "./content.ts";
 import { ReliquaryGame } from "./engine.ts";
 import { loadSave, parseSave, SAVE_BACKUP, SAVE_KEY } from "./save.ts";
+import { currentMatchupToken, MAX_REACTION_ROWS } from "./systems/combat-knowledge.ts";
+
+test("import rejects contradictory current research and preserves a full historical journal through victory", () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
+  };
+  const game = new ReliquaryGame({ random: () => 0.25 });
+  Object.assign(game, { mode: "world", mapId: "briar_road", tx: 4, ty: 22, slotStorage: storage });
+  const lead = makeBeast("vesperion", 40, { random: () => 0.5 });
+  lead.status = "bless";
+  lead.statusTurns = 3;
+  const base = { ...game.currentSave(), party: [lead] };
+  const row = { defender: "gutterrat", technique: "strike", affinity: "ember", revision: currentMatchupToken("gutterrat", "strike", "ember"), n: 3, d: 1 };
+  const invalid = JSON.stringify({ ...base, combatResearch: { schema: 1, matchups: [row], reactions: [] } });
+  assert.equal(game.importGame(invalid), false);
+  assert.equal(storage.getItem(SAVE_KEY), null);
+  game.confirm();
+  const historic = Array.from({ length: MAX_REACTION_ROWS }, (_, i) => ({
+    defender: `former_${String(i).padStart(4, "0")}`, reaction: "conduct", revision: "1111111111111111",
+  }));
+  const saved = { ...base, combatResearch: { schema: 1, matchups: [], reactions: historic } };
+  assert.equal(game.importGame(JSON.stringify(saved)), true);
+  game.setBattleSpeed("instant");
+  (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", 1);
+  game.chooseBattleCommand("Skill");
+  const slot = game.battleSkillIds().indexOf("star-decree");
+  assert.ok(slot >= 0);
+  game.chooseBattle(slot);
+  assert.equal(game.battle?.phase, "win");
+  assert.equal(game.getSnapshot().progressionSaved, true);
+  assert.match(game.battle!.history!.join(" "), /journal full/i);
+  const result = loadSave(storage)!;
+  assert.deepEqual(result.combatResearch!.reactions, historic);
+  assert.equal(result.combatResearch!.matchups.length, 1, "space in the other table remains usable");
+  assert.equal(result.progressionReward?.outcome, "victory");
+});
 
 function encounter(t: TestContext, outcome: "victory" | "bound" | "fled" | "defeat") {
   const values = new Map<string, string>();

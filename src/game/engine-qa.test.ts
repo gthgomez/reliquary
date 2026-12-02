@@ -435,9 +435,11 @@ test("a caught beast can take a nickname, and declining leaves the species name"
     (game as unknown as { random: () => number }).random = () => 0;
     let ts = 100;
     const catchOne = () => {
-      window.__controlsTest!.startWild!();
-      game.battle!.foes[0]!.hp = 1;
-      (game as unknown as { tryCatch(item: string): void }).tryCatch("common_sigil");
+      const foe = makeBeast("gutterrat", 2);
+      foe.hp = 1;
+      (game as unknown as { beginWild(foe: Beast): void }).beginWild(foe);
+      game.chooseBattleCommand("Bind");
+      game.chooseBattle(0);
       const end = ts + 3000;
       for (; ts <= end; ts += 100) frame(ts);
       assert.equal(game.battle?.phase, "win");
@@ -521,10 +523,9 @@ test("items with no effect are not consumed and do not spend a battle turn", asy
     game.inventory.phoenix_ash = 1;
     use("phoenix_ash");
     assert.equal(game.inventory.phoenix_ash, 1);
-    window.__controlsTest!.startWild!();
-    game.battle!.phase = "items";
-    game.battle!.menuIndex = game.usableItems().indexOf("tonic");
-    (game as unknown as { battleConfirm(): void }).battleConfirm();
+    (game as unknown as { beginWild(foe: Beast): void }).beginWild(makeBeast("gutterrat", 2));
+    game.chooseBattleCommand("Item");
+    game.chooseBattle(game.usableItems().indexOf("tonic"));
     assert.equal(game.inventory.tonic, tonics);
     assert.equal(beast.hp, currentStats(beast).hp);
     assert.equal(game.battle!.phase, "items");
@@ -717,6 +718,32 @@ test("Continue compares against the exact record it opened when a second tab cha
     assert.equal(game.getSnapshot().saveIssue, "conflict");
     assert.equal(durable, changed);
   });
+});
+
+test("an interrupted Scorch paints the interruption profile at Normal pace", async () => {
+  await withGame((game, frame) => {
+    game.mode = "world";
+    const lead = makeBeast("emberkit", 24);
+    lead.skills = ["scorch"];
+    lead.status = "freeze";
+    lead.statusTurns = 2;
+    game.party = [lead];
+    game.setBattleSpeed("normal");
+    (game as unknown as { beginWild(foe: Beast): void }).beginWild(makeBeast("pebblet", 4));
+    frame(1);
+    frame(17);
+    assert.equal(game.battle?.animCue?.skillId, "entry");
+    game.chooseBattleCommand("Skill");
+    game.chooseBattle(0);
+    const painted = new Set<string>();
+    for (let t = 16; t < 6000 && game.battle?.phase === "anim"; t += 16) {
+      frame(t);
+      if (game.battle.animCue) painted.add(game.battle.animCue.skillId);
+    }
+    assert.ok(painted.has("interrupt"));
+    assert.ok(!painted.has("scorch"));
+    assert.equal(game.party[0]!.mp, lead.mp);
+  }, { random: () => 0.25 });
 });
 
 test("import confirmation protects a journey replaced while the prompt was open", async () => {

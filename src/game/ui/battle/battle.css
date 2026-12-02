@@ -1210,16 +1210,16 @@
     }
     /* At large text sizes let the message use the width reserved by the dock.
        Keep the command rows anchored above it as the message wraps. */
-    .battle-footer {
+    .battle-controls:is([data-battle-phase="command"], [data-battle-phase="anim"], [data-battle-phase="catch"]) .battle-footer {
       flex-direction: column;
       align-items: stretch;
       gap: 0;
     }
-    .battle-footer-message {
+    .battle-controls:is([data-battle-phase="command"], [data-battle-phase="anim"], [data-battle-phase="catch"]) .battle-footer-message {
       flex: none;
       max-block-size: 3.9em;
     }
-    .battle-footer-hints {
+    .battle-controls:is([data-battle-phase="command"], [data-battle-phase="anim"], [data-battle-phase="catch"]) .battle-footer-hints {
       justify-content: flex-end;
     }
     .battle-action-grid {
