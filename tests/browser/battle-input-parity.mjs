@@ -371,7 +371,9 @@ try {
         `control must remain reachable at 200% text: ${await control.innerText()} ${JSON.stringify(appearance)}`);
     }
     assert.equal(await page.locator(".battle-status-elements").count(), 2);
-    await checkVerticalNavigation(page, "Item", "battle-command-narrow-200");
+    await checkVerticalNavigation(page, "Bind", "battle-command-narrow-200");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await checkVerticalNavigation(page, "Item", "battle-command-tall-portrait-200");
     console.log("[battle-input-parity] ok narrow double-text controls and focus");
   }, { textScale: 2, context: { hasTouch: true, reducedMotion: "reduce" } });
 
