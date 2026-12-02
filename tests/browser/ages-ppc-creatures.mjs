@@ -161,7 +161,12 @@ async function runAttack(page, candidate, save, { screenshot, reduced = false, t
   if (reduced) assert.equal(idle.agesPlaybackReduced, "true", `${candidate.name}${tag}: reduced flag`);
   const idleHash = await canvasHash(page);
   await page.clock.runFor(180);
-  assert.notEqual(await canvasHash(page), idleHash, `${candidate.name}${tag}: idle pixels did not change`);
+  if (reduced) {
+    // Reduced motion holds the idle pose instead of bobbing between frames.
+    assert.equal(await canvasHash(page), idleHash, `${candidate.name}${tag}: reduced-motion idle must stay static`);
+  } else {
+    assert.notEqual(await canvasHash(page), idleHash, `${candidate.name}${tag}: idle pixels did not change`);
+  }
 
   await performSkill(page, "Nip", 0.5);
   const first = await getData(page);
