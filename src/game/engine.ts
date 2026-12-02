@@ -358,6 +358,7 @@ export class ReliquaryGame {
 	shopMode: "buy" | "sell" = "buy";
 	images: Record<string, HTMLImageElement> = {};
 	private keyboardMovement = new Set<string>();
+	private pendingKeyStep: Dir | null = null;
 	private touchMovement = new Set<string>();
 	private inputOrientation: MediaQueryList | undefined;
 	injected: string[] | null = null;
@@ -382,7 +383,8 @@ export class ReliquaryGame {
 	/** Wild compact waiting for the post-battle naming offer. */
 	private pendingCaptureNameUid: string | null = null;
 	private primaryRaw: string | null | undefined;
-	private saveWriteHistory: SaveWriteHistory = {};
+	private saveWriteHistory: SaveWriteHistory = { advance: true };
+	private importWriteHistory: SaveWriteHistory = {};
 	private saveWriteAllowed = true;
 	private saveIssue: Snapshot["saveIssue"] = null;
 	private readonly readOnlySaveSource?: Pick<SaveStorage, "getItem">;
@@ -883,7 +885,10 @@ export class ReliquaryGame {
 			!["KeyZ", "Enter", "Space", "KeyX", "Escape", "ShiftLeft"].includes(e.code)) return;
 		if (worldExploration && MOVEMENT_KEYS.has(e.code)) {
 			// A hold canceled by input ownership, blur, or rotation needs a fresh key press.
-			if (!e.repeat) this.keyboardMovement.add(e.code);
+			if (!e.repeat) {
+				this.keyboardMovement.add(e.code);
+				this.pendingKeyStep = this.wantDir();
+			}
 			if (button && this.canvas && typeof this.canvas.focus === "function") {
 				this.canvas.focus({ preventScroll: true });
 			}
@@ -916,6 +921,7 @@ export class ReliquaryGame {
 	};
 	private releaseMovement = (): void => {
 		this.keyboardMovement.clear();
+		this.pendingKeyStep = null;
 		this.touchMovement.clear();
 	};
 	private movementHeld(code: string): boolean {
@@ -1069,7 +1075,8 @@ export class ReliquaryGame {
 		this.saveSessionOnly = false;
 		this.finalizedCheckpoint = null;
 		this.primaryRaw = null;
-		this.saveWriteHistory = {};
+		this.saveWriteHistory = { advance: true };
+		this.importWriteHistory = {};
 		this.worldMinutes = INITIAL_WORLD_MINUTES;
 		this.journeySeed = seed ?? null;
 		this.encounterSteps = 0;
@@ -1148,7 +1155,8 @@ export class ReliquaryGame {
 		this.saveSessionOnly = false;
 		this.finalizedCheckpoint = null;
 		this.primaryRaw = primary;
-		this.saveWriteHistory = {};
+		this.saveWriteHistory = { advance: true };
+		this.importWriteHistory = {};
 		this.worldMinutes = s.worldMinutes ?? INITIAL_WORLD_MINUTES;
 		this.journeySeed = s.journeySeed ?? null;
 		this.encounterSteps = s.encounterSteps ?? 0;
@@ -1302,7 +1310,7 @@ export class ReliquaryGame {
 	private importPreparedSave(save: GameSave, predecessor: string | null | undefined): boolean {
 		const raw = serializeSave(save);
 		const result = this.canWriteSave && raw !== null && predecessor !== undefined
-			? writeSerializedSave(raw, this.slotStorage, predecessor) : "failed";
+			? writeSerializedSave(raw, this.slotStorage, predecessor, this.importWriteHistory) : "failed";
 		if (result !== "verified") {
 			this.openDialog("The lantern", [
 				result === "conflict" ? "This slot changed. Reopen the journey before replacing its save." : "This browser could not verify the imported record."
@@ -1509,7 +1517,8 @@ export class ReliquaryGame {
 			}
 			return;
 		}
-		const d = this.wantDir();
+		const d = this.wantDir() ?? this.pendingKeyStep;
+		this.pendingKeyStep = null;
 		if (d == null) {
 			this.blockedStep = null;
 			this.walkFrame = 0;

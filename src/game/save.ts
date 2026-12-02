@@ -485,7 +485,9 @@ export function writeSave(save: GameSave, target: SaveStorage | null = browserSt
 
 /** The only other primary this writer could have installed without seeing its readback. */
 export interface SaveWriteHistory {
-  unconfirmed?: { next: SerializedSave; previous: string | null };
+  /** An ongoing journey can advance while a write awaits readback. File replacement uses exact consent. */
+  readonly advance?: boolean;
+  unconfirmed?: { next: SerializedSave; previous: string | null; backupBefore: string | null };
 }
 
 export function writeSerializedSave(
@@ -500,32 +502,38 @@ export function writeSerializedSave(
     const primary = target.getItem(SAVE_KEY);
     const landed = expectedPrimary !== undefined && primary === text;
     const attempt = history?.unconfirmed;
-    if (landed && primary === expectedPrimary && attempt?.next !== text) {
+    if (landed && attempt?.next !== text) {
       if (history) delete history.unconfirmed;
       return "verified";
     }
-    const owned = attempt ? primary === attempt.next || primary === attempt.previous : primary === expectedPrimary;
+    const owned = history?.advance && attempt ? primary === attempt.next || primary === attempt.previous : primary === expectedPrimary;
     if (!landed && expectedPrimary !== undefined && !owned) return "conflict";
-    const predecessor = landed ? (attempt?.next === text ? attempt.previous : expectedPrimary) : primary;
+    const predecessor = landed && attempt ? attempt.previous : primary;
     const previous = predecessor ?? target.getItem(LEGACY_SAVE_KEY) ?? target.getItem(LEGACY_V1_KEY);
+    const hasBackupCandidate = previous !== null && parseSave(previous) !== null;
+    const backupBefore = hasBackupCandidate ? target.getItem(SAVE_BACKUP) : null;
+    if (landed && attempt && backupBefore !== attempt.backupBefore) {
+      // Another writer has already rotated the slot. Its rollback point belongs to that transaction.
+      if (history) delete history.unconfirmed;
+      return "verified";
+    }
     hadLegacySlots =
       target.getItem(LEGACY_SAVE_KEY) !== null
       || target.getItem(LEGACY_SAVE_BACKUP) !== null
       || target.getItem(LEGACY_V1_KEY) !== null
       || target.getItem(LEGACY_V1_BACKUP) !== null;
     if (protectForwardSave(target, previous) !== "safe") return "failed";
-    const hasBackupCandidate = previous !== null && parseSave(previous) !== null;
     // A distinct newer backup can stay in its slot while the player saves
     // their active run. A failed attempt to preserve the backup still vetoes
     // the write before any durable primary change.
     const backupProtection = hasBackupCandidate
-      ? protectForwardSave(target, target.getItem(SAVE_BACKUP))
+      ? protectForwardSave(target, backupBefore)
       : "safe";
     if (backupProtection === "storage-failed") return "failed";
     // Write the primary and verify exact readback before rotating backups or removing legacy slots.
     if (expectedPrimary !== undefined && target.getItem(SAVE_KEY) !== primary) return "conflict";
     if (!landed) {
-      if (history) history.unconfirmed = { next: text, previous: primary };
+      if (history) history.unconfirmed = { next: text, previous: primary, backupBefore };
       try {
         target.setItem(SAVE_KEY, text);
         if (target.getItem(SAVE_KEY) !== text && (expectedPrimary === undefined || readPrimarySave(target) !== text)) return "failed";
@@ -536,7 +544,9 @@ export function writeSerializedSave(
     // Backup rotation is best-effort — under quota a failed backup must not
     // undo a durable primary write.
     if (hasBackupCandidate && backupProtection === "safe") {
-      try { target.setItem(SAVE_BACKUP, previous); } catch { /* primary is durable */ }
+      try {
+        if (target.getItem(SAVE_BACKUP) === backupBefore && target.getItem(SAVE_KEY) === text) target.setItem(SAVE_BACKUP, previous);
+      } catch { /* primary is durable */ }
     }
     if (hadLegacySlots) {
       for (const key of [LEGACY_SAVE_KEY, LEGACY_SAVE_BACKUP, LEGACY_V1_KEY, LEGACY_V1_BACKUP]) {

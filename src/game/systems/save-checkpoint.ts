@@ -22,6 +22,7 @@ export interface FinalizedCheckpoint {
   readonly outcome: FinalizedCheckpointOutcome;
   readonly predecessorRaw: string | null | undefined;
   readonly nextRaw: SerializedSave | null;
+  readonly writeHistory: SaveWriteHistory;
   state: FinalizedCheckpointState;
 }
 
@@ -47,6 +48,7 @@ export function prepareFinalizedCheckpoint(input: {
     outcome: input.outcome,
     predecessorRaw: input.predecessorRaw,
     nextRaw,
+    writeHistory: {},
     state: nextRaw === null ? "failed" : "pending",
   };
 }
@@ -76,7 +78,7 @@ export function commitFinalizedCheckpoint(
     checkpoint.state = "failed";
     return { ok: false, state: "failed" };
   }
-  checkpoint.state = writeSerializedSave(checkpoint.nextRaw, storage, checkpoint.predecessorRaw, options.history);
+  checkpoint.state = writeSerializedSave(checkpoint.nextRaw, storage, checkpoint.predecessorRaw, options.history ?? checkpoint.writeHistory);
   return { ok: checkpoint.state === "verified", state: checkpoint.state };
 }
 

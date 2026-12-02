@@ -218,6 +218,83 @@ test("world Retry recognizes its own landed write after play time advances and n
   assert.equal(storage.getItem(SAVE_KEY), foreign);
 });
 
+test("ambiguous import restores only its original rollback point and holds the old world read-only", () => {
+  const values = new Map<string, string>();
+  let rejectReadback = false;
+  let remaining = 0;
+  const storage = {
+    getItem(key: string) {
+      if (key === SAVE_KEY && remaining > 0) { remaining--; throw new Error("unreadable primary"); }
+      return values.get(key) ?? null;
+    },
+    setItem(key: string, value: string) {
+      values.set(key, value);
+      if (key === SAVE_KEY && rejectReadback) remaining = 2;
+    },
+    removeItem: (key: string) => { values.delete(key); },
+  };
+  const game = new ReliquaryGame();
+  Object.assign(game, { mode: "world", slotStorage: storage, gold: 70 });
+  assert.ok(game.persist());
+  game.gold = 80;
+  assert.ok(game.persist());
+  const predecessor = storage.getItem(SAVE_KEY);
+  const incoming = JSON.stringify({ ...game.currentSave(), playerName: "Incoming", gold: 90 });
+  rejectReadback = true;
+  assert.equal(game.importGame(incoming), false);
+  assert.equal(game.gold, 80);
+  const landed = storage.getItem(SAVE_KEY);
+  assert.equal(parseSave(landed!)?.gold, 90);
+  rejectReadback = false;
+  game.playTime += 2;
+  assert.equal(game.persist(), false);
+  assert.equal(storage.getItem(SAVE_KEY), landed);
+  game.confirm();
+  assert.ok(game.importGame(incoming));
+  assert.equal(game.gold, 90);
+  assert.equal(storage.getItem(SAVE_BACKUP), predecessor);
+});
+
+test("a stale file confirmation acknowledges identical bytes without displacing a second writer's backup", () => {
+  const values = new Map<string, string>();
+  const writes: string[] = [];
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem(key: string, value: string) { writes.push(key); values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
+  };
+  const first = new ReliquaryGame();
+  const second = new ReliquaryGame();
+  for (const game of [first, second]) Object.assign(game, { mode: "world", menu: "settings", slotStorage: storage });
+  assert.ok(first.persist());
+  const x = JSON.stringify({ ...first.currentSave(), playerName: "Journey X" });
+  const y = JSON.stringify({ ...first.currentSave(), playerName: "Journey Y" });
+  assert.ok(first.importGame(x, { confirm: true }));
+  assert.ok(second.importGame(y));
+  assert.ok(second.importGame(x));
+  const rollback = storage.getItem(SAVE_BACKUP);
+  assert.equal(parseSave(rollback!)?.playerName, "Journey Y");
+  writes.length = 0;
+  first.confirm();
+  assert.equal(first.playerName, "Journey X");
+  assert.deepEqual(writes, []);
+  assert.equal(storage.getItem(SAVE_BACKUP), rollback);
+});
+
+test("a late verified battle does not replace a backup another writer has already rotated", (t) => {
+  const { game, values, storage, resolve, fault, predecessor } = encounter(t, "victory");
+  fault("unconfirmed");
+  resolve();
+  const landed = storage.getItem(SAVE_KEY);
+  const other = JSON.stringify({ ...JSON.parse(predecessor), playerName: "Writer B" });
+  values.set(SAVE_BACKUP, other);
+  fault("ok");
+  game.retryProgressionSave();
+  assert.equal(game.getSnapshot().progressionSaved, true);
+  assert.equal(storage.getItem(SAVE_KEY), landed);
+  assert.equal(storage.getItem(SAVE_BACKUP), other);
+});
+
 test("production settlement recognizes an already-landed write and respects revoked ownership", (t) => {
   const { game, storage, predecessor, resolve, fault, exported } = encounter(t, "fled");
   game.setSaveWriteAllowed(false);
