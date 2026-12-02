@@ -1738,19 +1738,18 @@ test("wild capture naming flow: capture offer, nickname submit, and cancel to ke
 test("switching in battle shares participation EXP without reviving fainted members", async () => {
   await withGame((game) => {
     game.mode = "world";
-    const lead = makeBeast("emberkit", 5);
-    const reserve = makeBeast("mirewhelp", 5);
-    const fainted = makeBeast("briarling", 5);
+    const rolls = { random: () => 0.5 };
+    const lead = makeBeast("emberkit", 12, rolls);
+    const reserve = makeBeast("mirewhelp", 12, rolls);
+    const fainted = makeBeast("briarling", 12, rolls);
     fainted.hp = 0;
     game.party = [lead, reserve, fainted];
 
-    // 1. Switch participation awards 50% share to co-fighter on KO and skips fainted ally.
     game.setBattleSpeed("instant");
     (game as unknown as { startWildFrom(id: string, lvl: number): void }).startWildFrom("dewslime", 4);
     assert.deepEqual(game.battle?.participants, [lead.uid]);
-    game.battle!.phase = "party";
-    game.battle!.menuIndex = 1;
-    game.confirm();
+    game.chooseBattleCommand("Party");
+    game.chooseBattle(1);
     assert.equal(game.battle!.playerIndex, 1);
     assert.ok(game.battle!.participants?.includes(reserve.uid));
 
@@ -1762,8 +1761,9 @@ test("switching in battle shares participation EXP without reviving fainted memb
     const settledReserve = game.party.find((beast) => beast.uid === reserve.uid)!;
     const settledLead = game.party.find((beast) => beast.uid === lead.uid)!;
     const settledFainted = game.party.find((beast) => beast.uid === fainted.uid)!;
-    assert.ok(settledReserve.exp > 0, "active finisher earned the largest EXP share");
-    assert.ok(settledLead.exp > 0 && settledLead.exp < settledReserve.exp, "co-participant earned half share");
+    assert.equal(game.battle?.phase, "win");
+    assert.ok(settledReserve.exp > 0, "active finisher earned EXP");
+    assert.ok(settledLead.exp > 0 && settledLead.exp < settledReserve.exp, "the surviving co-participant earned a smaller share");
     assert.equal(settledFainted.hp, 0);
     assert.equal(settledFainted.exp, 0);
     assert.ok(game.battle!.recap.some((line) => line.includes("gained") && line.includes("EXP")));
@@ -2301,7 +2301,7 @@ test("binding a fixed Legendary opponent settles once and leaves a non-bindable 
     const binder = makeBeast("cairnmaw", 40);
     binder.skills = ["drowse"];
     game.party = [binder];
-    game.setBattleSpeed("instant");
+    game.setBattleSpeed("normal");
     assert.equal(game.startEncounter("cairnmaw_trial"), false);
     game.flags.trial = true;
     game.flags.ending_seen = true;
@@ -2309,6 +2309,9 @@ test("binding a fixed Legendary opponent settles once and leaves a non-bindable 
     game.flags.cairn_inscription_read = true;
     game.inventory.relic_sigil = 2;
     assert.equal(game.startEncounter("cairnmaw_trial"), true);
+    assert.equal(game.battle?.phase, "command", "opening commands can be activated during arrival");
+    assert.equal(game.battleFoeIntent()?.id, "cairn-breath", "the first decision already displays the foe's locked intent");
+    game.setBattleSpeed("instant");
     assert.equal(game.battleFoeIntent()?.id, "cairn-breath");
     assert.ok(game.battleSkillIds().includes("restrain"));
     for (let i = 0; i < 24 && game.battle?.foes[0] && game.battle.foes[0].hp > 1; i += 1) {

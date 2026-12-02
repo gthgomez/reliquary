@@ -110,6 +110,21 @@ test("known painted door tiles enter, and the neighboring side tiles do not", as
   });
 });
 
+test("a released tap in Thornkeep cannot immediately leave Ashenbarrow after confirming its doorway", async () => {
+  await withGame((game, frame) => {
+    stand(game, "thornkeep", 4, 8);
+    const input = game as unknown as { onKeyDown(event: KeyboardEvent): void; onKeyUp(event: KeyboardEvent): void };
+    const up = { code: "ArrowUp", preventDefault() {} } as KeyboardEvent;
+    input.onKeyDown(up);
+    input.onKeyUp(up);
+    game.confirm();
+    assert.equal(game.mapId, "ashenbarrow");
+    frame(16);
+    assert.equal(game.mapId, "ashenbarrow");
+    assert.deepEqual([game.tx, game.ty], [9, 2]);
+  });
+});
+
 test("a doorway warp ignores auto-entry until the movement key is released, and confirm still enters", async () => {
   await withGame((game, frame) => {
     const x = ELDERHALL_WORLD_REVISION === 5 ? 5 : 4;

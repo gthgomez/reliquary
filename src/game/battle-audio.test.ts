@@ -70,6 +70,14 @@ test("production battle markers synthesize bounded voices and release them on mu
     const mutedCount = scheduled;
     playBattleActionCue(action, "impact");
     assert.equal(scheduled, mutedCount);
+    setMuted(false);
+    game.setBattleSpeed("normal");
+    live.beginWild(makeBeast("pebblet", 22, { random: () => 0.5 }));
+    game.chooseBattleCommand("Strike");
+    for (let frame = 0; frame < 7; frame++) live.advanceBattlePresentation(50);
+    assert.ok(getActiveBattleVoiceCount() > 0);
+    game.destroy();
+    assert.equal(getActiveBattleVoiceCount(), 0, "unmount stops and disconnects the battle cue immediately");
   } finally {
     setMuted(false);
     stopBattleVoices();

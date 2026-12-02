@@ -601,7 +601,7 @@ export class BattleSession {
     const commands = this.phase === "command" || this.phase === "forced-switch"
       ? this.buildCommandOptions(activeBeast, foe) : [];
     const canTelegraph = activeFoe.hp > 0 && activeFoe.status !== "freeze";
-    const plan = this.phase === "command" && canTelegraph
+    const plan = (this.phase === "entry" || this.phase === "command") && canTelegraph
       ? (this.draft.foePlan ??= this.planFoe(this.draft, this.draft.turn - this.draft.foeEnteredAfterTurn + 1))
       : null;
     const intent: PublicIntent | null = plan?.intent
@@ -791,7 +791,8 @@ export class BattleSession {
 
   releaseNextDecisionOrFinalize(next: BatchNext): void {
     this.revision += 1;
-    this.draft.foePlan = null;
+    // The opening tell belongs to the first playable turn, including an input that skips entry.
+    if (this.phase !== "entry") this.draft.foePlan = null;
     if (next === "command") {
       this.phase = "command";
     } else if (next === "forced-switch") {

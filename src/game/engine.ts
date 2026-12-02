@@ -754,6 +754,9 @@ export class ReliquaryGame {
 	}
 	destroy(): void {
 		this.bootToken += 1;
+		this.battlePresentation?.dispose();
+		this.battlePresentation = null;
+		this.battleSession = null;
 		this.art?.dispose();
 		this.art = null;
 		this.titleArt = null;
@@ -1618,6 +1621,7 @@ export class ReliquaryGame {
 		}, !arrived);
 	}
 	private applyWarp(to: string, x: number, y: number, dir: Dir, announce = true, saveDeparture = true): void {
+		this.pendingKeyStep = null;
 		const previousMapId = this.mapId;
 		const changedLocation = previousMapId !== to;
 		this.autoEnterLatch = true;
