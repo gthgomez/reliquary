@@ -139,13 +139,16 @@ test("research milestones are one-time, cosmetic, and tied to durable current ob
   const observer = grantResearchAchievements(createChronicleState(), threeSpecies);
   assert.equal(observer.counters["research:field-observer"], 1);
   assert.equal(observer.counters["research:pact-researcher"], undefined);
-  assert.ok(getChronicleAchievements(observer).some((achievement) => achievement.title === "Field Observer"));
+  assert.ok(getChronicleAchievements(observer).some((achievement) =>
+    achievement.title === "Field Observer" && /Cosmetic/.test(achievement.description)));
   assert.ok(getAvailableChronicleTitles(observer).includes("Field Observer"));
   assert.equal(grantResearchAchievements(observer, threeSpecies), observer, "an earned milestone is never re-awarded");
 
   const eightSpecies: CombatResearchV1 = { schema: 1, matchups: rows, reactions: [] };
   const researcher = grantResearchAchievements(observer, eightSpecies);
   assert.equal(researcher.counters["research:pact-researcher"], 1);
+  assert.ok(getChronicleAchievements(researcher).some((achievement) =>
+    achievement.title === "Pact Researcher" && /Cosmetic/.test(achievement.description)));
   assert.ok(getAvailableChronicleTitles(researcher).includes("Pact Researcher"));
   assert.deepEqual(grantResearchAchievements(researcher, eightSpecies), researcher);
 });

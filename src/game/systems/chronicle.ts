@@ -325,10 +325,10 @@ export function getChronicleAchievements(state: ChronicleState): ChronicleAchiev
     results.push({ id: "eternal-warden", title: "The Eternal Warden", description: "Earn Ascension, defeat a Celestial foe with a Common lineage and record 10,000 defeats.", secret: true });
   }
   if (counters["research:field-observer"]) {
-    results.push({ id: "research:field-observer", title: "Field Observer", description: "Record legitimate combat research against 3 distinct species." });
+    results.push({ id: "research:field-observer", title: "Field Observer", description: "Record legitimate combat research against 3 distinct species. Cosmetic distinction only." });
   }
   if (counters["research:pact-researcher"]) {
-    results.push({ id: "research:pact-researcher", title: "Pact Researcher", description: "Record legitimate combat research across 8 distinct species and 3 affinities." });
+    results.push({ id: "research:pact-researcher", title: "Pact Researcher", description: "Record legitimate combat research across 8 distinct species and 3 affinities. Cosmetic title only." });
   }
   return results;
 }
