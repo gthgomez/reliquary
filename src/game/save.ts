@@ -483,20 +483,31 @@ export function writeSave(save: GameSave, target: SaveStorage | null = browserSt
   return text !== null && writeSerializedSave(text, target) === "verified";
 }
 
+/** The only other primary this writer could have installed without seeing its readback. */
+export interface SaveWriteHistory {
+  unconfirmed?: { next: SerializedSave; previous: string | null };
+}
+
 export function writeSerializedSave(
   text: SerializedSave,
   target: SaveStorage | null = browserStorage(),
   expectedPrimary?: string | null,
+  history?: SaveWriteHistory,
 ): "verified" | "failed" | "conflict" {
   if (!target) return "failed";
   let hadLegacySlots = false;
   try {
     const primary = target.getItem(SAVE_KEY);
-    if (expectedPrimary !== undefined) {
-      if (primary === text) return "verified";
-      if (primary !== expectedPrimary) return "conflict";
+    const landed = expectedPrimary !== undefined && primary === text;
+    const attempt = history?.unconfirmed;
+    if (landed && primary === expectedPrimary && attempt?.next !== text) {
+      if (history) delete history.unconfirmed;
+      return "verified";
     }
-    const previous = primary ?? target.getItem(LEGACY_SAVE_KEY) ?? target.getItem(LEGACY_V1_KEY);
+    const owned = attempt ? primary === attempt.next || primary === attempt.previous : primary === expectedPrimary;
+    if (!landed && expectedPrimary !== undefined && !owned) return "conflict";
+    const predecessor = landed ? (attempt?.next === text ? attempt.previous : expectedPrimary) : primary;
+    const previous = predecessor ?? target.getItem(LEGACY_SAVE_KEY) ?? target.getItem(LEGACY_V1_KEY);
     hadLegacySlots =
       target.getItem(LEGACY_SAVE_KEY) !== null
       || target.getItem(LEGACY_SAVE_BACKUP) !== null
@@ -512,14 +523,15 @@ export function writeSerializedSave(
       : "safe";
     if (backupProtection === "storage-failed") return "failed";
     // Write the primary and verify exact readback before rotating backups or removing legacy slots.
-    if (expectedPrimary !== undefined && target.getItem(SAVE_KEY) !== expectedPrimary) return "conflict";
-    try {
-      target.setItem(SAVE_KEY, text);
-      if (target.getItem(SAVE_KEY) !== text && (expectedPrimary === undefined || readPrimarySave(target) !== text)) return "failed";
-    } catch {
-      // An adapter can throw after applying the write. Confirm the exact bytes,
-      // then finish the same best-effort backup rotation as an ordinary write.
-      if (readPrimarySave(target) !== text) return "failed";
+    if (expectedPrimary !== undefined && target.getItem(SAVE_KEY) !== primary) return "conflict";
+    if (!landed) {
+      if (history) history.unconfirmed = { next: text, previous: primary };
+      try {
+        target.setItem(SAVE_KEY, text);
+        if (target.getItem(SAVE_KEY) !== text && (expectedPrimary === undefined || readPrimarySave(target) !== text)) return "failed";
+      } catch {
+        if (readPrimarySave(target) !== text) return "failed";
+      }
     }
     // Backup rotation is best-effort — under quota a failed backup must not
     // undo a durable primary write.
@@ -536,6 +548,7 @@ export function writeSerializedSave(
         } catch { /* retain unreadable legacy slots: primary is durable */ }
       }
     }
+    if (history) delete history.unconfirmed;
     return "verified";
   } catch {
     return "failed";

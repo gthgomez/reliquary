@@ -510,11 +510,10 @@ export function GameApp() {
             const canFinishRead = () =>
               importVisit.current === visit && g.journeySlot === slot &&
               g.getSnapshot().importTicket === ticket;
-            const MAX_IMPORT_BYTES = 512 * 1024;
-            if (file.size > MAX_IMPORT_BYTES) {
-              g.toastMsg("Save file is too large to import.");
-              return;
-            }
+            // A full journal and a large collection can both occur in a genuine export.
+            // Ask before allocating an unusually large file and retain the replacement consent below.
+            if (file.size > 8 * 1024 * 1024 &&
+                !window.confirm(`Read this ${Math.ceil(file.size / 1024 / 1024)} MiB save file?`)) return;
             void file
               .text()
               .catch(() => {

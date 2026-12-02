@@ -5,6 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY, SAVE_VERSION, WORLD_REVISION } from "../../src/game/save.ts";
+import { journeyStorageKey } from "../../src/game/systems/journeys.ts";
 import { enterBriarRoadBattle, launchQaChrome, startStaticServer } from "./helpers.mjs";
 
 const output = process.env.RELIQUARY_SETTLEMENT_EVIDENCE ?? "qa-evidence/battle-settlement-recovery";
@@ -20,6 +21,13 @@ function startingSave(outcome) {
     mapId: "briar_road", x: 4, y: 22, dir: 2, gold: 200, playTime: 0,
     party: [companion], box: [], inventory: { relic_sigil: 2 },
     flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
+    ...(outcome === "victory" ? { combatResearch: {
+      schema: 1, reactions: [],
+      matchups: Array.from({ length: 4000 }, (_, i) => ({
+        defender: `historical_${String(i).padStart(4, "0")}`, technique: "strike", affinity: "ember",
+        revision: "1:1111111111111111:1111111111111111:1111111111111111", n: 1, d: 1,
+      })),
+    } } : {}),
   };
 }
 
@@ -93,6 +101,7 @@ async function play(browser, url, outcome) {
     assert.equal(await primary(page), before);
     assert.equal(await page.locator(".battle-continue").isDisabled(), true);
     const frozen = await exportRecovery(page);
+    if (outcome === "victory") assert.ok(Buffer.byteLength(frozen) > 512 * 1024, "the actual download crosses the former Settings limit");
     await writeFile(join(output, outcome + "-recovery.json"), frozen);
     const result = JSON.parse(frozen);
     if (outcome === "victory" || outcome === "bound") assert.equal(result.progressionReward?.outcome, outcome);
@@ -126,7 +135,35 @@ async function play(browser, url, outcome) {
     }
     assert.deepEqual(errors, []);
     await importRecovery(browser, url, frozen);
-    return { outcome, predecessorSha256: digest(before), recoverySha256: digest(frozen) };
+    return { outcome, bytes: Buffer.byteLength(frozen), predecessorSha256: digest(before), recoverySha256: digest(frozen) };
+  } finally {
+    await context.close();
+  }
+}
+
+async function inactiveJourney(browser, url) {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  try {
+    const page = await context.newPage();
+    const save = startingSave("fled");
+    const newer = JSON.stringify({ ...save, version: SAVE_VERSION + 1 });
+    const main = JSON.stringify({ ...save, playerName: "Main" });
+    await page.goto(new URL("/game/manifest.json", url).href);
+    await page.evaluate((rows) => rows.forEach(([key, raw]) => localStorage.setItem(key, raw)), [
+      [SAVE_KEY, main], [journeyStorageKey("journey-2", SAVE_KEY), JSON.stringify(save)],
+      [journeyStorageKey("journey-2", "reliquary.save.forward"), newer],
+    ]);
+    await page.goto(url);
+    await control(page, "Journeys").click();
+    await page.getByRole("radio", { name: /^Journey 2/ }).click();
+    const download = page.waitForEvent("download");
+    await control(page, "Export newer save").click();
+    const chunks = [];
+    for await (const chunk of await (await download).createReadStream()) chunks.push(chunk);
+    assert.equal(Buffer.concat(chunks).toString("utf8"), newer);
+    await control(page, "Continue Journey 2").click();
+    await page.locator(".hud-menu").waitFor();
+    assert.equal(await primary(page), main);
   } finally {
     await context.close();
   }
@@ -141,6 +178,7 @@ try {
     for (const outcome of ["victory", "bound", "fled", "defeat"]) {
       receipts.push(await play(browser, baseUrl, outcome));
     }
+    await inactiveJourney(browser, baseUrl);
     await writeFile(join(output, "journeys.json"), JSON.stringify(receipts, null, 2));
     console.log(JSON.stringify(receipts));
   } finally {

@@ -94,6 +94,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
             {game.canOpenJourneys ? <button ref={journeyButtonRef} type="button" className="btn-ghost" onClick={() => {
               setSlotId(game.journeySlot);
               setJourneyError(false);
+              setExportFailed(false);
               setShowJourneys(true);
             }}>Journeys</button> : null}
           </div>
@@ -124,13 +125,15 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           }}>
           <div className="journey-dialog-sheet">
             <button ref={journeyBackRef} type="button" className="btn-ghost journey-back" disabled={openingJourney} onClick={closeJourneys}>Back</button>
-            <JourneySlotsPanel slots={game.journeySlots()} selectedSlotId={slotId} onSelect={setSlotId}
+            <JourneySlotsPanel slots={game.journeySlots()} selectedSlotId={slotId} onSelect={(id) => { setSlotId(id); setExportFailed(false); }}
+              onExport={(id, archived) => setExportFailed(!game.exportRecoverySave(archived, id))}
               onContinue={(id) => void openJourney(id, "continue")}
               onStartFresh={(id, carry, seed) => void openJourney(id, "start", carry, seed)}
               pending={openingJourney}
               carryPreview={game.legacySource()} />
             {openingJourney ? <p role="status" className="journey-feedback">Preparing your journey…</p> : null}
             {journeyError ? <p role="status" className="journey-feedback">Could not open that journey. Check storage and try again.</p> : null}
+            {exportFailed ? <p role="status" className="journey-feedback">Could not export this journey. Try again in the browser that holds it.</p> : null}
           </div>
         </div>
       ) : null}

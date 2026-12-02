@@ -25,6 +25,7 @@ export function attachBattleUiBrowserHooks(
       await window.__controlsTest?.startWild?.();
     }
     if (!game.battle) return;
+    game.skipBattleMotion();
     const size = Math.max(2, Math.min(6, Math.floor(partySize)));
     while (game.party.length < size) {
       game.party.push(makeBeast("mirewhelp", 5));
@@ -36,6 +37,7 @@ export function attachBattleUiBrowserHooks(
 
   battleHandle.setBattlePhase = (phase: BattleState["phase"]) => {
     if (!game.battle) return;
+    game.skipBattleMotion();
     game.battle.phase = phase;
     game.battle.menuIndex = 0;
     game.emitPublic();
@@ -46,6 +48,7 @@ export function attachBattleUiBrowserHooks(
       await window.__controlsTest?.startWild?.();
     }
     if (!game.battle) return;
+    game.skipBattleMotion();
     const lead = game.party[game.battle.playerIndex];
     if (lead) lead.mp = mp;
     game.battle.phase = "skills";
@@ -56,6 +59,7 @@ export function attachBattleUiBrowserHooks(
 
   battleHandle.setBattleRestrictions = ({ canBind, canFlee }) => {
     if (!game.battle) return;
+    game.skipBattleMotion();
     if (canBind != null) game.battle.canBind = canBind;
     if (canFlee != null) game.battle.canFlee = canFlee;
     game.battle.phase = "command";
@@ -84,6 +88,7 @@ export function attachBattleUiBrowserHooks(
 
   battleHandle.seedBattleReward = () => {
     if (!game.battle) return;
+    game.skipBattleMotion();
     game.battle.phase = "win";
     game.battle.menuIndex = 0;
     game.battle.reward = {

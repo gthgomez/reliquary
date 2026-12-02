@@ -7,6 +7,7 @@ import {
   SAVE_FORWARD_KEY,
   SAVE_KEY,
   type SaveStorage,
+  findArchivedSave,
   findNewerSave,
   loadSave,
 } from "../save.ts";
@@ -50,6 +51,8 @@ export interface JourneySlotSummary {
   mapName?: string;
   playTime?: number;
   partyNames?: string[];
+  newerSave?: boolean;
+  archivedSave?: boolean;
 }
 
 /** Read each slot without mutating it; optional locked IDs come from the shell's writer-session state. */
@@ -58,19 +61,19 @@ export function listJourneySlots(source: SaveStorage, lockedIds: readonly Journe
     const storage = journeySlotStorage(source, id);
     const label = index === 0 ? "Main journey" : `Journey ${index + 1}`;
     if (lockedIds.includes(id)) return { id, label, state: "locked" };
-    const forward = findNewerSave(storage);
-    if (forward) return { id, label, state: "forward" };
     let hasRecord = false;
     for (const key of JOURNEY_KEYS) {
       try { if (storage.getItem(key) !== null) { hasRecord = true; break; } } catch { hasRecord = true; break; }
     }
     if (!hasRecord) return { id, label, state: "empty" };
     const save = loadSave(storage);
-    if (!save) return { id, label, state: "unreadable" };
+    const newerSave = findNewerSave(storage) !== null;
+    const archivedSave = findArchivedSave(storage) !== null;
+    if (!save) return { id, label, state: newerSave ? "forward" : "unreadable", newerSave, archivedSave };
     return {
       id, label, state: "occupied", playerName: save.playerName,
       mapName: MAPS[save.mapId]?.name ?? save.mapId,
-      playTime: save.playTime,
+      playTime: save.playTime, newerSave, archivedSave,
       partyNames: save.party.map((beast) => beast.nickname),
     };
   });

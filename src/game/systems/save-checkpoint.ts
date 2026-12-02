@@ -2,6 +2,7 @@ import {
   serializeSave,
   writeSerializedSave,
   type SaveStorage,
+  type SaveWriteHistory,
   type SerializedSave,
 } from "../save.ts";
 import type { GameSave } from "../types.ts";
@@ -61,6 +62,7 @@ export function commitFinalizedCheckpoint(
   options: {
     writeAllowed: boolean;
     storage?: SaveStorage | null;
+    history?: SaveWriteHistory;
   },
 ): CheckpointCommitResult {
   if (checkpoint.state === "verified") return { ok: true, state: "verified" };
@@ -74,7 +76,7 @@ export function commitFinalizedCheckpoint(
     checkpoint.state = "failed";
     return { ok: false, state: "failed" };
   }
-  checkpoint.state = writeSerializedSave(checkpoint.nextRaw, storage, checkpoint.predecessorRaw);
+  checkpoint.state = writeSerializedSave(checkpoint.nextRaw, storage, checkpoint.predecessorRaw, options.history);
   return { ok: checkpoint.state === "verified", state: checkpoint.state };
 }
 

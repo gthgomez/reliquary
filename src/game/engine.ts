@@ -23,7 +23,7 @@ import { FIXED_ENCOUNTERS } from "./encounters.ts";
 import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
 import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted, playBattleActionCue, stopBattleVoices } from "./audio.ts";
 import { setSoundMutedStored } from "./ui/ui-chrome.ts";
-import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage } from "./save.ts";
+import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneNpcDetailKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
@@ -382,6 +382,7 @@ export class ReliquaryGame {
 	/** Wild compact waiting for the post-battle naming offer. */
 	private pendingCaptureNameUid: string | null = null;
 	private primaryRaw: string | null | undefined;
+	private saveWriteHistory: SaveWriteHistory = {};
 	private saveWriteAllowed = true;
 	private saveIssue: Snapshot["saveIssue"] = null;
 	private readonly readOnlySaveSource?: Pick<SaveStorage, "getItem">;
@@ -1068,6 +1069,7 @@ export class ReliquaryGame {
 		this.saveSessionOnly = false;
 		this.finalizedCheckpoint = null;
 		this.primaryRaw = null;
+		this.saveWriteHistory = {};
 		this.worldMinutes = INITIAL_WORLD_MINUTES;
 		this.journeySeed = seed ?? null;
 		this.encounterSteps = 0;
@@ -1146,6 +1148,7 @@ export class ReliquaryGame {
 		this.saveSessionOnly = false;
 		this.finalizedCheckpoint = null;
 		this.primaryRaw = primary;
+		this.saveWriteHistory = {};
 		this.worldMinutes = s.worldMinutes ?? INITIAL_WORLD_MINUTES;
 		this.journeySeed = s.journeySeed ?? null;
 		this.encounterSteps = s.encounterSteps ?? 0;
@@ -1235,9 +1238,14 @@ export class ReliquaryGame {
 		this.saveIssue = null;
 		this.emit();
 	}
-	exportRecoverySave(archived = false): boolean {
+	exportRecoverySave(archived = false, slot: JourneySlotId = this.journeySlot): boolean {
 		if (this.mode !== "title") return false;
-		const text = archived ? findArchivedSave(this.saveSource) : findNewerSave(this.saveSource);
+		let source = this.saveSource;
+		if (slot !== this.journeySlot) {
+			if (this.readOnlySaveSource) return false;
+			try { source = journeySlotStorage(localStorage, slot); } catch { return false; }
+		}
+		const text = archived ? findArchivedSave(source) : findNewerSave(source);
 		return text !== null && (this.exportFile?.(archived ? "reliquary-archived-save.json" : "reliquary-newer-save.json", text) ?? false);
 	}
 	/** Ask the shell to open a file picker; the chosen text comes back to importGame. */
@@ -1334,7 +1342,7 @@ export class ReliquaryGame {
 		}
 		const raw = serializeSave(this.currentSave());
 		const result = raw !== null && this.primaryRaw !== undefined
-			? writeSerializedSave(raw, this.slotStorage, this.primaryRaw) : "failed";
+			? writeSerializedSave(raw, this.slotStorage, this.primaryRaw, this.saveWriteHistory) : "failed";
 		if (result === "verified") {
 			this.primaryRaw = raw;
 			this.hasSave = true;
@@ -2927,7 +2935,7 @@ export class ReliquaryGame {
 	private commitSettledSave(): boolean {
 		const checkpoint = this.finalizedCheckpoint!;
 		if (this.saveSessionOnly) continueCheckpointSessionOnly(checkpoint);
-		const result = commitFinalizedCheckpoint(checkpoint, { writeAllowed: this.canWriteSave, storage: this.slotStorage });
+		const result = commitFinalizedCheckpoint(checkpoint, { writeAllowed: this.canWriteSave, storage: this.slotStorage, history: this.saveWriteHistory });
 		this.progressionSaved = result.ok;
 		if (result.ok) {
 			this.hasSave = true;

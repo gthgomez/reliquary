@@ -43,15 +43,20 @@ test("import rejects contradictory current research and preserves a full histori
   assert.equal(result.progressionReward?.outcome, "victory");
 });
 
-function encounter(t: TestContext, outcome: "victory" | "bound" | "fled" | "defeat") {
+function encounter(t: TestContext, outcome: "victory" | "bound" | "fled" | "defeat", interruptEntry = false) {
   const values = new Map<string, string>();
-  let primaryMode: "ok" | "quota" | "throw-after" | "drop" = "ok";
+  let primaryMode: "ok" | "quota" | "throw-after" | "unconfirmed" | "drop" = "ok";
+  let unreadable = 0;
   const storage = {
-    getItem: (key: string) => values.get(key) ?? null,
+    getItem(key: string) {
+      if (key === SAVE_KEY && unreadable > 0) { unreadable--; throw new Error("readback unavailable"); }
+      return values.get(key) ?? null;
+    },
     setItem(key: string, value: string) {
       if (key === SAVE_KEY && primaryMode === "quota") throw new Error("quota");
       if (key === SAVE_KEY && primaryMode === "drop") return;
       values.set(key, value);
+      if (key === SAVE_KEY && primaryMode === "unconfirmed") unreadable = 2;
       if (key === SAVE_KEY && primaryMode === "throw-after") throw new Error("interrupted after write");
     },
     removeItem: (key: string) => { values.delete(key); },
@@ -69,8 +74,11 @@ function encounter(t: TestContext, outcome: "victory" | "bound" | "fled" | "defe
   if (outcome === "defeat") game.party[0]!.hp = 1;
   game.inventory.relic_sigil = 1;
   game.setBattleSpeed("instant");
+  assert.equal(game.persist(), true);
+  if (interruptEntry) primaryMode = "unconfirmed";
   (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", outcome === "defeat" ? 40 : 1);
   const predecessor = storage.getItem(SAVE_KEY);
+  primaryMode = "ok";
   assert.ok(predecessor, "production battle entry saved its predecessor");
   let exported = "";
   game.exportFile = (_name, text) => { exported = text; return true; };
@@ -149,6 +157,65 @@ test("production settlement refuses a replaced journey even before its first com
   assert.equal(game.mode, "world");
   assert.equal(game.persist(), false);
   assert.equal(values.get(SAVE_KEY), foreign, "continuing for this session never overwrites the competing journey");
+});
+
+test("a late readback repairs the exact backup after victory, including an unconfirmed entry save", (t) => {
+  const { game, storage, predecessor, resolve, fault } = encounter(t, "victory", true);
+  fault("unconfirmed");
+  resolve();
+  assert.equal(game.getSnapshot().progressionSaved, false);
+  const landed = storage.getItem(SAVE_KEY);
+  assert.equal(parseSave(landed!)?.progressionReward?.outcome, "victory");
+  fault("ok");
+  game.playTime += 2;
+  game.retryProgressionSave();
+  assert.equal(game.getSnapshot().progressionSaved, true);
+  assert.equal(storage.getItem(SAVE_KEY), landed);
+  assert.equal(storage.getItem(SAVE_BACKUP), predecessor);
+});
+
+test("world Retry recognizes its own landed write after play time advances and never adopts a foreign primary", () => {
+  const values = new Map<string, string>();
+  let mode: "ok" | "unconfirmed" | "quota" = "ok";
+  let unreadable = 0;
+  const storage = {
+    getItem(key: string) {
+      if (key === SAVE_KEY && unreadable > 0) { unreadable--; throw new Error("readback unavailable"); }
+      return values.get(key) ?? null;
+    },
+    setItem(key: string, value: string) {
+      if (key === SAVE_KEY && mode === "quota") throw new Error("quota");
+      values.set(key, value);
+      if (key === SAVE_KEY && mode === "unconfirmed") unreadable = 2;
+    },
+    removeItem: (key: string) => { values.delete(key); },
+  };
+  const game = new ReliquaryGame();
+  Object.assign(game, { mode: "world", gold: 77, slotStorage: storage });
+  assert.ok(game.persist());
+  game.gold = 79;
+  mode = "unconfirmed";
+  assert.equal(game.persist(), false);
+  const landed = storage.getItem(SAVE_KEY)!;
+  assert.equal(parseSave(landed)?.gold, 79);
+  game.playTime += 2;
+  mode = "quota";
+  assert.equal(game.retrySaveWrite(), false);
+  game.playTime += 2;
+  mode = "ok";
+  assert.ok(game.retrySaveWrite());
+  assert.equal(loadSave(storage)?.playTime, game.playTime);
+  assert.equal(storage.getItem(SAVE_BACKUP), landed);
+  mode = "unconfirmed";
+  game.playTime++;
+  assert.equal(game.persist(), false);
+  const foreign = JSON.stringify({ ...game.currentSave(), playerName: "Another journey" });
+  values.set(SAVE_KEY, foreign);
+  mode = "ok";
+  game.playTime++;
+  assert.equal(game.retrySaveWrite(), false);
+  assert.equal(game.getSnapshot().saveIssue, "conflict");
+  assert.equal(storage.getItem(SAVE_KEY), foreign);
 });
 
 test("production settlement recognizes an already-landed write and respects revoked ownership", (t) => {
