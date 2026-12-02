@@ -1781,7 +1781,9 @@ test("battle research publishes at impact, stays pending until settlement, then 
       setItem: (key: string, value: string) => storage.set(key, value),
     });
     game.mode = "world";
-    game.party = [makeBeast("emberkit", 40)];
+    // Pin the lead's IVs: the unevolved Emberkit must survive the foe's reply
+    // for this test to observe a nonlethal resisted strike on every runner.
+    game.party = [makeBeast("emberkit", 40, { random: () => 0.5 })];
     game.setBattleSpeed("instant");
     (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("riverguard", 40);
 
