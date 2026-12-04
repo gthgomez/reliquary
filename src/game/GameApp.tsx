@@ -134,7 +134,7 @@ export function GameApp() {
         }
         saveSession = session;
         if (result === "denied") {
-          g.setSaveWriteAllowed(false, "Another Reliquary window holds the save lock. This tab is read-only.");
+          g.setSaveWriteAllowed(false, "This tab could not acquire write access and is read-only.");
         } else {
           g.setSaveWriteAllowed(true);
         }

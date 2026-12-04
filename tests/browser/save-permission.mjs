@@ -201,10 +201,50 @@ try {
     await menuSave(pageB);
     const afterBSave = await slotsOf(pageB);
     assert.notEqual(afterBSave[SAVE_KEY], afterAImport[SAVE_KEY], "B saves after reacquiring the released lock");
+    await context.close();
+
+    // A browser can expose Web Locks and still reject acquisition. The game
+    // must reach a visible read-only state without changing the durable save.
+    for (const failure of ["rejection", "throw"]) {
+      const blockedContext = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
+      try {
+        await blockedContext.addInitScript((mode) => {
+          Object.defineProperty(navigator.locks, "request", {
+            value: () => {
+              const error = new DOMException("Test: save lock unavailable", "SecurityError");
+              if (mode === "throw") throw error;
+              return Promise.reject(error);
+            },
+          });
+        }, failure);
+        const page = await blockedContext.newPage();
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        await page.goto(new URL("/game/manifest.json", baseUrl).href);
+        await page.evaluate(([key, raw]) => localStorage.setItem(key, raw), [SAVE_KEY, afterBSave[SAVE_KEY]]);
+        const before = await slotsOf(page);
+        await bootToWorld(page, baseUrl);
+        assert.deepEqual(errors, [], `lock ${failure} must not escape the app`);
+        const notice = page.locator('.app-status[data-notice-kind="save"]').getByRole("alert");
+        await notice.waitFor({ timeout: 5000 });
+        assert.match(await notice.innerText(), /This tab is read-only/);
+        await menuSave(page);
+        const settings = await openOfflineSettings(page);
+        assert.equal(await settings.getByRole("button", { name: "Import backup", exact: true }).isDisabled(), true);
+        const [exported] = await Promise.all([
+          page.waitForEvent("download"),
+          settings.getByRole("button", { name: "Export backup", exact: true }).click(),
+        ]);
+        assert.equal(JSON.parse(readFileSync(await exported.path(), "utf8")).gold, 777);
+        assert.deepEqual(await slotsOf(page), before, "rejected lock acquisition authorizes no save writes");
+      } finally {
+        await blockedContext.close();
+      }
+    }
   } finally {
     await browser.close();
   }
-  console.log("[save-permission] two-page writer authorization passed");
+  console.log("[save-permission] writer contention and refused lock recovery passed");
 } finally {
   server.close();
 }
