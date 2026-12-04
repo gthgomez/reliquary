@@ -4,12 +4,12 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expToNext, makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY, SAVE_VERSION } from "../../src/game/save.ts";
-import { observeBattleImages, startStaticServer, waitForBattleImage, withBrowser, worldMap } from "./helpers.mjs";
+import { measureTargetVisibility, observeBattleImages, startStaticServer, waitForBattleImage, withBrowser, worldMap } from "./helpers.mjs";
 
 const output = process.env.RELIQUARY_MIREFEN_EVIDENCE ?? "qa-evidence/mirefen-lanterns";
 const candidate = resolve(process.env.RELIQUARY_STATIC_ROOT ?? ".vercel/output/static");
 const prior = process.env.RELIQUARY_MIREFEN_V8_ROOT;
-const report = { checks: [] };
+const report = { checks: [], sharedExperience: [] };
 let root = candidate;
 const { server, baseUrl } = await startStaticServer(0, { getRoot: () => root });
 const mobile = { context: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" } };
@@ -108,6 +108,49 @@ try {
     await page.screenshot({ path: join(output, "lantern-skater-field-record.png") });
   }, mobile);
   report.checks.push("A healthy reserve companion guides the optional encounter, binding settles once, reload preserves the UID and habitat field record");
+
+  for (const [viewport, textScale] of [[mobile.context.viewport, 1], [{ width: 568, height: 320 }, 2]]) {
+    await withBrowser(async (page) => {
+      await open(page, fixture);
+      await engage(page);
+      await button(page, "Party").tap();
+      await page.locator("[data-battle-row]").filter({ hasText: /Mirewhelp/ }).tap();
+      await page.locator(".battle-submenu-apply").tap();
+      await phase(page, "command").waitFor();
+      await button(page, "Bind").tap();
+      await page.locator("[data-battle-row]").filter({ hasText: /Relic Sigil/ }).tap();
+      await page.locator(".battle-submenu-apply").tap();
+      const reward = phase(page, "win").getByRole("region", { name: "Pact kept" });
+      await reward.waitFor();
+      assert.equal(await reward.getByRole("progressbar", { name: /EXP/ }).count(), 2);
+      const panelShare = await reward.evaluate((panel) =>
+        panel.getBoundingClientRect().height / panel.closest(".battle-hud").clientHeight);
+      report.sharedExperience.push({ viewport, textScale, panelShare });
+      await page.screenshot({ path: join(output, `shared-exp-${viewport.width}x${viewport.height}.png`) });
+      assert.ok(panelShare <= 0.5, `routine shared EXP should leave the arena visible (panel share ${panelShare})`);
+      const proceed = reward.getByRole("button", { name: "Continue", exact: true });
+      const history = reward.getByRole("button", { name: "Battle log", exact: true });
+      for (const control of [proceed, history]) {
+        const { fullyVisible, hitOk } = await measureTargetVisibility(control);
+        assert.ok(fullyVisible && hitOk, "receipt actions remain outside the scrolling rewards");
+      }
+      if (textScale === 2) {
+        await proceed.press("Tab");
+        const rewards = reward.getByRole("group", { name: "Rewards", exact: true });
+        assert.equal(await rewards.evaluate((region) => region === document.activeElement), true);
+        await page.keyboard.press("PageDown");
+        await page.waitForFunction(() => document.activeElement?.scrollTop > 0);
+        assert.equal(await reward.isVisible(), true, "reading rewards must not acknowledge the receipt");
+      }
+      await history.tap();
+      await page.getByRole("dialog", { name: "Battle log", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Battle log");
+      await proceed.tap();
+      await reward.waitFor({ state: "detached" });
+    }, { context: { ...mobile.context, viewport }, textScale });
+  }
+  report.checks.push("Shared EXP leaves the arena visible, with reachable receipt actions and enlarged keyboard scrolling");
 
   await withBrowser(async (page) => {
     const nearThreshold = { ...companion("lantern_skater", 17), uid: bound.uid, exp: expToNext(17) - 1 };

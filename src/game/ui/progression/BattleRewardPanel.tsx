@@ -138,7 +138,11 @@ export function BattleRewardPanel({ reward, speed, saved, readOnly, conflict, se
   const eligible = onEvolve && !awaitingRecovery ? reward.experience.filter((award) => award.evolutionReady) : [];
   const immediateEvolution = eligible.length === 1 ? eligible[0] : null;
   return <section ref={panelRef} className="rq-progression-panel" aria-label={title} data-speed={speed}>
-    <div className="rq-progression-body">
+    <div className="rq-progression-body" tabIndex={compact ? 0 : undefined}
+      role={compact ? "group" : undefined} aria-label={compact ? "Rewards" : undefined}
+      onKeyDown={compact ? (event) => {
+        if (event.key !== "Escape" && event.key.toLowerCase() !== "h") event.stopPropagation();
+      } : undefined}>
       <header><h2>{title}</h2>
         {opponent && <p>{opponent} {reward.outcome === "bound" ? "joined you." : "was defeated."}</p>}
         <div className="rq-reward-loot">
