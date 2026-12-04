@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame, ROOT_MENU, TILE } from "./engine.ts";
-import { currentStats, ELEMENTS, ELEMENT_LIST, makeBeast, setLineageStatBonus, SPECIES, typeMod } from "./content.ts";
+import { currentStats, ELEMENTS, makeBeast, setLineageStatBonus, SKILLS, SPECIES } from "./content.ts";
 import { createChronicleState, reduceChronicle } from "./systems/chronicle.ts";
 import { playerActsFirst } from "./systems/combat.ts";
+import { typeModRatio } from "./systems/combat-knowledge.ts";
 import { SAVE_BACKUP, SAVE_FORWARD_KEY, SAVE_KEY, SAVE_VERSION, WORLD_REVISION, loadSave, parseSave } from "./save.ts";
 import { MAPS } from "./maps.ts";
 import { makeElderhallCandidate } from "./maps/elderhall-candidate.ts";
 import { chooseTileVariant } from "./world/terrain.ts";
 import { tileAtlasQuadrant } from "./render/tile-surface.ts";
 import { resolveWorldPropLayout } from "./render/world-actors.ts";
+import { battleAnimDurationMs } from "./render/battle-creature-anim.ts";
 import { isOccupied } from "./world/movement.ts";
 import { visibleObjects } from "./world/object-state.ts";
 import type { Beast } from "./types.ts";
@@ -21,6 +23,7 @@ async function withGame(
     frame: (ts: number) => void,
     events: Map<string, EventListener>,
   ) => void,
+  options: { random?: () => number } = {},
 ) {
   const globals = globalThis as Record<string, unknown>;
   const names = [
@@ -55,7 +58,7 @@ async function withGame(
       throw new Error("quota");
     },
   };
-  const game = new ReliquaryGame({ random: () => 0.5 });
+  const game = new ReliquaryGame({ random: options.random ?? (() => 0.5) });
   try {
     await bootWithTestArtwork(game, {
       width: 0,
@@ -130,13 +133,20 @@ test("releasing the last turn key enables a contextual action before the next fr
   });
 });
 
-test("the Storage menu entry opens storage", async () => {
+test("companion management opens from Party and Storage returns through Party", async () => {
   await withGame((game) => {
     game.mode = "world";
     game.menu = "root";
-    game.menuIndex = ROOT_MENU.indexOf("Storage");
-    game.menuConfirm();
+    assert.deepEqual(ROOT_MENU, ["Party", "Pack", "Reliquary", "Chronicle", "Save", "Settings", "Close"]);
+    game.chooseMenu(ROOT_MENU.indexOf("Party"));
+    assert.equal(game.menu, "party");
+    game.openMenuSection("storage", null);
     assert.equal(game.menu, "storage");
+    game.cancel();
+    assert.equal(game.menu, "party");
+    game.cancel();
+    assert.equal(game.menu, "root");
+    assert.equal(game.menuIndex, ROOT_MENU.indexOf("Party"));
   });
 });
 
@@ -425,9 +435,11 @@ test("a caught beast can take a nickname, and declining leaves the species name"
     (game as unknown as { random: () => number }).random = () => 0;
     let ts = 100;
     const catchOne = () => {
-      window.__controlsTest!.startWild!();
-      game.battle!.foes[0]!.hp = 1;
-      (game as unknown as { tryCatch(item: string): void }).tryCatch("common_sigil");
+      const foe = makeBeast("gutterrat", 2);
+      foe.hp = 1;
+      (game as unknown as { beginWild(foe: Beast): void }).beginWild(foe);
+      game.chooseBattleCommand("Bind");
+      game.chooseBattle(0);
       const end = ts + 3000;
       for (; ts <= end; ts += 100) frame(ts);
       assert.equal(game.battle?.phase, "win");
@@ -511,10 +523,9 @@ test("items with no effect are not consumed and do not spend a battle turn", asy
     game.inventory.phoenix_ash = 1;
     use("phoenix_ash");
     assert.equal(game.inventory.phoenix_ash, 1);
-    window.__controlsTest!.startWild!();
-    game.battle!.phase = "items";
-    game.battle!.menuIndex = game.usableItems().indexOf("tonic");
-    (game as unknown as { battleConfirm(): void }).battleConfirm();
+    (game as unknown as { beginWild(foe: Beast): void }).beginWild(makeBeast("gutterrat", 2));
+    game.chooseBattleCommand("Item");
+    game.chooseBattle(game.usableItems().indexOf("tonic"));
     assert.equal(game.inventory.tonic, tonics);
     assert.equal(beast.hp, currentStats(beast).hp);
     assert.equal(game.battle!.phase, "items");
@@ -679,10 +690,78 @@ for (const slot of [SAVE_KEY, SAVE_BACKUP]) {
       assert.equal(game.importGame(JSON.stringify({ ...current, gold: 999 })), false);
       assert.deepEqual(game.currentSave(), current);
       assert.deepEqual(slots, before);
-      assert.match(game.getSnapshot().dialog?.text ?? "", /last save is untouched/i);
+      assert.match(game.getSnapshot().dialog?.text ?? "", /could not verify the imported record/i);
     });
   });
 }
+
+test("Continue compares against the exact record it opened when a second tab changes the primary", async () => {
+  await withGame(game => {
+    const loaded = JSON.stringify({ ...game.currentSave(), playerName: "Rowan", gold: 100 });
+    const changed = JSON.stringify({ ...game.currentSave(), playerName: "Wren", gold: 300 });
+    let first = true;
+    let durable = loaded;
+    Object.assign(localStorage, {
+      getItem(key: string) {
+        if (key !== SAVE_KEY) return null;
+        if (!first) return durable;
+        first = false;
+        durable = changed;
+        return loaded;
+      },
+      setItem(key: string, value: string) { if (key === SAVE_KEY) durable = value; },
+    });
+    game.continueGame();
+    assert.equal(game.playerName, "Rowan");
+    assert.equal(game.mode, "world");
+    assert.equal(game.persist(), false);
+    assert.equal(game.getSnapshot().saveIssue, "conflict");
+    assert.equal(durable, changed);
+  });
+});
+
+test("an interrupted Scorch paints the interruption profile at Normal pace", async () => {
+  await withGame((game, frame) => {
+    game.mode = "world";
+    const lead = makeBeast("emberkit", 24);
+    lead.skills = ["scorch"];
+    lead.status = "freeze";
+    lead.statusTurns = 2;
+    game.party = [lead];
+    game.setBattleSpeed("normal");
+    (game as unknown as { beginWild(foe: Beast): void }).beginWild(makeBeast("pebblet", 4));
+    frame(1);
+    frame(17);
+    assert.equal(game.battle?.animCue?.skillId, "entry");
+    game.chooseBattleCommand("Skill");
+    game.chooseBattle(0);
+    const painted = new Set<string>();
+    for (let t = 16; t < 6000 && game.battle?.phase === "anim"; t += 16) {
+      frame(t);
+      if (game.battle.animCue) painted.add(game.battle.animCue.skillId);
+    }
+    assert.ok(painted.has("interrupt"));
+    assert.ok(!painted.has("scorch"));
+    assert.equal(game.party[0]!.mp, lead.mp);
+  }, { random: () => 0.25 });
+});
+
+test("import confirmation protects a journey replaced while the prompt was open", async () => {
+  await withGame(game => {
+    game.mode = "world";
+    game.menu = "settings";
+    let durable = JSON.stringify(game.currentSave());
+    Object.assign(localStorage, {
+      getItem: (key: string) => key === SAVE_KEY ? durable : null,
+      setItem: (key: string, value: string) => { if (key === SAVE_KEY) durable = value; },
+    });
+    assert.ok(game.importGame(JSON.stringify({ ...game.currentSave(), playerName: "Imported" }), { confirm: true }));
+    durable = JSON.stringify({ ...game.currentSave(), playerName: "Wren" });
+    game.confirm();
+    assert.equal(JSON.parse(durable).playerName, "Wren");
+    assert.match(game.getSnapshot().dialog?.text ?? "", /slot changed/i);
+  });
+});
 
 test("importing a valid file replaces the run and keeps the old save as backup", async () => {
   await withGame((game) => {
@@ -714,23 +793,50 @@ test("importing a valid file replaces the run and keeps the old save as backup",
   });
 });
 
-test("the root menu offers Export and Import, and Import asks the shell for a file", async () => {
+test("Settings backup validates before replacement and can cancel without applying it", async () => {
   await withGame((game) => {
+    const slots = new Map<string, string>();
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: (key: string) => slots.get(key) ?? null,
+      setItem: (key: string, value: string) => slots.set(key, value),
+      removeItem: (key: string) => slots.delete(key),
+    };
     game.mode = "world";
     game.party = [makeBeast("emberkit", 5)];
     game.playerName = "Rowan";
+    game.gold = 180;
+    assert.equal(game.persist(), true);
+    const previous = slots.get(SAVE_KEY);
+    const incoming = JSON.stringify({ ...game.currentSave(), playerName: "Wren", gold: 640 });
     let handed = 0;
     game.exportFile = () => { handed += 1; return true; };
     game.menu = "root";
-    game.menuIndex = ROOT_MENU.indexOf("Export");
-    game.menuConfirm();
-    assert.equal(handed, 1);
     const before = game.getSnapshot().importTicket;
-    game.menu = "root";
-    game.menuIndex = ROOT_MENU.indexOf("Import");
-    game.menuConfirm();
+    game.requestImport();
+    assert.equal(game.importGame(incoming, { confirm: true }), false, "an out-of-context file read is discarded");
+    assert.equal(game.getSnapshot().importTicket, before);
+    game.chooseMenu(ROOT_MENU.indexOf("Settings"));
+    assert.equal(game.exportGame(), true);
+    assert.equal(handed, 1);
+    game.requestImport();
     assert.equal(game.getSnapshot().importTicket, before + 1);
+    assert.equal(game.importGame("invalid", { confirm: true }), false);
+    assert.equal(game.menu, "settings");
+    assert.equal(game.getSnapshot().dialog, null);
+    assert.equal(game.importGame(incoming, { confirm: true }), true);
+    assert.equal(game.getSnapshot().dialog?.primaryLabel, "Replace journey");
+    assert.equal(game.gold, 180, "opening the confirmation does not apply the file");
+    assert.equal(slots.get(SAVE_KEY), previous);
+    game.cancel();
+    assert.equal(game.menu, "settings");
+    assert.equal(game.gold, 180);
+    assert.equal(slots.get(SAVE_KEY), previous);
+    assert.equal(game.importGame(incoming, { confirm: true }), true);
+    game.confirm();
     assert.equal(game.menu, null);
+    assert.equal(game.playerName, "Wren");
+    assert.equal(game.gold, 640);
+    assert.equal(slots.get(SAVE_BACKUP), previous);
   });
 });
 
@@ -1436,9 +1542,9 @@ test("starter confirmation flow: inspect, cancel, confirm, naming, Rowan follow-
       assert.ok(details.includes(`${signature} (${cost} MP)`));
       const starterAffinities = SPECIES[id]!.elements;
       const strengths = ELEMENTS[starterAffinities[0]!].strong.map((affinity) => ELEMENTS[affinity].name);
-      const threats = ELEMENT_LIST.filter((affinity) => typeMod(affinity, starterAffinities) > 1).map((affinity) => ELEMENTS[affinity].name);
       assert.ok(details.includes(`${name} is strong against ${new Intl.ListFormat("en").format(strengths)}.`));
-      assert.ok(details.includes(`Incoming ${new Intl.ListFormat("en").format(threats)} ${threats.length === 1 ? "hits" : "hit"} harder.`));
+      assert.ok(details.includes(`Basic Strike uses ${name}, your primary affinity.`));
+      assert.doesNotMatch(details, /Incoming .*hits? harder/, "species-specific incoming strengths stay hidden");
       game.cancel();
       game.cancel();
       assert.equal(game.party.length, 0, "comparing skills does not make a pact");
@@ -1466,8 +1572,30 @@ test("starter confirmation flow: inspect, cancel, confirm, naming, Rowan follow-
     game.confirm();
     game.confirm();
 
-    // 4. Confirming the bind sets starter, party, and triggers NamePrompt
+    // 4. Showing the confirmation changes no state; generic advance takes No.
+    const inspectionRevision = game.getSnapshot().dialog!.revision;
     game.confirm();
+    const firstConfirmation = game.getSnapshot().dialog!;
+    assert.equal(firstConfirmation.kind, "first-pact-confirmation");
+    assert.equal(firstConfirmation.primaryLabel, "Yes");
+    assert.equal(firstConfirmation.secondaryLabel, "No");
+    game.activateDialogueAction(inspectionRevision, "confirm");
+    assert.equal(game.getSnapshot().dialog?.revision, firstConfirmation.revision, "queued input belongs to the inspection page");
+    game.confirm();
+    assert.equal(game.getSnapshot().dialog, null);
+    assert.equal(game.party.length, 0);
+    assert.equal(game.flags.starter, undefined);
+    assert.equal(game.gold, initialGold);
+    assert.equal(game.inventory.common_sigil, initialSigils);
+    assert.equal(game.getSnapshot().namePrompt, null);
+
+    chooseStarter("emberkit");
+    for (let i = 0; i < 3; i++) game.confirm();
+    const nextConfirmation = game.getSnapshot().dialog!;
+    game.activateDialogueAction(firstConfirmation.revision, "acceptFirstPact");
+    assert.equal(game.party.length, 0, "a stale Yes cannot accept a later confirmation");
+    game.activateDialogueAction(nextConfirmation.revision, "acceptFirstPact");
+    game.activateDialogueAction(nextConfirmation.revision, "acceptFirstPact");
     assert.equal(game.party.length, 1, "exactly one starter bound");
     assert.equal(game.flags.starter, true, "starter flag set");
     assert.equal(game.gold, initialGold + 40, "starter crowns granted");
@@ -1518,7 +1646,10 @@ test("each Grove pact removes only the chosen beast and pays once across reload"
       game.ty = chosen.y + 1;
       game.dir = 3;
       for (let i = 0; i < 4; i += 1) game.confirm();
-      assert.equal(game.party[0]?.speciesId, chosen.sprite, "ordinary confirmation binds the approached species");
+      const confirmation = game.getSnapshot().dialog!;
+      assert.equal(confirmation.kind, "first-pact-confirmation");
+      game.activateDialogueAction(confirmation.revision, "acceptFirstPact");
+      assert.equal(game.party[0]?.speciesId, chosen.sprite, "explicit confirmation binds the approached species");
       const uid = game.party[0]!.uid;
       assert.equal(loadSave()?.party[0]?.uid, uid, "commit is durable before naming");
       game.namePrompt = null;
@@ -1607,27 +1738,34 @@ test("wild capture naming flow: capture offer, nickname submit, and cancel to ke
 test("switching in battle shares participation EXP without reviving fainted members", async () => {
   await withGame((game) => {
     game.mode = "world";
-    const lead = makeBeast("emberkit", 5);
-    const reserve = makeBeast("mirewhelp", 5);
-    const fainted = makeBeast("briarling", 5);
+    const rolls = { random: () => 0.5 };
+    const lead = makeBeast("emberkit", 12, rolls);
+    const reserve = makeBeast("mirewhelp", 12, rolls);
+    const fainted = makeBeast("briarling", 12, rolls);
     fainted.hp = 0;
     game.party = [lead, reserve, fainted];
 
-    // 1. Switch participation awards 50% share to co-fighter on KO and skips fainted ally.
+    game.setBattleSpeed("instant");
     (game as unknown as { startWildFrom(id: string, lvl: number): void }).startWildFrom("dewslime", 4);
     assert.deepEqual(game.battle?.participants, [lead.uid]);
-    game.battle!.phase = "party";
-    game.battle!.menuIndex = 1;
-    game.confirm();
+    game.chooseBattleCommand("Party");
+    game.chooseBattle(1);
     assert.equal(game.battle!.playerIndex, 1);
     assert.ok(game.battle!.participants?.includes(reserve.uid));
 
-    game.battle!.foes[0]!.hp = 0;
-    (game as unknown as { foeDown(): void }).foeDown();
-    assert.ok(reserve.exp > 0, "active finisher earned the largest EXP share");
-    assert.ok(lead.exp > 0 && lead.exp < reserve.exp, "co-participant earned half share");
-    assert.equal(fainted.hp, 0);
-    assert.equal(fainted.exp, 0);
+    for (let i = 0; i < 8 && !game.battle?.reward; i += 1) {
+      const phase = (game.battle as { phase: string } | undefined)?.phase;
+      if (phase === "command") game.chooseBattleCommand("Strike");
+      else if (phase === "party") game.chooseBattle(0);
+    }
+    const settledReserve = game.party.find((beast) => beast.uid === reserve.uid)!;
+    const settledLead = game.party.find((beast) => beast.uid === lead.uid)!;
+    const settledFainted = game.party.find((beast) => beast.uid === fainted.uid)!;
+    assert.equal(game.battle?.phase, "win");
+    assert.ok(settledReserve.exp > 0, "active finisher earned EXP");
+    assert.ok(settledLead.exp > 0 && settledLead.exp < settledReserve.exp, "the surviving co-participant earned a smaller share");
+    assert.equal(settledFainted.hp, 0);
+    assert.equal(settledFainted.exp, 0);
     assert.ok(game.battle!.recap.some((line) => line.includes("gained") && line.includes("EXP")));
 
     assert.equal(game.battle!.reward?.experience.length, 2);
@@ -1648,10 +1786,11 @@ test("settlement saves EXP and rewards before Continue and retries without dupli
     game.mode = "world";
     game.party = [makeBeast("gutterrat", 11)];
     game.party[0]!.exp = 390;
-    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", 3);
-    game.battle!.foes[0]!.hp = 1;
+    game.setBattleSpeed("instant");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", 1);
     fail = true;
     game.chooseBattleCommand("Strike");
+    assert.equal(game.battle?.reward?.outcome, "victory");
     assert.equal(game.getSnapshot().progressionSaved, false);
     assert.equal(loadSave()?.party[0]?.level, 11);
     const settledGold = game.gold;
@@ -1660,7 +1799,7 @@ test("settlement saves EXP and rewards before Continue and retries without dupli
     assert.equal(game.party[0]!.speciesId, "gutterrat");
     const history = game.battle!.history!;
     assert.ok(history.some((line) => /^Your Gutterrat used Strike/.test(line)));
-    assert.ok(history.some((line) => /^Wild Gutterrat took 1 damage/.test(line)));
+    assert.ok(history.some((line) => /^Wild Gutterrat took \d+ damage/.test(line)));
     fail = false;
     game.retryProgressionSave();
     assert.equal(loadSave()?.gold, settledGold);
@@ -1670,6 +1809,239 @@ test("settlement saves EXP and rewards before Continue and retries without dupli
     assert.equal(game.gold, settledGold);
     assert.equal(game.party[0]!.exp, settledExp);
     assert.equal(loadSave()?.progressionReward, undefined);
+  });
+});
+
+test("Flee asks for consent, defaults to staying, and only then spends the turn", async () => {
+  await withGame((game) => {
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 12)];
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("dewslime", 4);
+    const turnOf = () => (game as unknown as {
+      battleSession: { getDraftSnapshot(): { turn: number } } | null;
+    }).battleSession?.getDraftSnapshot().turn ?? 0;
+    const turn = turnOf();
+    game.chooseBattleCommand("Flee");
+    assert.equal(game.getSnapshot().battleFleeConfirm, true);
+    assert.equal(turnOf(), turn, "opening the question is not a command");
+
+    // A stray navigation key must not turn the dormant selection into a command.
+    game.battle!.menuIndex = 0;
+    game.confirm();
+    assert.equal(game.getSnapshot().battleFleeConfirm, false);
+    assert.equal(turnOf(), turn, "a repeat confirm takes the default Stay");
+
+    game.chooseBattleCommand("Flee");
+    game.cancel();
+    assert.equal(game.getSnapshot().battleFleeConfirm, false);
+    assert.equal(turnOf(), turn, "Stay spends no turn");
+
+    game.chooseBattleCommand("Flee");
+    game.confirmBattleFlee();
+    assert.equal(game.getSnapshot().battleFleeConfirm, false);
+    assert.ok(turnOf() > turn, "the accepted attempt consumes the turn");
+  });
+});
+
+test("a failed save after Flee is surfaced instead of silently dropped", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: () => { throw new Error("quota"); },
+    });
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 40, { random: () => 0.5 })];
+    game.setBattleSpeed("instant");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("dewslime", 5);
+    game.chooseBattleCommand("Flee");
+    game.confirmBattleFlee();
+    assert.equal(game.battle?.escaped, true);
+    assert.equal(game.getSnapshot().progressionSaved, false);
+  }, { random: () => 0 });
+});
+
+test("battle research publishes at impact, stays pending until settlement, then persists", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    game.mode = "world";
+    // Pin the lead's IVs: the unevolved Emberkit must survive the foe's reply
+    // for this test to observe a nonlethal resisted strike on every runner.
+    game.party = [makeBeast("emberkit", 40, { random: () => 0.5 })];
+    game.setBattleSpeed("instant");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("riverguard", 40);
+
+    game.chooseBattleCommand("Strike");
+    assert.equal(game.battle?.phase, "command", "the resisted strike is nonlethal");
+    const pending = game.battleStrikeMatchup();
+    assert.equal(pending.kind, "observed");
+    assert.deepEqual(pending.kind === "observed" ? pending.ratio : null, typeModRatio("ember", SPECIES.riverguard!.elements));
+    assert.equal(pending.kind === "observed" ? pending.pending : false, true);
+    assert.equal(game.battleSkillMatchup("cinder").kind, "unknown", "another technique stays unknown");
+    assert.equal(game.getSnapshot().combatResearch?.matchups.length, 0, "pending research is not world state");
+  });
+});
+
+test("battle research commits exactly once at settlement", async () => {
+  await withGame((game) => {
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 40)];
+    game.setBattleSpeed("instant");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", 1);
+    game.chooseBattleCommand("Strike");
+    assert.equal(game.battle!.reward?.outcome, "victory");
+    const committed = game.getSnapshot().combatResearch?.matchups ?? [];
+    assert.equal(committed.length, 1);
+    assert.equal(committed[0]!.defender, "gutterrat");
+    assert.equal(committed[0]!.technique, "strike");
+    assert.equal(game.currentSave().combatResearch?.matchups.length, 1);
+  });
+});
+
+test("live BattleSession Normal, Fast and Instant produce identical outcomes and RNG", async () => {
+  const run = async (speed: "normal" | "fast" | "instant", reducedMotion = false) => {
+    let draws = 0;
+    let result: unknown;
+    await withGame((game, frame) => {
+      game.mode = "world";
+      game.party = [makeBeast("mothwisp", 20, { random: () => 0.42 })];
+      if (reducedMotion) (game as unknown as { onMotionPreference(e: { matches: boolean }): void }).onMotionPreference({ matches: true });
+      game.setBattleSpeed(speed);
+      (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("pebblet", 20);
+      const b = game.battle!;
+      const firstDraw = draws;
+      game.chooseBattleCommand("Strike");
+      let ts = 16;
+      for (; ts < 16_000 && !["command", "win", "lose", "party"].includes(b.phase); ts += 16) {
+        frame(ts);
+      }
+      const session = (game as unknown as {
+        battleSession: {
+          getDraftSnapshot(): { party: { hp: number }[]; foes: { hp: number }[] };
+          view(): { history: readonly { kind: string; amount?: number }[] };
+        } | null;
+      }).battleSession;
+      const sessionHp = session?.getDraftSnapshot();
+      const history = session?.view().history ?? [];
+      result = {
+        player: [game.party[0]!.hp, game.party[0]!.mp, game.party[0]!.status, game.party[0]!.statusTurns],
+        foe: [b.foes[0]!.hp, b.foes[0]!.mp, b.foes[0]!.status, b.foes[0]!.statusTurns],
+        session: sessionHp ? [sessionHp.party[0]!.hp, sessionHp.foes[0]!.hp] : null,
+        damage: history.filter((event) => event.kind === "damage").map((event) => event.amount),
+        actions: history.filter((event) => event.kind === "action").map((event) => (event as { action?: string }).action),
+        phase: b.phase,
+        outcome: b.reward?.outcome ?? null,
+        draws: draws - firstDraw,
+      };
+    }, { random: () => { draws += 1; return 0.42; } });
+    return result;
+  };
+  const normal = await run("normal");
+  const normalAgain = await run("normal");
+  const fast = await run("fast");
+  const instant = await run("instant");
+  assert.deepEqual(normalAgain, normal);
+  assert.deepEqual(fast, normal);
+  assert.deepEqual(instant, normal);
+  assert.deepEqual(await run("normal", true), normal);
+  assert.deepEqual(await run("fast", true), normal);
+});
+
+test("the battle HUD reveals only the current impact, between actions and at settlement", async () => {
+  await withGame((game, frame) => {
+    game.mode = "world";
+    const lead = makeBeast("mothwisp", 20, { random: () => 0.42 });
+    lead.status = "burn";
+    lead.statusTurns = 3;
+    game.party = [lead];
+    game.setBattleSpeed("normal");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("pebblet", 20);
+    const session = (game as unknown as { battleSession: import("./systems/battle-session.ts").BattleSession }).battleSession;
+    const states = new Set<string>();
+    const sample = () => {
+      const { actors } = session.view();
+      const b = game.battle!;
+      const actual = [game.party[b.playerIndex]!, b.foes[b.foeIndex]!].map(beast =>
+        [beast.uid, beast.hp, beast.mp, beast.status, beast.statusTurns]);
+      const expected = [actors.player, actors.foe].map(actor =>
+        [actor.uid, actor.hp, actor.mp, actor.condition?.id ?? null, actor.condition?.turns ?? 0]);
+      assert.deepEqual(actual, expected, "HUD and Canvas must agree with the last presented impact");
+      assert.deepEqual(game.inventory, actors.inventory);
+      states.add(JSON.stringify(actual));
+    };
+    sample();
+    game.chooseBattleCommand("Strike");
+    assert.equal(game.battle!.phase, "anim");
+    sample();
+    let time = 16;
+    for (; time < 16_000 && game.battle!.phase === "anim"; time += 16) { frame(time); sample(); }
+    assert.equal(game.battle!.phase, "command");
+    assert.ok(states.size >= 4, "initial, both attacks and the burn tick were observed");
+    assert.ok(session.view().history.filter(e => e.kind === "action").length >= 2, "both announcements entered History");
+
+    game.chooseBattleCommand("Flee");
+    game.confirmBattleFlee();
+    for (; time < 22_000 && game.battle!.phase === "anim"; time += 16) { frame(time); sample(); }
+    assert.equal(game.battle!.phase, "win");
+    assert.equal(game.battle!.escaped, true);
+    assert.equal(game.battle!.reward, undefined);
+  }, { random: () => 0.1 });
+});
+
+test("the live session batch feeds the AGES preview one resolved cue per technique", async () => {
+  await withGame((game) => {
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 30)];
+    game.setBattleSpeed("normal");
+    const calls: { type: string; cue?: { side: string; skillId: string; hit: unknown }; side?: string }[] = [];
+    game.battlePreview = {
+      attack(_battle: unknown, cue: { side: string; skillId: string; hit: boolean }) {
+        calls.push({ type: "attack", cue: { side: cue.side, skillId: cue.skillId, hit: cue.hit } });
+      },
+      faint(side: string) {
+        calls.push({ type: "faint", side });
+      },
+      faintVisible: () => false,
+      beginFrame: () => {},
+      sprite: () => undefined,
+      overlay: () => {},
+    } as unknown as NonNullable<typeof game.battlePreview>;
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("galeskip", 30);
+    game.chooseBattleCommand("Skill");
+    const chosen = game.battleSkillIds()[0]!;
+    game.chooseBattle(0);
+    const attacks = calls.filter((call) => call.type === "attack");
+    assert.ok(attacks.some((call) => call.cue?.side === "player" && call.cue.skillId === chosen),
+      "the player's resolved technique reaches the preview");
+    assert.ok(attacks.every((call) => typeof call.cue?.hit === "boolean"),
+      "the preview receives resolved hit/miss, never an accuracy roll");
+    assert.equal(game.battle?.phase, "anim", "the live presentation owns the cue timing");
+  });
+});
+
+test("Fast battle playback normalizes profile effects to the full duration", async () => {
+  await withGame((game, frame) => {
+    game.mode = "world";
+    game.party = [makeBeast("emberkit", 20, { random: () => 0.5 })];
+    game.setBattleSpeed("fast");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("pebblet", 20);
+    const b = game.battle!;
+    const skillId = game.battleSkillIds().find((id) => (SKILLS[id]?.power ?? 0) > 0)!;
+    game.chooseBattleCommand("Skill");
+    game.chooseBattle(game.battleSkillIds().indexOf(skillId));
+    let maxRatio = 0;
+    for (let ts = 16; ts < 16_000 && b.phase === "anim"; ts += 16) {
+      frame(ts);
+      if (b.animCue) {
+        const duration = battleAnimDurationMs(b.animCue, false);
+        if (duration > 0) maxRatio = Math.max(maxRatio, b.animElapsedMs / duration);
+      }
+    }
+    assert.ok(maxRatio > 0.9, `fast playback reached only ${maxRatio.toFixed(3)} of the profile`);
   });
 });
 
@@ -1683,22 +2055,25 @@ test("an interrupted multi-opponent battle rolls back earlier knockouts without 
     game.mode = "world";
     const lead = makeBeast("emberkit", 10);
     game.party = [lead];
-    (game as unknown as { beginWarden(foes: { speciesId: string; level: number }[]): void }).beginWarden([
-      { speciesId: "gutterrat", level: 3 },
-      { speciesId: "gutterrat", level: 4 },
+    game.setBattleSpeed("instant");
+    (game as unknown as { beginWarden(foes: Beast[]): void }).beginWarden([
+      makeBeast("gutterrat", 3),
+      makeBeast("gravegnaw", 40),
     ]);
     const checkpoint = storage.get(SAVE_KEY);
-    game.battle!.foes[0]!.hp = 1;
-    game.chooseBattleCommand("Strike");
+    assert.ok(checkpoint);
+    assert.equal(JSON.parse(checkpoint).seen.gravegnaw, undefined, "a reserve has not entered the field");
+    for (let i = 0; i < 8 && game.battle?.foeIndex === 0 && !game.battle?.reward; i += 1) {
+      if (game.battle?.phase === "command") game.chooseBattleCommand("Strike");
+      else if (game.battle?.phase === "party") game.chooseBattle(0);
+    }
     assert.equal(game.battle!.foeIndex, 1);
-    assert.equal(lead.exp, 0);
+    assert.equal(game.party[0]!.exp, 0);
     assert.equal(game.battle!.reward, undefined);
     assert.equal(storage.get(SAVE_KEY), checkpoint);
-    lead.hp = 1;
-    game.battle!.foes[1]!.level = 40;
     game.chooseBattleCommand("Strike");
     assert.equal(game.battle!.phase, "lose");
-    assert.equal(lead.exp, 0);
+    assert.equal(game.party[0]!.exp, 0);
     assert.equal(game.flags.trial, undefined);
     assert.equal(loadSave()?.progressionReward, undefined);
   });
@@ -1717,6 +2092,8 @@ test("extreme earned travel resolves one tile and one blockage through the norma
     assert.ok(passage);
     game.mode = "world";
     game.mapId = "home";
+    game.tx = 8;
+    game.ty = 2;
     game.tx = passage.x; game.ty = passage.y;
     game.px = game.tx * TILE; game.py = game.ty * TILE;
     game.flags.traversal_haste = true;
@@ -1821,6 +2198,93 @@ test("attribute training and deliberate Ascension commit through an owned compan
   });
 });
 
+test("Lodge lessons require home, a live party UID, and crowns; committed points persist individually", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    Object.assign(game, { slotStorage: localStorage });
+    game.mode = "world";
+    game.mapId = "home";
+    game.menu = "lodge";
+    game.setSaveWriteAllowed(true);
+    Object.assign(game, { tx: 8, ty: 2, readOnlySaveSource: false, saveWriteAllowed: true, slotStorage: localStorage });
+    const companion = makeBeast("emberkit", 5);
+    game.party = [companion];
+    game.gold = 90;
+
+    game.trainLodgeCompanionAttribute("unknown-uid", "atk");
+    game.trainLodgeCompanionAttribute(companion.uid, "atk");
+    assert.equal(game.gold, 45);
+    assert.equal(companion.training?.atk, 4);
+    game.trainLodgeCompanionAttribute(companion.uid, "mag");
+    assert.equal(game.gold, 0);
+    assert.equal(companion.training?.mag, 4);
+    assert.equal(game.chronicle.counters.lodgeLesson, 2);
+    game.trainLodgeCompanionAttribute(companion.uid, "def");
+    assert.equal(companion.training?.def, undefined);
+
+    game.menu = "party";
+    game.gold = 45;
+    game.trainLodgeCompanionAttribute(companion.uid, "def");
+    assert.equal(companion.training?.def, undefined);
+    assert.equal(game.gold, 45);
+    game.menu = "lodge";
+    game.setSaveWriteAllowed(false);
+    game.trainLodgeCompanionAttribute(companion.uid, "def");
+    assert.equal(companion.training?.def, undefined);
+    assert.equal(game.gold, 45);
+  });
+});
+
+test("a Lodge lesson batch charges only for committed points and leaves no partial purchase on storage failure", async () => {
+  await withGame((game) => {
+    const storage = new Map<string, string>();
+    let interrupt: "before" | "after" | null = null;
+    Object.assign(localStorage, {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (interrupt === "before" && key === SAVE_KEY) throw new Error("Storage unavailable");
+        storage.set(key, value);
+        if (interrupt === "after" && key === SAVE_KEY) throw new Error("Interrupted after write");
+      },
+      removeItem: (key: string) => storage.delete(key),
+    });
+    Object.assign(game, { mode: "world", mapId: "home", tx: 8, ty: 2, menu: "lodge", slotStorage: localStorage,
+      readOnlySaveSource: false, saveWriteAllowed: true });
+    const companion = makeBeast("emberkit", 5);
+    game.party = [companion];
+    game.gold = 225;
+    const original = currentStats(companion).hp;
+    assert.equal(game.persist(), true);
+
+    game.trainLodgeCompanionAttribute(companion.uid, "hp", 6);
+    game.trainLodgeCompanionAttribute(companion.uid, "hp", 0.5);
+    assert.equal(game.gold, 225);
+    assert.equal(companion.training, undefined);
+    interrupt = "before";
+    game.trainLodgeCompanionAttribute(companion.uid, "hp", 5);
+    assert.equal(game.gold, 225);
+    assert.equal(companion.hp, original);
+    assert.equal(game.chronicle.counters.lodgeLesson, undefined);
+    assert.equal(loadSave()?.gold, 225);
+
+    interrupt = "after";
+    game.trainLodgeCompanionAttribute(companion.uid, "hp", 5);
+    assert.equal(game.gold, 0);
+    assert.equal(companion.hp, original + 5);
+    const saved = loadSave();
+    assert.equal(game.getSnapshot().saveIssue, null);
+    assert.equal(saved?.gold, game.gold);
+    assert.equal(saved?.party[0]?.training?.hp, 20);
+    assert.equal(saved?.party[0]?.uid, companion.uid);
+    assert.equal(saved?.chronicle?.counters.lodgeLesson, 5);
+  });
+});
+
 test("binding a fixed Legendary opponent settles once and leaves a non-bindable repeatable rematch", async () => {
   await withGame((game) => {
     const storage = new Map<string, string>();
@@ -1830,11 +2294,14 @@ test("binding a fixed Legendary opponent settles once and leaves a non-bindable 
       removeItem: (key: string) => storage.delete(key),
     });
     game.mode = "world";
+    game.setSaveWriteAllowed(true);
     game.mapId = "cairn_vault";
     game.tx = 7;
     game.ty = 9;
-    game.party = [makeBeast("emberkit", 25)];
-    game.setBattleSpeed("instant");
+    const binder = makeBeast("cairnmaw", 40);
+    binder.skills = ["drowse"];
+    game.party = [binder];
+    game.setBattleSpeed("normal");
     assert.equal(game.startEncounter("cairnmaw_trial"), false);
     game.flags.trial = true;
     game.flags.ending_seen = true;
@@ -1842,18 +2309,30 @@ test("binding a fixed Legendary opponent settles once and leaves a non-bindable 
     game.flags.cairn_inscription_read = true;
     game.inventory.relic_sigil = 2;
     assert.equal(game.startEncounter("cairnmaw_trial"), true);
-    const foe = game.battle!.foes[0]!;
+    assert.equal(game.battle?.phase, "command", "opening commands can be activated during arrival");
+    assert.equal(game.battleFoeIntent()?.id, "cairn-breath", "the first decision already displays the foe's locked intent");
+    game.setBattleSpeed("instant");
     assert.equal(game.battleFoeIntent()?.id, "cairn-breath");
     assert.ok(game.battleSkillIds().includes("restrain"));
-    foe.hp = 1;
-    foe.status = "freeze";
-    foe.statusTurns = 2;
-    assert.equal(game.battleFoeIntent(), undefined);
-    assert.ok((game.battleBindChance("relic_sigil") ?? 0) > .5);
+    for (let i = 0; i < 24 && game.battle?.foes[0] && game.battle.foes[0].hp > 1; i += 1) {
+      if (game.battle?.phase !== "command") break;
+      game.chooseBattleCommand("Skill");
+      game.chooseBattle(game.battleSkillIds().indexOf("restrain"));
+    }
+    assert.equal(game.battle!.phase, "command");
+    assert.equal(game.battle!.foes[0]!.hp, 1, "Restrain leaves the target at 1 HP");
+    game.chooseBattleCommand("Skill");
+    game.chooseBattle(game.battleSkillIds().indexOf("drowse"));
+    assert.equal(game.battle!.foes[0]!.status, "daze", "Drowse applies a visible adverse condition");
+    const foeUid = game.battle!.foes[0]!.uid;
+    const bindChance = game.battleBindChance("relic_sigil") ?? 0;
+    assert.ok(bindChance > .5, `bind chance ${bindChance} status ${game.battle!.foes[0]!.status}`);
     game.chooseBattleCommand("Bind");
     assert.equal(game.battle!.phase, "bind");
     const sigils = ["common_sigil", "thorn_sigil", "relic_sigil"].filter((id) => (game.inventory[id] ?? 0) > 0);
     game.chooseBattle(sigils.indexOf("relic_sigil"));
+    assert.equal(game.getSnapshot().progressionSaved, true,
+      `save failed: issue=${game.getSnapshot().saveIssue} reward=${game.getSnapshot().progressionReward?.outcome}`);
     const recorded = loadSave();
     assert.equal(recorded?.progressionReward?.outcome, "bound");
     assert.equal(recorded.flags.cairnmaw_trial_complete, true);
@@ -1861,7 +2340,7 @@ test("binding a fixed Legendary opponent settles once and leaves a non-bindable 
     assert.equal(recorded.chronicle?.counters["affinityResearch:dragon"], 1);
     assert.equal(recorded.chronicle?.counters.questComplete, 1);
     assert.equal(recorded.inventory.relic_sigil, 1);
-    assert.equal(recorded.party.find((beast) => beast.speciesId === "cairnmaw")?.uid, foe.uid);
+    assert.ok(recorded.party.some((beast) => beast.uid === foeUid) || recorded.box?.some((beast) => beast.uid === foeUid));
     game.retryProgressionSave();
     assert.equal(loadSave()?.chronicle?.counters.questComplete, 1);
     game.confirm();

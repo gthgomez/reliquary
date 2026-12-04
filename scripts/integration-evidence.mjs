@@ -84,7 +84,7 @@ async function readBattleCosmeticSample(page) {
 async function runCosmeticSkill(page, skillName, log, filePrefix) {
   await page.evaluate(() => window.__controlsTest?.startWild?.());
   await page.waitForSelector(".battle-controls", { timeout: 20_000 });
-  await page.getByRole("button", { name: "Skill", exact: true }).click();
+  await page.getByRole("button", { name: "Skills", exact: true }).click();
   await page.waitForSelector('[data-battle-phase="skills"]', { timeout: 8000 });
   const skillBtn = page.locator(".cmd-skills button").filter({ hasText: skillName }).first();
   if ((await skillBtn.count()) === 0) {
@@ -297,7 +297,7 @@ try {
     log.battle.push({ state: "command", ...command });
     await page.screenshot({ path: join(outDir, "battle-390x667-command.png") });
 
-    await page.getByRole("button", { name: "Skill", exact: true }).click();
+    await page.getByRole("button", { name: "Skills", exact: true }).click();
     await page.waitForSelector('[data-battle-phase="skills"]', { timeout: 8000 });
     const skills = await page.evaluate(() => ({
       anchors: window.__battleStageReport?.spriteAnchors ?? null,
@@ -350,7 +350,7 @@ try {
     await page.waitForFunction(() => typeof window.__controlsTest?.startWild === "function");
     await page.evaluate(() => window.__controlsTest?.startWild?.());
     await page.waitForSelector(".battle-controls", { timeout: 20_000 });
-    await page.getByRole("button", { name: "Skill", exact: true }).click();
+    await page.getByRole("button", { name: "Skills", exact: true }).click();
     await page.waitForSelector('[data-battle-phase="skills"]', { timeout: 8000 });
     await page.locator(".cmd-skills button").filter({ hasText: "Nip" }).first().click();
     await page.waitForTimeout(80);

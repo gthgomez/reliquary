@@ -62,6 +62,13 @@ try {
     await key("KeyW");
     await page.keyboard.press("KeyZ");
     for (let i = 0; i < 3; i += 1) await page.locator(".dialog-next").click();
+    const confirmation = page.getByRole("dialog", { name: "Make your first pact with Emberkit?", exact: true });
+    const no = confirmation.getByRole("button", { name: "No", exact: true });
+    const yes = confirmation.getByRole("button", { name: "Yes", exact: true });
+    await no.waitFor();
+    assert.ok(await no.evaluate((button) => button === document.activeElement), "No is selected when the pact opens");
+    await yes.click();
+    await confirmation.waitFor({ state: "detached" });
     await page.getByRole("button", { name: /^Keep Emberkit/ }).click();
     for (let i = 0; i < 2; i += 1) await page.locator(".dialog-next").click();
     await page.evaluate(() => { Math.random = () => 0.5; });
@@ -141,7 +148,7 @@ try {
     });
     await key("KeyD");
     await page.locator(".battler.foe").getByText("Hollowowl", { exact: true }).waitFor();
-    await name("Skill").click();
+    await name("Skills").click();
     await page.getByRole("button", { name: /^Restrain/ }).first().waitFor();
     await shot("06-hollowowl");
     assert.deepEqual(errors, []);

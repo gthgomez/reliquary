@@ -6,6 +6,10 @@ import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR } from "../world/reedcrypt.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { makeElderhallCandidate, makeElderhallCandidateInterior } from "./elderhall-candidate.ts";
 import { BRAMBLE_APPEARANCES } from "../world/bramble.ts";
+import { FEEDING_SKATER, LANTERN_POOL_MARKER } from "../world/mirefen-lanterns.ts";
+import { HOLLOWMERE_UNDERWAY, WESTROAD, WESTROAD_HEART } from "../world/westroad.ts";
+import { ASHVALE_MANOR, AUTUMN_SANCTUARY } from "../world/autumn-sanctuary.ts";
+import { RAFTER_NICHE, WEST_RAFTERS } from "../world/ashvale-moths.ts";
 
 export const elderhallBase: MapDef = {
   id: "elderhall",
@@ -436,6 +440,8 @@ const mirefen: MapDef = {
     { id: "chest_mire", sprite: "crate", x: 17, y: 3, w: 1, h: 1, foot: 1, solid: true, interact: "chest_mire" },
     prop("reed1", "shrub", 4, 4),
     prop("reed2", "shrub", 14, 10),
+    LANTERN_POOL_MARKER,
+    FEEDING_SKATER,
   ],
   npcs: [{ id: "fen_walker", sprite: "traveler", x: 10, y: 14, name: "Reed-cutter", talk: "reedcutter" }],
   decorations: [
@@ -529,6 +535,7 @@ const ashenbarrow: MapDef = {
   ],
   objects: [
     { id: "chest_cave", sprite: "crate", x: 15, y: 2, w: 1, h: 1, foot: 1, solid: true, interact: "chest_cave" },
+    prop("westroad_passage", "reedcrypt-grate", 3, 15, "enter_westroad"),
     prop("ore1", "boulder", 4, 6),
     prop("ore2", "boulder", 12, 11),
     prop("cairn_vault_entry", "cairn-hearth", 12, 12, "enter_cairn_vault"),
@@ -820,6 +827,15 @@ export const MAPS: Record<string, MapDef> = {
   warden_hall,
   elderhall_cellar,
   crownpool,
+  westroad: WESTROAD,
+  hollowmere_underway: HOLLOWMERE_UNDERWAY,
+  westroad_heart: WESTROAD_HEART,
+  autumn_sanctuary: AUTUMN_SANCTUARY,
+  ashvale_manor: {
+    ...ASHVALE_MANOR,
+    objects: [...ASHVALE_MANOR.objects, RAFTER_NICHE],
+    encounterRegions: [...(ASHVALE_MANOR.encounterRegions ?? []), WEST_RAFTERS],
+  },
   reedcrypt_intake: REEDCRYPT_INTAKE,
   reedcrypt_reservoir: REEDCRYPT_RESERVOIR,
   briar_camp,

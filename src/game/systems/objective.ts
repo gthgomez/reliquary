@@ -5,7 +5,25 @@
 export type ObjectiveFlags = {
   starter?: boolean;
   trial?: boolean;
+  westroad_watch_first_win?: boolean;
+  sela_pledged?: boolean;
+  manor_truth_revealed?: boolean;
 };
+
+function ashvaleObjective(flags: ObjectiveFlags) {
+  if (flags.manor_truth_revealed) return {
+    summary: "Ashvale's witness has spoken",
+    detail: "Speak with Sela at Autumn Sanctuary or return to the rest of Hollowmere.",
+  };
+  if (flags.sela_pledged) return {
+    summary: "Find Ashvale's west mirror",
+    detail: "Enter Ashvale Manor and find the oval mirror in its western room.",
+  };
+  if (flags.westroad_watch_first_win) return {
+    summary: "Meet Sela at Autumn Sanctuary",
+    detail: "Take the gate at the east end of Westroad and meet Sela at Autumn Sanctuary.",
+  };
+}
 
 export function currentObjective(flags: ObjectiveFlags): string | null {
   if (!flags.starter) {
@@ -14,7 +32,7 @@ export function currentObjective(flags: ObjectiveFlags): string | null {
   if (!flags.trial) {
     return "Travel from Briar Road through the Wildwood to Warden Cael in Thornkeep.";
   }
-  return "Rest. Bind who you wish. The Hollow Crown waits beyond the ash.";
+  return ashvaleObjective(flags)?.detail ?? "Rest. Bind who you wish. The Hollow Crown waits beyond the ash.";
 }
 
 export function objectivePreview(flags: ObjectiveFlags, mapId: string): string | null {
@@ -30,7 +48,7 @@ export function objectivePreview(flags: ObjectiveFlags, mapId: string): string |
     if (mapId === "briar_road" || mapId === "wildwood") return "Continue north to Thornkeep";
     return "Travel north to Thornkeep";
   }
-  return "Rest or travel beyond the ash";
+  return ashvaleObjective(flags)?.summary ?? "Rest or travel beyond the ash";
 }
 
 export function marenLandmark(candidate: boolean): string {
@@ -52,6 +70,10 @@ export function objectiveHint(flags: ObjectiveFlags, place: string): string | nu
     if (place === "Wildwood") return "Continue north through the Wildwood to Thornkeep.";
     if (place === "Thornkeep") return "Find Warden Cael in the keep or the Warden's Hall.";
     return null;
+  }
+  if (!flags.manor_truth_revealed && place === "Autumn Sanctuary") {
+    return flags.sela_pledged ? "The manor gate stands at the top of the sanctuary path."
+      : "Sela's lantern is east of the central path. Speak with her to hear why the manor is waiting.";
   }
   return null;
 }

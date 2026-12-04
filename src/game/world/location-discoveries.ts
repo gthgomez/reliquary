@@ -11,4 +11,9 @@ export const LOCATION_DISCOVERIES: Readonly<Partial<Record<string, { kind: Locat
   cairn_vault: { kind: "hidden", priorEvidenceFlag: CAIRN_INSCRIPTION },
   meridian_well: { kind: "hidden", priorEvidenceFlag: MERIDIAN_INSCRIPTION },
   [REEDCRYPT_INTAKE.id]: { kind: "hidden", priorEvidenceFlag: REEDCRYPT_SLUICE_OPEN },
+  westroad: { kind: "route", priorEvidenceFlag: "westroad_discovered" },
+  hollowmere_underway: { kind: "hidden", priorEvidenceFlag: "underway_discovered" },
+  westroad_heart: { kind: "hidden", priorEvidenceFlag: "westroad_heart_discovered" },
+  autumn_sanctuary: { kind: "settlement", priorEvidenceFlag: "sela_pledged" },
+  ashvale_manor: { kind: "hidden", priorEvidenceFlag: "manor_truth_revealed" },
 };

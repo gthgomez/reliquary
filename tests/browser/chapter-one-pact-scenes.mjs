@@ -52,6 +52,19 @@ try {
         await capture(`02-inspection-${pageIndex}`);
         await forward.tap();
       }
+      const confirmation = page.getByRole("dialog", { name: /^Make your first pact with/ });
+      const no = confirmation.getByRole("button", { name: "No", exact: true });
+      const yes = confirmation.getByRole("button", { name: "Yes", exact: true });
+      await no.waitFor();
+      assert.ok(await no.evaluate((button) => button === document.activeElement), "No has initial focus");
+      assert.ok((await measureTargetVisibility(no)).hitOk && (await measureTargetVisibility(yes)).hitOk);
+      await capture("02-confirmation");
+      await no.tap();
+      await confirmation.waitFor({ state: "detached" });
+      assert.deepEqual(await save(page), before, "declining the pact leaves the durable save untouched");
+      await page.keyboard.press("KeyZ");
+      for (let i = 0; i < 3; i++) await forward.tap();
+      await yes.tap();
       const namePrompt = page.getByRole("dialog", { name: "Name your creature" });
       const input = namePrompt.getByRole("textbox", { name: "Creature name" });
       await input.waitFor();
@@ -108,7 +121,7 @@ try {
         await page.locator(".battle-action").first().waitFor();
         assert.match(await page.locator(".battler.foe").innerText(), /Gutterrat|Mothwisp/);
         await capture("08-mothwisp-commands");
-        await page.getByRole("button", { name: "Skill", exact: true }).tap();
+        await page.getByRole("button", { name: "Skills", exact: true }).tap();
         await page.getByRole("button", { name: /Rootgrasp 8 MP/ }).waitFor();
         await capture("09-mothwisp-skills");
         await page.getByRole("button", { name: "Back", exact: true }).tap();

@@ -28,24 +28,24 @@
 
 .battle-status-zone {
   position: absolute;
+  isolation: isolate;
   top: 8.1%;
   left: 2.4%;
   right: 2.4%;
   display: flex;
   justify-content: space-between;
-  align-items: stretch;
+  align-items: flex-start;
   gap: 2%;
   pointer-events: none;
 }
 
 .battle-status-card {
   position: relative;
-  width: 35%;
+  width: min(34%, 24rem);
   min-width: 0;
   display: grid;
-  grid-template-columns: 118px minmax(0, 1fr);
-  gap: 14px;
-  padding: 13px 18px 13px 12px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 8px 12px;
   background-color: var(--color-forest);
   background-image: var(--bq-panel);
   border: 2px solid var(--bq-border);
@@ -65,9 +65,7 @@
 }
 /* Fine corner filigree: two short strokes per corner, not a thick frame. */
 .battle-status-card::before,
-.battle-status-card::after,
-.battle-command-panel::before,
-.battle-details-panel::before {
+.battle-status-card::after {
   content: "";
   position: absolute;
   width: 18px;
@@ -89,53 +87,12 @@
   border-top: 0;
   border-radius: 0 0 10px 0;
 }
-.battle-command-panel::before {
-  left: -2px;
-  bottom: -2px;
-  border-right: 0;
-  border-top: 0;
-  border-radius: 0 0 0 10px;
-}
-.battle-details-panel::before {
-  right: -2px;
-  top: -2px;
-  border-left: 0;
-  border-bottom: 0;
-  border-radius: 0 10px 0 0;
-}
-
-.battle-portrait {
-  width: 118px;
-  height: 118px;
-  border-radius: 9px;
-  border: 1px solid var(--bq-border-soft);
-  background:
-    radial-gradient(circle at 50% 38%, #525c3f, var(--bq-panel-strong) 80%);
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  image-rendering: pixelated;
-  box-shadow: inset 0 0 18px rgba(0, 10, 20, 0.75);
-}
-.battle-portrait img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  transform: scale(1.28);
-  transform-origin: 50% 34%;
-  image-rendering: pixelated;
-}
-.battle-portrait-fallback {
-  font-family: var(--font-display);
-  font-size: 2rem;
-  color: var(--bq-muted);
-}
 
 .battle-status-body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 9px;
+  gap: 4px;
   min-width: 0;
 }
 .battle-status-head {
@@ -151,7 +108,7 @@
   min-width: 0;
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: clamp(1.3rem, 2.05vw, 2rem);
+  font-size: clamp(1.2rem, 1.55vw, 1.55rem);
   line-height: 1.1;
   letter-spacing: 0.02em;
   color: var(--bq-ivory);
@@ -281,54 +238,61 @@
   bottom: 1.3%;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  gap: clamp(6px, 2.8vh, 26px);
+  max-inline-size: 68rem;
+  margin-inline: auto;
   pointer-events: auto;
   outline: none;
 }
+.battle-controls:not([data-battle-phase="win"]),
+.battle-controls[data-battle-phase="win"] .battle-command-panel {
+  background: var(--bq-panel);
+  border: 1px solid var(--bq-border);
+  border-radius: var(--bq-radius);
+  box-shadow: var(--bq-shadow);
+}
+.battle-controls[data-battle-phase="lose"] {
+  top: auto;
+  max-block-size: 62%;
+  max-inline-size: 39rem;
+}
 .battle-dock-main {
   display: grid;
-  grid-template-columns: 54.2% minmax(0, 1fr);
-  gap: 1.1%;
-  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  min-block-size: 0;
 }
-.battle-dock-main.is-terminal {
-  grid-template-columns: minmax(0, 1fr);
-}
-.battle-command-panel,
-.battle-details-panel {
+.battle-command-panel {
   position: relative;
   min-width: 0;
   min-height: 0;
-  background-color: var(--color-forest);
-  background-image: var(--bq-panel);
-  border: 2px solid var(--bq-border);
-  border-radius: var(--bq-radius);
-  box-shadow: var(--bq-shadow);
-  overflow: hidden;
-}
-.battle-detail-expansion {
-  display: none;
-}
-.battle-hud.is-touch .battle-detail-expansion {
-  display: block;
-}
-.battle-hud.is-touch .battle-detail-expansion > summary[hidden] {
-  display: none;
-}
-.battle-hud.is-touch .battle-details-panel:has(.battle-detail-expansion[open]) > .battle-details .battle-details-copy {
-  display: none;
-}
-@media (orientation: landscape) {
-  .battle-hud.is-touch .battle-details-panel:has(.battle-detail-expansion[open]) > .battle-details {
-    display: none;
-  }
-}
-.battle-command-panel {
   display: flex;
   flex-direction: column;
   padding: clamp(5px, 0.9vh, 9px);
   gap: clamp(3px, 0.6vh, 7px);
 }
+.battle-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15em 0.7em;
+  padding: 0.1em 0.35em;
+  color: var(--bq-muted);
+  font-size: 0.82rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.battle-selection-title { color: var(--bq-ivory); }
+.battle-selection-note { color: #ffd29e; }
+.battle-outcome {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+.battle-outcome h2 {
+  margin: 0;
+  font: 600 1.25rem/1.2 var(--font-display);
+}
+.battle-outcome p { margin: 0; line-height: 1.35; }
 .battle-controls-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -337,9 +301,6 @@
   touch-action: pan-y;
   scrollbar-width: thin;
   scrollbar-color: var(--bq-border) transparent;
-}
-.battle-controls-body.is-empty {
-  display: none;
 }
 .battle-controls-actions {
   display: flex;
@@ -440,14 +401,6 @@
 }
 
 /* ---- Details panel ----------------------------------------------------- */
-
-.battle-details-panel {
-  padding: clamp(10px, 1.5vh, 18px) clamp(14px, 1.6vw, 26px);
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 .battle-details {
   display: flex;
   flex: 1 1 auto;
@@ -462,13 +415,14 @@
 }
 .battle-details-title {
   margin: 0;
-  flex: 0 0 auto;
+  min-inline-size: 0;
   font-family: var(--font-display);
   font-weight: 600;
   font-size: clamp(1.35rem, 2.1vw, 2.05rem);
   line-height: 1.05;
   letter-spacing: 0.02em;
   color: var(--bq-ivory);
+  overflow-wrap: anywhere;
   text-shadow: 0 2px 6px rgba(0, 10, 20, 0.65);
 }
 .battle-details-rule {
@@ -522,12 +476,14 @@
 }
 .battle-details-meta-row {
   display: flex;
+  flex-wrap: wrap;
+  min-inline-size: 0;
   align-items: baseline;
   gap: 7px;
   padding: 2px 12px;
   border-right: 1px solid var(--bq-border-soft);
   font-size: clamp(0.78rem, 1vw, 0.98rem);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .battle-details-meta-row:last-child {
   border-right: 0;
@@ -684,20 +640,9 @@
   align-items: center;
   gap: 10px;
   min-height: 48px;
-  height: clamp(48px, 7.1vh, 64px);
-  padding: 0 clamp(12px, 1.2vw, 20px);
-  background-color: var(--color-forest);
-  background-image: var(--bq-panel);
-  border: 2px solid var(--bq-border);
-  border-radius: var(--bq-radius);
-  box-shadow: var(--bq-shadow);
+  padding: 2px clamp(8px, 1.2vw, 16px);
+  border-top: 1px solid var(--bq-border-soft);
   color: var(--bq-ivory);
-}
-.battle-footer-icon {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  color: var(--bq-muted);
 }
 .battle-footer-message {
   flex: 1 1 auto;
@@ -709,9 +654,7 @@
 }
 .battle-log-text {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .battle-footer-hints {
   flex: 0 0 auto;
@@ -731,7 +674,7 @@
   color: var(--bq-muted);
 }
 .battle-speed-control select {
-  min-height: 32px;
+  min-height: 44px;
   border: 1px solid var(--bq-border-soft);
   border-radius: 5px;
   background: var(--bq-panel-strong);
@@ -811,12 +754,12 @@
 
 /* ---- Recap sheet ------------------------------------------------------- */
 
-.battle-recap-panel {
+.battle-reading-panel {
   position: absolute;
-  right: 4.7%;
-  bottom: calc(1.6% + clamp(50px, 8vh, 76px));
-  width: min(40%, 620px);
-  max-height: 46%;
+  inset: auto 0 4%;
+  margin-inline: auto;
+  width: min(92%, 36rem);
+  max-height: 80%;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -828,9 +771,66 @@
   pointer-events: auto;
   z-index: 5;
 }
+.battle-reading-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background-color: #14110e66;
+  pointer-events: auto;
+}
+.battle-flee-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background-color: #14110e88;
+  pointer-events: auto;
+}
+.battle-flee-confirm {
+  position: absolute;
+  inset: auto 0 10%;
+  margin-inline: auto;
+  width: min(88%, 24rem);
+  padding: 14px 16px;
+  background: var(--bq-panel-strong);
+  border: 2px solid var(--bq-border);
+  border-radius: var(--bq-radius);
+  box-shadow: var(--bq-shadow);
+  pointer-events: auto;
+  z-index: 7;
+}
+.battle-flee-confirm:focus {
+  outline: none;
+}
+.battle-flee-confirm h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+}
+.battle-flee-confirm p {
+  margin: 0 0 12px;
+  color: var(--bq-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.battle-flee-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.battle-flee-actions button {
+  min-height: 44px;
+}
+.battle-reading-body {
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  min-block-size: 0;
+}
 /* The history sheet owns input while open; the command dock must not receive
    pointer taps through the reading surface. */
-.battle-hud:has(#battle-recap-panel) .battle-controls {
+.battle-controls[inert] {
   pointer-events: none;
 }
 .battle-recap-head {
@@ -848,7 +848,7 @@
   letter-spacing: 0.05em;
 }
 .battle-recap-close {
-  min-height: 32px;
+  min-height: 44px;
   padding: 2px 10px;
   border-radius: 6px;
   border: 1px solid var(--bq-border-soft);
@@ -858,13 +858,6 @@
   font-family: var(--font-display);
 }
 
-.battle-hud.is-touch .battle-recap-close {
-  min-width: 44px;
-  min-height: 44px;
-}
-.battle-hud.is-touch .battle-speed-control select {
-  min-height: 44px;
-}
 .battle-recap {
   list-style: decimal;
   margin: 0;
@@ -878,15 +871,6 @@
 }
 .battle-recap li {
   overflow-wrap: anywhere;
-}
-.battle-recap-wrap {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 2px;
-}
-.battle-recap-wrap .battle-panel-title {
-  color: var(--bq-muted);
 }
 
 /* ---- Responsive families ---------------------------------------------- */
@@ -917,15 +901,10 @@
   }
   .battle-status-card {
     width: 32.5%;
-    grid-template-columns: 52px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 7px;
     padding: 4px 9px 4px 5px;
     border-width: 1.5px;
-  }
-  .battle-portrait {
-    width: 52px;
-    height: 52px;
-    border-radius: 6px;
   }
   .battle-status-body {
     gap: 2px;
@@ -964,10 +943,6 @@
     right: 2.4%;
     top: 52%;
     bottom: 0.8%;
-    gap: 4px;
-  }
-  .battle-dock-main {
-    gap: 4px;
   }
   .battle-command-panel {
     padding: 0;
@@ -978,9 +953,6 @@
   }
   .battle-action-grid {
     gap: 3px;
-  }
-  .battle-details-panel {
-    padding: 6px 9px;
   }
   .battle-details-title {
     font-size: 1rem;
@@ -1010,8 +982,7 @@
     height: 17px;
   }
   .battle-footer {
-    height: 48px;
-    padding: 0 10px;
+    padding-inline: 6px;
     gap: 6px;
   }
   .battle-footer-message {
@@ -1037,9 +1008,7 @@
   .battle-controls-body > .battle-panel-title {
     display: none;
   }
-  .battle-recap-panel {
-    width: 52%;
-    max-height: 52%;
+  .battle-reading-panel {
     padding: 8px 10px;
   }
   @container battle-hud (max-width: 27em) {
@@ -1069,16 +1038,9 @@
       font-size: 0.68rem;
       line-height: 1.15;
     }
-    .battle-portrait,
     .battle-stat-icon,
     .battle-action-icon {
       display: none;
-    }
-    .battle-command-panel:has(.battle-back, .battle-continue) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-rows: minmax(0, 1fr);
-      gap: 4px;
     }
     .battle-command-panel {
       padding: 0;
@@ -1086,10 +1048,6 @@
     }
     .battle-controls-body {
       min-height: 46px;
-    }
-    .battle-controls-actions {
-      flex-direction: column;
-      justify-content: flex-end;
     }
     .battle-controls-actions :is(.battle-submenu-apply, .battle-submenu-details) {
       padding: 0 8px;
@@ -1101,49 +1059,6 @@
       margin: 0;
       padding: 0 8px;
       line-height: 1.15;
-    }
-    .battle-details-panel {
-      overflow-y: auto;
-      touch-action: pan-y;
-    }
-    /* With enlarged text in a short touch dock, the preview and its
-       disclosure need separate space even when the description wraps. */
-    .battle-hud.is-touch .battle-details-panel:has(> .battle-detail-expansion > summary:not([hidden])) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-content: start;
-      column-gap: 6px;
-    }
-    .battle-hud.is-touch .battle-details-panel:has(> .battle-detail-expansion:not([open]) > summary:not([hidden])) > .battle-details {
-      display: contents;
-    }
-    .battle-hud.is-touch .battle-details-panel > .battle-details > .battle-details-head {
-      grid-area: 1 / 1;
-      align-self: center;
-    }
-    .battle-hud.is-touch .battle-details-panel > .battle-details > :not(.battle-details-head) {
-      grid-column: 1 / -1;
-      overflow-wrap: anywhere;
-    }
-    .battle-hud.is-touch .battle-detail-expansion:has(> summary:not([hidden])) {
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .battle-hud.is-touch .battle-detail-expansion[open] {
-      grid-column: 1 / -1;
-    }
-    .battle-hud.is-touch .battle-detail-expansion > summary:not([hidden]) {
-      display: grid;
-      place-items: center;
-      min-width: 44px;
-      min-height: 44px;
-      padding-inline: 6px;
-      border-inline-start: 1px solid var(--bq-border);
-      font-size: 0.75rem;
-      cursor: pointer;
-    }
-    .battle-hud.is-touch .battle-detail-expansion > summary::-webkit-details-marker {
-      display: none;
     }
     .battle-hud .cmd-party button.cmd-party-row {
       min-height: 44px;
@@ -1166,15 +1081,10 @@
   }
   .battle-status-card {
     width: 48.5%;
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 5px;
     padding: 4px 6px 4px 4px;
     border-width: 1.5px;
-  }
-  .battle-portrait {
-    width: 40px;
-    height: 40px;
-    border-radius: 5px;
   }
   .battle-status-body {
     gap: 2px;
@@ -1218,121 +1128,11 @@
     overflow-wrap: anywhere;
   }
   .battle-controls {
+    --portrait-dock-start: clamp(55%, calc(80% - 10.5rem), 61%);
     left: 2.8%;
     right: 2.8%;
-    top: clamp(55%, calc(80% - 10.5rem), 61%);
+    top: var(--portrait-dock-start);
     bottom: 0.8%;
-    gap: 4px;
-  }
-  .battle-dock-main {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: 4px;
-  }
-  .battle-details-panel {
-    order: -1;
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-    padding: 0 5px 0 9px;
-    overflow: visible;
-  }
-  .battle-details-panel > .battle-details {
-    min-width: 0;
-    overflow: hidden;
-  }
-  .battle-details {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-  }
-  .battle-details-head {
-    flex: 0 0 auto;
-    gap: 6px;
-  }
-  .battle-details-title {
-    font-size: 0.9rem;
-    white-space: nowrap;
-  }
-  .battle-details-panel > .battle-details .battle-details-head {
-    max-width: 100%;
-    overflow: hidden;
-  }
-  .battle-details-rule,
-  .battle-details-meta,
-  .battle-details-chips,
-  .battle-details-note {
-    display: none;
-  }
-  .battle-details-copy {
-    font-size: 0.66rem;
-    line-height: 1.25;
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .battle-detail-expansion {
-    display: block;
-    flex: 0 0 auto;
-  }
-  .battle-detail-expansion summary {
-    display: grid;
-    place-items: center;
-    min-width: 44px;
-    min-height: 44px;
-    padding-inline: 7px;
-    border-inline-start: 1px solid var(--bq-border);
-    color: var(--bq-ivory);
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-  .battle-detail-expansion > summary[hidden] {
-    display: none;
-  }
-  .battle-detail-expansion summary::-webkit-details-marker {
-    display: none;
-  }
-  .battle-detail-expansion summary:focus-visible,
-  .battle-detail-expansion-body:focus-visible {
-    outline: 2px solid var(--bq-accent);
-    outline-offset: -2px;
-  }
-  .battle-detail-expansion-body {
-    position: absolute;
-    z-index: 2;
-    inset: auto 0 calc(100% + 5px);
-    max-height: min(28dvh, 14rem);
-    padding: 10px 12px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    border: 1px solid var(--bq-border);
-    border-radius: var(--bq-radius);
-    background: var(--color-forest);
-    box-shadow: var(--bq-shadow);
-  }
-  .battle-detail-expansion-body .battle-details {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .battle-detail-expansion-body .battle-details-title {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .battle-detail-expansion-body .battle-details-copy,
-  .battle-detail-expansion-body .battle-details-note {
-    display: block;
-    font-size: 0.88rem;
-    line-height: 1.35;
-  }
-  .battle-detail-expansion-body .battle-details-meta {
-    display: flex;
-  }
-  .battle-detail-expansion-body .battle-details-meta-row {
-    min-width: 0;
-    flex-wrap: wrap;
-    white-space: normal;
   }
   .battle-command-panel {
     padding: 2px;
@@ -1354,13 +1154,15 @@
     height: 18px;
   }
   .battle-footer {
-    height: 48px;
-    min-height: 48px;
     padding: 0 8px;
     gap: 5px;
   }
   .battle-footer-message {
     font-size: 0.68rem;
+    max-block-size: 2.6em;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
   }
   .battle-footer-hints {
     font-size: 0.6rem;
@@ -1387,11 +1189,7 @@
   .battle-controls-body > .battle-panel-title {
     display: none;
   }
-  .battle-recap-panel {
-    left: 2.8%;
-    right: 2.8%;
-    width: auto;
-    max-height: 46%;
+  .battle-reading-panel {
     padding: 8px 10px;
   }
   .battle-recap {
@@ -1399,13 +1197,45 @@
   }
   /* At narrow effective widths the resources read across the whole card. */
   @container battle-hud (max-width: 18em) {
+    .battle-controls {
+      top: min(var(--portrait-dock-start), calc(100% - 288px));
+    }
+    /* Keep touch targets stationary when selecting a command changes the
+       number of lines in its preview. */
+    .battle-controls[data-battle-phase="command"] .battle-selection {
+      order: 1;
+      min-block-size: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .battle-controls[data-battle-phase="command"] .battle-controls-body {
+      flex: 0 0 auto;
+    }
+    /* At large text sizes let the message use the width reserved by the dock.
+       Keep the command rows anchored above it as the message wraps. */
+    .battle-controls:is([data-battle-phase="command"], [data-battle-phase="anim"], [data-battle-phase="catch"]) .battle-footer {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+    }
+    .battle-controls:is([data-battle-phase="command"], [data-battle-phase="anim"], [data-battle-phase="catch"]) .battle-footer-message {
+      flex: none;
+      max-block-size: 3.9em;
+    }
+    .battle-controls:is([data-battle-phase="command"], [data-battle-phase="anim"], [data-battle-phase="catch"]) .battle-footer-hints {
+      justify-content: flex-end;
+    }
+    .battle-action-grid {
+      grid-template-rows: repeat(3, 44px);
+    }
     .battle-status-card {
       grid-template-columns: minmax(0, 1fr);
     }
+    .battle-owner-long { display: none; }
+    .battle-owner-short { display: inline; }
     .battle-stat-row {
       grid-template-columns: auto minmax(0, 1fr) auto;
     }
-    .battle-portrait,
     .battle-stat-icon {
       display: none;
     }
@@ -1417,11 +1247,24 @@
   }
 }
 
-/* A minimum Details target and six command targets must fit above the log
-   on short phones, including when the root text size is doubled. */
+/* The smallest phones still need room for three command rows and the log. */
 @media (orientation: portrait) and (max-height: 620px) {
   .battle-controls {
-    top: 53%;
+    --portrait-dock-start: 53%;
+  }
+  /* At enlarged text sizes, two rows leave room for both the action facts
+     and the encounter message without moving the dock across the creatures. */
+  @container battle-hud (max-width: 12em) {
+    .battle-action-grid {
+      --battle-command-columns: 3;
+      grid-template-rows: repeat(2, 44px);
+    }
+    .battle-action {
+      justify-content: center;
+    }
+    .battle-action-icon {
+      display: none;
+    }
   }
 }
 
@@ -1429,14 +1272,9 @@
    card contents back up so they do not look like a phone stretched wide. */
 @media (orientation: portrait) and (min-width: 561px) and (max-width: 1100px) {
   .battle-status-card {
-    grid-template-columns: 68px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     padding: 8px 12px 8px 8px;
-  }
-  .battle-portrait {
-    width: 68px;
-    height: 68px;
-    border-radius: 7px;
   }
   .battle-status-name {
     font-size: 1.2rem;
@@ -1465,10 +1303,6 @@
     width: 26px;
     height: 26px;
   }
-  .battle-details-panel {
-    max-height: 64px;
-    padding: 7px 14px;
-  }
   .battle-details-title {
     font-size: 1.2rem;
   }
@@ -1494,7 +1328,7 @@
 }
 
 .battle-hud button:focus-visible,
-.battle-details-panel:focus-visible {
+.battle-reading-body:focus-visible {
   outline: 2px solid var(--bq-accent);
   outline-offset: 2px;
 }
@@ -1509,15 +1343,39 @@
 
 
 @media (orientation: landscape) and (max-height: 390px) {
-  .battle-hud.is-touch .battle-controls:has(.battle-submenu-apply):has(.battle-back) {
-    top: 48%;
+  .battle-controls:has(.battle-footer) {
+    grid-template-columns: minmax(0, 1fr) minmax(126px, 32%);
+    grid-template-rows: minmax(0, 1fr);
   }
-
-  .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(44px, 1fr) auto;
-    gap: 1px;
+  .battle-controls[data-battle-phase="command"] .battle-selection {
+    order: 1;
+  }
+  .battle-controls[data-battle-phase="command"] .battle-controls-body {
+    flex: 0 0 auto;
+  }
+  .battle-controls[data-battle-phase="command"] .battle-action-grid {
+    grid-template-rows: repeat(2, 44px);
+  }
+  .battle-footer {
+    align-items: stretch;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 6px;
+    border: 0;
+    border-inline-start: 1px solid var(--bq-border-soft);
+  }
+  .battle-footer-message {
+    overflow: auto;
+    min-block-size: 0;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+  .battle-footer-hints {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .battle-key-hints {
+    display: none;
   }
 
   .battle-hud.is-touch .battle-command-panel:has(.battle-submenu-apply):has(.battle-back) .battle-controls-actions {

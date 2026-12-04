@@ -3,6 +3,7 @@ import type { CreatureClassification, ElementId, NaturalRarity, StatusId } from 
 import { AFFINITY_REACTIONS, type ElementalReactionId } from "./affinity-reactions.ts";
 import { BRIAR_SURVEY } from "../world/briar-habitats.ts";
 import { analyzeEvolutionGraph } from "./species-progression.ts";
+import { legitimateResearchMetrics, type CombatResearchV1 } from "./combat-knowledge.ts";
 
 export interface LineageChronicle {
   defeats: number;
@@ -26,7 +27,7 @@ export type ChronicleEvent = ({
   type: keyof LineageChronicle | "bindingFailure";
   lineageId: string;
 } | {
-  type: "movement" | "itemUse" | "interaction" | "discovery" | "evolve" | "skillUse" | "skillMiss" | "blockedStep" | "damage" | "healing" | "statusTaken" | "questComplete" | "battleLost";
+  type: "movement" | "itemUse" | "interaction" | "discovery" | "evolve" | "skillUse" | "skillMiss" | "blockedStep" | "damage" | "healing" | "statusTaken" | "questComplete" | "battleLost" | "lodgeLesson";
   lineageId?: string;
   locationId?: string;
   discoveryId?: string;
@@ -323,7 +324,28 @@ export function getChronicleAchievements(state: ChronicleState): ChronicleAchiev
   if (counters.commonCelestialVictory && counters.ascension && totals.defeats >= 10_000) {
     results.push({ id: "eternal-warden", title: "The Eternal Warden", description: "Earn Ascension, defeat a Celestial foe with a Common lineage and record 10,000 defeats.", secret: true });
   }
+  if (counters["research:field-observer"]) {
+    results.push({ id: "research:field-observer", title: "Field Observer", description: "Record legitimate combat research against 3 distinct species. Cosmetic distinction only." });
+  }
+  if (counters["research:pact-researcher"]) {
+    results.push({ id: "research:pact-researcher", title: "Pact Researcher", description: "Record legitimate combat research across 8 distinct species and 3 affinities. Cosmetic title only." });
+  }
   return results;
+}
+
+export function grantResearchAchievements(state: ChronicleState, research: CombatResearchV1): ChronicleState {
+  const { speciesCount, affinityCount } = legitimateResearchMetrics(research);
+  const earnObserver = speciesCount >= 3 && !state.counters["research:field-observer"];
+  const earnResearcher = speciesCount >= 8 && affinityCount >= 3 && !state.counters["research:pact-researcher"];
+  if (!earnObserver && !earnResearcher) return state;
+  return {
+    ...state,
+    counters: {
+      ...state.counters,
+      ...(earnObserver ? { "research:field-observer": 1 } : {}),
+      ...(earnResearcher ? { "research:pact-researcher": 1 } : {}),
+    },
+  };
 }
 
 export function getAvailableChronicleTitles(state: ChronicleState): string[] {

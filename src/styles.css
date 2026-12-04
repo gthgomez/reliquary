@@ -176,7 +176,7 @@
   letter-spacing: 0.035em;
   line-height: 1.45;
   max-width: 48ch;
-  margin: 1.25rem auto 2.8rem;
+  margin: 0.85rem auto 0.35rem;
   text-shadow: 0 2px 10px rgb(0 0 0 / 94%);
 }
 .title-opening .title-actions {
@@ -194,6 +194,9 @@
   font-family: "Palatino Linotype", Palatino, Georgia, serif;
   font-size: clamp(1rem, 1.7vw, 1.35rem);
   letter-spacing: 0.02em;
+}
+.title-opening .title-actions > button:disabled {
+  opacity: 0.65;
 }
 .title-opening .title-actions > .btn-primary {
   border: 1px solid #f1d194;
@@ -399,7 +402,13 @@
   }
   .title-opening .title-tag {
     max-width: 31ch;
-    margin: 0.7rem auto 1.05rem;
+    margin: 0.6rem auto 0.3rem;
+  }
+  .title-opening .title-copy > .title-actions {
+    display: grid;
+    width: min(100%, 18rem);
+    margin-inline: auto;
+    gap: 0.6rem;
   }
   .title-opening:has(.title-confirm) .title-confirm .title-actions {
     flex-direction: column;
@@ -413,7 +422,7 @@
 }
 @media (min-aspect-ratio: 4 / 3) and (min-height: 600px) {
   .title-opening .title-copy {
-    transform: translateY(10vh);
+    transform: translateY(5vh);
   }
 }
 .boot .title-copy {
@@ -1853,7 +1862,7 @@
     filter: drop-shadow(0 5px 10px #0a0807);
   }
   .game-root.is-cottage.is-dialog .viewport {
-    padding-block-start: clamp(0.5rem, 8dvh, 4.5rem);
+    padding-block-start: clamp(0.5rem, 4dvh, 2.5rem);
   }
   .game-root.is-cottage.is-dialog .top-stack {
     position: absolute;
@@ -1869,19 +1878,23 @@
     order: 2;
     display: flex;
     min-height: 0;
-    max-height: 52%;
-    height: min(11rem, 38dvh);
+    max-height: 60%;
     flex: 0 1 auto;
   }
   .game-root.is-cottage .dialog-scene:not(.dialog-scene-npc) .dialog {
     position: relative;
     inset: auto;
     width: 100%;
-    height: 100%;
     min-height: 0;
-    max-height: 100%;
+    max-height: min(15rem, 55dvh);
     gap: min(0.6rem, 12px);
     padding: clamp(10px, 2.1dvh, 16px);
+  }
+  .game-root.is-cottage .dialog-scene-narration:not(.dialog-scene-npc) .dialog {
+    /* Keep the action row stationary while enlarged text can use more space
+       below the cottage. The reading body still scrolls on shorter screens. */
+    height: max(11.5rem, calc(18.5rem - 112px));
+    max-height: min(15rem, 57dvh);
   }
   .game-root.is-cottage .dialog-scene:not(.dialog-scene-npc) .dialog-content {
     flex: 1 1 auto;
@@ -1905,6 +1918,11 @@
   .game-root.is-cottage .dialog-actions .dialog-next {
     grid-column: 3;
     margin: 0;
+  }
+}
+@media (min-width: 900px) and (min-height: 480px) and (min-aspect-ratio: 8 / 5) {
+  .game-root:is([data-world-map="elderhall"], [data-world-map="grove"]) .stage {
+    --fit-wide-world: 1;
   }
 }
 @media (orientation: portrait) and (max-height: 700px) and (max-width: 820px) {
@@ -2050,10 +2068,24 @@ button:disabled {
   font-size: 0.8em;
   text-align: start;
 }
-.title-opening .scene-art-progress {
-  min-block-size: 4rem;
+.title-opening .scene-art-progress.title-save-recovery {
+  margin-block: 0 0.75rem;
   text-align: center;
 }
+.title-scene-readiness {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 0.2rem;
+  min-block-size: 2.25em;
+  margin-block-end: 0.35rem;
+  color: var(--color-cream);
+  font-size: 0.875rem;
+  text-shadow: 0 1px 5px var(--color-ink);
+}
+.title-scene-readiness p,
+.title-scene-readiness .load-bar { margin-block: 0; }
+.title-scene-readiness .load-bar { block-size: 4px; }
 .name-prompt {
   --name-prompt-margin: 0.7rem;
   position: absolute;
@@ -2403,6 +2435,83 @@ button:disabled {
   margin-left: auto;
   min-height: 44px;
   font-size: 0.78rem;
+}
+.rq-research-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.rq-research-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid rgba(110, 96, 68, 0.55);
+  border-radius: 7px;
+  color: var(--rq-muted, #cbb996);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.rq-research-filter input {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+  accent-color: var(--rq-accent, #edc578);
+}
+.rq-research-summaries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.4rem 0;
+}
+.rq-research-chip {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid rgba(110, 96, 68, 0.55);
+  border-radius: 999px;
+  background: rgba(27, 39, 32, 0.7);
+  color: var(--rq-text, #f3ead8);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.rq-research-list {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.45rem 0;
+  padding: 0;
+  list-style: none;
+}
+.rq-research-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.35rem 0.45rem;
+  border-bottom: 1px solid rgba(110, 96, 68, 0.35);
+  color: var(--rq-text, #f3ead8);
+  font-size: 0.82rem;
+}
+.rq-research-row:last-child {
+  border-bottom: 0;
+}
+.rq-research-row span:last-child {
+  color: var(--rq-muted, #cbb996);
+  font-variant-numeric: tabular-nums;
+}
+.rq-research-reactions {
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(110, 96, 68, 0.45);
+}
+@media (max-width: 520px) {
+  .rq-research-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
 }
 .rq-entry-hero {
   display: flex;

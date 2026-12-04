@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootWithTestArtwork } from "./test-artwork.ts";
-import { ReliquaryGame, ROOT_MENU } from "./engine.ts";
+import { ReliquaryGame } from "./engine.ts";
 import { currentStats, makeBeast } from "./content.ts";
 import { parseSave, SAVE_BACKUP, SAVE_KEY, serializeSave } from "./save.ts";
 import type { GameSave } from "./types.ts";
@@ -240,7 +240,15 @@ test("S08: Phoenix Ash is not offered in battle but revives a fainted reserve fr
     window.__controlsTest?.startWild?.();
     assert.equal(game.mode, "battle");
     assert.equal(game.usableItems().includes("phoenix_ash"), false, "the battle item list excludes revive-kind items");
+    (game as unknown as {
+      battleSession: unknown;
+      battlePresentation: { dispose(): void } | null;
+    }).battlePresentation?.dispose();
+    (game as unknown as { battleSession: unknown; battlePresentation: unknown }).battleSession = null;
+    (game as unknown as { battlePresentation: unknown }).battlePresentation = null;
     game.battle = null;
+    game.party = [active, faintedA, faintedB];
+    game.inventory = { phoenix_ash: 1 };
     game.mode = "world";
     game.encounterLock = false;
     // Field use: two fainted targets open the picker; exactly one Ash is
@@ -316,19 +324,17 @@ test("S14: a skipped epilogue is re-presented until delivered, without duplicate
   });
 });
 
-test("S16: the Sound menu row toggles mute and persists the preference", async () => {
+test("S16: the Settings sound control toggles mute and persists the preference", async () => {
   await withGame(async (game) => {
     const store = makeStore();
     withLocalStorage(store.storage, () => {
       game.mode = "world";
-      game.menu = "root";
-      game.menuIndex = ROOT_MENU.indexOf("Sound");
-      game.menuConfirm();
-      assert.equal(game.menu, "root", "the Sound toggle stays in the menu");
-      assert.equal(game.menuIndex, ROOT_MENU.indexOf("Sound"), "the Sound row stays selected for repeated toggles");
+      game.menu = "settings";
+      game.toggleGameSound();
+      assert.equal(game.menu, "settings", "sound changes keep Settings open");
       assert.equal(game.getSnapshot().soundOff, true);
       assert.equal(store.data.get("reliquary-muted"), "1");
-      game.menuConfirm(); // repeat toggle without re-navigation
+      game.toggleGameSound();
       assert.equal(game.getSnapshot().soundOff, false);
       assert.equal(store.storage.getItem("reliquary-muted"), null);
       game.menuIndex = 0;

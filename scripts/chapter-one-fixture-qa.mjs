@@ -161,10 +161,10 @@ try {
     // The bind is seeded to fail (0.98 beats no chance), and the foe's
     // response finishes the 1-HP pact beast: the natural loss flow.
     await page.getByRole("button", { name: "Bind", exact: true }).click();
-    await page.getByRole("button", { name: /Common Sigil/ }).click();
-    await page.getByRole("button", { name: "Wake", exact: true }).waitFor({ timeout: 25000 });
+    await page.getByRole("button", { name: /^Common Sigil/ }).click();
+    await page.getByRole("button", { name: "Wake in Elderhall", exact: true }).waitFor({ timeout: 25000 });
     await page.screenshot({ path: join(output, "lost-battle.png") });
-    await page.getByRole("button", { name: "Wake", exact: true }).click();
+    await page.getByRole("button", { name: "Wake in Elderhall", exact: true }).click();
     await page.waitForTimeout(300);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
     assertEq(saved.gold, 170, "gold after loss");
@@ -265,7 +265,7 @@ try {
         assert(rounds < 240, `trial did not conclude within ${rounds} rounds`);
         const phase = await page.locator(".battle-controls").evaluateAll(([controls]) => controls?.dataset.battlePhase ?? null);
         const cmd = phase === "command" ? await page.locator(".battle-action").count() : 0;
-        const wake = await page.getByRole("button", { name: "Wake", exact: true }).count();
+        const wake = await page.getByRole("button", { name: "Wake in Elderhall", exact: true }).count();
         const cont = await page.getByRole("button", { name: "Continue", exact: true }).count();
         const dialog = await page.locator(".dialog").count();
         const victory = await page.getByRole("button", { name: "Walk on", exact: true }).count();
@@ -320,7 +320,7 @@ try {
         const hp = /HP\s*(\d+)\s*\/\s*(\d+)/.exec(meHud);
         const lowHp = hp && Number(hp[1]) < Number(hp[2]) * 0.6;
         if (lowHp && /Greater Tonic|Tonic/.test(hud)) {
-          await page.getByRole("button", { name: "Item", exact: true }).click({ timeout: 4000 }).catch(() => {});
+          await page.getByRole("button", { name: "Pack", exact: true }).click({ timeout: 4000 }).catch(() => {});
           await page.waitForTimeout(150);
           await page.getByRole("button", { name: /Greater Tonic|^Tonic$/ }).first().click({ timeout: 4000 }).catch(() => {});
         } else {

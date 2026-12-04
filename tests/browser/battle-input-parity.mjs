@@ -60,7 +60,7 @@ async function bootBattle(page) {
 }
 
 const phase = (page) => page.locator(".battle-controls").getAttribute("data-battle-phase");
-const title = (page) => page.locator(".battle-details-title:visible").first().innerText();
+const title = (page) => page.locator(".battle-selection-title:visible").first().innerText();
 const selected = (page) => page.locator(".battle-action.is-selected").getAttribute("data-command");
 const command = (page, id) => page.locator(`[data-command="${id}"]`);
 
@@ -79,7 +79,7 @@ async function checkVerticalNavigation(page, destination, screenshotName) {
   }
   assert.equal(await selected(page), destination, `Down from Strike must select ${destination}`);
   assert.equal(await command(page, destination).evaluate((el) => el === document.activeElement), true);
-  assert.equal(await title(page), destination);
+  assert.equal(await title(page), destination === "Item" ? "Pack" : destination);
   assert.equal(await phase(page), "command", "navigation previews without executing an action");
 }
 
@@ -104,7 +104,7 @@ try {
     // Spatial navigation follows the visible 3x2 grid.
     await page.keyboard.press("ArrowRight");
     assert.equal(await selected(page), "Skill");
-    assert.equal(await title(page), "Skill");
+    assert.equal(await title(page), "Skills");
     await page.keyboard.press("ArrowDown");
     assert.equal(await selected(page), "Party", "down from Skill lands on Party");
     await page.keyboard.press("ArrowLeft");
@@ -115,10 +115,10 @@ try {
     // Pointer hover previews without acting.
     await page.hover('[data-command="Item"]');
     assert.equal(await selected(page), "Item");
-    assert.equal(await title(page), "Item");
+    assert.equal(await title(page), "Pack");
     await page.keyboard.press("ArrowLeft");
     assert.equal(await selected(page), "Skill", "arrow keys still work after hover");
-    assert.equal(await title(page), "Skill");
+    assert.equal(await title(page), "Skills");
     await page.keyboard.press("ArrowLeft");
     assert.equal(await selected(page), "Strike");
 
@@ -159,7 +159,7 @@ try {
     await page.keyboard.press("ArrowDown");
     assert.equal(await selected(page), "Bind", "disabled slot remains reachable for its explanation");
     assert.equal(await title(page), "Bind");
-    assert.match(await page.locator(".battle-details-copy").innerText(), /does not permit binding/i);
+    assert.match(await page.locator(".battle-selection-note").innerText(), /Only eligible wild/i);
     await page.keyboard.press("ArrowRight");
     assert.equal(await selected(page), "Party", "navigation agrees with the visible grid around disabled cells");
     await page.keyboard.press("ArrowLeft");
@@ -209,6 +209,8 @@ try {
     await bootBattle(page);
     await page.locator('[data-command="Item"]').click();
     await page.waitForSelector(".battle-controls[data-battle-phase='items']");
+    assert.equal(await page.locator('[data-battle-row="0"]').evaluate((row) => row === document.activeElement), true,
+      "opening the Pack immediately focuses the selected row");
     await page.keyboard.press("ArrowDown");
     await page.waitForTimeout(200);
     const scrolled = await page.evaluate(() => {
@@ -247,7 +249,6 @@ try {
     await page.locator('[data-command="Skill"]').tap();
     await page.waitForSelector(".battle-controls[data-battle-phase='skills']");
     assert.equal(await phase(page), "skills");
-    assert.match(await page.locator(".battle-details-copy").innerText(), /A quick bite/i);
     await page.locator('[data-battle-row="0"]').tap();
     assert.equal(await phase(page), "skills", "touch preview must not spend a turn before cancellation");
     await page.locator(".battle-back").tap();
@@ -261,23 +262,24 @@ try {
     await detailsToggle.waitFor({ state: "visible" });
     await detailsToggle.tap();
     assert.equal(await detailsToggle.getAttribute("aria-expanded"), "true");
-    assert.equal(await page.locator(".battle-detail-expansion > summary").evaluate((summary) => getComputedStyle(summary).display), "none",
-      "the action-bar Details button is the only touch disclosure control");
-    const fullDetails = page.locator("#battle-full-details");
+    const fullDetails = page.locator("#battle-details-dialog");
     await fullDetails.waitFor({ state: "visible" });
-    assert.equal(await page.locator(".battle-details-panel > .battle-details .battle-details-copy").isVisible(), false,
-      "expanded portrait details replace the short description");
+    assert.equal(await page.locator(".battle-details").count(), 1, "the selected action has one details panel");
+    assert.equal(await page.locator(".battle-controls").evaluate((controls) => controls.inert), true,
+      "the reading panel owns input while open");
     assert.match(await fullDetails.innerText(), /Element\s+Grass/i);
     assert.match(await fullDetails.innerText(), /Power\s+35/i);
     assert.match(await fullDetails.innerText(), /Accuracy\s+\d+(?:\.\d+)?%/i);
     const detailGeometry = await measureTargetVisibility(fullDetails);
     assert.ok(detailGeometry.fullyVisible && detailGeometry.hitOk,
       `expanded Details drawer must be visible and reachable ${JSON.stringify(detailGeometry)}`);
-    for (const control of [detailsToggle, page.locator(".battle-submenu-apply"), page.locator(".battle-back")]) {
-      const geometry = await measureTargetVisibility(control);
-      assert.ok(geometry.fullyVisible && geometry.hitOk && geometry.box.width >= 44 && geometry.box.height >= 44,
-        `submenu action remains reachable with details open ${JSON.stringify(geometry)}`);
-    }
+    const closeGeometry = await measureTargetVisibility(fullDetails.getByRole("button", { name: "Close", exact: true }));
+    assert.ok(closeGeometry.fullyVisible && closeGeometry.hitOk && closeGeometry.box.height >= 44);
+    await page.mouse.click(8, 8);
+    await page.keyboard.press("z");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await phase(page), "skills", "outside click and confirm cannot spend the selected skill");
+    assert.match(await fullDetails.innerText(), /Rootgrasp/, "reading keys leave the selected skill intact");
     if (process.env.RELIQUARY_BROWSER_ARTIFACTS) {
       await mkdir(process.env.RELIQUARY_BROWSER_ARTIFACTS, { recursive: true });
       await page.screenshot({ path: join(process.env.RELIQUARY_BROWSER_ARTIFACTS, "battle-submenu-full-details-390x844.png") });
@@ -306,8 +308,8 @@ try {
     await page.evaluate(() => window.__reliquary.seedForcedSwitch(6));
     await page.waitForSelector(".battle-controls[data-battle-phase='party']");
     assert.equal(await page.locator(".battle-back").count(), 0, "forced switching cannot be cancelled");
-    assert.equal(await page.locator(".battle-submenu-details").count(), 0,
-      "forced-switch list keeps its compact height");
+    assert.equal(await page.locator(".battle-submenu-details").count(), 1,
+      "forced switching has one Details action for the selected companion");
     const rows = page.locator("[data-battle-row]");
     assert.equal(await rows.count(), 6);
     assert.equal(await rows.first().getAttribute("aria-disabled"), "true");
@@ -369,7 +371,9 @@ try {
         `control must remain reachable at 200% text: ${await control.innerText()} ${JSON.stringify(appearance)}`);
     }
     assert.equal(await page.locator(".battle-status-elements").count(), 2);
-    await checkVerticalNavigation(page, "Item", "battle-command-narrow-200");
+    await checkVerticalNavigation(page, "Bind", "battle-command-narrow-200");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await checkVerticalNavigation(page, "Item", "battle-command-tall-portrait-200");
     console.log("[battle-input-parity] ok narrow double-text controls and focus");
   }, { textScale: 2, context: { hasTouch: true, reducedMotion: "reduce" } });
 
@@ -380,23 +384,16 @@ try {
     await page.waitForSelector(".battle-controls[data-battle-phase='skills']");
     await page.locator('[data-battle-row="1"]').tap();
     await page.locator(".battle-submenu-details").tap();
-    const fullDetails = page.locator("#battle-full-details");
+    const fullDetails = page.locator("#battle-details-dialog");
     await fullDetails.waitFor({ state: "visible" });
-    assert.equal(await page.locator(".battle-details-panel > .battle-details .battle-details-copy").isVisible(), false,
-      "expanded landscape details replace the short description");
     assert.match(await fullDetails.innerText(), /Power\s+35/i);
     const accuracy = fullDetails.locator(".battle-details-meta-row").filter({ hasText: "Accuracy" });
     await accuracy.scrollIntoViewIfNeeded();
     const accuracyGeometry = await measureTargetVisibility(accuracy);
     assert.ok(accuracyGeometry.fullyVisible && accuracyGeometry.hitOk,
       `short-landscape Accuracy row must be reachable ${JSON.stringify(accuracyGeometry)}`);
-    const detailsPanel = await page.locator(".battle-details-panel").evaluate((panel) => ({
-      scrollTop: panel.scrollTop,
-      scrollHeight: panel.scrollHeight,
-      clientHeight: panel.clientHeight,
-    }));
-    assert.ok(detailsPanel.scrollHeight > detailsPanel.clientHeight,
-      "short-landscape full details remain scrollable inside their panel");
+    await page.keyboard.press("Escape");
+    await fullDetails.waitFor({ state: "hidden" });
     for (const control of [page.locator(".battle-submenu-apply"), page.locator(".battle-back")]) {
       const geometry = await measureTargetVisibility(control);
       assert.ok(geometry.fullyVisible && geometry.hitOk,
@@ -408,6 +405,8 @@ try {
     const chosenGeometry = await measureTargetVisibility(chosenName);
     assert.ok(chosenGeometry.fullyVisible && chosenGeometry.hitOk,
       `short-landscape skill name remains readable at 200% text ${JSON.stringify(chosenGeometry)}`);
+    await page.locator(".battle-submenu-details").tap();
+    await fullDetails.waitFor();
     await accuracy.scrollIntoViewIfNeeded();
     const enlargedAccuracy = await measureTargetVisibility(accuracy);
     assert.ok(enlargedAccuracy.fullyVisible && enlargedAccuracy.hitOk,

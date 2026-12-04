@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MAPS } from "../maps.ts";
+import { parseSave, SAVE_VERSION, WORLD_REVISION } from "../save.ts";
+import { isNpcPresent } from "./npc-presence.ts";
 import { reachableTiles } from "./reachability.ts";
-import { brambleDepartureFlag, BRAMBLE_APPEARANCES, BRAMBLE_MEMORIES, getBrambleDialogue } from "./bramble.ts";
+import { brambleDepartureFlag, BRAMBLE_APPEARANCES, BRAMBLE_LANTERN_VISIT, BRAMBLE_MEMORIES, getBrambleDialogue, withBrambleInnAtNight } from "./bramble.ts";
 
-test("Bramble has five grounded, reachable, phase-exclusive appearances", () => {
+test("Bramble has grounded, reachable, phase-exclusive appearances", () => {
   assert.equal(BRAMBLE_APPEARANCES.length, 5);
-  for (const appearance of BRAMBLE_APPEARANCES) {
+  for (const appearance of [...BRAMBLE_APPEARANCES, BRAMBLE_LANTERN_VISIT]) {
     const map = MAPS[appearance.mapId];
     assert.ok(map, `${appearance.id} references a real map`);
     assert.ok(map.ground[appearance.y]?.[appearance.x] !== "#", `${appearance.id} is on walkable ground`);
@@ -107,4 +109,45 @@ test("Act IV and the completed Act V vary on repeat, preserving a retryable opti
   assert.notDeepEqual(declined.pages, saved.pages);
   assert.ok(declined.offer?.memory, "declining leaves the page available to keep later");
   assert.equal(saved.offer, undefined);
+});
+
+
+test("Bramble shares one quiet-inn scene only after the original five acts and only after dusk", () => {
+  const phases = { ending_seen: true, bramble_left_keep: true, bramble_left_inn: true };
+  const current = (mapId: string, night: boolean, flags: Record<string, boolean>) =>
+    withBrambleInnAtNight(MAPS[mapId]!, night, flags).npcs.filter((npc) =>
+      npc.characterId === "bramble" && isNpcPresent(npc, flags)).map(({ id }) => id);
+  const finished = { ...phases, bramble_complete: true };
+  assert.deepEqual(current("elderhall", true, phases), ["bramble_act5"]);
+  assert.deepEqual(current("inn_in", true, phases), []);
+  assert.deepEqual(current("elderhall", false, finished), ["bramble_act5"]);
+  assert.deepEqual(current("inn_in", false, finished), []);
+  assert.deepEqual(current("elderhall", true, finished), []);
+  assert.deepEqual(current("inn_in", true, finished), ["bramble_lantern_verse"]);
+
+  const verse = getBrambleDialogue("bramble_lantern_verse", finished);
+  assert.match(verse.pages.join(" "), /Cald.*last note/i);
+  assert.equal(verse.offer?.memory, BRAMBLE_MEMORIES[1]);
+  assert.equal(verse.offer?.flags?.[0], "bramble_lantern_verse_saved");
+  const remembered = getBrambleDialogue("bramble_lantern_verse", { ...finished, bramble_lantern_verse_saved: true });
+  assert.equal(remembered.offer, undefined);
+  assert.match(remembered.pages.join(" "), /Chronicle/);
+});
+
+test("a timed Bramble placement does not displace a save while the guest is absent", () => {
+  const common = {
+    version: SAVE_VERSION, worldRevision: WORLD_REVISION, playerName: "Rowan",
+    dir: 0, gold: 120, playTime: 0, inventory: {}, party: [], box: [], caught: {}, seen: {},
+    flags: { ending_seen: true, bramble_left_keep: true, bramble_left_inn: true, bramble_complete: true },
+  };
+  function restoredPosition(mapId: string, x: number, y: number, worldMinutes: number) {
+    const save = parseSave(JSON.stringify({ ...common, mapId, x, y, worldMinutes }));
+    assert.ok(save);
+    return [save.x, save.y];
+  }
+  const outdoor = BRAMBLE_APPEARANCES[4]!;
+  const indoor = BRAMBLE_LANTERN_VISIT;
+  assert.deepEqual(restoredPosition(outdoor.mapId, outdoor.x, outdoor.y, 1200), [outdoor.x, outdoor.y]);
+  assert.deepEqual(restoredPosition(indoor.mapId, indoor.x, indoor.y, 600), [indoor.x, indoor.y]);
+  assert.notDeepEqual(restoredPosition(indoor.mapId, indoor.x, indoor.y, 1200), [indoor.x, indoor.y]);
 });

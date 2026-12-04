@@ -6,18 +6,20 @@ import type { Beast, GameSave, Stats, StatusId } from "./types.ts";
 import { DIRS, isOccupied } from "./world/movement.ts";
 import { isNpcPresent } from "./world/npc-presence.ts";
 import { withElderhallRevisited } from "./world/elderhall-revisited.ts";
+import { withBrambleInnAtNight } from "./world/bramble.ts";
 import { starterPactFlag } from "./world/object-state.ts";
 import { isLegacyCoordinateValid, resolveSafeSpawn } from "./world/reachability.ts";
 import { ELDERHALL_WORLD_REVISION } from "./build-flags.ts";
 import { getLineageCompanionBonus, getRootLineageId, isChronicleState, migrateChronicleState, type ChronicleState } from "./systems/chronicle.ts";
+import { emptyCombatResearch, normalizeCombatResearch } from "./systems/combat-knowledge.ts";
 import { ASCENSION_PATHS, TRAINING_ATTRIBUTES, type AscensionPath } from "./systems/companion-development.ts";
 import { STATUS_NAMES } from "./systems/status.ts";
 import { INITIAL_WORLD_MINUTES, isNight } from "./world/world-time.ts";
 import { MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 
-// Older builds cannot resume the new Reedcrypt maps. The version marks those
-// saves as forward records their existing export path can preserve exactly.
-export const SAVE_VERSION = 8;
+// v10 combined the two v9 previews. v11 added Hollow Crown / Ashvale.
+// v12 adds strict combatResearch observation persistence across saves.
+export const SAVE_VERSION = 12;
 export const SAVE_RESUMED_MESSAGE = "The lantern remembers.";
 // Preview gate posts change collision; a preview save must not be silently
 // mistaken for a compatible production-world save.
@@ -166,11 +168,31 @@ const trainedBeastSchema = developedBeastSchema.extend({
   deeds: z.number().int().nonnegative().optional(),
 });
 
-const GameSaveV7Schema = z.object({
-  version: z.literal(7), ...v6Fields,
+const trainedSaveFields = {
+  ...v6Fields,
   party: z.array(trainedBeastSchema).max(4), box: z.array(trainedBeastSchema),
+  combatResearch: z.unknown().optional(),
+};
+const trainedSaveSchema = z.object({
+  version: z.literal([7, 8, 9, 10, 11, SAVE_VERSION]), ...trainedSaveFields,
+}).strict().refine((data) => data.version >= 12 || data.combatResearch === undefined, {
+  message: "combatResearch is only supported in save version 12 and later",
+});
+export const GameSaveSchema = z.object({
+  version: z.literal(SAVE_VERSION), ...trainedSaveFields,
 }).strict();
-export const GameSaveSchema = GameSaveV7Schema.extend({ version: z.literal(SAVE_VERSION) });
+const companionContentIds = z.object({
+  speciesId: baseBeastFields.speciesId, skills: baseBeastFields.skills,
+  evolutionHistory: z.array(z.string()).optional(),
+  knownSkills: z.array(z.string()).optional(), pendingSkills: baseBeastFields.pendingSkills,
+});
+const saveContentIds = z.object({
+  mapId: saveFields.mapId,
+  party: z.array(companionContentIds), box: z.array(companionContentIds),
+  seen: saveFields.seen, caught: saveFields.caught, inventory: saveFields.inventory,
+  habitats: collectionFields.habitats, records: collectionFields.records,
+  chronicle: z.object({ lineages: z.record(z.string(), z.unknown()) }).optional(),
+});
 
 function browserStorage(): SaveStorage | null {
   try { return typeof localStorage === "undefined" ? null : localStorage; }
@@ -204,7 +226,7 @@ function normalizeBeasts(
   const normalizeList = (list: GameSave["party"]): GameSave["party"] | null => {
     const out: GameSave["party"] = [];
     for (const beast of list) {
-      if (ids.has(beast.uid) || !SPECIES[beast.speciesId]) return null;
+      if (ids.has(beast.uid) || !Object.hasOwn(SPECIES, beast.speciesId)) return null;
       ids.add(beast.uid);
       if (beast.skills.some((skill) => !SKILLS[skill])) return null;
       if (beast.pendingSkills?.some((skill) => !SKILLS[skill])) return null;
@@ -233,10 +255,13 @@ function normalizeBeasts(
   const box = party ? normalizeList(save.box) : null;
   if (!party || !box) return null;
   if (Object.keys(save.inventory).some((id) => !ITEMS[id])) return null;
-  if (Object.keys(save.seen).some((id) => !SPECIES[id]) || Object.keys(save.caught).some((id) => !SPECIES[id])) return null;
-  if (save.habitats && Object.keys(save.habitats).some((id) => !SPECIES[id])) return null;
-  if (save.records && Object.keys(save.records).some((id) => !SPECIES[id])) return null;
+  if (hasUnavailableSpeciesRecords(save)) return null;
   return { party, box };
+}
+
+function hasUnavailableSpeciesRecords(save: Pick<GameSave, "seen" | "caught" | "habitats" | "records">): boolean {
+  return [save.seen, save.caught, save.habitats, save.records].some((records) =>
+    records && Object.keys(records).some((id) => !Object.hasOwn(SPECIES, id)));
 }
 
 /**
@@ -247,10 +272,11 @@ function normalizeBeasts(
  *   older world; trust it and let resolveSafeSpawn move it if the world moved.
  */
 function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy" | "relocated" }): GameSave | null {
-  const baseMap = MAPS[save.mapId];
-  if (!baseMap) return null;
+  if (!Object.hasOwn(MAPS, save.mapId)) return null;
+  const baseMap = MAPS[save.mapId]!;
   const worldMinutes = save.worldMinutes ?? INITIAL_WORLD_MINUTES;
-  const map = withElderhallRevisited(baseMap, isNight(worldMinutes));
+  const night = isNight(worldMinutes);
+  const map = withBrambleInnAtNight(withElderhallRevisited(baseMap, night), night, save.flags);
   const migrate = options.migrate ?? "none";
   const chronicle = save.chronicle ?? migrateChronicleState(undefined, save);
   const normalizedBeasts = normalizeBeasts({ ...save, chronicle }, migrate !== "none");
@@ -295,15 +321,20 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
         && !map.warps.some((warp) => warp.x === point.x && warp.y === point.y));
     ({ x, y } = neighbor ?? map.spawn);
   }
-  return { ...save, ...normalizedBeasts, flags, chronicle, worldMinutes, x, y, version: SAVE_VERSION, worldRevision: WORLD_REVISION };
+  let combatResearch = emptyCombatResearch();
+  if (save.combatResearch !== undefined) {
+    const normalizedResearch = normalizeCombatResearch(save.combatResearch);
+    if (!normalizedResearch) return null;
+    combatResearch = normalizedResearch;
+  }
+  return { ...save, ...normalizedBeasts, flags, chronicle, combatResearch, worldMinutes, x, y, version: SAVE_VERSION, worldRevision: WORLD_REVISION };
 }
 
 function migrateParsed(value: unknown): GameSave | null {
   if (!value || typeof value !== "object" || !("version" in value)) return null;
   const version = value.version;
-  if (version === SAVE_VERSION || version === 7 || version === 6) {
-    const schema = version === SAVE_VERSION ? GameSaveSchema : version === 7 ? GameSaveV7Schema : GameSaveV6Schema;
-    const parsed = schema.safeParse(value);
+  if (typeof version === "number" && version >= 6 && version <= SAVE_VERSION) {
+    const parsed = (version === 6 ? GameSaveV6Schema : trainedSaveSchema).safeParse(value);
     if (!parsed.success || parsed.data.worldRevision > WORLD_REVISION) return null;
     // A save written against an older world may stand where tiles have since
     // solidified: relocate it like the legacy paths instead of discarding it.
@@ -340,28 +371,41 @@ export function cloneSave(save: GameSave): GameSave {
   return structuredClone(save);
 }
 
-export function serializeSave(save: GameSave): string | null {
+/** Exact bytes produced by current-schema validation and normalization. */
+export type SerializedSave = string & { readonly __validatedSave: unique symbol };
+
+export function serializeSave(save: GameSave): SerializedSave | null {
   if (save.version > SAVE_VERSION || (save.worldRevision ?? WORLD_REVISION) > WORLD_REVISION) return null;
   const normalized = { ...save, version: SAVE_VERSION, worldRevision: WORLD_REVISION } as GameSave;
   if (!GameSaveSchema.safeParse(normalized).success) return null;
   const validated = validateSemantics(normalized, { migrate: "none" });
   if (!validated) return null;
-  return JSON.stringify(validated);
+  return JSON.stringify(validated) as SerializedSave;
 }
 
-export function loadSave(source: ReadableSaveStorage | null = browserStorage()): GameSave | null {
-  if (!source) return null;
+/** Undefined means the primary could not be read. Null means a verified empty slot. */
+export function readPrimarySave(source: Pick<SaveStorage, "getItem"> | null = browserStorage()): string | null | undefined {
+  try { return source?.getItem(SAVE_KEY); } catch { return undefined; }
+}
+
+export function loadSaveRecord(source: ReadableSaveStorage | null = browserStorage()): { save: GameSave | null; primary: string | null | undefined } {
+  const primary = readPrimarySave(source);
+  if (!source) return { save: null, primary };
   for (const key of SAVE_SLOTS) {
     try {
-      const raw = source.getItem(key);
+      const raw = key === SAVE_KEY ? primary : source.getItem(key);
       if (!raw) continue;
       const save = parseSave(raw);
-      if (save) return save;
+      if (save) return { save, primary };
     } catch {
       // Try the next recovery slot; a failing storage read must not crash boot.
     }
   }
-  return null;
+  return { save: null, primary };
+}
+
+export function loadSave(source: ReadableSaveStorage | null = browserStorage()): GameSave | null {
+  return loadSaveRecord(source).save;
 }
 
 function isForwardSave(raw: string): boolean {
@@ -372,10 +416,23 @@ function isForwardSave(raw: string): boolean {
     // Unreadable JSON is not a known forward save; nothing to preserve.
     return false;
   }
-  return Boolean(parsed && (
-    typeof parsed.version === "number" && parsed.version > SAVE_VERSION
-    || typeof parsed.worldRevision === "number" && parsed.worldRevision > WORLD_REVISION
-  ));
+  if (!parsed) return false;
+  if (typeof parsed.worldRevision === "number" && parsed.worldRevision > WORLD_REVISION) return true;
+  if (typeof parsed.version !== "number") return false;
+  if (parsed.version > SAVE_VERSION) return true;
+
+  // Independently published v9 previews shared a format number while
+  // supporting different content. Preserve an unavailable record intact.
+  if (parsed.version < 9) return false;
+  const content = saveContentIds.safeParse(parsed);
+  if (!content.success) return false;
+  const save = content.data;
+  return !Object.hasOwn(MAPS, save.mapId) || hasUnavailableSpeciesRecords(save)
+    || Object.keys(save.inventory).some((id) => !Object.hasOwn(ITEMS, id))
+    || Object.keys(save.chronicle?.lineages ?? {}).some((id) => !Object.hasOwn(SPECIES, id))
+    || [...save.party, ...save.box].some(({ speciesId, evolutionHistory, skills, knownSkills, pendingSkills }) =>
+      !Object.hasOwn(SPECIES, speciesId) || evolutionHistory?.some((id) => !Object.hasOwn(SPECIES, id))
+      || [skills, knownSkills, pendingSkills].some((ids) => ids?.some((id) => !Object.hasOwn(SKILLS, id))));
 }
 
 /** Return exact bytes for export, including a newer save preserved by a previous write. */
@@ -422,32 +479,74 @@ function protectForwardSave(
 }
 
 export function writeSave(save: GameSave, target: SaveStorage | null = browserStorage()): boolean {
-  if (!target) return false;
   const text = serializeSave(save);
-  if (text === null) return false;
+  return text !== null && writeSerializedSave(text, target) === "verified";
+}
+
+/** The only other primary this writer could have installed without seeing its readback. */
+export interface SaveWriteHistory {
+  /** An ongoing journey can advance while a write awaits readback. File replacement uses exact consent. */
+  readonly advance?: boolean;
+  unconfirmed?: { next: SerializedSave; previous: string | null; backupBefore: string | null };
+}
+
+export function writeSerializedSave(
+  text: SerializedSave,
+  target: SaveStorage | null = browserStorage(),
+  expectedPrimary?: string | null,
+  history?: SaveWriteHistory,
+): "verified" | "already-written" | "failed" | "conflict" {
+  if (!target) return "failed";
   let hadLegacySlots = false;
   try {
-    const previous = target.getItem(SAVE_KEY) ?? target.getItem(LEGACY_SAVE_KEY) ?? target.getItem(LEGACY_V1_KEY);
+    const primary = target.getItem(SAVE_KEY);
+    const landed = expectedPrimary !== undefined && primary === text;
+    const attempt = history?.unconfirmed;
+    if (landed && attempt?.next !== text) {
+      if (history) delete history.unconfirmed;
+      return "already-written";
+    }
+    const owned = history?.advance && attempt ? primary === attempt.next || primary === attempt.previous : primary === expectedPrimary;
+    if (!landed && expectedPrimary !== undefined && !owned) return "conflict";
+    const predecessor = landed && attempt ? attempt.previous : primary;
+    const previous = predecessor ?? target.getItem(LEGACY_SAVE_KEY) ?? target.getItem(LEGACY_V1_KEY);
+    const hasBackupCandidate = previous !== null && parseSave(previous) !== null;
+    const backupBefore = hasBackupCandidate ? target.getItem(SAVE_BACKUP) : null;
+    if (landed && attempt && backupBefore !== attempt.backupBefore) {
+      // Another writer has already rotated the slot. Its rollback point belongs to that transaction.
+      if (history) delete history.unconfirmed;
+      return "already-written";
+    }
     hadLegacySlots =
       target.getItem(LEGACY_SAVE_KEY) !== null
       || target.getItem(LEGACY_SAVE_BACKUP) !== null
       || target.getItem(LEGACY_V1_KEY) !== null
       || target.getItem(LEGACY_V1_BACKUP) !== null;
-    if (protectForwardSave(target, previous) !== "safe") return false;
-    const hasBackupCandidate = previous !== null && parseSave(previous) !== null;
+    if (protectForwardSave(target, previous) !== "safe") return "failed";
     // A distinct newer backup can stay in its slot while the player saves
     // their active run. A failed attempt to preserve the backup still vetoes
     // the write before any durable primary change.
     const backupProtection = hasBackupCandidate
-      ? protectForwardSave(target, target.getItem(SAVE_BACKUP))
+      ? protectForwardSave(target, backupBefore)
       : "safe";
-    if (backupProtection === "storage-failed") return false;
-    // Write the primary before rotating backups or removing legacy slots.
-    target.setItem(SAVE_KEY, text);
+    if (backupProtection === "storage-failed") return "failed";
+    // Write the primary and verify exact readback before rotating backups or removing legacy slots.
+    if (expectedPrimary !== undefined && target.getItem(SAVE_KEY) !== primary) return "conflict";
+    if (!landed) {
+      if (history) history.unconfirmed = { next: text, previous: primary, backupBefore };
+      try {
+        target.setItem(SAVE_KEY, text);
+        if (target.getItem(SAVE_KEY) !== text && (expectedPrimary === undefined || readPrimarySave(target) !== text)) return "failed";
+      } catch {
+        if (readPrimarySave(target) !== text) return "failed";
+      }
+    }
     // Backup rotation is best-effort — under quota a failed backup must not
     // undo a durable primary write.
     if (hasBackupCandidate && backupProtection === "safe") {
-      try { target.setItem(SAVE_BACKUP, previous); } catch { /* primary is durable */ }
+      try {
+        if (target.getItem(SAVE_BACKUP) === backupBefore && target.getItem(SAVE_KEY) === text) target.setItem(SAVE_BACKUP, previous);
+      } catch { /* primary is durable */ }
     }
     if (hadLegacySlots) {
       for (const key of [LEGACY_SAVE_KEY, LEGACY_SAVE_BACKUP, LEGACY_V1_KEY, LEGACY_V1_BACKUP]) {
@@ -459,9 +558,11 @@ export function writeSave(save: GameSave, target: SaveStorage | null = browserSt
         } catch { /* retain unreadable legacy slots: primary is durable */ }
       }
     }
-    return true;
+    if (history) delete history.unconfirmed;
+    // This writer finished its own replacement, including a retry of its pending write.
+    return "verified";
   } catch {
-    return false;
+    return "failed";
   }
 }
 

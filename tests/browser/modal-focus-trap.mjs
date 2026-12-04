@@ -18,8 +18,8 @@ function activeInPanel(page) {
   });
 }
 
-/** S09: initial focus is the visible selection (active row); listless panels
- * keep the close button as the focus target. */
+/** S09: initial focus is the visible selection, current companion view, or
+ * close button when the panel has no selection or views. */
 function waitForSheetFocus(page) {
   return page.waitForFunction(() => {
     const el = document.activeElement;
@@ -71,8 +71,9 @@ try {
     assert.ok(seen.size >= 2, "Tab cycles multiple focusables in root menu");
 
     await page.locator(".overlay-panel .menu-list button").filter({ hasText: "Party" }).click();
-    await page.waitForSelector(".overlay-panel");
-    await waitForSheetFocus(page);
+    const party = page.getByRole("dialog", { name: "Party", exact: true });
+    assert.equal(await party.getByRole("button", { name: "Party", exact: true }).evaluate(
+      (button) => document.activeElement === button), true, "the current view owns focus on an empty roster");
 
     const partySeen = new Set();
     for (let i = 0; i < 24; i += 1) {
@@ -86,7 +87,15 @@ try {
       await page.keyboard.press("Tab");
     }
 
-    await page.locator(".overlay-panel-close").click();
+    await party.getByRole("button", { name: "Storage", exact: true }).press("Enter");
+    const storage = page.getByRole("dialog", { name: "Creature storage", exact: true });
+    assert.equal(await storage.getByRole("button", { name: "Storage", exact: true }).evaluate(
+      (button) => document.activeElement === button), true, "Storage owns focus on an empty roster");
+    await storage.getByRole("button", { name: "Back", exact: true }).press("Enter");
+    assert.equal(await party.getByRole("button", { name: "Party", exact: true }).evaluate(
+      (button) => document.activeElement === button), true, "Back restores the Party view");
+
+    await party.getByRole("button", { name: "Back", exact: true }).click();
     await page.locator(".overlay-panel").filter({ hasText: "Lantern" }).waitFor();
     assert.equal(await activeInPanel(page), true, "focus remains in modal after nested back");
 

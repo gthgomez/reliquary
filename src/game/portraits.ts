@@ -32,8 +32,13 @@ export const PORTRAITS = {
   },
   traveler: {
     src: "/game/portraits/traveler.svg",
-    role: "Wayfarer on Briar Road",
+    role: "The Roads of Hollowmere",
     npcIds: ["road_traveler"],
+  },
+  sela: {
+    src: "/game/portraits/sela.png",
+    role: "Bridgekeeper of Ashvale",
+    npcIds: ["sela", "sela_sanctuary"],
   },
   lise: {
     src: "/game/portraits/traveler.svg",

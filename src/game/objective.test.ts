@@ -52,3 +52,13 @@ test("Maren's first meeting clue names the landmark next to her in each world", 
   assert.equal(marenLandmark(false), "near the Chapter House");
   assert.equal(marenLandmark(true), "beside the village well");
 });
+
+test("the Lantern follows the Quiet Heart discovery to Ashvale and records the payoff", () => {
+  const westroad = { starter: true, trial: true, westroad_watch_first_win: true };
+  assert.match(currentObjective(westroad)!, /east end of Westroad/);
+  assert.equal(objectivePreview(westroad, "westroad"), "Meet Sela at Autumn Sanctuary");
+  assert.match(objectiveHint(westroad, "Autumn Sanctuary")!, /lantern is east/);
+  const manor = { ...westroad, sela_pledged: true };
+  assert.match(currentObjective(manor)!, /mirror in its western room/);
+  assert.match(objectivePreview({ ...manor, manor_truth_revealed: true }, "ashvale_manor")!, /witness has spoken/);
+});

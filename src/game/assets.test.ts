@@ -25,6 +25,26 @@ test("new release creatures register sprite paths", () => {
   }
 });
 
+test("the Westroad listening stone is authored and precached as part of its scene", () => {
+  const scene = new Set(sceneAssetKeys(MAPS.westroad!, {}));
+  assert.ok(scene.has("prop_westroad-listening-stone"));
+  assert.equal(collectGameAssets().find(({ key }) => key === "prop_westroad-listening-stone")?.url,
+    "/game/props/westroad-listening-stone.png");
+});
+
+test("the Ashvale chapter loads Sela's portrait and original leaf litter", () => {
+  const scene = new Set(sceneAssetKeys(MAPS.autumn_sanctuary!, {}));
+  assert.ok(scene.has("prop_ashvale-leaflitter"));
+  assert.ok(scene.has("portrait_sela"));
+  assert.equal(collectGameAssets().find(({ key }) => key === "prop_ashvale-leaflitter")?.url,
+    "/game/props/ashvale-leaflitter.png");
+  assert.equal(collectGameAssets().find(({ key }) => key === "portrait_sela")?.url,
+    "/game/portraits/sela.png");
+  const manor = new Set(sceneAssetKeys(MAPS.ashvale_manor!, {}));
+  assert.ok(manor.has("prop_ashvale-oval-mirror"));
+  assert.ok(manor.has("prop_ashvale-runner"));
+});
+
 test("only the candidate inventory contains its selected environment art and portraits", () => {
   const normal = collectGameAssets({ elderhallCandidate: false });
   const candidate = collectGameAssets({ elderhallCandidate: true });

@@ -80,8 +80,10 @@ try {
     assert.equal(await download(page, "Export archived save", v5), exported);
     await resume(page);
     await menu(page).click();
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button(page, "Import").click()]);
+    await button(page, "Settings").click();
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button(page, "Import backup").click()]);
     await chooser.setFiles({ name: "forward-save.json", mimeType: "application/json", buffer: Buffer.from(v5) });
+    await button(page, "Replace journey").click();
     await page.waitForFunction(([slot, x, y]) => {
       const record = JSON.parse(localStorage.getItem(slot) ?? "null");
       return record?.version === 5 && record.x === x && record.y === y;

@@ -50,7 +50,7 @@ try {
       "root menu has a single Close action");
     await page.locator(".overlay-panel-close").focus();
     await page.keyboard.press("ArrowUp");
-    await page.waitForFunction(() => document.activeElement?.textContent?.includes("Sound"));
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Settings");
     await page.keyboard.press("ArrowDown");
     await page.waitForFunction(() => document.activeElement?.classList.contains("overlay-panel-close"));
     await page.keyboard.press("z");
@@ -104,7 +104,7 @@ try {
     await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
     await waitForGameBoot(page);
     await bootWorld(page);
-    await page.evaluate(() => window.__reliquary?.openMenu?.());
+    await page.keyboard.press("m");
     await page.waitForSelector(".overlay-panel");
     const box = await page.locator(".overlay-panel").first().boundingBox();
     assert.ok(box && box.width <= 640, "overlay fits short landscape");
@@ -117,7 +117,7 @@ try {
         await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
         await waitForGameBoot(page);
         await bootWorld(page);
-        await page.evaluate(() => window.__reliquary?.openMenu?.());
+        await page.keyboard.press("m");
         await page.waitForSelector(".overlay-panel-close");
         await waitForSheetFocus(page);
         // Actual enlarged-text reflow (S22): the enlarged sheet must not

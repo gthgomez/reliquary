@@ -87,7 +87,7 @@ try {
     // A wild battle: the Item route must not offer it.
     await page.evaluate(() => window.__controlsTest?.startWild?.());
     await page.waitForSelector(".battle-ui", { timeout: 20_000 });
-    await page.getByRole("button", { name: "Item", exact: true }).click();
+    await page.getByRole("button", { name: "Pack", exact: true }).click();
     await page.waitForSelector(".battle-controls-body ul.cmd button");
     const itemRows = await page.locator(".battle-controls-body ul.cmd button").allInnerTexts();
     assert.ok(

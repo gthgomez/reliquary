@@ -284,6 +284,7 @@ try {
     assert.match(await battleHistory(page), /Cairnmaw[^\n]*Cairn Breath/i, "the AI executes its telegraphed technique");
     await random(page, 0.01);
     await button(page, "Flee").tap();
+    await button(page, "Leave battle").tap();
     await button(page, "Leave").tap();
     const fled = await save(page);
     assert.equal(fled.flags.cairnmaw_trial_complete, undefined);
@@ -414,7 +415,7 @@ try {
     await last.tap();
     await phase(page, "skills").waitFor();
     await page.locator(".battle-submenu-details").tap();
-    const details = page.locator("#battle-full-details");
+    const details = page.locator("#battle-details-dialog");
     await details.waitFor({ state: "visible" });
     assert.match(await details.innerText(), /Element\s+Neutral/);
     const geometryMatrix = [];
@@ -427,17 +428,23 @@ try {
       assert.ok(affinityGeometry.fullyVisible && affinityGeometry.hitOk,
         `the current technique affinity must be reachable at ${label} ${JSON.stringify(affinityGeometry)}`);
       const controls = [];
+      const close = details.getByRole("button", { name: "Close", exact: true });
+      const closeGeometry = await measureTargetVisibility(close);
+      assert.ok(closeGeometry.fullyVisible && closeGeometry.hitOk && closeGeometry.box.height >= 44);
+      if (size === compactViewport || size.width === 640) await shot(page, `cairnmaw-details-${label}-200`);
+      await close.tap();
       for (const name of ["details", "apply", "back"]) {
         const cssClass = name === "back" ? ".battle-back" : `.battle-submenu-${name}`;
         const geometry = await measureTargetVisibility(page.locator(cssClass));
         assert.ok(geometry.fullyVisible && geometry.hitOk && geometry.box.height >= 44,
-          `the ${name} touch action must remain reachable at ${label} ${JSON.stringify(geometry)}`);
+          `the ${name} touch action must remain reachable after closing details at ${label} ${JSON.stringify(geometry)}`);
         controls.push({ name, ...geometry.box });
       }
+      await page.locator(".battle-submenu-details").tap();
       geometryMatrix.push({ ...size, controls });
-      if (size === compactViewport || size.width === 640) await shot(page, `cairnmaw-details-${label}-200`);
     }
     await page.setViewportSize(compactViewport);
+    await details.getByRole("button", { name: "Close", exact: true }).tap();
     await page.locator(".battle-submenu-apply").tap();
     await phase(page, "command").waitFor();
     assert.match(await battleHistory(page), /Restrain/);

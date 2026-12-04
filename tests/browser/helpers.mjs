@@ -99,6 +99,18 @@ export function worldMap(page, id) {
   return page.locator(id ? `[data-world-map="${id}"]` : "[data-world-map]");
 }
 
+/** Walk east from the Briar Road grass fixture once the world accepts input. */
+export async function enterBriarRoadBattle(page) {
+  await worldMap(page, "briar_road").waitFor();
+  const strike = page.getByRole("button", { name: "Strike", exact: true });
+  for (let step = 0; step < 3; step++) {
+    await page.keyboard.press("KeyD", { delay: 110 });
+    if (await strike.isVisible()) return;
+    try { await strike.waitFor({ timeout: 1500 }); return; }
+    catch (error) { if (step === 2 || error.name !== "TimeoutError") throw error; }
+  }
+}
+
 /** Explicitly select the old status HUD for tests that measure its surfaces. */
 export function selectClassicHud(page) {
   return page.addInitScript(() => {
@@ -163,4 +175,33 @@ export async function imageMatchesResource(locator, path) {
   });
   const expected = createHash("sha256").update(readFileSync(join(staticDir, path))).digest("hex");
   return actual === expected;
+}
+
+/** Record the original bytes of images drawn to the battle canvas. */
+export async function observeBattleImages(page) {
+  await page.addInitScript(() => {
+    const originalDraw = CanvasRenderingContext2D.prototype.drawImage;
+    const hashes = new Map();
+    window.battleImageHashes = hashes;
+    CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+      originalDraw.call(this, source, ...args);
+      if (!(source instanceof HTMLImageElement) || !this.canvas.matches(".is-battle .game-canvas")) return;
+      const url = source.currentSrc;
+      if (url && !hashes.has(url)) {
+        hashes.set(url, fetch(url)
+          .then((response) => response.arrayBuffer())
+          .then((bytes) => crypto.subtle.digest("SHA-256", bytes))
+          .then((digest) => Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(""))
+          .catch(() => null));
+      }
+    };
+  });
+}
+
+export async function waitForBattleImage(page, path) {
+  const expected = createHash("sha256").update(readFileSync(join(staticDir, path))).digest("hex");
+  await page.waitForFunction(async (hash) => {
+    const drawn = await Promise.all(window.battleImageHashes?.values() ?? []);
+    return drawn.includes(hash);
+  }, expected);
 }

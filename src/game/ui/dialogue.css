@@ -21,6 +21,19 @@
   width: auto;
   transform: none;
 }
+.dialog-scene-narration .dialog {
+  gap: 0.45rem;
+  padding: 0.7rem 0.85rem 0.6rem;
+  border-radius: var(--radius-md);
+}
+.dialog-scene-narration .dialog-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, auto));
+  justify-content: end;
+}
+.dialog-scene-narration .dialog-back { grid-column: 1; }
+.dialog-scene-narration .dialog-page-count { grid-column: 2; margin: 0; }
+.dialog-scene-narration .dialog-next { grid-column: 3; margin: 0; }
 .dialog-content {
   display: flex;
   gap: 0.65rem;
@@ -89,6 +102,56 @@
   outline: 2px solid #68452f;
   outline-offset: 2px;
 }
+.first-pact-confirmation {
+  box-sizing: border-box;
+  inline-size: min(24rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 2rem);
+  margin: auto;
+  padding: 1rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #745131;
+  border-radius: var(--radius-md);
+  background: var(--color-parchment);
+  color: var(--color-ink);
+  box-shadow: 0 12px 40px color-mix(in oklab, var(--color-ink) 50%, transparent);
+}
+
+.first-pact-confirmation::backdrop {
+  background: rgb(14 14 10 / 55%);
+}
+
+.first-pact-confirmation h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.first-pact-confirmation p {
+  margin: 0.55rem 0 1rem;
+  line-height: 1.4;
+}
+
+.first-pact-actions {
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.first-pact-actions button {
+  min-inline-size: 4em;
+  background: transparent;
+  color: #513823;
+}
+
+.first-pact-actions button:focus {
+  background: #513823;
+  color: #fff3d6;
+  outline: 2px solid #68452f;
+  outline-offset: 2px;
+}
+
 .dialog-scene .dialog-name {
   color: #68452f;
 }
@@ -149,6 +212,13 @@
     left: auto;
     right: 1rem;
     width: min(34rem, 36%);
+  }
+}
+@media (min-width: 900px) and (min-height: 480px) {
+  .dialog-scene-narration:not(.dialog-scene-npc) .dialog {
+    left: auto;
+    right: 0.85rem;
+    width: min(30rem, 43%);
   }
 }
 .dialog-portrait {

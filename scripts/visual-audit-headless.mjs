@@ -314,7 +314,7 @@ async function runAudit() {
         await checkOverflow("Battle Command");
 
         // Skills submenu
-        const skillBtn = page.getByRole("button", { name: "Skill", exact: true });
+        const skillBtn = page.getByRole("button", { name: "Skills", exact: true });
         if (await skillBtn.isVisible()) {
           await skillBtn.click();
           await page.waitForTimeout(200);

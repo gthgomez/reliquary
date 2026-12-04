@@ -94,13 +94,35 @@ async function startWatch(page) {
   return controls;
 }
 
-async function callWatch(page) {
+async function callWatch(page, checkSiphon = false) {
   const controls = await startWatch(page);
+  if (checkSiphon) {
+    assert.equal(await page.locator(".battler.foe .battle-intent").textContent(), "Preparing Soak");
+  }
   for (let turn = 0; turn < 12; turn += 1) {
     await page.waitForFunction(() => ["command", "win", "lose"].includes(document.querySelector(".battle-controls")?.dataset.battlePhase));
     const phase = await controls.getAttribute("data-battle-phase");
-    if (phase === "win") return saved(page);
+    if (phase === "win") {
+      assert.equal(checkSiphon, false, "the Watch exercised the Fenwitch's signature");
+      return saved(page);
+    }
     assert.equal(phase, "command");
+    const fenwitch = page.locator(".battler.foe").getByText("Fenwitch", { exact: true });
+    if (checkSiphon && await fenwitch.isVisible()) {
+      const intent = page.locator(".battler.foe .battle-intent");
+      assert.equal(await intent.textContent(), "Preparing Rune Siphon");
+      await shot(page, "fenwitch-siphon-intent");
+      const mana = page.locator(".battler.me .battle-bar-mp");
+      const before = Number(await mana.getAttribute("aria-valuenow"));
+      await page.locator('[data-command="Skill"]').tap();
+      await page.locator("[data-battle-row]").filter({ hasText: /^Brace/ }).tap();
+      await page.locator(".battle-submenu-apply").tap();
+      await page.locator('.battle-controls[data-battle-phase="command"]').waitFor();
+      assert.equal(Number(await mana.getAttribute("aria-valuenow")), before - 8, "the announced technique drains actual Mana");
+      assert.equal(await intent.count(), 0);
+      checkSiphon = false;
+      continue;
+    }
     await button(page, "Strike").tap();
   }
   throw new Error("The waterkeeper challenge did not finish.");
@@ -155,7 +177,16 @@ try {
       await button(page, "Strike").tap();
     }
     assert.equal(await controls.getAttribute("data-battle-phase"), "lose");
-    await button(page, "Wake").tap();
+    assert.match(await controls.locator(".battle-outcome").innerText(), /Return to Elderhall.*full HP and MP.*You lose 15 crowns/s);
+    await button(page, "Battle log").tap();
+    const history = page.getByRole("dialog", { name: "Battle log" });
+    await history.waitFor();
+    assert.match(await history.locator("li").last().innerText(), /lantern goes out/i);
+    await page.mouse.click(8, 8);
+    await page.keyboard.press("z");
+    assert.equal(await controls.getAttribute("data-battle-phase"), "lose");
+    await button(history, "Close").tap();
+    await button(page, "Wake in Elderhall").tap();
     await worldMap(page, "elderhall").waitFor();
     await read(page, /You wake in Elderhall/);
     const recovered = await saved(page);
@@ -221,7 +252,7 @@ try {
     await shot(page, "reedcrypt-reservoir");
     await walk(page, "reedcrypt_reservoir", 7, 4);
     await faceNorth(page);
-    const first = await callWatch(page);
+    const first = await callWatch(page, true);
     assert.equal(first.gold, 142);
     assert.equal(first.inventory.greater_tonic, 1);
     assert.equal(first.inventory.relic_sigil, 1);
@@ -247,6 +278,7 @@ try {
     await page.locator(".battler.foe").getByText("Bogslime", { exact: true }).waitFor();
     assert.ok((await saved(page)).habitats.bogslime.includes("Reedcrypt Reservoir"));
     await button(page, "Flee").tap();
+    await button(page, "Leave battle").tap();
     await button(page, "Leave").tap();
     await worldMap(page, "reedcrypt_reservoir").waitFor();
     await walk(page, "reedcrypt_reservoir", 9, 7);

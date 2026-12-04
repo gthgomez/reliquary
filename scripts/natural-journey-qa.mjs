@@ -152,7 +152,7 @@ try {
     Math.random = () => 0.99;
   });
   await page.getByRole("button", { name: "Bind", exact: true }).click();
-  await page.getByRole("button", { name: /Common Sigil/ }).click();
+  await page.getByRole("button", { name: /^Common Sigil/ }).click();
   await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
   // The live footer advances as the opponent responds; assert against the
   // durable history modal instead.
@@ -170,7 +170,7 @@ try {
     Math.random = () => 0.01;
   });
   await page.getByRole("button", { name: "Bind", exact: true }).click();
-  await page.getByRole("button", { name: /Common Sigil/ }).click();
+  await page.getByRole("button", { name: /^Common Sigil/ }).click();
   try {
     await page.waitForFunction(
       () => document.querySelector(".rq-progression-panel[aria-label='Pact kept']") !== null,

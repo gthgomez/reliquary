@@ -80,6 +80,11 @@ export function ChroniclePanel({ state, onStateChange }: {
         </dl>
       </section>
 
+      <section className="rq-chronicle-activity">
+        <h3>Lodge practice</h3>
+        <p>{count(state.counters.lodgeLesson ?? 0)} focused {state.counters.lodgeLesson === 1 ? "lesson" : "lessons"} recorded · each lesson permanently trains one chosen attribute on one companion.</p>
+      </section>
+
       {memories.length > 0 ? <section className="rq-chronicle-activity">
         <h3>Shared memories</h3>
         <ul className="rq-chronicle-list">

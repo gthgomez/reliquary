@@ -8,31 +8,28 @@ export interface SaveSession {
 
 /**
  * One active writer per origin when Web Locks are available.
- * Resolves only after the lock is held; release() ends the session.
+ * Grant write access only when the lock is held. Refused requests stay read-only.
  */
-export async function acquireSaveSession(): Promise<{ result: SaveSessionResult; session: SaveSession | null }> {
-  const locks = navigator.locks;
-  if (!locks?.request) {
-    return { result: "unsupported", session: { release: () => {} } };
-  }
+export function acquireSaveSession(): Promise<{ result: SaveSessionResult; session: SaveSession | null }> {
   return new Promise((resolve) => {
-    void locks.request(LOCK_NAME, { ifAvailable: true }, (lock) => {
-      if (!lock) {
-        resolve({ result: "denied", session: null });
+    const deny = () => resolve({ result: "denied", session: null });
+    try {
+      const locks = navigator.locks;
+      if (!locks?.request) {
+        resolve({ result: "unsupported", session: { release: () => {} } });
         return;
       }
-      let releaseLock: (() => void) | undefined;
-      resolve({
-        result: "granted",
-        session: {
-          release: () => {
-            releaseLock?.();
-          },
-        },
-      });
-      return new Promise<void>((done) => {
-        releaseLock = done;
-      });
-    });
+      void locks.request(LOCK_NAME, { ifAvailable: true }, (lock) => {
+        if (!lock) {
+          deny();
+          return;
+        }
+        return new Promise<void>((release) => {
+          resolve({ result: "granted", session: { release } });
+        });
+      }).catch(deny);
+    } catch {
+      deny();
+    }
   });
 }

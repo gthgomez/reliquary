@@ -99,7 +99,7 @@
 
 .location-arrival {
   position: absolute;
-  inset-block-start: max(60px, 19%);
+  inset-block-start: max(0.75rem, calc(var(--ui-safe-top-px, 0) * 1px + 0.35rem));
   inset-inline: 0;
   display: grid;
   justify-items: center;
@@ -109,32 +109,33 @@
 
 .location-arrival-banner {
   display: grid;
-  justify-items: center;
-  gap: 0.12em;
-  padding: 0.4em 1.25em;
-  max-inline-size: min(82%, 25rem);
-  background: linear-gradient(90deg, transparent, #151913ed 18%, #151913ed 82%, transparent);
-  border-block: 1px solid #d7b47075;
-  color: #fff0cc;
-  font-size: clamp(1.05rem, 4vw, 1.55rem);
-  font-family: Georgia, "Palatino Linotype", serif;
+  gap: 0.2rem;
+  max-inline-size: min(30rem, calc(100% - 2 * (44px + 1rem)));
+  color: var(--color-cream);
   text-align: center;
-  line-height: 1.17;
+  text-shadow: 0 1px 2px var(--color-ink), 0 2px 7px var(--color-ink);
   text-wrap: balance;
   overflow-wrap: anywhere;
   animation: location-arrival-life 3s ease-out both;
 }
 
-.location-arrival-detail {
-  color: #e0c996;
-  font: 550 0.61em / 1.2 var(--font-ui, system-ui, sans-serif);
-  letter-spacing: 0.02em;
+.location-arrival-name {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1.125rem + 1.8vmin, 2.25rem);
+  font-weight: 700;
+  line-height: 1.17;
+}
+
+.location-arrival-description {
+  font-family: var(--font-sans);
+  font-size: clamp(0.875rem, 0.8rem + 0.5vmin, 1.05rem);
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 @keyframes location-arrival-life {
-  0% { opacity: 0; transform: translateY(-0.2rem); }
-  6%, 92% { opacity: 1; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(0); }
+  0%, 100% { opacity: 0; }
+  6%, 92% { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

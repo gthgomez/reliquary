@@ -1,16 +1,17 @@
 import type { SceneArtStatus } from "../types.ts";
 
-export function SceneArtProgress({ art, label, onRetry, onCancel }: {
+export function SceneArtProgress({ art, label, onRetry, onCancel, entry = false }: {
   art: SceneArtStatus | null;
   label: string;
   onRetry: () => void;
   onCancel?: () => void;
+  entry?: boolean;
 }) {
   const ready = Boolean(art?.total && art.ready === art.total);
   const percent = art?.total ? Math.round(art.ready * 100 / art.total) : 0;
   return (
-    <div className="title-save-recovery scene-art-progress">
-      <p role="status">
+    <div className={`scene-art-progress ${entry && !art?.failed ? "title-scene-readiness" : "title-save-recovery"}`}>
+      <p role="status" className={entry && ready && !art?.failed ? "sr-only" : undefined}>
         {art?.failed ? "Some scene art could not be loaded. Your journey is safe."
           : art?.recovering ? "Reconnecting to download scene art…"
             : ready ? "Ready to play"

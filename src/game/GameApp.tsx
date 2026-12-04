@@ -50,6 +50,8 @@ export function GameApp() {
   const topStackRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const askedImport = useRef(0);
+  const importVisit = useRef<symbol | null>(null);
+  const importConfirmationOpened = useRef(false);
   const agesPreviewEnabled =
     AgesPreviewPanel !== null &&
     typeof window !== "undefined" &&
@@ -72,11 +74,16 @@ export function GameApp() {
       fileRef.current?.click();
     }
   }, [snap.importTicket]);
+  useLayoutEffect(() => {
+    importVisit.current = snap.menu === "settings" && snap.mode === "world" ? Symbol() : null;
+    return () => { importVisit.current = null; };
+  }, [snap.menu, snap.mode]);
+
   // Called synchronously from the Import menu item's own click handler: a
   // programmatic click must run inside the user gesture or Safari drops it.
   const openImportPicker = () => {
     // Consume the upcoming ticket so the effect above does not click again.
-    askedImport.current = snap.importTicket + 1;
+    askedImport.current = g.getSnapshot().importTicket + 1;
     fileRef.current?.click();
   };
 
@@ -127,7 +134,7 @@ export function GameApp() {
         }
         saveSession = session;
         if (result === "denied") {
-          g.setSaveWriteAllowed(false, "Another Reliquary window holds the save lock. This tab is read-only.");
+          g.setSaveWriteAllowed(false, "This tab could not acquire write access and is read-only.");
         } else {
           g.setSaveWriteAllowed(true);
         }
@@ -138,7 +145,8 @@ export function GameApp() {
     // the reload (see register.ts) so unflushed live changes are never lost.
     const updateWouldInterrupt = (s: Snapshot) => Boolean(
       s.mode === "battle" || s.mode === "shop" || s.dialog?.commits || s.namePrompt ||
-      s.progressionReward || s.evolutionPresentation || (s.transitionArt && !s.transitionArt.failed),
+      s.progressionReward || s.evolutionPresentation || (!s.progressionSaved && !s.saveSessionOnly) ||
+      (s.transitionArt && !s.transitionArt.failed),
     );
     setUpdateGuard({
       canReloadNow: () => {
@@ -281,6 +289,8 @@ export function GameApp() {
   }, [snap.mode, snap.menu, dialogActive, naming, mapId]);
 
   useLayoutEffect(() => {
+    const returningFromImport = !dialogActive && importConfirmationOpened.current;
+    if (returningFromImport) importConfirmationOpened.current = false;
     if (uiModal) {
       const firstOpen = !wasUiModal.current;
       const openAtObjective = firstOpen && modalTriggerRef.current === "objective-btn";
@@ -293,6 +303,13 @@ export function GameApp() {
       const focusPanel = () => {
         const panel = document.querySelector<HTMLElement>(".overlay-panel");
         if (!panel || panel.contains(document.activeElement)) return;
+        if (returningFromImport && snap.menu === "settings") {
+          const importButton = panel.querySelector<HTMLButtonElement>(".journey-backup-import:not(:disabled)");
+          if (importButton) {
+            importButton.focus({ preventScroll: true });
+            return;
+          }
+        }
         // Keep the place and objective in view when opening with a pointer.
         // First-row focus would scroll past them on short and enlarged layouts.
         if ((openAtSummary || openAtObjective) && snap.menu === "root") {
@@ -307,17 +324,18 @@ export function GameApp() {
           return;
         }
         // S09: actual focus starts on the engine's visible selection, so
-        // Enter/Space act on the highlighted row. Listless panels fall back
-        // to the close button.
+        // Enter/Space act on the highlighted row. A companion hidden by a
+        // filter returns focus to the active view.
         const activeRow = panel.querySelector<HTMLButtonElement>(
-          ".menu-list button.active, .shop-list button.active",
+          ".menu-list button.active, .shop-list button.active, [data-companion-selected='true']",
         );
         if (activeRow && !activeRow.disabled) {
           // The shared panel reveals focused rows within its scrolling body.
           activeRow.focus({ preventScroll: true });
           return;
         }
-        panel.querySelector<HTMLElement>(".overlay-panel-close")?.focus({ preventScroll: true });
+        const currentView = panel.querySelector<HTMLElement>('.companion-management-nav [aria-current="page"]');
+        (currentView ?? panel.querySelector<HTMLElement>(".overlay-panel-close"))?.focus({ preventScroll: true });
       };
       // A nested sheet can replace the focused element. Restore panel focus
       // during the commit so Back cannot leave the document owning input.
@@ -359,8 +377,8 @@ export function GameApp() {
     target.focus({ preventScroll: true });
     restoringPassiveHudRef.current = false;
   // cardMenu?.uid: a nested sheet swaps panels without changing menu/mode,
-  // so focus would fall to <body> between the unmount and the next Tab.
-  }, [uiModal, snap.menu, snap.mode, snap.cardMenu?.uid, dialogActive, naming, g]);
+  // and a transfer can move the focused companion into a different list.
+  }, [uiModal, snap.menu, snap.mode, snap.cardMenu?.uid, snap.party.length, snap.box.length, dialogActive, naming, g]);
 
   useLayoutEffect(() => {
     const stage = stageRef.current;
@@ -466,7 +484,9 @@ export function GameApp() {
           <div className="rq-evo-backdrop" role="dialog" aria-modal="true" aria-label="Progression rewards">
             <div className="rq-recovered-reward">
               <BattleRewardPanel reward={recoveredReward} speed={snap.battleSpeed} saved={snap.progressionSaved}
+                readOnly={!g.canWriteSave} conflict={snap.saveIssue === "conflict"} sessionOnly={snap.saveSessionOnly}
                 onContinue={() => g.dismissProgressionReward()} onRetry={() => g.retryProgressionSave()}
+                onExport={() => g.exportRecovery()} onContinueSessionOnly={() => g.continueSessionOnly()}
                 onEvolve={(uid) => g.requestEvolution(uid)} />
             </div>
           </div>
@@ -483,20 +503,27 @@ export function GameApp() {
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            if (!file) return;
-            const MAX_IMPORT_BYTES = 512 * 1024;
-            if (file.size > MAX_IMPORT_BYTES) {
-              g.toastMsg("Save file is too large to import.");
-              return;
-            }
+            const visit = importVisit.current;
+            if (!file || !visit) return;
+            const ticket = g.getSnapshot().importTicket;
+            const slot = g.journeySlot;
+            const canFinishRead = () =>
+              importVisit.current === visit && g.journeySlot === slot &&
+              g.getSnapshot().importTicket === ticket;
+            // A full journal and a large collection can both occur in a genuine export.
+            // Ask before allocating an unusually large file and retain the replacement consent below.
+            if (file.size > 8 * 1024 * 1024 &&
+                !window.confirm(`Read this ${Math.ceil(file.size / 1024 / 1024)} MiB save file?`)) return;
             void file
               .text()
               .catch(() => {
-                g.toastMsg("Could not read that save file.");
+                if (canFinishRead()) g.toastMsg("Could not read that save file.");
                 return null;
               })
               .then((text) => {
-                if (text != null) g.importGame(text);
+                if (text != null && canFinishRead() && g.importGame(text, { confirm: true })) {
+                  importConfirmationOpened.current = true;
+                }
               });
           }}
         />

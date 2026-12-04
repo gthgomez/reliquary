@@ -31,6 +31,7 @@ function usePwaStatus() {
 }
 
 function saveWarning(issue: Snapshot["saveIssue"], pwa: PwaStatus): string | null {
+  if (issue === "conflict") return "Another journey changed this slot. Export your journey before closing this window.";
   if (issue === "read-only") return pwa === "blocked"
     ? "Update paused. This tab is read-only. Export your journey before closing it."
     : "This tab is read-only. Export your journey before closing it.";
@@ -40,16 +41,18 @@ function saveWarning(issue: Snapshot["saveIssue"], pwa: PwaStatus): string | nul
 
 type NoticeProps = { game: ReliquaryGame; snap: Snapshot };
 
-function SaveRecoveryActions({ game, pwa, readOnly, inSettings = false }: {
+function SaveRecoveryActions({ game, pwa, readOnly, inSettings = false, canRetry = true, onImport }: {
   game: ReliquaryGame;
   pwa: PwaStatus;
   readOnly: boolean;
   inSettings?: boolean;
+  canRetry?: boolean;
+  onImport?: () => void;
 }) {
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   return (
     <div className="save-recovery-actions">
-      {!readOnly ? (
+      {canRetry && !readOnly ? (
         <button type="button" className="btn-ghost" onClick={() => {
           if (pwa === "blocked" && !inSettings) retryReliquaryUpdate();
           else if (game.retrySaveWrite()) {
@@ -62,8 +65,10 @@ function SaveRecoveryActions({ game, pwa, readOnly, inSettings = false }: {
         }}>Retry save</button>
       ) : null}
       <button type="button" className="btn-ghost" onClick={() => {
-        setExportMessage(game.exportGame() ? "Backup file prepared." : "Could not export a backup.");
+        const prepared = game.exportGame();
+        if (!onImport) setExportMessage(prepared ? "Backup file prepared." : "Could not export a backup.");
       }}>Export backup</button>
+      {onImport ? <button type="button" className="btn-ghost journey-backup-import" disabled={readOnly} onClick={onImport}>Import backup</button> : null}
       {exportMessage ? <p className="save-recovery-export" role="status">{exportMessage}</p> : null}
     </div>
   );
@@ -102,7 +107,7 @@ export function AppStatus({ game, snap, showTransientHealth = true }: NoticeProp
 export function BattleActivityStatus({ snap }: { snap: Snapshot }) {
   const pwa = usePwaStatus();
   const warning = saveWarning(snap.saveIssue, pwa);
-  if (warning && snap.battle?.reward && !snap.progressionSaved) return null;
+  if (warning && (snap.battle?.phase === "win" || snap.battle?.wakeApplied) && !snap.progressionSaved) return null;
   const message = warning ? (snap.saveIssue === "read-only" ? "This tab is read-only." : "Save failed. Retry after battle.") : snap.toast;
   if (!message) return null;
   const variant = message === SAVE_RESUMED_MESSAGE ? " battle-toast-resumed" : "";
@@ -130,12 +135,12 @@ export function TitleOfflineProgress({ worldReady, seed }: { worldReady: boolean
   );
 }
 
-export function OfflineMenuStatus({ game }: { game: ReliquaryGame }) {
+export function OfflineMenuStatus({ game, title = "Offline play" }: { game: ReliquaryGame; title?: string }) {
   const status = usePwaStatus();
   useEffect(() => { void refreshReliquaryOfflineStatus(); }, []);
   return (
     <section aria-label="Offline play" className="offline-menu-status">
-      <h3>Offline play</h3>
+      <h3>{title}</h3>
       <p role="status">{offlineLabels[status]}</p>
       {status === "failed" || status === "preparing" ? (
         <button type="button" className="btn-ghost" onClick={() => void registerReliquaryServiceWorker(() => game.seedOfflineArtwork())}>
@@ -159,19 +164,31 @@ export function MenuActivityStatus({ game, snap }: NoticeProps) {
   return <p className="menu-activity" role="status" aria-atomic="true">{snap.toast}</p>;
 }
 
-export function SaveRecoveryStatus({ game, snap, onlyIssues = false }: NoticeProps & { onlyIssues?: boolean }) {
+export function SaveRecoveryStatus({ game, snap, onlyIssues = false, onImport }: NoticeProps & {
+  onlyIssues?: boolean;
+  onImport?: () => void;
+}) {
   const pwa = usePwaStatus();
   const warning = saveWarning(snap.saveIssue, pwa);
   if (!warning && onlyIssues) return null;
+  const title = onImport ? "Save & backup" : "Save and recovery";
   return (
-    <section aria-label="Save and recovery" className="save-recovery-status">
-      <h3>Save and recovery</h3>
-      {warning ? (
-        <>
-          <p role="alert">{warning}</p>
-          <SaveRecoveryActions game={game} pwa={pwa} readOnly={!game.canWriteSave} inSettings />
-        </>
-      ) : <p>{snap.hasSave ? "A local save is available." : "This journey has no local save yet."}</p>}
+    <section aria-label={title} className="save-recovery-status">
+      <h3>{title}</h3>
+      {warning
+        ? <p role="alert">{warning}</p>
+        : <p>{snap.saveSessionOnly ? "Playing for this session. Export your progress before closing." : snap.hasSave ? "A local save is available." : "This journey has no local save yet."}</p>}
+      {warning || onImport ? (
+        <SaveRecoveryActions
+          game={game}
+          pwa={pwa}
+          readOnly={!game.canWriteSave}
+          canRetry={Boolean(warning)}
+          onImport={onImport}
+          inSettings
+        />
+      ) : null}
+      {onImport ? <p role="status" aria-atomic="true">{snap.toast}</p> : null}
     </section>
   );
 }

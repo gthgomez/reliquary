@@ -1,4 +1,4 @@
-"""Paint original 32px terrain for Thornkeep, Ashenbarrow and Mirefen.
+"""Paint original 32px terrain for Hollowmere's regional routes.
 
 All pigments, forms and placement guides are defined here. The recipe needs
 Pillow and opens no source images. Nothing in this atlas encodes collision.
@@ -94,6 +94,8 @@ def cave_floor(variant):
     )
     ledge = joints[variant]
     pen.polygon((*ledge, (26, 20), (10, 24), (5, 21)), fill="#585c62")
+    if variant == 2:
+        pen.point((29, 11), fill="#585c62")
     pen.line(ledge, fill="#61646a")
     pen.line(((5, 24), (11, 26), (20, 25), (26, 21)), fill="#4d5156")
     chips = ((9, 6), (19, 26), (25, 5), (8, 27))
@@ -216,6 +218,57 @@ def plank_bridge(variant):
     return tile
 
 
+def westroad_grass(variant):
+    tile = pigment(("#495848", "#394b40", "#52624c", "#606c4f", "#7a795a"), variant, 52631, 84)
+    pen = ImageDraw.Draw(tile)
+    rng = Random(71103 + variant * 183)
+    for _ in range(7):
+        x, y = rng.randrange(3, 29), rng.randrange(4, 30)
+        pen.line(((x - 2, y - 1), (x, y + 1), (x + 1, y - 2)), fill="#6e7957")
+        pen.point((x, y + 2), fill="#394b40")
+    return tile
+
+
+def westroad_limestone(variant):
+    return pigment(("#8b806b", "#796e5d", "#847663", "#a39579", "#b1a584"), variant, 63921, 119, flat=True)
+
+
+def quiet_slate(variant):
+    tile = pigment(("#35474b", "#2b3b3f", "#3e5354", "#455b5b", "#586b65"), variant, 81109, 102, flat=True)
+    pen = ImageDraw.Draw(tile)
+    offset = 7 + variant * 3
+    pen.line(((3, 26), (offset, 24), (offset + 4, 16), (27, 13)), fill="#293a3f")
+    pen.line(((4, 27), (offset + 1, 25), (offset + 6, 17), (28, 14)), fill="#46565a")
+    return tile
+
+
+def sanctuary_leaves(variant):
+    tile = pigment(("#786246", "#634937", "#725537", "#92724a", "#a77846"), variant, 50211, 113)
+    rng = Random(77519 + variant * 197)
+    pen = ImageDraw.Draw(tile)
+    for _ in range(13):
+        x, y = rng.randrange(3, 29), rng.randrange(4, 29)
+        pen.polygon(((x - 2, y), (x, y - 2), (x + 2, y - 1), (x + 1, y + 1)),
+                    fill=rng.choice(("#a2603b", "#935837", "#af8450", "#71513a")))
+    return tile
+
+
+def sanctuary_trail(variant):
+    return pigment(("#a38461", "#8a6b50", "#987855", "#b59064", "#c1a174"), variant, 57812, 113, flat=True)
+
+
+def manor_boards(variant):
+    tile = pigment(("#574850", "#493842", "#625059", "#715950", "#7c6662"), variant, 30073, 75, flat=True)
+    pen = ImageDraw.Draw(tile)
+    for y in (7, 15, 23, 31):
+        start = (y + variant * 8) % 24
+        pen.line((0, y, 31, y), fill="#322830")
+        pen.line((0, y - 1, 31, y - 1), fill="#715c5c")
+        pen.line((start, y - 7, start, y - 1), fill="#3d3139")
+        pen.point((start + 2, y - 2), fill="#8a726c")
+    return tile
+
+
 def mixed_pixel(a, b, part, total):
     return tuple((x * (total - part) + y * part + total // 2) // total for x, y in zip(a, b))
 
@@ -241,7 +294,8 @@ def match_edges(tile, template):
 
 def paint():
     rows = (lawn, approach, cobble, cave_floor, basalt_wall, damp_moss,
-            encounter_marsh, fen_water, fen_trail, plank_bridge)
+            encounter_marsh, fen_water, fen_trail, plank_bridge, westroad_grass,
+            westroad_limestone, quiet_slate, sanctuary_leaves, sanctuary_trail, manor_boards)
     atlas = Image.new("RGBA", (SIZE * VARIANTS, SIZE * len(rows)))
     for row, painter in enumerate(rows):
         template = painter(0)

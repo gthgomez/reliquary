@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { currentStats, SPECIES } from "../../content.ts";
+import { currentStats } from "../../content.ts";
 import { FIXED_ENCOUNTERS } from "../../encounters.ts";
 import type { ReliquaryGame } from "../../engine.ts";
 import type { BattleSpeed, BattleState, Snapshot } from "../../types.ts";
@@ -17,27 +17,47 @@ import {
   firstAvailableCommand,
   nextBattleCommand,
 } from "./battle-commands.ts";
-import { resolveBattleActionDetails, type ActionDetails } from "./battle-action-details.ts";
+import { resolveBattleActionDetails, type ActionDetailMeta, type ActionDetails } from "./battle-action-details.ts";
 import { battlePanelHeading } from "../battle-chrome.ts";
 import { BattleActivityStatus } from "../AppStatus.tsx";
-import { BattleRewardPanel } from "../progression/BattleRewardPanel.tsx";
+import { BattleRewardPanel, ProgressionSaveStatus } from "../progression/BattleRewardPanel.tsx";
 import { useOverlayFocusTrap } from "../useOverlayFocusTrap.ts";
 import "./battle.css";
 
 const SUBMENU_PHASES = new Set<BattleState["phase"]>(["skills", "items", "party", "bind"]);
 const INERT_PHASES = new Set<BattleState["phase"]>(["anim", "catch", "intro"]);
+const COMMAND_FACTS = ["Type", "Element", "Matchup", "Techniques", "Usable", "Sigils", "Reaction on hit"];
+const SUBMENU_FACTS = ["Matchup", "Chance", "Restores", "Clears", "Revives"];
 
-function outcomeDetails(phase: BattleState["phase"], message: string): ActionDetails {
-  const title = phase === "win" ? "Victory" : "Defeat";
-  return {
-    title,
-    description: message,
-    meta: [],
-    chips: [],
-    availability: "ready",
-    note: phase === "lose" ? "You wake in Elderhall; the road keeps its price." : "Continue to return to the road.",
-    ariaLabel: `${title}. ${message}`,
-  };
+function selectionFact({ label, value }: ActionDetailMeta): string {
+  switch (label) {
+    case "Reaction on hit": return `${value.split(" · ")[0]} on hit`;
+    case "Chance": return `${value} bind chance`;
+    case "Type":
+    case "Element": return value;
+    case "Matchup": return value.split(" · ")[0];
+    default: return `${label} ${value}`;
+  }
+}
+
+function BattleSelection({ details, submenu }: { details: ActionDetails; submenu: boolean }) {
+  const labels = submenu ? SUBMENU_FACTS : COMMAND_FACTS;
+  const facts = details.meta.filter(({ label, value }) => value !== "—" && labels.includes(label));
+  return (
+    <div className="battle-selection" role="group" aria-label="Selected action" tabIndex={0}
+      onKeyDown={event => {
+        // Native keys scroll the summary. Confirmation belongs to an action button.
+        if (!["h", "escape"].includes(event.key.toLowerCase())) event.stopPropagation();
+      }}>
+      <strong className="battle-selection-title">{details.title}</strong>
+      {facts.map((fact) => (
+        <span key={fact.label} title={fact.label === "Reaction on hit" ? fact.value : undefined}>
+          {selectionFact(fact)}
+        </span>
+      ))}
+      {details.availability !== "ready" ? <span className="battle-selection-note">{details.note ?? details.description}</span> : null}
+    </div>
+  );
 }
 
 export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
@@ -51,32 +71,58 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   );
   const rootRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
-  const recapRef = useRef<HTMLElement>(null);
-  const recapReturnRef = useRef<HTMLElement | null>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const readingRef = useRef<HTMLElement>(null);
+  const fleeRef = useRef<HTMLElement>(null);
+  const readingReturnRef = useRef<HTMLElement | null>(null);
+  const fleeReturnRef = useRef<HTMLElement | null>(null);
   const [focusCommand, setFocusCommand] = useState<BattleCommand>(
     () => firstAvailableCommand(slots) ?? "Strike",
   );
-  const [recapOpen, setRecapOpen] = useState(false);
-  const [detailsPhase, setDetailsPhase] = useState<BattleState["phase"] | null>(null);
+  const [reading, setReading] = useState<"history" | "details" | null>(null);
   const [touchInput, setTouchInput] = useState(false);
-  useOverlayFocusTrap(recapRef, recapOpen);
+  const recapOpen = reading === "history";
+  const fleeConfirm = snap.battleFleeConfirm;
+  useOverlayFocusTrap(readingRef, reading !== null);
+  useOverlayFocusTrap(fleeRef, fleeConfirm);
+
+  useEffect(() => {
+    if (fleeConfirm) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active.closest(".battle-controls")) fleeReturnRef.current = active;
+      fleeRef.current?.querySelector<HTMLButtonElement>(".battle-flee-stay")?.focus({ preventScroll: true });
+      return;
+    }
+    const target = fleeReturnRef.current;
+    fleeReturnRef.current = null;
+    if (target?.isConnected && !target.matches(":disabled")) target.focus({ preventScroll: true });
+  }, [fleeConfirm]);
 
   useLayoutEffect(() => {
     const root = rootRef.current;
     const status = statusRef.current;
-    if (!root || !status) return;
+    const controls = controlsRef.current;
+    if (!root || !status || !controls) return;
+    let commandTop: number | null = null;
     const measure = () => {
       const frame = root.getBoundingClientRect();
+      if (frame.height <= 0) return;
       const bottom = status.getBoundingClientRect().bottom;
-      game.setBattleStatusBottomRatio(frame.height > 0 ? (bottom - frame.top) / frame.height : null);
+      // The compact dock can start earlier at enlarged text. Keep the combat
+      // ground line through reward and defeat, which have different layouts.
+      if (controls.dataset.battlePhase !== "win" && controls.dataset.battlePhase !== "lose") {
+        commandTop = (controls.getBoundingClientRect().top - frame.top) / frame.height;
+      }
+      game.setBattleHudBounds((bottom - frame.top) / frame.height, commandTop);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     observer.observe(status);
+    observer.observe(controls);
     return () => {
       observer.disconnect();
-      game.setBattleStatusBottomRatio(null);
+      game.setBattleHudBounds(null, null);
     };
   }, [game]);
 
@@ -86,30 +132,42 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   }, []);
 
   useEffect(() => {
-    if (!recapOpen) {
-      const target = recapReturnRef.current;
-      recapReturnRef.current = null;
+    if (!reading) {
+      const target = readingReturnRef.current;
+      readingReturnRef.current = null;
       if (target?.isConnected && !target.matches(":disabled")) target.focus({ preventScroll: true });
       return;
     }
-    const panel = recapRef.current;
-    const target = panel?.querySelector<HTMLElement>(".battle-recap") ?? panel;
+    const panel = readingRef.current;
+    const target = panel?.querySelector<HTMLElement>(".battle-reading-body") ?? panel;
+    if (reading === "history" && target) target.scrollTop = target.scrollHeight;
     target?.focus({ preventScroll: true });
-  }, [recapOpen]);
+  }, [reading]);
 
-  const openRecap = useCallback(() => {
-    if (document.activeElement instanceof HTMLElement) recapReturnRef.current = document.activeElement;
-    setRecapOpen(true);
+  useEffect(() => {
+    if (!reading) return;
+    const protectReadingFocus = (event: KeyboardEvent) => {
+      const panel = readingRef.current;
+      if (!panel || (event.target instanceof Node && panel.contains(event.target))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") setReading(null);
+      else panel.querySelector<HTMLElement>(".battle-reading-body")?.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", protectReadingFocus, true);
+    return () => document.removeEventListener("keydown", protectReadingFocus, true);
+  }, [reading]);
+
+  const openReading = useCallback((view: "history" | "details") => {
+    if (document.activeElement instanceof HTMLElement) readingReturnRef.current = document.activeElement;
+    setReading(view);
   }, []);
+  const openRecap = useCallback(() => openReading("history"), [openReading]);
 
   const phase = b?.phase ?? "command";
   const submenu = SUBMENU_PHASES.has(phase);
   const commandPhase = phase === "command";
   const inert = INERT_PHASES.has(phase);
-
-  useEffect(() => {
-    setDetailsPhase(null);
-  }, [b?.phase]);
 
   // Keep the local highlight honest when the engine moves its own selection
   // (submenu back, forced switch, new turn).
@@ -123,9 +181,9 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
 
   // Focus follows the visible selection so keyboard play never requires a
   // mouse. Pointer-only sessions still get a focus ring inside the dock.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current;
-    if (!root) return;
+    if (!root || root.querySelector(".battle-reading-panel")) return;
     const active = document.activeElement;
     const ownsFocus = !active || active === document.body || root.contains(active);
     if (!ownsFocus) return;
@@ -140,10 +198,9 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     const target = root.querySelector<HTMLElement>(selector);
     if (!target) return;
     target.focus({ preventScroll: true });
-    if (b && SUBMENU_PHASES.has(b.phase)) {
-      // Scrolling the focused row into view inside the dock's own scroller is
-      // required: the body is much shorter than the list on compact screens.
-      target.scrollIntoView({ block: "nearest" });
+    if (b && (b.phase === "command" || SUBMENU_PHASES.has(b.phase))) {
+      // A compact dock may need to reveal a focused command or companion.
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   }, [b?.phase, b?.menuIndex, focusCommand]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -185,30 +242,17 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!b) return;
     const key = event.key.toLowerCase();
-    if (key === "escape") {
-      const details = rootRef.current?.querySelector<HTMLDetailsElement>(".battle-detail-expansion[open]");
-      if (details) {
+    if (reading) {
+      // The reading pane owns input. Native arrow/page keys may scroll it.
+      event.stopPropagation();
+      if (key === "escape" || (key === "h" && reading === "history")) {
         event.preventDefault();
-        event.stopPropagation();
-        details.open = false;
-        setDetailsPhase(null);
-        const returnTarget = rootRef.current?.querySelector<HTMLElement>(".battle-submenu-details")
-          ?? details.querySelector<HTMLElement>("summary");
-        returnTarget?.focus({ preventScroll: true });
-        return;
+        setReading(null);
       }
+      return;
     }
-    if (event.target instanceof HTMLElement && event.target.closest(".battle-details-panel")) {
-      const details = event.target.closest<HTMLDetailsElement>(".battle-detail-expansion[open]");
-      if (key === "escape" && details) {
-        event.preventDefault();
-        event.stopPropagation();
-        details.open = false;
-        details.querySelector("summary")?.focus();
-        return;
-      }
-      // Leave reading keys to the native scroller and Escape to battle cancel.
-      if (key !== "escape") event.stopPropagation();
+    if (event.target instanceof HTMLSelectElement && key !== "escape") {
+      event.stopPropagation();
       return;
     }
     const arrows: Record<string, "up" | "down" | "left" | "right"> = {
@@ -221,30 +265,6 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
       arrowright: "right",
       d: "right",
     };
-    const inRecap = event.target instanceof HTMLElement && !!event.target.closest("#battle-recap-panel");
-    if (inRecap) {
-      // The log is a reading surface: let arrows scroll it and let Escape/H
-      // close it. Never move the hidden command grid underneath.
-      if (key === "escape" || key === "h") {
-        event.preventDefault();
-        event.stopPropagation();
-        setRecapOpen(false);
-      }
-      return;
-    }
-    if (recapOpen) {
-      if (key === "escape" || key === "h") {
-        event.preventDefault();
-        event.stopPropagation();
-        setRecapOpen(false);
-        return;
-      }
-      if (arrows[key]) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-    }
     // Z is a supported confirm key even though the footer advertises Enter.
     // A disabled slot must never let Z execute the last live engine index.
     if (key === "z" && b.phase === "command") {
@@ -277,7 +297,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         moveList(arrows[key] === "up" || arrows[key] === "left" ? -1 : 1);
       }
     }
-  }, [b, focusCommand, moveList, openRecap, recapOpen, selectCommand, slots]);
+  }, [b, focusCommand, moveList, openRecap, reading, selectCommand, slots]);
 
   if (!b) return null;
 
@@ -290,14 +310,11 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   // compatibility fallback for old snapshots and callers during migration.
   const battleHistory = (b as BattleState & { history?: string[] }).history;
   const retainedHistory = battleHistory && battleHistory.length > 0 ? battleHistory : b.recap;
-  const hasRecap = retainedHistory.length > 0;
-  const visibleLog = hasRecap ? retainedHistory : b.log;
+  const visibleLog = retainedHistory.length > 0 ? retainedHistory : b.log;
 
   const usableItemIds = game.usableItems();
   const bindIds = BATTLE_SIGILS.filter((id) => (snap.inventory[id] ?? 0) > 0);
-  const details = phase === "win" || phase === "lose"
-    ? outcomeDetails(phase, message)
-    : resolveBattleActionDetails({
+  const details = resolveBattleActionDetails({
         phase,
         command: focusCommand,
         canBind: b.canBind,
@@ -307,35 +324,41 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         inventory: snap.inventory,
         skillIds,
         foe,
-        foeElements: foe ? SPECIES[foe.speciesId]?.elements : undefined,
+        strikeMatchup: game.battleStrikeMatchup(),
+        skillMatchup: (id) => game.battleSkillMatchup(id),
         bindChance: (id) => game.battleBindChance(id),
         usableItemIds,
         bindIds,
         menuIndex: b.menuIndex,
         itemEligible: (id) => game.battleItemHasEffect(id),
         skillAccuracy: (id) => game.battleSkillAccuracy(id),
-      });
+  });
 
   const forcedSwitch = phase === "party" && !!me && me.hp <= 0;
   const showBack = submenu && !forcedSwitch;
   const showContinue = phase === "win" || phase === "lose";
   const terminalReward = phase === "win" && b.reward ? b.reward : null;
+  const routineReward = snap.progressionSaved && terminalReward != null &&
+    terminalReward.experience.every((award) => !award.levels.length && !award.evolutionReady && !award.learnedSkills.length);
   const panelHeading = submenu ? battlePanelHeading(phase) : null;
-  const recapVisibleInBody = showContinue && hasRecap;
+  const recovery = phase === "lose" && !b.wakeApplied ? game.defeatRecovery() : null;
+  const settled = phase === "win" || Boolean(b.wakeApplied);
+  const readingDetails = reading === "details";
+  const expandedReading = recapOpen || readingDetails;
 
   return (
     <div className={`battle-ui battle-hud${touchInput ? " is-touch" : ""}`} ref={rootRef} onKeyDown={onKeyDown}>
       <div className="battle-status-zone" ref={statusRef}>
-        {me && meStats ? <BattleStatusCard side="player" beast={me} stats={meStats} imageSource={game.imageSource(`sprite_${me.speciesId}`)} /> : null}
-        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} imageSource={game.imageSource(`sprite_${foe.speciesId}`)} showMana={false} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={["command", "skills", "party", "items", "bind"].includes(phase) ? game.battleFoeIntent()?.name : undefined} /> : null}
+        {me && meStats ? <BattleStatusCard side="player" beast={me} stats={meStats} /> : null}
+        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={["command", "skills", "party", "items", "bind"].includes(phase) ? game.battleFoeIntent()?.name : undefined} /> : null}
         <BattleActivityStatus snap={snap} />
       </div>
 
-      <div className="battle-controls" data-battle-phase={b.phase}
-        data-routine-reward={terminalReward?.experience.length === 1 &&
-          terminalReward.experience.every((award) => !award.levels.length && !award.evolutionReady) ? "true" : undefined}>
+      <div className="battle-controls" ref={controlsRef} data-battle-phase={b.phase} inert={expandedReading || fleeConfirm}
+        data-routine-reward={routineReward ? "true" : undefined}>
         <div className={`battle-dock-main${terminalReward ? " is-terminal" : ""}`}>
           <section className="battle-command-panel" aria-label="Battle actions">
+            {commandPhase || submenu ? <BattleSelection details={details} submenu={submenu} /> : null}
             <div className="battle-controls-body">
               {panelHeading ? <p className="battle-panel-title">{panelHeading}</p> : null}
               {commandPhase ? (
@@ -375,8 +398,14 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                   reward={terminalReward}
                   speed={snap.battleSpeed}
                   saved={snap.progressionSaved}
+                  readOnly={!game.canWriteSave}
+                  conflict={snap.saveIssue === "conflict"}
+                  sessionOnly={snap.saveSessionOnly}
+                  compact={routineReward}
                   onContinue={() => game.chooseBattle(b.menuIndex)}
                   onRetry={() => game.retryProgressionSave()}
+                  onExport={() => game.exportRecovery()}
+                  onContinueSessionOnly={() => game.continueSessionOnly()}
                   onEvolve={b.kind !== "trial" && terminalReward.outcome === "victory"
                     ? (uid) => {
                         game.chooseBattle(b.menuIndex);
@@ -390,27 +419,31 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                     onClick={openRecap}
                   >Battle History</button>}
                 />
-              ) : recapVisibleInBody ? (
-                <div className="battle-recap-wrap">
-                  <p className="battle-panel-title">How it ended</p>
-                  <ol className="battle-recap" aria-label="How the battle ended">
-                    {retainedHistory.map((line, index) => (
-                      <li key={`${index}-${line}`}>{line}</li>
-                    ))}
-                  </ol>
+              ) : showContinue ? (
+                <div className="battle-outcome">
+                  <h2>{b.wakeApplied ? "Awake in Elderhall" : recovery ? "Defeat" : b.escaped ? "Escaped" : "Victory"}</h2>
+                  <p aria-live="polite">{b.wakeApplied ? "Your party has recovered." : message}</p>
+                  {recovery ? (
+                    <p>Return to {recovery.name}. Your party regains full HP and MP, and conditions clear.{" "}
+                      {recovery.crownsLost ? `You lose ${recovery.crownsLost} ${recovery.crownsLost === 1 ? "crown" : "crowns"}.` : "You keep all your crowns."}</p>
+                  ) : null}
+                  {settled && <ProgressionSaveStatus saved={snap.progressionSaved} readOnly={!game.canWriteSave}
+                    conflict={snap.saveIssue === "conflict"} sessionOnly={snap.saveSessionOnly}
+                    onRetry={() => game.retryProgressionSave()} onExport={() => game.exportRecovery()}
+                    onContinueSessionOnly={() => game.continueSessionOnly()} />}
                 </div>
               ) : null}
             </div>
 
             <div className="battle-controls-actions">
-              {submenu && touchInput && !forcedSwitch ? (
+              {submenu ? (
                 <button
                   type="button"
                   className="btn-ghost battle-submenu-details"
-                  aria-expanded={detailsPhase === phase}
-                  aria-controls="battle-full-details"
+                  aria-expanded={readingDetails}
+                  aria-controls="battle-details-dialog"
                   aria-label={`Details for ${details.title}`}
-                  onClick={() => setDetailsPhase(detailsPhase === phase ? null : phase)}
+                  onClick={() => openReading("details")}
                 >
                   Details
                 </button>
@@ -426,60 +459,56 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                   {phase === "party" ? "Switch" : phase === "bind" ? "Bind" : "Use"}
                 </button>
               ) : null}
-              {showBack && phase !== "win" && phase !== "lose" ? (
+              {showBack ? (
                 <button type="button" className="btn-ghost battle-back" onClick={() => game.cancel()}>
                   Back
                 </button>
               ) : null}
               {showContinue && !terminalReward ? (
-                <button type="button" className="btn-primary battle-continue" onClick={() => game.confirm()}>
-                  {phase === "win" ? (b.escaped ? "Leave" : "Continue") : "Wake"}
-                </button>
+                <>
+                  <button type="button" className="btn-ghost battle-details-toggle" aria-expanded={recapOpen} aria-controls="battle-recap-panel" aria-label="Battle log" onClick={openRecap}>Battle history</button>
+                  <button type="button" className="btn-primary battle-continue"
+                    disabled={settled && !snap.progressionSaved && !snap.saveSessionOnly} onClick={() => game.confirm()}>
+                    {recovery ? `Wake in ${recovery.name}` : b.escaped ? "Leave" : "Continue"}
+                  </button>
+                </>
               ) : null}
             </div>
           </section>
-
-          {!terminalReward ? <section className="battle-details-panel" aria-label="Action details" tabIndex={0}>
-            <BattleActionDetails details={details} />
-            <details className="battle-detail-expansion" key={phase} open={detailsPhase === phase} onToggle={(event) => {
-              setDetailsPhase(event.currentTarget.open ? phase : null);
-            }}>
-              <summary hidden={submenu && touchInput && !forcedSwitch}>Details</summary>
-              <div id="battle-full-details" className="battle-detail-expansion-body" tabIndex={0} hidden={detailsPhase !== phase}>
-                {detailsPhase === phase ? <BattleActionDetails details={details} /> : null}
-              </div>
-            </details>
-          </section> : null}
         </div>
 
-        {!terminalReward && <BattleFooter
+        {!showContinue && <BattleFooter
           message={message}
           recapOpen={recapOpen}
           canGoBack={showBack}
           speed={snap.battleSpeed}
           onSpeedChange={(speed: BattleSpeed) => game.setBattleSpeed(speed)}
-          onToggleRecap={recapOpen ? () => setRecapOpen(false) : openRecap}
+          onSkip={phase === "anim" || phase === "catch" ? () => game.skipBattleMotion() : undefined}
+          onToggleRecap={openRecap}
         />}
       </div>
 
-      {recapOpen ? (
+      {expandedReading ? <div className="battle-reading-scrim" aria-hidden="true" onPointerDown={(event) => event.preventDefault()} /> : null}
+      {expandedReading ? (
         <section
-          id="battle-recap-panel"
-          className="battle-recap-panel"
+          id={recapOpen ? "battle-recap-panel" : "battle-details-dialog"}
+          className="battle-reading-panel"
           role="dialog"
           aria-modal="true"
-          aria-label="Battle log"
-          ref={recapRef}
+          aria-label={recapOpen ? "Battle log" : `Details for ${details.title}`}
+          ref={readingRef}
           tabIndex={-1}
         >
           <header className="battle-recap-head">
-            <h2>Battle history</h2>
-            <button type="button" className="battle-recap-close" onClick={() => setRecapOpen(false)}>
+            <h2>{recapOpen ? "Battle history" : "Action details"}</h2>
+            <button type="button" className="battle-recap-close" onClick={() => setReading(null)}>
               Close
             </button>
           </header>
-          {visibleLog.length ? (
-            <ol className="battle-recap" aria-label="Battle history, newest events at the end" tabIndex={0}>
+          {readingDetails ? (
+            <div className="battle-reading-body" tabIndex={0}><BattleActionDetails details={details} /></div>
+          ) : visibleLog.length ? (
+            <ol className="battle-reading-body battle-recap" aria-label="Battle history, newest events at the end" tabIndex={0}>
               {visibleLog.map((line, index) => (
                 <li key={`${index}-${line}`}>{line}</li>
               ))}
@@ -488,6 +517,33 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
             <p className="battle-submenu-empty">Nothing has happened yet.</p>
           )}
         </section>
+      ) : null}
+      {fleeConfirm ? (
+        <>
+          <div className="battle-flee-scrim" aria-hidden="true" onPointerDown={(event) => event.preventDefault()} />
+          <section
+            className="battle-flee-confirm"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="battle-flee-title"
+            aria-describedby="battle-flee-copy"
+            ref={fleeRef}
+            tabIndex={-1}
+          >
+            <h2 id="battle-flee-title">Leave this battle?</h2>
+            <p id="battle-flee-copy">
+              Fleeing can fail. If it does, the foe still gets its turn.
+            </p>
+            <div className="battle-flee-actions">
+              <button type="button" className="btn-primary battle-flee-stay" onClick={() => game.cancel()}>
+                Stay
+              </button>
+              <button type="button" className="btn-ghost battle-flee-leave" onClick={() => game.confirmBattleFlee()}>
+                Leave battle
+              </button>
+            </div>
+          </section>
+        </>
       ) : null}
     </div>
   );

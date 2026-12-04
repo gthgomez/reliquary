@@ -3,19 +3,20 @@ import type { WorldInteraction } from "../types";
 import type { MouseEvent, PointerEvent, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  companionStatBreakdown,
   ITEMS,
   PRACTICE_COST,
-  PRACTICE_LORE,
   SKILLS,
   SPECIES,
 } from "../content";
 import type { ReliquaryGame } from "../engine";
 import { STARTER_PACT_REWARD } from "../engine";
 import type { DialogView, NamePromptView, Snapshot } from "../types";
+import type { Stats } from "../types";
+import { BOND_MILESTONES, TRAINING_ATTRIBUTES, TRAINING_MARKS_PER_POINT } from "../systems/companion-development.ts";
 import { OverlayPanel } from "./OverlayPanel";
-import { DialogScene } from "./DialogScene";
-import { MenuActivityStatus, OfflineMenuStatus, SaveRecoveryStatus, TitleOfflineProgress } from "./AppStatus";
-import { ExplorationHudSettings } from "./exploration/ExplorationHudSettings";
+import { DialogScene, FirstPactConfirmation } from "./DialogScene";
+import { MenuActivityStatus, TitleOfflineProgress } from "./AppStatus";
 import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 import { shopBuyAffordability } from "./ui-chrome.ts";
 import { clearTouchHolds, requestAccessibleStep, updateTouchHold, type HoldId } from "./touch-hold.ts";
@@ -26,10 +27,10 @@ import { portraitSource } from "../portraits.ts";
 import { JourneySlotsPanel } from "./components/JourneySlotsPanel.tsx";
 import type { JourneySlotId } from "../systems/journeys.ts";
 import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
-import { getMovementMultiplier } from "../systems/chronicle.ts";
 import { BRIAR_SURVEY, briarSurvey } from "../world/briar-habitats.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
-import { CompanionDetailOverlay, PartyPanel, StoragePanel } from "./components/CompanionPanels.tsx";
+import { CompanionDetailOverlay, CompanionManagementPanel, type StorageView } from "./components/CompanionPanels.tsx";
+import { JourneySettings } from "./JourneySettings.tsx";
 import { LanternMenu } from "./LanternMenu.tsx";
 
 export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
@@ -81,6 +82,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           art={art}
           label={art?.kind === "saved" ? `Preparing your saved location · ${art.location}` : "Preparing Rowan’s cottage…"}
           onRetry={() => void game.retryWorldAssets()}
+          entry
         />
         {!showJourneys ? (
           <div className="title-actions">
@@ -92,6 +94,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
             {game.canOpenJourneys ? <button ref={journeyButtonRef} type="button" className="btn-ghost" onClick={() => {
               setSlotId(game.journeySlot);
               setJourneyError(false);
+              setExportFailed(false);
               setShowJourneys(true);
             }}>Journeys</button> : null}
           </div>
@@ -100,13 +103,13 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
         {(game.hasNewerSave || game.hasArchivedSave) && !showJourneys ? (
           <div className="title-save-recovery">
             {game.hasNewerSave ? <>
-              <p>A journey here was saved by a newer version. Export it here and import the file in that version.</p>
+              <p>A journey here needs another version of Reliquary. Export it here and import the file in a version that supports it.</p>
               <button type="button" className="btn-ghost" onClick={() => setExportFailed(!game.exportRecoverySave())}>
                 Export newer save
               </button>
             </> : null}
             {game.hasArchivedSave ? <>
-              <p>A previous version archived a journey. Export it here, then use Import from the Lantern menu to resume it.</p>
+              <p>A previous version archived a journey. Export it here, then open Lantern → Settings → Save &amp; Backup to import it.</p>
               <button type="button" className="btn-ghost" onClick={() => setExportFailed(!game.exportRecoverySave(true))}>
                 Export archived save
               </button>
@@ -122,13 +125,15 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           }}>
           <div className="journey-dialog-sheet">
             <button ref={journeyBackRef} type="button" className="btn-ghost journey-back" disabled={openingJourney} onClick={closeJourneys}>Back</button>
-            <JourneySlotsPanel slots={game.journeySlots()} selectedSlotId={slotId} onSelect={setSlotId}
+            <JourneySlotsPanel slots={game.journeySlots()} selectedSlotId={slotId} onSelect={(id) => { setSlotId(id); setExportFailed(false); }}
+              onExport={(id, archived) => setExportFailed(!game.exportRecoverySave(archived, id))}
               onContinue={(id) => void openJourney(id, "continue")}
               onStartFresh={(id, carry, seed) => void openJourney(id, "start", carry, seed)}
               pending={openingJourney}
               carryPreview={game.legacySource()} />
             {openingJourney ? <p role="status" className="journey-feedback">Preparing your journey…</p> : null}
             {journeyError ? <p role="status" className="journey-feedback">Could not open that journey. Check storage and try again.</p> : null}
+            {exportFailed ? <p role="status" className="journey-feedback">Could not export this journey. Try again in the browser that holds it.</p> : null}
           </div>
         </div>
       ) : null}
@@ -178,6 +183,13 @@ export function VictoryScreen({ game }: { game: ReliquaryGame }) {
 }
 
 export function DialogBox({ dialog, game }: { dialog: DialogView; game: ReliquaryGame }) {
+  if (dialog.kind === "first-pact-confirmation") {
+    return <FirstPactConfirmation
+      dialog={dialog}
+      onAccept={() => game.activateDialogueAction(dialog.revision, "acceptFirstPact")}
+      onDecline={() => game.activateDialogueAction(dialog.revision, "cancel")}
+    />;
+  }
   return <DialogScene
     dialog={dialog}
     imageSource={(key) => game.imageSource(key)}
@@ -294,6 +306,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   codexBackRef: RefObject<(() => void) | null>;
 }) {
   const [selectedSpeciesId, setSelectedSpeciesId] = useState<string | null>(null);
+  const [storageView, setStorageView] = useState<StorageView>({ elementFilter: "all", sort: "level" });
   const [bestiaryLink, setBestiaryLink] = useState<{
     returnMenu: "party" | "storage";
     uid: string;
@@ -352,10 +365,31 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
 
   if (snap.menu === "lodge") {
     const discoveries = Object.keys(snap.chronicle.counters).filter((key) => key.startsWith("discovery:")).length;
+    const lodgeLessons = snap.chronicle.counters.lodgeLesson ?? 0;
     const survey = briarSurvey(snap.flags);
     const filed = snap.chronicle.counters[BRIAR_SURVEY.receipt] ?? 0;
     return <OverlayPanel key="lodge" title="Pactwarden Lodge" onClose={() => game.cancel()} closeLabel="Back">
-      <p className="sheet-sub">{snap.chronicle.displayTitle} · {discoveries} discoveries recorded</p>
+      <p className="sheet-sub">{snap.chronicle.displayTitle} · {discoveries} discoveries · {lodgeLessons.toLocaleString()} {lodgeLessons === 1 ? "Lodge lesson" : "Lodge lessons"} recorded</p>
+      <LodgeCompanionCare game={game} snap={snap} />
+      <section className="rq-lodge-roster" aria-label="Companion care and field notes">
+        <h3>Companion care and field notes</h3>
+        <p>Every pact keeps its own bond, training, and technique record. These grow through play and stay with that companion in the Reliquary.</p>
+        {snap.party.length ? <ul className="rq-lodge-roster-list">{snap.party.map((beast) => {
+          const mastered = Object.entries(beast.skillUses ?? {}).sort((a, b) => b[1] - a[1]);
+          const best = mastered[0];
+          const skill = best ? SKILLS[best[0]]?.name ?? best[0] : null;
+          const bond = beast.bond ?? 0;
+          const nextBond = BOND_MILESTONES.find((rank) => rank > bond);
+          const earned = Object.values(beast.training ?? {}).reduce((sum, marks) => sum + Math.floor(marks / TRAINING_MARKS_PER_POINT), 0);
+          const knownSkills = beast.knownSkills?.length ?? beast.skills.length;
+          return <li key={beast.uid}>
+            <strong>{beast.nickname}</strong><small>{SPECIES[beast.speciesId]?.name ?? beast.speciesId} · {beast.ascension ? `${beast.ascension} path` : "Unsworn path"} · {beast.deeds ?? 0} field deeds</small>
+            <span>Bond {bond}{nextBond ? ` · ${nextBond - bond} to next bond rank` : " · further bonds strengthen techniques"}</span>
+            <span>{earned} earned training {earned === 1 ? "point" : "points"} · {knownSkills} in skill library · {beast.skills.length}/4 equipped</span>
+            <span>{skill ? `Most practiced: ${skill} · ${best![1].toLocaleString()} uses` : "Field note: use a technique in battle to begin its personal record."}</span>
+          </li>;
+        })}</ul> : <p>No companions travel with you yet. Your records will appear here after your first pact.</p>}
+      </section>
       {survey.state !== "available" || filed > 0 ? <section aria-label={BRIAR_SURVEY.name}>
         <h3>{BRIAR_SURVEY.name}</h3>
         {filed > 0 ? <p>{filed.toLocaleString()} {filed === 1 ? "survey" : "surveys"} filed</p> : null}
@@ -371,26 +405,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   }
 
   if (snap.menu === "settings") {
-    const share = Boolean(snap.flags.party_exp_share);
-    const haste = Boolean(snap.flags.traversal_haste);
-    const movement = getMovementMultiplier(snap.chronicle);
-    return <OverlayPanel title="Journey settings" onClose={() => game.cancel()} closeLabel="Back">
-      {snap.journeySeed !== null ? <p className="sheet-sub">Encounter seed {snap.journeySeed.toLocaleString()}</p> : null}
-      <ExplorationHudSettings onDismiss={() => game.cancel()} />
-      <ul className="menu-list">
-        <li><button type="button" aria-pressed={haste} onClick={() => game.setJourneyPreference("traversal_haste", !haste)}>
-          <strong>Travel pace</strong><small>{haste ? "Earned pace" : "Standard pace"} · ×{movement.toFixed(2)} earned</small>
-        </button></li>
-        <li><button type="button" aria-pressed={share} disabled={!game.canSharePartyExperience()}
-          onClick={() => game.setJourneyPreference("party_exp_share", !share)}>
-          <strong>Party EXP sharing</strong><small>{game.canSharePartyExperience()
-            ? (share ? "On · Living reserves earn one third of the base award" : "Off · Participants earn EXP")
-            : "Defeat a story boss to unlock"}</small>
-        </button></li>
-      </ul>
-      <OfflineMenuStatus game={game} />
-      <SaveRecoveryStatus game={game} snap={snap} />
-    </OverlayPanel>;
+    return <JourneySettings game={game} snap={snap} onImportActivate={onImportActivate} />;
   }
 
   if ((snap.menu === "party" || snap.menu === "storage") && snap.cardMenu) {
@@ -426,7 +441,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   }
 
   if (snap.menu === "root") {
-    return <LanternMenu game={game} snap={snap} onImportActivate={onImportActivate} />;
+    return <LanternMenu game={game} snap={snap} />;
   }
   if (snap.learnMenu) {
     const beast = snap.party.find((b) => b.uid === snap.learnMenu!.uid);
@@ -471,31 +486,8 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
       </OverlayPanel>
     );
   }
-  if (snap.menu === "party") {
-    return (
-      <OverlayPanel
-        wide
-        title="Party"
-        subtitle={`Lead walks first in battle. Training costs ${PRACTICE_COST} cr and grants ${PRACTICE_LORE} EXP.`}
-        onClose={() => game.cancel()}
-      >
-        <MenuActivityStatus game={game} snap={snap} />
-        <PartyPanel game={game} snap={snap} />
-      </OverlayPanel>
-    );
-  }
-  if (snap.menu === "storage") {
-    return (
-      <OverlayPanel
-        wide
-        title="Creature storage"
-        subtitle={`Party ${snap.party.length}/4 · Stored ${snap.box.length}`}
-        onClose={() => game.cancel()}
-      >
-        <MenuActivityStatus game={game} snap={snap} />
-        <StoragePanel game={game} snap={snap} />
-      </OverlayPanel>
-    );
+  if (snap.menu === "party" || snap.menu === "storage") {
+    return <CompanionManagementPanel game={game} snap={snap} storageView={storageView} onStorageViewChange={setStorageView} />;
   }
   if (snap.menu === "reliquary") {
     return (
@@ -578,6 +570,39 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
     );
   }
   return null;
+}
+
+function LodgeCompanionCare({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
+  const [uid, setUid] = useState(snap.party[0]?.uid ?? "");
+  const [attribute, setAttribute] = useState<keyof Stats>("atk");
+  const [quantity, setQuantity] = useState("1");
+  const selected = snap.party.find((beast) => beast.uid === uid) ?? snap.party[0];
+  const lessons = Number(quantity);
+  const validQuantity = Number.isSafeInteger(lessons) && lessons > 0;
+  const cost = validQuantity ? lessons * PRACTICE_COST : 0;
+  const affordable = validQuantity && cost <= snap.gold;
+  const stats = selected ? companionStatBreakdown(selected) : null;
+  return <section className="rq-lodge-lesson" aria-label="Lodge training">
+    <h3>Focused lessons</h3>
+    <p>Each {PRACTICE_COST}-crown lesson adds one permanent point.</p>
+    {selected && stats ? <div className="rq-lodge-lesson-controls">
+      <label>Companion<select value={selected.uid} onChange={(event) => setUid(event.target.value)}>
+        {snap.party.map((beast) => <option key={beast.uid} value={beast.uid}>{beast.nickname}</option>)}
+      </select></label>
+      <label>Attribute<select value={attribute} onChange={(event) => setAttribute(event.target.value as keyof Stats)}>
+        {Object.entries(TRAINING_ATTRIBUTES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select></label>
+      <label>Lessons<input type="number" inputMode="numeric" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
+      <button className="btn-primary" type="button" disabled={selected.hp <= 0 || !affordable || !game.canWriteSave}
+        onClick={() => game.trainLodgeCompanionAttribute(selected.uid, attribute, lessons)}>
+        {validQuantity ? `Train for ${cost.toLocaleString()} crowns` : "Train"}
+      </button>
+      <small>{TRAINING_ATTRIBUTES[attribute]} {stats.final[attribute].toLocaleString()}{affordable ? ` → ${Math.min(Number.MAX_SAFE_INTEGER, stats.final[attribute] + lessons).toLocaleString()}` : ""} · {stats.natural[attribute].toLocaleString()} natural · {stats.training[attribute].toLocaleString()} from training</small>
+      {!game.canWriteSave ? <small>This journey is read-only. Reclaim save access before taking a paid lesson.</small> : null}
+      {selected.hp === 0 ? <small>Rest this companion before a focused lesson.</small> : null}
+      {validQuantity && !affordable ? <small>You have {snap.gold.toLocaleString()} crowns available.</small> : null}
+    </div> : <p>Make your first pact to begin Lodge lessons.</p>}
+  </section>;
 }
 
 export function Meter({
@@ -833,6 +858,8 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
       if (event.detail === 0) requestSingleStep(code);
     },
   });
+  if (dialog?.kind === "first-pact-confirmation") return null;
+
   return (
     <div className={`touch touch-${variant}`} inert={inert} role="group" aria-label={dialogActive ? "Dialog controls" : "Movement controls"}>
       {variant === "full" ? (

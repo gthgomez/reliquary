@@ -40,19 +40,36 @@ runtime, where legacy tile artwork remains the fallback.
 - Source SHA-256 `8b370b0cc6415d506423dd465e3dc602851c24a4b1ab7229711d05c53029a8e6`
 - Runtime PNG SHA-256 `919c9c9c70bbac2e826a4f312f0cb8365ee9fb834f671937f5c538e8dc61e8aa`
 
-## Thornkeep, Ashenbarrow and Mirefen terrain
+## Hollowmere Westroad listening stone
+
+`assets/living-world/westroad-listening-stone.svg` is the hand-authored vector
+master for a new 48 × 48 pixel Westroad waystone. Its three sound arcs echo the
+ordered marks in the Hushed Gallery. The design uses the existing slate,
+lichen and tarnished brass palette and no external image, font, or linked
+resource. CairoSVG 2.9.1 rasterizes it with
+`python scripts/render-westroad-listening-stone.py` into
+`public/game/props/westroad-listening-stone.png`. The ordinary prop inventory,
+renderer and offline manifest load that 48 × 48 PNG without a runtime URL
+override.
+
+- SVG master SHA-256 `e5179b2e419bbe2253854de76ac1ae0cd92da9abb84723a21e796d914e126d4e`
+- Runtime PNG SHA-256 `04ed78d347c7eb51cdade5731efebdea6c299dff79a8a6975aab810642ce247b`
+
+## Regional route terrain
 
 `public/game/tiles/chapter-route-atlas.png` is original project artwork from
 `scripts/draw-chapter-route-terrain.py` and is covered by the repository license.
 The fixed-seed Pillow recipe defines its pigments and forms without source images.
-The 128 × 320 RGBA atlas has four 32 × 32 variants per row, with matched edges
+The 128 × 512 RGBA atlas has four 32 × 32 variants per row, with matched edges
 within each material. Thornkeep uses worn lawns, earth and dressed cobbles.
 Ashenbarrow uses low-relief slate and dark basalt faces. Mirefen uses damp moss,
-rooted reeds, water, clay and a plank bridge. The renderer selects these materials
-from existing map symbols. The atlas is precached and the legacy tiles remain
-available if the optional image fails to load.
+rooted reeds, water, clay and a plank bridge. Westroad uses fern-green grass and
+limestone. The Quiet Heart uses cool slate, Autumn Sanctuary uses rust leaf litter
+and a pale trail, and Ashvale Manor uses muted plum and walnut boards. The renderer
+selects these precached materials from the existing map symbols, with legacy tile
+fallbacks.
 
-- Runtime PNG SHA-256 `678a217f3b4a70b2c4c480e9560a95c5b54d1db1b5aae4038d94ebfe71187ab6`
+- Runtime PNG SHA-256 `5a2b51154755a65b28065a3efc8458aea45eda3cc1ad92fc93c703f0c9c30ca0`
 
 ## Hollowmere's Living Wilds ground art
 
@@ -356,8 +373,57 @@ The Elderhall watch lamp, hand-lantern detail, window and doorstep light masks, 
 
 The grate, bypass wheel, watch basin and inscription stone are original project artwork. Their 48 × 48 PNGs in `public/game/props/reedcrypt-*.png` total 2,531 bytes and can be regenerated with `python scripts/draw-reedcrypt-props.py` using Pillow. The generator draws directly from its geometry and palette. The two rooms use the existing original `chapter-route-atlas.png` textures for stone, water and marsh.
 
+## Sela of Ashvale
+
+`assets/living-world/sela.svg` is the hand-authored vector master for Sela. Inkscape renders the transparent master at 120 × 120, and Pillow scales it with nearest-neighbor sampling to the 240 × 240 runtime `public/game/portraits/sela.png`. The original geometry and colors use no external resources. Both Sela placements use this portrait outside the pinned Elderhall pack.
+
+- Runtime PNG SHA-256 `50f209e3a52c81705f4d461658dcb6ad860e9c9ae72fa02d44dc5d086623aa1d`
+
+`assets/living-world/ashvale-leaflitter.svg` is the vector sketch for a small
+96 × 32 leaf scatter. Its runtime PNG is drawn from scratch by
+`scripts/draw-ashvale-leaflitter.py` with Pillow, using fixed coordinates and
+the chapter's rust, ochre, and lichen palette. It is laid over walkable ground
+beside the sanctuary path and is loaded by the usual scene asset inventory.
+
+The manor's 48 × 48 oval mirror and 224 × 32 runner are original pixel art from
+`scripts/draw-ashvale-interior.py`. Their steel, lichen, rust and tarnished gold
+details are drawn directly on transparent Pillow canvases. The unique mirror
+and rug load as props only in Ashvale Manor; other rooms keep their established
+art.
+
 ## Bramble, the Woodland Dancer
 
 The owner-approved Bramble concept attached to the **Canonical Artwork Recovery & Visual Fidelity Campaign** supplied the visual input for the replacement raster master. The dialogue bust and the shared character in the master were generated with the attached image as visual conditioning. The gait, gesture and expression sheets were derived through further reference-conditioned image production. The scene and its UI are reference material. Runtime PNGs contain isolated original Bramble artwork. [Editable raster sources and production instructions](../assets/bramble/source/README.md) · [Project license](../LICENSE)
 
 The sprite pipeline packs the reviewed raster sources, with a shared warm grade, hard alpha, fixed foot registration and indexed palettes. It produces the 48 × 44 static sprite, the 336 × 308 atlas, six 240 × 312 dialogue PNGs and the reference and palette sheets. The typed atlas metadata, standard asset inventory and offline manifest register the runtime files. The AGES exports retain their preview-only status. [Pack script](../assets/bramble/draw_bramble.py) · [Reference sheet](../assets/bramble/bramble-reference-sheet.png) · [Character record](content/bramble.md)
+
+## Mirefen reedlight insects
+
+Lantern Skater and Lockwarden were drawn on separate blank 64 × 64 pixel
+canvases in [the source recipe](../scripts/draw-mirefen-lanterns.py). The juvenile
+has thin, widely planted legs and a small amber lantern. The adult has longer
+oar legs and a larger, ribbed shell around its open lock light. The game
+uses nearest-neighbor 256 × 256 RGBA exports. The artwork uses no source
+images or imported pixels and is covered by the repository license.
+
+Run `python scripts/draw-mirefen-lanterns.py --check` to verify both outputs.
+
+| Runtime PNG in `public/game/sprites/` | SHA-256 |
+| --- | --- |
+| `lantern_skater.png` | `6f7e516d76b15a269f24d22d395e55105d2fde47bdd1dd4db1f4c5374dd840f3` |
+| `lockwarden.png` | `3712e38768f5f5be98f2aa7ecc48644dbb0ca7081abe717353a54e3186cccb53` |
+
+## Ashvale Manor moths
+
+Sootmantle's scalloped wings use the colors of charred autumn leaves.
+Bellmantle has taller, leaded-glass wings and a pendant silhouette. Both
+original sprites are drawn directly on blank 64 × 64 pixel canvases and
+exported at 256 × 256 with nearest-neighbor scaling. The recipe and artwork
+are covered by the project license.
+
+Run `python scripts/draw-ashvale-moths.py --check` to verify the runtime PNGs.
+
+| Runtime PNG in `public/game/sprites/` | SHA-256 |
+| --- | --- |
+| `sootmantle.png` | `2c3d85281f5582434d0eeec9266a7e9c69c6943e3b872312a6c748e718905f0e` |
+| `bellmantle.png` | `6fc29d5b47685c75b584ef8de8ff7c43ede9cc41733fc4fdf4c2338fb0272613` |

@@ -198,7 +198,7 @@ test("v6 companions resume on the original Crownpool approach to the Meridian We
   assert.equal(resumed.party[0]?.uid, save.party[0]?.uid);
 });
 
-test("v7 journeys keep exact identities and earned progress through the new map save boundary", () => {
+test("v7 journeys keep exact identities and earned progress through the combined save boundary", () => {
   const old = { ...validSave(), version: 7, mapId: "crownpool", x: 4, y: 15 };
   const companion = old.party[0]!;
   companion.training = { def: 20 };
@@ -207,7 +207,7 @@ test("v7 journeys keep exact identities and earned progress through the new map 
   old.chronicle = reduceChronicle(createChronicleState(), { type: "defeats", lineageId: "emberkit", committed: true, amount: 90 });
   const upgraded = parseSave(JSON.stringify(old));
   assert.ok(upgraded);
-  assert.equal(upgraded.version, 8);
+  assert.equal(upgraded.version, SAVE_VERSION);
   assert.deepEqual([upgraded.mapId, upgraded.x, upgraded.y], ["crownpool", 4, 15]);
   assert.deepEqual(upgraded.chronicle, old.chronicle);
   assert.equal(upgraded.party[0]?.uid, companion.uid);
@@ -218,8 +218,60 @@ test("v7 journeys keep exact identities and earned progress through the new map 
 
   const inReedcrypt = serializeSave({ ...upgraded, mapId: "reedcrypt_reservoir", x: 7, y: 10 });
   assert.ok(inReedcrypt);
-  assert.equal(JSON.parse(inReedcrypt).version, 8);
+  assert.equal(JSON.parse(inReedcrypt).version, SAVE_VERSION);
   assert.equal(parseSave(inReedcrypt)?.mapId, "reedcrypt_reservoir");
+});
+
+test("v8 saves from the released world upgrade without disturbing their positions", () => {
+  const old = { ...validSave(), version: 8, mapId: "ashenbarrow", x: 9, y: 14 };
+  const raw = JSON.stringify(old);
+  const upgraded = parseSave(raw);
+  assert.ok(upgraded);
+  assert.deepEqual([upgraded.version, upgraded.worldRevision, upgraded.mapId, upgraded.x, upgraded.y],
+    [SAVE_VERSION, WORLD_REVISION, "ashenbarrow", 9, 14]);
+  const westroad = serializeSave({ ...upgraded, mapId: "westroad", x: 2, y: 7 });
+  assert.ok(westroad);
+  assert.equal(parseSave(westroad)?.mapId, "westroad");
+  assert.equal(JSON.parse(westroad).version, SAVE_VERSION);
+});
+
+test("both v9 preview lineages migrate to a new format with their respective progress", () => {
+  const mirefen = validSave();
+  const skater = makeBeast("lantern_skater", 17, { nickname: "Wick" });
+  skater.training = { def: 40, mag: 8 };
+  skater.bond = 81;
+  mirefen.mapId = "mirefen";
+  mirefen.x = 13;
+  mirefen.y = 10;
+  mirefen.party.push(skater);
+  mirefen.box.push(makeBeast("lockwarden", 19));
+  mirefen.caught = { ...mirefen.caught, lantern_skater: true, lockwarden: true };
+  mirefen.habitats = { lantern_skater: ["Mirefen"] };
+  mirefen.records = { lantern_skater: { boundCount: 1 } };
+
+  const westroad = validSave();
+  westroad.mapId = "westroad_heart";
+  westroad.x = 6;
+  westroad.y = 8;
+  westroad.flags = { westroad_bell_answered: true, westroad_watch_first_win: true };
+  westroad.inventory = { relic_sigil: 1 };
+
+  for (const preview of [mirefen, westroad]) {
+    const raw = JSON.stringify({ ...preview, version: 9 });
+    const migrated = parseSave(raw);
+    assert.ok(migrated);
+    assert.ok(migrated.version > 9, "either v9 preview must preserve the combined save on rollback");
+    assert.deepEqual([migrated.mapId, migrated.x, migrated.y], [preview.mapId, preview.x, preview.y]);
+    assert.deepEqual(migrated.party.map(({ uid, speciesId, training, bond }) => [uid, speciesId, training, bond]),
+      preview.party.map(({ uid, speciesId, training, bond }) => [uid, speciesId, training, bond]));
+    assert.deepEqual(migrated.box.map(({ uid, speciesId }) => [uid, speciesId]), preview.box.map(({ uid, speciesId }) => [uid, speciesId]));
+    assert.deepEqual(migrated.habitats, preview.habitats);
+    assert.deepEqual(migrated.records, preview.records);
+    assert.deepEqual(migrated.caught, preview.caught);
+    assert.deepEqual(migrated.flags, preview.flags);
+    assert.deepEqual(migrated.inventory, preview.inventory);
+    assert.deepEqual(parseSave(serializeSave(migrated)!), migrated);
+  }
 });
 
 test("v6 recovers named and evolved founder loyalty without guessing between two lineage candidates", () => {
@@ -249,4 +301,21 @@ test("clamping a relocating legacy save retains the owned lineage stat projectio
   const companion = restored.party[0]!;
   assert.equal(companion.hp, before.hp * 2);
   assert.equal(currentStats(companion).atk, before.atk * 2);
+});
+
+test("SV-01 v11 saves migrate to v12 with empty combatResearch and no fabricated knowledge", () => {
+  const v11 = {
+    ...validSave(),
+    version: 11,
+    seen: { emberkit: true, briarling: true, dewslime: true },
+    caught: { emberkit: true, briarling: true },
+    chronicle: reduceChronicle(createChronicleState(), { type: "defeats", lineageId: "briarling", amount: 12, committed: true }),
+  };
+  const migrated = parseSave(JSON.stringify(v11));
+  assert.ok(migrated);
+  assert.equal(migrated.version, 12);
+  assert.deepEqual(migrated.combatResearch, { schema: 1, matchups: [], reactions: [] });
+
+  // Fake v11 carrying combatResearch is rejected cleanly
+  assert.equal(parseSave(JSON.stringify({ ...v11, combatResearch: { schema: 1, matchups: [], reactions: [] } })), null);
 });

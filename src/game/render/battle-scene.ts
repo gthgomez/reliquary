@@ -87,7 +87,12 @@ export function computeBattleLayout(
   cw: number,
   ch: number,
   measuredReserveTop?: number | null,
-  options?: { stableReserve?: boolean; presentation?: BattlePresentation; statusBottom?: number },
+  options?: {
+    stableReserve?: boolean;
+    presentation?: BattlePresentation;
+    statusBottom?: number;
+    commandTopLimit?: number;
+  },
 ): BattleLayout {
   const presentation = options?.presentation ?? battlePresentation(cw, ch);
   const metrics = battleStageMetrics(presentation);
@@ -95,7 +100,7 @@ export function computeBattleLayout(
     options?.stableReserve === false && measuredReserveTop != null && measuredReserveTop > 32;
   const uiReserveTop = useMeasured
     ? Math.round(Math.min(ch * 0.86, Math.max(ch * 0.38, measuredReserveTop!)))
-    : Math.round(ch * metrics.commandTop);
+    : Math.round(Math.min(ch * metrics.commandTop, options?.commandTopLimit ?? ch));
   const uiReserveSource: BattleLayout["uiReserveSource"] = useMeasured
     ? "dom"
     : measuredReserveTop != null && measuredReserveTop > 32

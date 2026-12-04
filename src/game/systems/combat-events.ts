@@ -55,3 +55,123 @@ export function combatEventMessage(event: CombatEvent): string | null {
     default: return null;
   }
 }
+
+export type PublicEventStage = "announce" | "impact";
+
+export type PublicActorRef = Readonly<{
+  side: "player" | "foe";
+  uid: string;
+  speciesId: string;
+  name: string;
+  title: string;
+}>;
+
+export type PublicCombatEventPayload =
+  | { kind: "encounter"; opponent: PublicActorRef; intro?: string }
+  | { kind: "action"; actor: PublicActorRef; action: string; techniqueId?: string; element?: ElementId }
+  | { kind: "miss"; actor: PublicActorRef; action: string }
+  | { kind: "interrupt"; actor: PublicActorRef; action: string; reason: "freeze" | "daze" | "mana"; text: string }
+  | { kind: "damage"; target: PublicActorRef; amount: number; element?: ElementId; source: string; nonlethalRestrained?: boolean }
+  | { kind: "healing"; target: PublicActorRef; amount: number; source: string }
+  | { kind: "mp"; target: PublicActorRef; delta: number; source: string }
+  | { kind: "critical"; actor: PublicActorRef }
+  | { kind: "matchup"; target: PublicActorRef; n: number; d: number; label: string }
+  | { kind: "reaction"; actor: PublicActorRef; target: PublicActorRef; reaction: ElementalReactionId }
+  | { kind: "condition"; target: PublicActorRef; from: StatusId | null; to: StatusId | null; turns: number; reason: "applied" | "changed" | "expired" | "cleansed" | "consumed" | "resisted"; status?: StatusId; actionName?: string }
+  | { kind: "ko"; actor: PublicActorRef }
+  | { kind: "switch-out"; actor: PublicActorRef }
+  | { kind: "switch-in"; actor: PublicActorRef; text?: string }
+  | { kind: "bind-attempt"; target: PublicActorRef; sigil: string }
+  | { kind: "bind-result"; target: PublicActorRef; success: boolean }
+  | { kind: "flee"; actor: PublicActorRef; outcome: "success" | "failure" | "blocked"; text: string }
+  | { kind: "intent-retracted"; actor: PublicActorRef; skillName: string; reason: "mana" | "condition" | "status" }
+  | { kind: "experience"; award: ExperienceAward }
+  | { kind: "level"; growth: LevelGrowth }
+  | { kind: "skill-learned"; creature: CreatureIdentity; skillId: string }
+  | { kind: "evolution-ready"; creature: CreatureIdentity }
+  | { kind: "reward"; reward: BattleReward }
+  | { kind: "completed"; outcome: "victory" | "bound" | "defeat" | "fled"; text?: string };
+
+export type PublicCombatEvent = Readonly<{
+  actionId: string;
+  ordinal: number;
+  turn: number;
+  stage: PublicEventStage;
+}> & PublicCombatEventPayload;
+
+export function publicActorDisplay(actor: PublicActorRef): string {
+  return `${actor.title} ${actor.name}`;
+}
+
+export function publicCombatEventMessage(event: PublicCombatEvent): string | null {
+  switch (event.kind) {
+    case "encounter":
+      return event.intro ?? `${publicActorDisplay(event.opponent)} appears.`;
+    case "action":
+      return `${publicActorDisplay(event.actor)} used ${event.action}.`;
+    case "miss":
+      return `${publicActorDisplay(event.actor)}'s ${event.action} missed.`;
+    case "interrupt":
+      return event.text;
+    case "damage":
+      return event.nonlethalRestrained
+        ? `${publicActorDisplay(event.target)} took ${event.amount} damage. Restrained · 1 HP left.`
+        : `${publicActorDisplay(event.target)} took ${event.amount} damage.`;
+    case "healing":
+      return `${publicActorDisplay(event.target)} recovered ${event.amount} HP.`;
+    case "mp":
+      return event.delta < 0
+        ? `${publicActorDisplay(event.target)} lost ${-event.delta} MP.`
+        : event.delta > 0
+          ? `${publicActorDisplay(event.target)} recovered ${event.delta} MP.`
+          : null;
+    case "critical":
+      return "Critical hit!";
+    case "matchup":
+      return `${event.label}.`;
+    case "reaction":
+      return `${publicActorDisplay(event.actor)} triggered ${AFFINITY_REACTIONS[event.reaction].name}.`;
+    case "condition":
+      if (event.reason === "resisted" && event.status) {
+        return `${publicActorDisplay(event.target)} resisted ${event.actionName ?? STATUS_NAMES[event.status]}.`;
+      }
+      if (event.reason === "expired" && event.from) {
+        return `${publicActorDisplay(event.target)} recovered from ${STATUS_NAMES[event.from]}.`;
+      }
+      if (event.reason === "cleansed" && event.from) {
+        return `${publicActorDisplay(event.target)}'s ${STATUS_NAMES[event.from]} cleared.`;
+      }
+      if (event.to) {
+        return `${publicActorDisplay(event.target)} has ${STATUS_NAMES[event.to]} (${event.turns} turns).`;
+      }
+      return null;
+    case "ko":
+      return `${publicActorDisplay(event.actor)} was defeated.`;
+    case "switch-out":
+      return `${publicActorDisplay(event.actor)} stepped back.`;
+    case "switch-in":
+      return event.text ?? `${publicActorDisplay(event.actor)} stepped forward.`;
+    case "bind-attempt":
+      return `You cast ${event.sigil} at ${publicActorDisplay(event.target)}.`;
+    case "bind-result":
+      return event.success
+        ? `${publicActorDisplay(event.target)} accepted the compact.`
+        : `${publicActorDisplay(event.target)} broke the sigil.`;
+    case "flee":
+      return event.text;
+    case "intent-retracted":
+      return `${event.skillName} lost · ${event.reason === "mana" ? "insufficient mana" : event.reason === "status" ? "the battle changed" : "interrupted"}.`;
+    case "experience":
+      return event.award.amount ? `Your ${event.award.nickname} gained ${event.award.amount} EXP.` : null;
+    case "level":
+      return `Your ${event.growth.nickname} reached Lv ${event.growth.newLevel}.`;
+    case "skill-learned":
+      return `Your ${event.creature.nickname} learned ${SKILLS[event.skillId]?.name ?? event.skillId}.`;
+    case "evolution-ready":
+      return `Your ${event.creature.nickname} is Evolution Ready.`;
+    case "completed":
+      return event.text ?? null;
+    default:
+      return null;
+  }
+}

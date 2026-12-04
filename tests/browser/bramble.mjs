@@ -6,7 +6,7 @@ import { finishStarterPact } from "../../scripts/finish-starter-pact.mjs";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
 import { MAPS } from "../../src/game/maps.ts";
 import { SAVE_KEY, SAVE_VERSION } from "../../src/game/save.ts";
-import { BRAMBLE_APPEARANCES, BRAMBLE_MEMORIES } from "../../src/game/world/bramble.ts";
+import { BRAMBLE_APPEARANCES, BRAMBLE_LANTERN_VISIT, BRAMBLE_MEMORIES } from "../../src/game/world/bramble.ts";
 import { BRAMBLE_ANIMATION } from "../../src/game/world/bramble-art.ts";
 import { launchQaChrome, measureTargetVisibility, startStaticServer, worldMap } from "./helpers.mjs";
 
@@ -384,6 +384,81 @@ try {
     await page.getByText(title, { exact: true }).waitFor();
     await shot(page, "08-shared-memory");
     report.cases.push(`Thorn Mark celebration, ordinary inn and road travel, optional memory decline/retry, reload and Chronicle (${lateSavePath ? "played Chapter One save" : "legacy-shaped chapter-clear save"})`);
+  });
+
+  await withCase({ ...phone, reducedMotion: "reduce" }, async (page) => {
+    const outdoor = appearance("bramble_act5");
+    const indoor = BRAMBLE_LANTERN_VISIT;
+    await loadExisting(page, existingSave(outdoor.mapId, outdoor.x, outdoor.y + 1, {
+      starter: true, trial: true, ending: true, ending_seen: true,
+      bramble_left_keep: true, bramble_left_inn: true, bramble_complete: true,
+    }));
+    await page.keyboard.press("KeyZ");
+    await talk(page).waitFor();
+    const pageOffer = talk(page).getByRole("button", { name: "Keep page", exact: true });
+    const lines = [];
+    for (let n = 0; n < 8 && !await pageOffer.count(); n += 1) {
+      lines.push(await talk(page).locator(".dialog-text").innerText());
+      await primary(page).click();
+    }
+    lines.push(await talk(page).locator(".dialog-text").innerText());
+    assert.match(lines.join(" "), /After dusk I sit by Cald's hearth/i);
+    await page.keyboard.press("Escape");
+    await crossInnDoor(page, "h_inn", "inn_in");
+    const speak = page.getByRole("button", { name: "Speak with Bramble", exact: true });
+    const entrance = await saveLocation(page);
+    await walk(page, indoor.mapId, entrance, { x: indoor.x, y: indoor.y + 1 }, entrance.flags);
+    await clearSamples(page);
+    await page.waitForTimeout(300);
+    assert.equal(await speak.count(), 0, "Bramble remains outside during the day");
+    assert.equal(await page.evaluate(() => window.brambleCanvasSamples.length), 0);
+
+    const from = await saveLocation(page);
+    await walk(page, indoor.mapId, from, { x: 4, y: 5 }, from.flags);
+    await step(page, "KeyW");
+    await page.keyboard.press("KeyZ");
+    await page.getByRole("dialog", { name: "Innmother Cald", exact: true }).getByText(/Bramble sits by the hearth after dusk/).waitFor();
+    await page.getByRole("button", { name: "Rest for 15 crowns", exact: true }).tap();
+    await primary(page).tap();
+    await step(page, "KeyS");
+    await gotoNpc(page, indoor);
+    await speak.tap();
+    await portrait(page, "heartfelt");
+    assert.match(await talk(page).locator(".dialog-text").innerText(), /Cald/);
+    const verseOffer = talk(page).getByRole("button", { name: "Keep verse", exact: true });
+    for (let n = 0; n < 8 && !await verseOffer.count(); n += 1) await primary(page).tap();
+    await verseOffer.tap();
+    await talk(page).getByRole("button", { name: "Remember", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await talk(page).waitFor({ state: "detached" });
+    const { id, mapId, title } = BRAMBLE_MEMORIES[1];
+    const memoryKey = `discovery:${mapId}:${id}`;
+    assert.equal((await readSave(page)).chronicle.counters[memoryKey], undefined);
+
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+    await speak.tap();
+    await talk(page).waitFor();
+    assert.ok((await measureTargetVisibility(primary(page))).hitOk);
+    await assertReadablePage(page);
+    await shot(page, "09-cald-and-bramble-200-percent");
+    await readAll(page, true, true);
+    const remembered = await readSave(page);
+    assert.equal(remembered.chronicle.counters[memoryKey], 1);
+    assert.equal(remembered.chronicle.counters["discovery:elderhall:bramble_songbook"], undefined,
+      "the second verse does not require claiming the original page");
+    assert.equal(remembered.gold, from.gold - 15, "only the existing inn rest costs crowns");
+    await page.reload();
+    await page.getByRole("button", { name: "Continue", exact: true }).tap();
+    await worldMap(page, indoor.mapId).waitFor();
+    await speak.tap();
+    assert.match((await readAll(page, true)).join(" "), /Chronicle/);
+    assert.equal((await readSave(page)).chronicle.counters[memoryKey], 1);
+    await menu(page).tap();
+    await page.getByRole("button", { name: "Chronicle", exact: true }).tap();
+    await page.getByText(title, { exact: true }).waitFor();
+    await shot(page, "10-quiet-lantern-verse");
+    report.cases.push("Renewed quiet-inn visit after Bramble's fifth encounter: ordinary dusk rest, cancel, independent verse, 200% text, reload, and unique Chronicle memory");
   });
 
   if (output) await writeFile(join(output, "bramble-browser.json"), JSON.stringify(report, null, 2));

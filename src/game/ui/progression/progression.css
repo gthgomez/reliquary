@@ -92,5 +92,13 @@
   .battle-dock-main.is-terminal .battle-command-panel { padding: 4px 8px; }
 }
 
-.battle-controls[data-routine-reward="true"] .battle-dock-main.is-terminal { align-self: end; max-height: 100%; }
+.battle-controls[data-routine-reward="true"] .battle-dock-main.is-terminal { align-self: end; max-block-size: min(100%, 46dvh); }
+.battle-controls[data-routine-reward="true"] .battle-command-panel {
+  inline-size: min(100%, 42rem);
+  margin-inline: auto;
+}
 .battle-controls[data-routine-reward="true"] .rq-progression-panel { height: auto; }
+.battle-controls[data-routine-reward="true"] .rq-progression-body:focus-visible {
+  outline: 2px solid var(--bq-border);
+  outline-offset: -2px;
+}

@@ -5,10 +5,19 @@
 }
 
 .lantern-menu .rq-lantern-summary {
-  padding: 0.45rem 0.65rem;
+  padding: 0.65rem;
   border: 1px solid var(--rq-border-soft);
   border-radius: 7px;
-  background: linear-gradient(108deg, #322b1e, #1d2a21 75%);
+  background: var(--rq-panel-strong);
+}
+
+.lantern-menu .lantern-objective {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--rq-border-soft);
+  border-radius: 0;
+  background: transparent;
 }
 
 .lantern-menu .rq-lantern-meta {
@@ -27,7 +36,7 @@
 .lantern-place > strong {
   font-family: var(--font-display);
   font-size: 1.06rem;
-  color: #f9e8bd;
+  color: var(--rq-text);
 }
 
 .lantern-place > span,
@@ -52,6 +61,8 @@
 
 .lantern-support {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  border-block-start: 1px solid var(--rq-border-soft);
+  padding-block-start: 0.5rem;
 }
 
 .lantern-menu .menu-list button {
@@ -65,8 +76,12 @@
 
 .lantern-menu .lantern-primary button {
   min-block-size: 60px;
-  border-color: #846b43;
-  background-image: linear-gradient(156deg, #344438, #1e2d25);
+  border-color: var(--rq-border);
+  background: var(--rq-panel-soft);
+}
+
+.lantern-menu .menu-list button.active {
+  border-color: var(--rq-accent);
 }
 
 .lantern-menu .menu-list button:focus-visible,
@@ -93,6 +108,11 @@
   box-shadow: inset 0 0 0 1px #866e463f;
 }
 
+.lantern-menu .lantern-support button {
+  min-block-size: 44px;
+  background: var(--rq-panel-strong);
+}
+
 .lantern-support .lantern-destination-mark svg { width: 18px; height: 18px; }
 
 .lantern-destination-copy {
@@ -107,10 +127,8 @@
   color: #dec69b;
 }
 
-.lantern-support-title {
-  margin: 0.65rem 0 0.36rem;
-  font: 600 0.82rem / 1.25 var(--font-ui, system-ui, sans-serif);
-  color: var(--rq-muted);
+.lantern-menu .overlay-panel-foot {
+  padding: 0.25rem 0.65rem;
 }
 
 .lantern-menu .overlay-panel-close,
@@ -121,4 +139,96 @@
 @media (orientation: landscape) and (max-height: 360px) {
   .lantern-menu .lantern-primary button { min-block-size: 44px; }
   .lantern-menu .lantern-destination-copy > em { display: none; }
+}
+
+.journey-settings .overlay-panel-body {
+  display: grid;
+  gap: 0.85rem;
+  align-content: start;
+}
+
+.journey-settings-section {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.journey-settings-section > h3 {
+  margin: 0;
+  color: var(--rq-text);
+  font-size: 1rem;
+}
+
+.journey-settings-section + .journey-settings-section {
+  border-block-start: 1px solid var(--rq-border-soft);
+  padding-block-start: 0.75rem;
+}
+
+.journey-settings .exploration-hud-settings,
+.journey-settings .save-recovery-status,
+.journey-settings .offline-menu-status,
+.journey-settings-section > .sheet-sub {
+  margin: 0;
+}
+
+.journey-settings .exploration-hud-settings label {
+  min-block-size: 44px;
+}
+
+.journey-setting-row,
+.journey-speed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  text-align: start;
+  gap: 0.25rem 0.75rem;
+}
+
+.journey-setting-row {
+  min-block-size: 44px;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--rq-border-soft);
+  border-radius: 0.375rem;
+  background: var(--rq-panel-strong);
+  color: var(--rq-text);
+}
+
+.journey-setting-row[aria-pressed="true"] {
+  border-color: var(--rq-accent);
+}
+
+.journey-setting-row small {
+  color: var(--rq-muted);
+  overflow-wrap: anywhere;
+}
+
+.journey-setting-row:focus-visible,
+.journey-speed select:focus-visible {
+  outline: 2px solid var(--rq-accent);
+  outline-offset: 2px;
+}
+
+.journey-speed {
+  flex-direction: row;
+}
+
+.journey-speed select {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+}
+
+.companion-management-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-end: 0.75rem;
+}
+
+.companion-management-nav button {
+  min-block-size: 44px;
+}
+
+.companion-management-nav [aria-current="page"] {
+  border-color: var(--rq-accent);
+  color: var(--rq-accent);
 }

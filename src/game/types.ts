@@ -1,5 +1,6 @@
 import type { ChronicleState } from "./systems/chronicle.ts";
 import type { CombatEvent } from "./systems/combat-events.ts";
+import type { CombatResearchV1 } from "./systems/combat-knowledge.ts";
 import type { PortraitKey } from "./portraits.ts";
 
 import type { ElementId } from "./affinities.ts";
@@ -351,6 +352,7 @@ export interface FixedEncounterDef {
   repeatable?: boolean;
   uniqueBinding?: boolean;
   requiresNight?: boolean;
+  guideAffinities?: ElementId[];
   trainerName?: string;
   firstWinItems?: Record<string, number>;
   rewards: { gold: number; items: Record<string, number> };
@@ -392,6 +394,7 @@ export interface BattleState {
   animElapsedMs: number;
   catchStone: string | null;
   escaped: boolean;
+  wakeApplied?: boolean;
   canFlee: boolean;
   canBind: boolean;
   encounterId?: string;
@@ -424,6 +427,7 @@ export interface GameSave {
   progressionReward?: BattleReward;
   evolutionPresentation?: EvolutionPresentation;
   chronicle?: ChronicleState;
+  combatResearch?: CombatResearchV1;
   worldMinutes?: number;
   journeySeed?: number;
   encounterSteps?: number;
@@ -432,6 +436,7 @@ export interface GameSave {
 export interface DialogView {
   /** Changes when the rendered page changes or the dialogue is replaced. */
   revision: number;
+  kind?: "first-pact-confirmation";
   speaker: string;
   text: string;
   /** One-based page position and total pages in the active conversation. */
@@ -448,7 +453,7 @@ export interface DialogView {
    */
   doneLabel: string | null;
   primaryLabel: string;
-  secondaryLabel: "Back" | "Close" | "Cancel" | null;
+  secondaryLabel: "Back" | "Close" | "Cancel" | "No" | null;
   /** The shipped sprite used when inspecting a companion. */
   speciesId: string | null;
   /**
@@ -544,14 +549,18 @@ export interface Snapshot {
   menu: string | null;
   menuIndex: number;
   battle: BattleState | null;
+  /** Flee asks for explicit consent before spending the turn. */
+  battleFleeConfirm: boolean;
   toast: string | null;
-  saveIssue: "storage" | "read-only" | null;
+  saveIssue: "storage" | "read-only" | "conflict" | null;
   namePrompt: NamePromptView | null;
   evolutionNotice: EvolutionNotice | null;
   evolutionPresentation: EvolutionPresentation | null;
   progressionReward: BattleReward | null;
   progressionSaved: boolean;
+  saveSessionOnly?: boolean;
   chronicle: ChronicleState;
+  combatResearch?: CombatResearchV1;
   worldMinutes: number;
   journeySeed: number | null;
   merchantId: string;

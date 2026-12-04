@@ -145,13 +145,13 @@ try {
     (text) => Number(/Mana (\d+) of/.exec(text)?.[1]),
   );
   const beforeCast = await mana();
-  await battleCommand("Skill").click();
+  await battleCommand("Skills").click();
   await battleRow(/Cinder/).click();
   await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
   const afterCast = await mana();
   if (beforeCast - afterCast !== 6) throw new Error("Cinder did not consume six mana");
   report.events.push(`Used Cinder in the wild encounter (mana ${beforeCast} -> ${afterCast})`);
-  await battleCommand("Item").click();
+  await battleCommand("Pack").click();
   await battleRow(/Field Tonic/).click();
   await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
   report.events.push("Used a Field Tonic during the natural wild encounter");
@@ -159,7 +159,7 @@ try {
   // Retry with a favorable draw while keeping the original encounter.
   await seedDraw(0.05);
   await page.getByRole("button", { name: "Bind", exact: true }).click();
-  await page.getByRole("button", { name: /Common Sigil/ }).click();
+  await battleRow(/^Common Sigil/).click();
   // Wait for the resolved turn, not for a control that exists in every phase:
   // the command grid is always mounted, so its presence proved nothing.
   try {
@@ -258,14 +258,21 @@ try {
   await press("Escape");
   await press("Escape");
 
+  const openStorage = async () => {
+    const lantern = await openLantern(page);
+    await lantern.getByRole("button", { name: "Party", exact: true }).click();
+    const party = page.getByRole("dialog", { name: "Party", exact: true });
+    await party.getByRole("button", { name: "Storage", exact: true }).click();
+    return page.getByRole("dialog", { name: "Creature storage", exact: true });
+  };
+
   // Storage round trip: leave the renamed companion in the box before saving,
   // then prove the saved box survives the reload below.
-  await press("KeyM");
-  await page.getByRole("button", { name: "Storage", exact: true }).click();
-  await page.locator(".sheet").waitFor();
-  const travelling = page.locator(".party-grid").nth(0).locator(".beast-card");
-  const stored = page.locator(".party-grid").nth(1).locator(".beast-card");
+  const storage = await openStorage();
+  const travelling = storage.locator(".party-grid").nth(0).locator(".beast-card");
+  const stored = storage.locator(".party-grid").nth(1).locator(".beast-card");
   if ((await travelling.count()) !== 2) throw new Error("storage opened without both companions");
+  await travelling.first().getByRole("button", { name: /^Inspect details for / }).focus();
   await press("ArrowDown");
   await press("KeyZ");
   const storageActions = await page.locator("ul.menu-list button").allInnerTexts();
@@ -283,8 +290,7 @@ try {
     throw new Error(`saved storage state is wrong: ${JSON.stringify({ party: storedSave.party.length, box: storedSave.box.length })}`);
   report.events.push("Stored Fogmote in the box; the saved party/box counts match the UI");
   await page.screenshot({ path: join(output, "08b-storage.png") });
-  await press("Escape");
-  await press("Escape");
+  await press("Escape", 3); // Storage → Party → Lantern → world
 
   // Walk Briar Road's south rib into Elderhall again; there the inns wait.
   position = await travel("briar_road", { x: 10, y: 27 }, true);
@@ -342,11 +348,9 @@ try {
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   const partyCheck = await page.evaluate(() => window.__controlsTest.getPos());
   if (partyCheck.map !== "elderhall") throw new Error(`reload lost the position: ${partyCheck.map}`);
-  await press("KeyM");
-  await page.getByRole("button", { name: "Storage", exact: true }).click();
-  await page.locator(".sheet").waitFor();
-  const reloadedTravelling = page.locator(".party-grid").nth(0).locator(".beast-card");
-  const reloadedStored = page.locator(".party-grid").nth(1).locator(".beast-card");
+  const reloadedStorage = await openStorage();
+  const reloadedTravelling = reloadedStorage.locator(".party-grid").nth(0).locator(".beast-card");
+  const reloadedStored = reloadedStorage.locator(".party-grid").nth(1).locator(".beast-card");
   if ((await reloadedTravelling.count()) !== 1 || (await reloadedStored.count()) !== 1)
     throw new Error("reload did not preserve the stored companion");
   if (!(await reloadedStored.getByText("Fogmote").count()))
@@ -355,6 +359,7 @@ try {
   await page.screenshot({ path: join(output, "11a-storage-after-reload.png") });
 
   // Retrieve the stored companion through the same keyboard action list.
+  await reloadedTravelling.first().getByRole("button", { name: /^Inspect details for / }).focus();
   await press("ArrowDown");
   await press("KeyZ");
   const boxActions = await page.locator("ul.menu-list button").allInnerTexts();
@@ -365,8 +370,7 @@ try {
   await page.waitForTimeout(250);
   if ((await reloadedTravelling.count()) !== 2 || (await reloadedStored.count()) !== 0)
     throw new Error("storage did not return Fogmote to the party");
-  await press("Escape");
-  await press("Escape");
+  await press("Escape", 3); // Storage → Party → Lantern → world
   await press("KeyM");
   await page.getByRole("button", { name: "Party", exact: true }).click();
   const reloadedCards = await page.locator(".party-grid .rq-party-row").count();
@@ -526,14 +530,14 @@ try {
         (beforeTrial.inventory[name === "Field Tonic" ? "tonic" : "greater_tonic"] ?? 0))
       : undefined;
     if (healName) {
-      await battleCommand("Item").click();
+      await battleCommand("Pack").click();
       await battleRow(new RegExp(healName)).click();
       trialHealing[healName]++;
       report.events.push(`Trial turn ${turn + 1}: used ${healName} at ${hp}/${maxHp} HP`);
     } else {
       const skillName = { Keepdrake: "Cinder", Sunhart: "Gleam", Kindling: "Cinder", Fogmote: "Shade" }[nickname];
       if (!skillName) throw new Error(`Unexpected active Warden challenger ${nickname}`);
-      await battleCommand("Skill").click();
+      await battleCommand("Skills").click();
       const skill = battleRow(new RegExp(skillName));
       if (await skill.count() && await skill.isEnabled()) {
         await skill.click();

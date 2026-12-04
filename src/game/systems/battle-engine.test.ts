@@ -12,6 +12,22 @@ function pair() {
   return { atk: makeBeast("emberkit", 12), def: makeBeast("mothwisp", 12) };
 }
 
+test("Quiet Heart wardens telegraph on different rounds and reserve mana for their signature", () => {
+  const fenwitch = makeBeast("fenwitch", 17, { random: () => 0.5 });
+  const rootwight = makeBeast("rootwight", 18, { random: () => 0.5 });
+  const target = makeBeast("mirewhelp", 20, { random: () => 0.5 });
+  const encounterId = "westroad_watch";
+  assert.equal(battle.plannedFoeSkill(fenwitch, 1, encounterId), undefined);
+  assert.equal(battle.plannedFoeSkill(fenwitch, 2, encounterId)?.id, "rune_siphon");
+  assert.equal(battle.plannedFoeSkill(rootwight, 1, encounterId)?.id, "rootgrasp");
+  assert.equal(battle.plannedFoeSkill(rootwight, 2, encounterId), undefined);
+  assert.equal(battle.plannedFoeSkill(rootwight, 5, encounterId)?.id, "rootgrasp");
+  assert.equal(battle.plannedFoeSkill(rootwight, 1), undefined);
+  assert.notEqual(chooseFoeSkill(rootwight, target, { encounterId }).id, "rootgrasp");
+  rootwight.mp = SKILLS.rootgrasp!.mp - 1;
+  assert.equal(battle.plannedFoeSkill(rootwight, 5, encounterId), undefined);
+});
+
 test("a missed strike consumes only the accuracy roll and logs the miss", () => {
   const { atk, def } = pair();
   // Ram has 95 accuracy; the near-certain roll must miss (a 100-accuracy
@@ -184,6 +200,35 @@ test("the Crownpool intent and executed opener share a deterministic plan", () =
   assert.equal(battle.plannedFoeSkill?.(bog, 2, "crownpool_rematch"), undefined);
   bog.mp = 0;
   assert.equal(battle.plannedFoeSkill?.(bog, 1, "crownpool_rematch"), undefined);
+});
+
+test("optional waterkeeper and Crownpool signatures are encounter-scoped and budgeted", () => {
+  const defender = makeBeast("emberkit", 24, { random: () => .5 });
+  const fenwitch = makeBeast("fenwitch", 17, { random: () => .5 });
+  const king = makeBeast("slime_king", 18, { random: () => .5 });
+  const bogslime = makeBeast("bogslime", 15, { random: () => .5 });
+
+  assert.equal(battle.plannedFoeSkill(king, 1, "crownpool_rematch")?.id, "tideburst");
+  assert.equal(battle.plannedFoeSkill(king, 1, "slime_king"), undefined);
+  assert.equal(chooseFoeSkill(king, defender, { encounterId: "slime_king" }).id, "tideburst");
+  assert.equal(battle.plannedFoeSkill(bogslime, 1, "reedcrypt_watch")?.id, "soak");
+  assert.equal(battle.plannedFoeSkill(fenwitch, 1, "reedcrypt_watch")?.id, "rune_siphon");
+  assert.equal(battle.plannedFoeSkill(fenwitch, 2, "reedcrypt_watch"), undefined);
+  assert.equal(battle.plannedFoeSkill(fenwitch, 4, "reedcrypt_watch")?.id, "rune_siphon");
+  assert.equal(battle.plannedFoeSkill(fenwitch, 1), undefined);
+
+  for (const [foe, encounterId, reserved] of [
+    [fenwitch, "reedcrypt_watch", "rune_siphon"],
+    [king, "crownpool_rematch", "tideburst"],
+  ] as const) {
+    foe.mp = SKILLS[reserved]!.mp;
+    assert.equal(chooseFoeSkill(foe, defender, { encounterId }).id, "strike");
+    conditions.applyStatus(foe, "freeze");
+    assert.equal(battle.plannedFoeSkill(foe, 4, encounterId), undefined);
+    conditions.clearStatus(foe);
+    foe.mp -= 1;
+    assert.equal(battle.plannedFoeSkill(foe, 4, encounterId), undefined);
+  }
 });
 
 test("all thirteen reactions require a live condition and resolve one deterministic outcome", () => {

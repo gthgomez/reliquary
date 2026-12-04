@@ -12,6 +12,12 @@ export const BATTLE_COMMAND_SLOTS: readonly BattleCommand[] = [
 
 export const BATTLE_COMMAND_COLUMNS = 3;
 
+export function battleCommandLabel(command: BattleCommand): string {
+  if (command === "Skill") return "Skills";
+  if (command === "Item") return "Pack";
+  return command;
+}
+
 export type BattleCommandSlot = {
   id: BattleCommand;
   label: string;
@@ -42,7 +48,7 @@ export function battleCommandSlots(battle: {
     const isAvailable = engineIndex >= 0;
     return {
       id,
-      label: id,
+      label: battleCommandLabel(id),
       available: isAvailable,
       engineIndex: isAvailable ? engineIndex : null,
       unavailableReason: isAvailable ? null : UNAVAILABLE_REASON[id] ?? "That action is not available.",

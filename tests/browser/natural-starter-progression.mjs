@@ -98,7 +98,7 @@ async function reachRoadFromGrove(page, from) {
   await walkKnown(page, "elderhall", { x: elderhall.x, y: elderhall.y }, { x: 10, y: 0 }, true, "briar_road");
 }
 
-async function bindStarter(page, id, start) {
+async function bindStarter(page, id, start, shots) {
   const station = MAPS.grove.objects.find((object) => object.sprite === id);
   assert.ok(station, `missing station for ${id}`);
   await walkKnown(page, "grove", start, { x: station.x, y: station.y + 1 }, false, "grove");
@@ -106,12 +106,39 @@ async function bindStarter(page, id, start) {
   await page.keyboard.down("KeyW");
   await settle(page, 220);
   await page.keyboard.up("KeyW");
-  await page.keyboard.press("KeyZ");
   const next = page.locator(".dialog-next");
-  for (let i = 0; i < 3; i += 1) {
-    await next.waitFor();
-    await next.tap();
+  const openConfirmation = async () => {
+    await page.keyboard.press("KeyZ");
+    for (let i = 0; i < 3; i += 1) await next.tap();
+  };
+  await openConfirmation();
+  const confirmation = page.getByRole("dialog", { name: /^Make your first pact with/ });
+  const no = confirmation.getByRole("button", { name: "No", exact: true });
+  const yes = confirmation.getByRole("button", { name: "Yes", exact: true });
+  await no.waitFor({ timeout: 7_000 });
+  assert.ok(await no.evaluate((button) => button === document.activeElement), "No is selected when the pact opens");
+  await screenshot(page, id, "confirmation", shots);
+  if (id === "emberkit") {
+    const selectedColor = await no.evaluate((button) => getComputedStyle(button).backgroundColor);
+    const unselectedColor = await yes.evaluate((button) => getComputedStyle(button).backgroundColor);
+    assert.notEqual(selectedColor, unselectedColor, "only the selected answer is highlighted");
+    const before = await save(page);
+    await page.keyboard.press("Enter");
+    await confirmation.waitFor({ state: "detached" });
+    assert.ok(await page.locator(".game-canvas").evaluate((canvas) => canvas === document.activeElement),
+      "declining returns keyboard focus to exploration");
+    assert.deepEqual(await save(page), before, "routine confirm takes No without changing the save");
+    await openConfirmation();
+    await no.waitFor();
+    await page.keyboard.press("ArrowLeft");
+    assert.deepEqual(await yes.evaluate((button) => ({
+      focused: button === document.activeElement,
+      color: getComputedStyle(button).backgroundColor,
+    })), { focused: true, color: selectedColor }, "the selection highlight moves to Yes");
+    assert.equal(await no.evaluate((button) => getComputedStyle(button).backgroundColor), unselectedColor);
+    await screenshot(page, id, "confirmation-yes", shots);
   }
+  await yes.tap();
   const prompt = page.getByRole("dialog", { name: "Name your creature" });
   await prompt.waitFor();
   await prompt.getByRole("button", { name: /^Keep / }).tap();
@@ -155,7 +182,7 @@ async function winEncounter(page, starter) {
     // as a player. Mirewhelp is stronger casting Torrent than using Strike.
     const mana = Number(await page.locator('.battler.me [role="meter"]').nth(1).getAttribute("aria-valuenow"));
     if (starter === "mirewhelp" && mana >= 6) {
-      await page.getByRole("button", { name: "Skill", exact: true }).tap();
+      await page.getByRole("button", { name: "Skills", exact: true }).tap();
       await page.locator("[data-battle-row]").filter({ hasText: /Torrent/ }).tap();
       await page.locator(".battle-submenu-apply").tap();
     } else {
@@ -181,12 +208,15 @@ try {
       await reachGrove(page);
       const grove = await saveLocation(page);
       assert.equal(grove.mapId, "grove");
-      await bindStarter(page, id, { x: grove.x, y: grove.y });
+      await bindStarter(page, id, { x: grove.x, y: grove.y }, shots);
       const afterPact = await save(page);
       assert.equal(afterPact.party[0].speciesId, id);
       await screenshot(page, id, "after-pact", shots);
       await page.evaluate(() => { Math.random = () => 0.99; });
       await reachRoadFromGrove(page, await saveLocation(page));
+      const discoveryKey = "discovery:briar_road:first-visit";
+      const beforeBattle = (await save(page)).chronicle.counters[discoveryKey];
+      assert.equal(beforeBattle, 1);
       await findEncounter(page, id);
       const foe = await page.locator(".battler.foe").innerText();
       await screenshot(page, id, "encounter", shots);
@@ -199,9 +229,13 @@ try {
       await screenshot(page, id, "reward", shots);
       await reward.getByRole("button", { name: "Continue", exact: true }).tap();
       await worldMap(page, "briar_road").waitFor();
-      assert.equal(await page.locator(".location-arrival-banner").count(), 0,
+      const routineArrival = page.locator('.location-arrival-banner[data-location="briar_road"]')
+        .filter({ hasNotText: "Route found" });
+      assert.equal(await routineArrival.count(), 0,
         "returning to the same map after battle does not announce a new arrival");
       const beforeReload = await save(page);
+      assert.equal(beforeReload.chronicle.counters[discoveryKey], beforeBattle,
+        "an interrupted discovery notice can resume without recording another discovery");
       assert.equal(beforeReload.party[0].speciesId, id);
       assert.ok(beforeReload.party[0].exp > 0);
       await page.reload();

@@ -47,6 +47,26 @@ function stand(game: ReliquaryGame, mapId: string, x: number, y: number) {
   game.dir = 3;
 }
 
+test("a quick keyboard tap between frames takes one step and opening the Lantern cancels a pending tap", async () => {
+  await withGame((game, frame) => {
+    stand(game, "home", 5, 6);
+    const input = game as unknown as { onKeyDown(event: KeyboardEvent): void; onKeyUp(event: KeyboardEvent): void };
+    const down = { code: "ArrowDown", preventDefault() {} } as KeyboardEvent;
+    input.onKeyDown(down);
+    input.onKeyUp(down);
+    for (let ts = 16; ts <= 448; ts += 16) frame(ts);
+    assert.deepEqual([game.tx, game.ty], [5, 7]);
+    const up = { code: "ArrowUp", preventDefault() {} } as KeyboardEvent;
+    input.onKeyDown(up);
+    input.onKeyUp(up);
+    game.toggleMenu();
+    frame(464);
+    game.toggleMenu();
+    for (let ts = 480; ts <= 912; ts += 16) frame(ts);
+    assert.deepEqual([game.tx, game.ty], [5, 7]);
+  });
+});
+
 test("known painted door tiles enter, and the neighboring side tiles do not", async () => {
   await withGame((game, frame) => {
     let ts = 16;
@@ -87,6 +107,21 @@ test("known painted door tiles enter, and the neighboring side tiles do not", as
       assert.equal(game.dialog, null);
     }
     assert.equal(home.interactZone?.x, centerX ? 1 : 0, "house targeting follows this world revision");
+  });
+});
+
+test("a released tap in Thornkeep cannot immediately leave Ashenbarrow after confirming its doorway", async () => {
+  await withGame((game, frame) => {
+    stand(game, "thornkeep", 4, 8);
+    const input = game as unknown as { onKeyDown(event: KeyboardEvent): void; onKeyUp(event: KeyboardEvent): void };
+    const up = { code: "ArrowUp", preventDefault() {} } as KeyboardEvent;
+    input.onKeyDown(up);
+    input.onKeyUp(up);
+    game.confirm();
+    assert.equal(game.mapId, "ashenbarrow");
+    frame(16);
+    assert.equal(game.mapId, "ashenbarrow");
+    assert.deepEqual([game.tx, game.ty], [9, 2]);
   });
 });
 

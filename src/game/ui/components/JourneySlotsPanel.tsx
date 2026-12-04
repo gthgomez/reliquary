@@ -8,6 +8,7 @@ export function JourneySlotsPanel({
   selectedSlotId,
   onSelect,
   onContinue,
+  onExport,
   onStartFresh,
   carryPreview,
   pending = false,
@@ -17,6 +18,7 @@ export function JourneySlotsPanel({
   selectedSlotId: JourneySlotId;
   onSelect: (slotId: JourneySlotId) => void;
   onContinue: (slotId: JourneySlotId) => void;
+  onExport: (slotId: JourneySlotId, archived: boolean) => void;
   onStartFresh: (slotId: JourneySlotId, carryChronicle: boolean, seed?: number) => void;
   /** Present only when the shell has an explicit, validated Chronicle source to copy. */
   carryPreview?: { title: string; detail: string } | null;
@@ -105,6 +107,8 @@ export function JourneySlotsPanel({
         ) : (
           <p role="status">{selected?.state === "locked" ? "This journey is active in another session." : "This slot is preserved and cannot be opened by this version."}</p>
         )}
+        {selected?.newerSave ? <button className="btn-ghost" type="button" disabled={pending} onClick={() => onExport(selected.id, false)}>Export newer save</button> : null}
+        {selected?.archivedSave ? <button className="btn-ghost" type="button" disabled={pending} onClick={() => onExport(selected.id, true)}>Export archived save</button> : null}
       </div>
     </section>
   );

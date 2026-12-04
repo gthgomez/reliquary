@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { measureTargetVisibility, startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
+import { makeBeast } from "../../src/game/content.ts";
+import { SAVE_KEY, SAVE_VERSION, WORLD_REVISION } from "../../src/game/save.ts";
+import { enterBriarRoadBattle, measureTargetVisibility, startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
 
 const artifactDir = process.env.RELIQUARY_BROWSER_ARTIFACTS
   ?? fileURLToPath(new URL("../../artifacts/browser/", import.meta.url));
@@ -105,7 +107,7 @@ try {
       }
       await assertDockStable(page, vp.name);
 
-      await page.getByRole("button", { name: "Skill", exact: true }).click();
+      await page.getByRole("button", { name: "Skills", exact: true }).click();
       await page.waitForSelector('.battle-controls[data-battle-phase="skills"]');
       assert.equal(await page.locator(".battle-back").count(), 1, `${vp.name} skills Back visible`);
       await assertTouchTargets(page, `${vp.name} skills`);
@@ -113,7 +115,7 @@ try {
       await page.locator(".battle-back").click();
       await page.waitForSelector('.battle-controls[data-battle-phase="command"]');
 
-      await page.getByRole("button", { name: "Item", exact: true }).click();
+      await page.getByRole("button", { name: "Pack", exact: true }).click();
       await page.waitForSelector('.battle-controls[data-battle-phase="items"]', { timeout: 5000 });
       await assertTouchTargets(page, `${vp.name} items`);
       await page.locator(".battle-back").click();
@@ -174,8 +176,7 @@ try {
       await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
       await waitForGameBoot(page);
       await startBattle(page);
-      await page.waitForFunction(() => typeof window.__reliquary?.setBattlePhase === "function");
-      await page.evaluate(() => window.__reliquary?.setBattlePhase?.("party"));
+      await page.getByRole("button", { name: "Party", exact: true }).click();
       await page.waitForSelector('.battle-controls[data-battle-phase="party"]');
       // Text-only enlargement: snapshot first so inherited sizes do not compound.
       // This also scales px-sized labels that changing only the root font would miss.
@@ -226,11 +227,20 @@ try {
 
   await withBrowser(async (page) => {
     await page.setViewportSize({ width: 390, height: 667 });
+    const lead = makeBeast("emberkit", 10, { random: () => 0.5 });
+    lead.mp = 2;
+    await page.addInitScript(({ key, save }) => {
+      localStorage.setItem(key, JSON.stringify(save));
+      Math.random = () => 0.01;
+    }, { key: SAVE_KEY, save: {
+      version: SAVE_VERSION, worldRevision: WORLD_REVISION, playerName: "Rowan", mapId: "briar_road",
+      x: 4, y: 22, dir: 2, party: [lead], box: [], inventory: {}, gold: 100, playTime: 0,
+      flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
+    } });
     await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
-    await waitForGameBoot(page);
-    await startBattle(page);
-    await page.waitForFunction(() => typeof window.__reliquary?.primeSkillMenu === "function");
-    await page.evaluate(() => window.__reliquary?.primeSkillMenu?.(2));
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await enterBriarRoadBattle(page);
+    await page.getByRole("button", { name: "Skills", exact: true }).click();
     await page.waitForSelector('.battle-controls[data-battle-phase="skills"]');
     const unaffordable = page.locator(".cmd-skills button.skill-unaffordable").first();
     assert.ok((await page.locator(".cmd-skills button.skill-unaffordable").count()) >= 1, "at least one skill marked unaffordable at 2 MP");

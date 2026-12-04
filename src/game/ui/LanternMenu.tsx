@@ -13,11 +13,7 @@ import "./lantern-menu.css";
 type Destination = Exclude<(typeof ROOT_MENU)[number], "Close">;
 const primaryDestinations = ["Party", "Pack", "Reliquary", "Chronicle"] as const;
 
-export function LanternMenu({ game, snap, onImportActivate }: {
-  game: ReliquaryGame;
-  snap: Snapshot;
-  onImportActivate?: () => void;
-}) {
+export function LanternMenu({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
   const pactSpecies = Object.values(SPECIES).filter((species) => species.collection !== "legend");
   const bound = pactSpecies.filter((species) => Boolean(snap.caught[species.id])).length;
   const lead = snap.party[0];
@@ -38,34 +34,25 @@ export function LanternMenu({ game, snap, onImportActivate }: {
     Pack: `${Object.values(snap.inventory).reduce((sum, quantity) => sum + Math.max(0, quantity), 0)} carried`,
     Reliquary: `${bound}/${pactSpecies.length} bound`,
     Chronicle: snap.chronicle.displayTitle,
-    Storage: `${snap.box.length} stored`,
-    Settings: "Display, travel and offline",
     Save: "Write your journey",
-    Export: "Download save",
-    Import: "Load a save file",
-    Sound: snap.soundOff ? "Muted" : "Audible",
+    Settings: "Display, sound and backups",
   };
 
   const renderDestination = (destination: Destination) => {
     const index = ROOT_MENU.indexOf(destination);
-    const label = destination === "Sound" ? `Sound: ${snap.soundOff ? "off" : "on"}` : destination;
     return (
       <li key={destination}>
         <button
           type="button"
-          aria-label={label}
-          aria-description={destination === "Sound" ? undefined : destinationMeta[destination]}
+          aria-label={destination}
+          aria-description={destinationMeta[destination]}
           className={index === snap.menuIndex ? "active" : ""}
           onFocus={() => { game.setMenuIndex(index); game.emitPublic(); }}
-          onClick={() => {
-            // Open the picker inside this gesture for Safari, with the engine ticket as fallback.
-            if (destination === "Import") onImportActivate?.();
-            game.chooseMenu(index);
-          }}
+          onClick={() => game.chooseMenu(index)}
         >
           <span className="lantern-destination-mark"><LanternDestinationIcon destination={destination} /></span>
           <span className="lantern-destination-copy">
-            <span className="rq-menu-title">{label}</span>
+            <span className="rq-menu-title">{destination}</span>
             <em>{destinationMeta[destination]}</em>
           </span>
         </button>
@@ -83,33 +70,34 @@ export function LanternMenu({ game, snap, onImportActivate }: {
       onClose={() => game.chooseMenu(ROOT_MENU.length - 1)}
       onCloseFocus={() => { game.setMenuIndex(ROOT_MENU.length - 1); game.emitPublic(); }}
     >
-      <div className="rq-lantern-summary rq-lantern-meta">
-        <div className="lantern-place">
-          <strong>{snap.mapName}</strong>
-          <span>{worldClockLabel(snap.worldMinutes)} <span aria-hidden="true">·</span> <span className="rq-lantern-purse">{snap.gold} crowns</span></span>
-        </div>
-        {lead && leadStats ? (
-          <div className="rq-lantern-lead">
-            <PortraitCrest speciesId={lead.speciesId} alt="" size="sm" />
-            <div>
-              <span className="rq-lantern-lead-name">{lead.nickname} · Lv {lead.level}</span>
-              <span className="rq-lantern-lead-hp">HP {lead.hp}/{leadStats.hp} · MP {lead.mp}/{leadStats.mp}</span>
-            </div>
+      <div className="rq-lantern-summary">
+        <div className="rq-lantern-meta">
+          <div className="lantern-place">
+            <strong>{snap.mapName}</strong>
+            <span>{worldClockLabel(snap.worldMinutes)} <span aria-hidden="true">·</span> <span className="rq-lantern-purse">{snap.gold} crowns</span></span>
           </div>
+          {lead && leadStats ? (
+            <div className="rq-lantern-lead">
+              <PortraitCrest speciesId={lead.speciesId} alt="" size="sm" />
+              <div>
+                <span className="rq-lantern-lead-name">{lead.nickname} · Lv {lead.level}</span>
+                <span className="rq-lantern-lead-hp">HP {lead.hp}/{leadStats.hp} · MP {lead.mp}/{leadStats.mp}</span>
+              </div>
+            </div>
+          ) : null}
+        </div>
+        {snap.objective ? (
+          <section className="lantern-objective" aria-label="Current objective">
+            <h3>{objectivePreview(snap.flags, game.mapId) ?? "Current objective"}</h3>
+            <p className="sheet-sub">{snap.objective}</p>
+            {routeHint ? <p className="sheet-sub">{routeHint}</p> : null}
+          </section>
         ) : null}
       </div>
       <SaveRecoveryStatus game={game} snap={snap} onlyIssues />
       <ul className="menu-list lantern-primary" aria-label="Adventuring">
         {primaryDestinations.map(renderDestination)}
       </ul>
-      {snap.objective ? (
-        <section className="lantern-objective" aria-label="Current objective">
-          <h3>{objectivePreview(snap.flags, game.mapId) ?? "Current objective"}</h3>
-          <p className="sheet-sub">{snap.objective}</p>
-          {routeHint ? <p className="sheet-sub">{routeHint}</p> : null}
-        </section>
-      ) : null}
-      <h3 className="lantern-support-title">Journey tools</h3>
       <ul className="menu-list lantern-support" aria-label="Journey tools">
         {ROOT_MENU.slice(primaryDestinations.length, -1).map((destination) =>
           destination === "Close" ? null : renderDestination(destination))}

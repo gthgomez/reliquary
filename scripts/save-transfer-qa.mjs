@@ -1,13 +1,13 @@
 /**
  * Save transfer journey: export a real run to a file, edit that file the way a
  * player moving between machines would, import it back through the game's own
- * Import entry and file picker, and confirm the run survives a reload. Then
- * check the refusals: an unreadable file, and a well-formed but impossible
+ * Settings file picker and replacement confirmation, and check the run
+ * survives a reload. Then check the refusals: an unreadable file, and a well-formed but impossible
  * record, must both leave the current run untouched.
  *
  * Usage: node scripts/save-transfer-qa.mjs <local-url> <evidence-directory>
  */
-import { launchQaChrome, openLantern } from "../tests/browser/helpers.mjs";
+import { launchQaChrome, openLantern, openOfflineSettings } from "../tests/browser/helpers.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -35,9 +35,23 @@ try {
   page.on("console", (message) => {
     if (message.type() === "error") report.failures.push(`console: ${message.text()}`);
   });
-  const readSave = () => page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
-  const lanternGold = async () => {
-    const lantern = await openLantern(page);
+  const readSaveBytes = () => page.evaluate(() => localStorage.getItem("reliquary.save.v3"));
+  const readSave = async () => JSON.parse(await readSaveBytes());
+  const openSettings = () => openOfflineSettings(page);
+  const backupSection = (settings) => settings.getByRole("region", { name: "Save & backup", exact: true });
+  const selectBackup = async (settings, filename) => {
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      backupSection(settings).getByRole("button", { name: "Import backup", exact: true }).click(),
+    ]);
+    await chooser.setFiles(filename);
+  };
+  const backToLantern = async (settings) => {
+    await settings.getByRole("button", { name: "Back", exact: true }).click();
+    return page.getByRole("dialog", { name: "Lantern", exact: true });
+  };
+  const lanternGold = async (openPanel) => {
+    const lantern = openPanel ?? await openLantern(page);
     const text = await lantern.locator(".rq-lantern-purse").innerText();
     await lantern.getByRole("button", { name: "Close", exact: true }).click();
     return Number(text.replace(/\s+crowns$/i, ""));
@@ -65,7 +79,8 @@ try {
   const status = page.locator('[data-notice-kind="activity"]').getByRole("status");
   await status.waitFor();
   const visibleStatus = await status.innerText();
-  const before = await readSave();
+  const originalBytes = await readSaveBytes();
+  const before = JSON.parse(originalBytes);
   report.firstSave = { visibleStatus, stored: !!before };
   if (!before) {
     await page.screenshot({ path: join(output, "0-save-failed.png") });
@@ -73,10 +88,10 @@ try {
   }
   check(true, "a run is stored before exporting");
 
-  await page.keyboard.press("KeyM");
+  const settings = await openSettings();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Export", exact: true }).click(),
+    backupSection(settings).getByRole("button", { name: "Export backup", exact: true }).click(),
   ]);
   const exportedPath = resolve(join(output, download.suggestedFilename()));
   await download.saveAs(exportedPath);
@@ -103,15 +118,21 @@ try {
   const editedPath = resolve(join(output, "edited-transfer.json"));
   writeFileSync(editedPath, JSON.stringify(exported), "utf8");
 
-  await page.keyboard.press("KeyM");
-  await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.setInputFiles("input.save-file-input", editedPath);
-  await page.waitForTimeout(500);
+  await selectBackup(settings, editedPath);
+  const replacement = page.getByRole("dialog", { name: "Import backup", exact: true });
+  await replacement.getByText(/Replace the current journey in this slot/).waitFor();
+  check((await readSaveBytes()) === originalBytes, "opening the confirmation leaves the original save bytes intact");
+  await page.screenshot({ path: join(output, "1a-import-confirmation.png") });
+  await replacement.getByRole("button", { name: "Replace journey", exact: true }).click();
+  await page.waitForFunction(() =>
+    JSON.parse(localStorage.getItem("reliquary.save.v3"))?.playerName === "Imported");
   const imported = await readSave();
   check(imported?.playerName === "Imported", "the imported file replaced the run's name");
   check(imported?.gold === 777, "the imported file replaced the run's gold");
   check(imported?.flags?.imported_mark === true, "the imported file carried nested flag data");
   check(imported?.party?.[0]?.nickname === "Pactling", "the imported companion arrived with its name");
+  const previousBackup = await page.evaluate(() => localStorage.getItem("reliquary.save.v3.bak"));
+  check(previousBackup === originalBytes, "replacement preserves the exact previous save as the local backup");
   check((await lanternGold()) === 777, "Lantern shows the imported crowns");
 
   await page.keyboard.press("KeyM");
@@ -124,8 +145,9 @@ try {
   // The reload must keep the imported run, not the old one.
   await page.reload({ waitUntil: "load" });
   await page.getByRole("button", { name: /Continue/i }).click();
-  await page.waitForTimeout(400);
-  const afterReload = await readSave(page);
+  await page.getByRole("button", { name: "Menu", exact: true }).waitFor();
+  const reloadedBytes = await readSaveBytes();
+  const afterReload = JSON.parse(reloadedBytes);
   check(
     afterReload?.playerName === "Imported" && afterReload?.gold === 777 && afterReload?.party?.[0]?.nickname === "Pactling",
     "the imported run survives a reload",
@@ -135,25 +157,22 @@ try {
   // Refusal one: not a save at all.
   const garbagePath = resolve(join(output, "not-a-save.json"));
   writeFileSync(garbagePath, "this is not a reliquary save", "utf8");
-  await page.keyboard.press("KeyM");
-  await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.setInputFiles("input.save-file-input", garbagePath);
-  await page.waitForTimeout(400);
-  const refusal = await page.locator(".dialog").innerText().catch(() => "");
-  check(/not a readable/i.test(refusal), "an unreadable file is refused with an explanation");
+  const refusalSettings = await openSettings();
+  await selectBackup(refusalSettings, garbagePath);
+  await backupSection(refusalSettings).getByRole("status").filter({ hasText: /not a readable Reliquary record/ }).waitFor();
+  check(true, "an unreadable file is refused with an explanation");
+  check((await readSaveBytes()) === reloadedBytes, "unreadable data leaves the save bytes intact");
   await page.screenshot({ path: join(output, "4-refused.png") });
-  await dismissDialogs();
-  check((await lanternGold()) === 777, "a refused import leaves the current crowns alone");
+  check((await lanternGold(await backToLantern(refusalSettings))) === 777, "a refused import leaves the current crowns alone");
 
   // Refusal two: well-formed JSON that cannot be a real position.
   const offMapPath = resolve(join(output, "impossible.json"));
   writeFileSync(offMapPath, JSON.stringify({ ...exported, x: 9999, gold: 1234 }), "utf8");
-  await page.keyboard.press("KeyM");
-  await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.setInputFiles("input.save-file-input", offMapPath);
-  await page.waitForTimeout(400);
-  await dismissDialogs();
-  check((await lanternGold()) === 777, "an impossible-but-well-formed record is refused too");
+  const offMapSettings = await openSettings();
+  await selectBackup(offMapSettings, offMapPath);
+  await backupSection(offMapSettings).getByRole("status").filter({ hasText: /not a readable Reliquary record/ }).waitFor();
+  check((await readSaveBytes()) === reloadedBytes, "an impossible position leaves the save bytes intact");
+  check((await lanternGold(await backToLantern(offMapSettings))) === 777, "an impossible-but-well-formed record is refused too");
   await page.screenshot({ path: join(output, "5-final.png") });
 } catch (error) {
   report.failures.push(String(error?.stack ?? error));

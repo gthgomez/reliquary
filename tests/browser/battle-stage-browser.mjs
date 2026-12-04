@@ -91,7 +91,7 @@ async function enterReferenceBattle(page) {
 }
 
 async function checkEnlargedSkillMenu(page, viewport) {
-  const skill = page.getByRole("button", { name: "Skill", exact: true });
+  const skill = page.getByRole("button", { name: "Skills", exact: true });
   const back = page.getByRole("button", { name: "Back", exact: true });
   const controls = page.locator(".battle-controls");
   const assertRow = async (name, cost) => {
@@ -122,42 +122,62 @@ async function checkEnlargedSkillMenu(page, viewport) {
     backBox.y + backBox.height <= dock.y + dock.height, `${viewport}: Back has a reachable touch target`);
   await back.tap();
   assert.equal(await controls.getAttribute("data-battle-phase"), "command");
+  // Let the command dock settle after the submenu unmounts. A synthetic Enter
+  // dispatched mid-re-render can lose its native button activation on busy CI
+  // workers even though ordinary keyboard play is unaffected.
+  await page.waitForTimeout(150);
   await skill.press("Enter");
   await assertRow("Nip", 0);
   await page.keyboard.press("ArrowDown");
   await assertRow("Cinder", 6);
   await page.screenshot({ path: join(artifactDir, `battle-wide-${viewport}-cinder-reachable.png`) });
-  const details = page.getByRole("region", { name: "Action details", exact: true });
-  await details.focus();
-  assert.equal(await details.evaluate((panel) => panel === document.activeElement), true,
-    `${viewport}: action details are keyboard-focusable`);
+  await page.getByRole("button", { name: "Details for Cinder" }).press("Enter");
+  const details = page.getByRole("dialog", { name: "Details for Cinder" });
+  const body = details.locator(".battle-reading-body");
+  await body.waitFor({ state: "visible" });
+  const headingStack = await details.evaluate((panel) => {
+    const zone = document.querySelector(".battle-status-zone");
+    const notice = zone.querySelector(".battle-toast");
+    if (!notice) return null;
+    const heading = panel.querySelector("h2").getBoundingClientRect();
+    const toast = notice.getBoundingClientRect();
+    const left = Math.max(heading.left, toast.left);
+    const top = Math.max(heading.top, toast.top);
+    const right = Math.min(heading.right, toast.right);
+    const bottom = Math.min(heading.bottom, toast.bottom);
+    if (left >= right || top >= bottom) return true;
+    // The notice is normally pointer-transparent. Include it temporarily so
+    // hit-testing also detects a notice painted over the heading.
+    notice.style.pointerEvents = "auto";
+    const front = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    notice.style.removeProperty("pointer-events");
+    return panel.contains(front);
+  });
+  assert.notEqual(headingStack, false, "a save notice cannot paint above the reading heading");
+  assert.equal(await body.evaluate((panel) => panel === document.activeElement), true,
+    `${viewport}: action details receive keyboard focus`);
   await page.keyboard.press("End");
   await page.waitForFunction(() => {
-    const panel = document.querySelector(".battle-details-panel");
-    return panel.scrollTop > 0 && panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 1;
+    const panel = document.querySelector(".battle-reading-body");
+    return panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 1;
   });
   assert.equal(await controls.getAttribute("data-battle-phase"), "skills");
   const detailsCost = details.getByText("6 MP", { exact: true });
+  await detailsCost.scrollIntoViewIfNeeded();
   assert.equal(await detailsCost.evaluate((cost) => {
     const box = cost.getBoundingClientRect();
-    const panel = cost.closest(".battle-details-panel").getBoundingClientRect();
+    const panel = cost.closest(".battle-reading-body").getBoundingClientRect();
     return box.top >= panel.top && box.bottom <= panel.bottom;
-  }), true, `${viewport}: keyboard scrolling reveals the skill cost`);
+  }), true, `${viewport}: the skill cost is visible and reachable`);
   await page.screenshot({ path: join(artifactDir, `battle-wide-${viewport}-details-cost.png`) });
-  const bottom = await details.evaluate((panel) => panel.scrollTop);
-  await page.keyboard.press("ArrowUp");
-  await page.waitForFunction((position) =>
-    document.querySelector(".battle-details-panel").scrollTop < position, bottom);
+  await page.keyboard.press("Home");
+  await page.waitForFunction(() => document.querySelector(".battle-reading-body").scrollTop <= 1);
   assert.match(await details.locator(".battle-details-title").innerText(), /^Cinder$/,
     `${viewport}: scrolling details leaves the active skill unchanged`);
-  await page.keyboard.press("Home");
-  await page.waitForFunction(() => document.querySelector(".battle-details-panel").scrollTop <= 1);
-  assert.equal(await details.locator(".battle-details-copy").evaluate((copy) => {
-    const panel = copy.closest(".battle-details-panel").getBoundingClientRect();
-    return copy.getBoundingClientRect().top < panel.bottom;
-  }), true, `${viewport}: returning to the top reveals the skill description`);
-  assert.equal(await details.evaluate((panel) => getComputedStyle(panel).touchAction), "pan-y");
+  assert.equal(await body.evaluate((panel) => getComputedStyle(panel).touchAction), "pan-y");
   assert.match(await details.locator(".battle-details-copy").innerText(), /./);
+  await page.keyboard.press("Escape");
+  assert.equal(await controls.getAttribute("data-battle-phase"), "skills");
   await page.keyboard.press("Escape");
   assert.equal(await controls.getAttribute("data-battle-phase"), "command");
   await page.locator(".battle-toast").waitFor({ state: "detached" });
@@ -167,7 +187,7 @@ async function checkEnlargedSkillMenu(page, viewport) {
 }
 
 async function checkWideSilhouettes() {
-  for (const [width, height, textScale] of [[390, 844, 1], [568, 320, 1], [568, 320, 2]]) {
+  for (const [width, height, textScale] of [[390, 844, 1], [568, 320, 1], [568, 320, 2], [320, 568, 2]]) {
     await withBrowser(async (page) => {
       const viewport = `${width}x${height}${textScale === 2 ? "-200pct" : ""}`;
       await page.setViewportSize({ width, height });
@@ -245,8 +265,10 @@ async function checkWideSilhouettes() {
       }
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await dismissIntro(page);
-      await page.getByRole("button", { name: "Menu", exact: true }).click();
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      if (width > 320) {
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+      }
       if (textScale === 2) {
         await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
       }
@@ -264,8 +286,8 @@ async function checkWideSilhouettes() {
           playerCard: rect(".battler.me"),
           foeCard: rect(".battler.foe"),
           controls: rect(".battle-controls"),
-          toast: rect(".toast"),
-          toastRole: document.querySelector(".toast").getAttribute("role"),
+          toast: document.querySelector(".toast")?.getBoundingClientRect().toJSON(),
+          toastRole: document.querySelector(".toast")?.getAttribute("role"),
           clippedStats: [...document.querySelectorAll(".battle-stat-numbers")].flatMap((value) => {
             const text = value.getBoundingClientRect();
             const card = value.closest(".battle-status-card").getBoundingClientRect();
@@ -282,15 +304,17 @@ async function checkWideSilhouettes() {
       assert.ok(player.left >= canvas.left && foe.right <= canvas.right, `${viewport}: silhouettes fit canvas`);
       assert.ok(Math.min(player.top, foe.top) > cards.bottom, `${viewport}: sprites clear the status cards ${JSON.stringify({ player, foe, cards })}`);
       assert.ok(Math.max(player.bottom, foe.bottom) < controls.top, `${viewport}: sprites clear commands`);
-      assert.ok(!rectsOverlap(toast, playerCard) && !rectsOverlap(toast, foeCard),
-        `${viewport}: toast does not cover status cards`);
-      assert.ok(!rectsOverlap(toast, player) && !rectsOverlap(toast, foe),
-        `${viewport}: toast does not cover silhouettes`);
-      assert.equal(toastRole, "status", `${viewport}: save confirmation remains announced`);
+      if (width > 320) {
+        assert.ok(!rectsOverlap(toast, playerCard) && !rectsOverlap(toast, foeCard),
+          `${viewport}: toast does not cover status cards`);
+        assert.ok(!rectsOverlap(toast, player) && !rectsOverlap(toast, foe),
+          `${viewport}: toast does not cover silhouettes`);
+        assert.equal(toastRole, "status", `${viewport}: save confirmation remains announced`);
+      }
       if (textScale === 2) {
         assert.deepEqual(geometry.clippedStats, [], `${viewport}: HP and MP values fit in their cards`);
         assert.deepEqual(geometry.clippedCommands, [], `${viewport}: action labels are fully visible`);
-        await checkEnlargedSkillMenu(page, viewport);
+        if (width > 320) await checkEnlargedSkillMenu(page, viewport);
       }
       console.log(`[battle-stage-browser] wide pairing ok ${viewport}`);
     }, { context: { hasTouch: textScale === 2 } });
@@ -314,17 +338,30 @@ try {
           : [];
       }));
       assert.deepEqual(escaped, [], `${viewport.width}×${viewport.height} portrait HP and MP stay on their own cards at 200% text`);
-      const details = page.locator(".battle-detail-expansion > summary");
-      await details.tap();
-      const panel = page.locator(".battle-detail-expansion[open] .battle-detail-expansion-body");
-      await panel.waitFor({ state: "visible" });
-      assert.match(await panel.innerText(), /physical attack/i);
-      await page.keyboard.press("Escape");
-      await panel.waitFor({ state: "hidden" });
-      assert.equal(await page.locator(".battle-controls").getAttribute("data-battle-phase"), "command");
+      const preview = page.locator(".battle-selection");
+      assert.match(await preview.innerText(), /Strike.*Physical/s);
+      const previewGeometry = await preview.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const spans = [...element.children].map((child) => {
+          const range = document.createRange();
+          range.selectNodeContents(child);
+          return range.getBoundingClientRect();
+        });
+        return spans.every((text, index) =>
+          text.left >= bounds.left - 1 && text.right <= bounds.right + 1 &&
+          text.top >= bounds.top - 1 && text.bottom <= bounds.bottom + 1 &&
+          spans.slice(index + 1).every((other) =>
+            text.right <= other.left || other.right <= text.left || text.bottom <= other.top || other.bottom <= text.top));
+      });
+      assert.ok(previewGeometry, "the selected action facts fit without overlap at 200% text");
+      const panel = page.locator("#battle-details-dialog .battle-reading-body");
       await page.screenshot({ path: join(artifactDir, `battle-readouts-${viewport.width}x${viewport.height}-200.png`) });
 
-      await page.getByRole("button", { name: "Skill", exact: true }).tap();
+      await page.getByRole("button", { name: "Skills", exact: true }).tap();
+      await page.locator('.battle-controls[data-battle-phase="skills"]').waitFor({ timeout: 5000 }).catch(async (error) => {
+        await page.screenshot({ path: join(artifactDir, `skill-open-failed-${viewport.width}.png`) });
+        throw error;
+      });
       const secondSkill = page.locator('[data-battle-row="1"]');
       const fullyVisible = await secondSkill.evaluate((row) => {
         const list = row.closest(".battle-controls-body");

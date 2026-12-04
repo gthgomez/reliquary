@@ -108,7 +108,7 @@ try {
     const overviewText = await page.locator(".rq-dossier-panel").innerText();
     assert.match(overviewText, /Colossal Build/);
     assert.match(overviewText, /Build trade-offs/);
-    assert.match(overviewText, /Vulnerable to/);
+    assert.doesNotMatch(overviewText, /Vulnerable to/);
     await snapShot(page, "03-companion-overview.png");
 
     await page.getByRole("tab", { name: /^Skills/ }).click();
@@ -166,7 +166,8 @@ try {
     // 4. Storage filters + sorting
     await page.getByRole("button", { name: "Back to collection" }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.getByRole("button", { name: "Storage", exact: true }).click();
+    await page.getByRole("dialog", { name: "Lantern", exact: true }).getByRole("button", { name: "Party", exact: true }).click();
+    await page.getByRole("dialog", { name: "Party", exact: true }).getByRole("button", { name: "Storage", exact: true }).click();
     assert.equal(await page.locator(".party-grid .beast-card").count(), 4);
     await page.getByLabel("Filter stored creatures by element").selectOption("ember");
     assert.match(await page.locator(".overlay-panel-body").innerText(), /No stored creatures match/);
@@ -200,8 +201,9 @@ try {
 
     // 6. Reload persistence check: evolved Bogslime remains and evolution modal does NOT re-trigger
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape"); // Storage → Party
+    await page.keyboard.press("Escape"); // Party → Lantern
+    await page.keyboard.press("Escape"); // Lantern → world
     await page.reload({ waitUntil: "networkidle" });
     await waitForGameBoot(page);
     await page.getByRole("button", { name: "Continue", exact: true }).click();

@@ -154,7 +154,10 @@ try {
         .map((key) => String(SPECIES.emberkit.base[key])), "codex values match the content source");
       const fieldProfile = codex.getByRole("heading", { name: "Habitats & Elemental Profile" }).locator("..");
       await fieldProfile.getByText("Recorded habitats: Rowan’s Cottage", { exact: true }).waitFor();
-      await fieldProfile.getByText(/Weak to:.*Resists:/).waitFor();
+      assert.equal(await fieldProfile.getByText(/Weak to:/).count(), 0, "derived weaknesses removed in Art of the Pact");
+      await codex.getByRole("tab", { name: "Combat Research", exact: true }).click();
+      await codex.getByText(/Field notes are empty/i).waitFor();
+      await codex.getByRole("tab", { name: "Overview", exact: true }).click();
       const personalRecords = codex.getByRole("heading", { name: "Physical Profile & Field Records" }).locator("..");
       await personalRecords.getByText(/Bound range:/).waitFor();
       await personalRecords.getByText(/Bound: 1 · Wild victories: 2/).waitFor();
@@ -197,26 +200,50 @@ try {
 
       await page.keyboard.press("Escape");
       await party.waitFor();
-      await page.keyboard.press("Escape");
-      await lanternAgain.waitFor();
-      await lanternAgain.getByRole("button", { name: "Storage", exact: true }).click();
+      assert.equal(await inspectCinder.evaluate((node) => node === document.activeElement), true,
+        "Back restores the inspected active companion");
+      assert.equal(await lanternAgain.getByRole("button", { name: "Storage", exact: true }).count(), 0);
+      await party.getByRole("button", { name: "Storage", exact: true }).click();
       const storage = page.getByRole("dialog", { name: "Creature storage", exact: true });
       await storage.waitFor();
       const inspectAsh = page.getByRole("button", { name: "Inspect details for Ash", exact: true });
       await inspectAsh.waitFor();
-      await inspectAsh.click();
+      const storageSort = storage.getByRole("combobox", { name: "Sort stored creatures" });
+      await storageSort.selectOption("name");
+      await inspectAsh.focus();
+      await page.keyboard.press("z");
       await page.getByRole("dialog", { name: "Ash", exact: true }).getByRole("button", { name: "View in Reliquary", exact: true }).click();
       const storageLink = page.getByRole("dialog", { name: "Reliquary", exact: true });
       await storageLink.getByRole("button", { name: "Back to Ash", exact: true }).click();
       await page.getByRole("dialog", { name: "Ash", exact: true }).waitFor();
       await page.keyboard.press("Escape");
       await storage.waitFor();
+      assert.equal(await storageSort.inputValue(), "name", "Storage keeps its sort on return from detail and Codex");
+      assert.equal(await inspectAsh.evaluate((node) => node === document.activeElement), true,
+        "Back restores the inspected stored companion");
+      await page.keyboard.press("Escape");
+      await party.waitFor();
       await page.keyboard.press("Escape");
       await lanternAgain.waitFor();
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Menu", exact: true }).waitFor();
       assert.equal(await page.evaluate(() => localStorage.getItem("reliquary.save.v3")), before,
         "searching, sorting, and inspecting entries do not write to the save");
+
+      if (size.label === "390x844") {
+        await page.getByRole("button", { name: "Menu", exact: true }).tap();
+        await lanternAgain.getByRole("button", { name: "Party", exact: true }).tap();
+        await party.getByRole("button", { name: "Storage", exact: true }).tap();
+        await page.screenshot({ path: join(output, "390x844-100-populated-storage.png"), animations: "disabled" });
+        const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")));
+        await storage.getByRole("button", { name: "Add Ash to party", exact: true }).press("Enter");
+        assert.equal(await inspectAsh.evaluate((node) => node === document.activeElement), true, "Add follows the transferred UID");
+        assert.equal((await saved()).party.at(-1).uid, "codex-fixture-reserve");
+        await storage.getByRole("button", { name: "Store Ash", exact: true }).press("Enter");
+        assert.equal(await inspectAsh.evaluate((node) => node === document.activeElement), true, "Store follows the transferred UID");
+        assert.equal((await saved()).box.at(-1).uid, "codex-fixture-reserve");
+        report.interactions.push({ viewport: size.label, transferFocus: true, transferSave: true });
+      }
     }, { context: { ...size, reducedMotion: "reduce", serviceWorkers: "block" } });
   }
   // Deep list behavior, empty state and the complete roster get focused

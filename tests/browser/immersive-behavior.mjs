@@ -59,6 +59,44 @@ async function bounds(page) {
   });
 }
 
+async function assertTopCenteredArrival(page, name, description) {
+  const announcement = banner(page).filter({ hasText: name });
+  await announcement.waitFor();
+  const layout = await announcement.evaluate((element) => {
+    const bannerBox = element.getBoundingClientRect();
+    const overlay = element.parentElement;
+    const viewport = overlay.parentElement.getBoundingClientRect();
+    const canvas = overlay.parentElement.querySelector(".game-canvas").getBoundingClientRect();
+    const lantern = overlay.parentElement.querySelector(".hud-menu").getBoundingClientRect();
+    const title = element.querySelector(".location-arrival-name");
+    const description = element.querySelector(".location-arrival-description");
+    const hasCard = [element, overlay].some((node) => {
+      const style = getComputedStyle(node);
+      return style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.backgroundImage !== "none" ||
+        style.borderTopWidth !== "0px" || style.borderBottomWidth !== "0px" || style.boxShadow !== "none" ||
+        style.backdropFilter !== "none";
+    });
+    return {
+      visibleText: [...element.children]
+        .filter((child) => child.getBoundingClientRect().height > 1)
+        .map((child) => child.textContent),
+      hasCard,
+      centerOffset: Math.abs(bannerBox.x + bannerBox.width / 2 - canvas.x - canvas.width / 2),
+      topGap: bannerBox.top - viewport.top,
+      clearsLantern: bannerBox.right <= lantern.left || bannerBox.top >= lantern.bottom,
+      smallerDescription: description && parseFloat(getComputedStyle(description).fontSize) < parseFloat(getComputedStyle(title).fontSize),
+      descriptionBelow: description && description.getBoundingClientRect().top >= title.getBoundingClientRect().bottom,
+      pointerEvents: getComputedStyle(element).pointerEvents,
+    };
+  });
+  assert.equal(layout.hasCard, false, "the game art stays visible behind the announcement");
+  assert.deepEqual(layout.visibleText, [name, description]);
+  assert.ok(layout.centerOffset <= 1 && layout.topGap >= 0 && layout.topGap <= 32, "the announcement is centered near the top of the scene");
+  assert.ok(layout.clearsLantern, "the announcement clears the Lantern control");
+  assert.ok(layout.smallerDescription && layout.descriptionBelow, "smaller place lore sits below the location name");
+  assert.equal(layout.pointerEvents, "none");
+}
+
 const { server, baseUrl } = await startStaticServer();
 try {
   // Ordinary controls from a new game to the first outdoor location.
@@ -73,7 +111,7 @@ try {
     const route = pathFor(MAPS.home, initial, { x: 5, y: 8 }, false);
     for (const step of route) await pressStep(page, step.key);
     await map(page, "elderhall").waitFor();
-    await banner(page).filter({ hasText: "Elderhall" }).waitFor();
+    await assertTopCenteredArrival(page, "Elderhall", "A village where the old roads meet.");
     const announced = await bounds(page);
     await banner(page).waitFor({ state: "detached" });
     assert.deepEqual(await bounds(page), announced, "location expiry leaves the canvas framing alone");
@@ -89,11 +127,12 @@ try {
     // Leave the Crownpool encounter tile available for separate battle tests.
     await page.addInitScript(() => { Math.random = () => 0.99; });
     await loadJourney(page, baseUrl, "mirefen", 18, 7);
-    await pressStep(page, "ArrowRight");
+    const east = page.getByRole("button", { name: "East", exact: true });
+    await east.tap();
     await map(page, "crownpool").waitFor();
-    await banner(page).filter({ hasText: "Crownpool" }).waitFor();
+    await assertTopCenteredArrival(page, "Crownpool", "A relic basin fringed with reeds.");
     const announced = await bounds(page);
-    await page.getByRole("button", { name: "East", exact: true }).tap();
+    await east.tap();
     await page.waitForTimeout(210);
     assert.equal(await banner(page).filter({ hasText: "Crownpool" }).count(), 1, "movement and announcement coexist");
     assert.deepEqual(await bounds(page), announced, "movement leaves the scene bounds stable");

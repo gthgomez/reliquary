@@ -19,6 +19,8 @@ import {
 import { elementalReaction, type ElementalReactionId } from "./affinity-reactions.ts";
 import { applyStatus, canApplyOwnSkillStatus, clearStatus, DEFAULT_STATUS_DURATION, isAdverseStatus, STATUS_ADJECTIVES } from "./status.ts";
 import { CROWNPOOL_REMATCH } from "../world/crownpool-rematch.ts";
+import { REEDCRYPT_WATCH } from "../world/reedcrypt.ts";
+import { WESTROAD_WATCH } from "../world/westroad.ts";
 import type { Beast, Skill, StatusId } from "../types.ts";
 import type { RandomSource } from "../rng.ts";
 
@@ -200,20 +202,40 @@ export function basicStrike(b: Beast): Skill {
   };
 }
 
-const FOE_TACTICS: Record<string, { skill: string; firstTurn: number; interval: number }> = {
-  cairnmaw: { skill: "cairn-breath", firstTurn: 1, interval: 3 },
-  vesperion: { skill: "star-decree", firstTurn: 2, interval: 3 },
+type FoeTactic = { skill: string; firstRound: number; interval?: number };
+
+const FOE_TACTICS: Record<string, FoeTactic> = {
+  cairnmaw: { skill: "cairn-breath", firstRound: 1, interval: 3 },
+  vesperion: { skill: "star-decree", firstRound: 2, interval: 3 },
 };
 
-/** This shared plan is displayed before commands and consulted again before casting. */
-export function plannedFoeSkill(foe: Beast, turn: number, encounterId?: string): Skill | undefined {
+const ENCOUNTER_TACTICS: Record<string, Record<string, FoeTactic>> = {
+  [CROWNPOOL_REMATCH.id]: {
+    bogslime: { skill: "soak", firstRound: 1 },
+    slime_king: { skill: "tideburst", firstRound: 1, interval: 3 },
+  },
+  [REEDCRYPT_WATCH.id]: {
+    bogslime: { skill: "soak", firstRound: 1 },
+    fenwitch: { skill: "rune_siphon", firstRound: 1, interval: 3 },
+  },
+  [WESTROAD_WATCH.id]: {
+    fenwitch: { skill: "rune_siphon", firstRound: 2, interval: 3 },
+    rootwight: { skill: "rootgrasp", firstRound: 1, interval: 4 },
+  },
+};
+
+function foeTactic(foe: Beast, encounterId?: string): FoeTactic | undefined {
+  return (encounterId ? ENCOUNTER_TACTICS[encounterId]?.[foe.speciesId] : undefined) ?? FOE_TACTICS[foe.speciesId];
+}
+
+/** Display and execution use the same round, measured from this foe's entry. */
+export function plannedFoeSkill(foe: Beast, round: number, encounterId?: string): Skill | undefined {
   if (foe.status === "freeze") return;
-  const oldOpener = foe.speciesId === "bogslime" && encounterId === CROWNPOOL_REMATCH.id && turn === 1;
-  const tactic = FOE_TACTICS[foe.speciesId];
-  const cadence = tactic && turn >= tactic.firstTurn && (turn - tactic.firstTurn) % tactic.interval === 0;
-  const id = oldOpener ? "soak" : cadence ? tactic.skill : undefined;
-  if (!id || (!oldOpener && !foe.skills.includes(id))) return;
-  const skill = SKILLS[id];
+  const tactic = foeTactic(foe, encounterId);
+  if (!tactic || !foe.skills.includes(tactic.skill)) return;
+  const elapsed = round - tactic.firstRound;
+  if (elapsed !== 0 && (elapsed < 0 || !tactic.interval || elapsed % tactic.interval !== 0)) return;
+  const skill = SKILLS[tactic.skill];
   return skill && skill.mp <= foe.mp ? skill : undefined;
 }
 
@@ -224,13 +246,14 @@ export function plannedFoeSkill(foe: Beast, turn: number, encounterId?: string):
 export function chooseFoeSkill(
   foe: Beast,
   target: Beast,
-  opts?: { allowHeal?: boolean; allowStatus?: boolean; healThreshold?: number; respectTelegraphs?: boolean },
+  opts?: { allowHeal?: boolean; allowStatus?: boolean; healThreshold?: number; respectTelegraphs?: boolean; encounterId?: string },
 ): Skill {
   const allowHeal = opts?.allowHeal ?? true;
   const allowStatus = opts?.allowStatus ?? true;
   const healThreshold = opts?.healThreshold ?? 0.36;
   const skills = foe.skills.map((id) => SKILLS[id]).filter((s): s is Skill => Boolean(s));
-  const reservedSkill = opts?.respectTelegraphs === false ? undefined : FOE_TACTICS[foe.speciesId]?.skill;
+  const tactic = opts?.respectTelegraphs === false ? undefined : foeTactic(foe, opts?.encounterId);
+  const reservedSkill = tactic?.interval ? tactic.skill : undefined;
   const signature = skills.find((skill) => skill.id === reservedSkill);
   const spendableMana = foe.mp - (signature && foe.mp >= signature.mp ? signature.mp : 0);
   const available = skills.filter((skill) => skill.id !== reservedSkill && skill.mp <= spendableMana);

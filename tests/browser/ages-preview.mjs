@@ -116,8 +116,8 @@ async function attack(page, skill, random) {
   await page.locator('.battle-controls[data-battle-phase="command"]').waitFor();
   const foeHealth = page.locator('.battler.foe [role="meter"]');
   const before = await foeHealth.getAttribute("aria-label");
-  await page.getByRole("button", { name: "Skill", exact: true }).click();
-  const skillButton = page.getByRole("button", { name: new RegExp(skill) });
+  await page.getByRole("button", { name: "Skills", exact: true }).click();
+  const skillButton = page.locator("[data-battle-row]").filter({ hasText: skill });
   await skillButton.waitFor();
   // Allow time for the browser protocol round trip on busy CI workers.
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2000);

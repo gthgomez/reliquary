@@ -84,8 +84,8 @@ async function beginBattle(page) {
 }
 
 async function performSkill(page, skill, random) {
-  await page.getByRole("button", { name: "Skill", exact: true }).click();
-  const button = page.getByRole("button", { name: new RegExp(skill) });
+  await page.getByRole("button", { name: "Skills", exact: true }).click();
+  const button = page.locator("[data-battle-row]").filter({ hasText: skill });
   await button.waitFor();
   await button.evaluate((element, value) => {
     Math.random = () => value;
@@ -154,7 +154,12 @@ try {
         await page.screenshot({ path: join(artifactDir, `${run.name}-idle.png`) });
         await page.clock.runFor(180);
         const idleLaterHash = await canvasHash(page);
-        assert.notEqual(idleLaterHash, idleHash, `${run.name}: idle frames did not change pixels`);
+        if (run.reduced) {
+          // Reduced motion holds the idle pose instead of bobbing between frames.
+          assert.equal(idleLaterHash, idleHash, `${run.name}: reduced-motion idle must stay static`);
+        } else {
+          assert.notEqual(idleLaterHash, idleHash, `${run.name}: idle frames did not change pixels`);
+        }
 
         let observed = {};
         if (run.kind === "attack") {
