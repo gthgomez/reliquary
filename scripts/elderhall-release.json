@@ -1,11 +1,11 @@
 {
   "revision": 5,
   "approval": {
-    "evidence": "docs/ELDERHALL_CANDIDATE.md#hollowmere-integrated-release-record",
-    "candidateCommit": "bde8fb63fcd53ff23928298c16621237727e9bbc",
+    "evidence": "docs/ELDERHALL_CANDIDATE.md#art-of-the-pact-release-approval",
+    "candidateCommit": "161032e857b4a9294291b149e89898f70d49151b",
     "manifestSha256": "6de93fbd0e7edec4b5cd693e0b72d9b9439e312b0ffd20d1380ae4ea50d0a7a1",
     "worldSha256": "f39656ee6193d8b2068b451048f6c35c2e0aeae9618b36563ac198828c346a67",
     "portraitsSha256": "80368674398522b64c9b079bbe0dac7e83455b920b307c20cbd8b547fa0c0dbe",
-    "artifactSha256": "36dd6884e906811bba9498a3705931c9872ee6bdaf4df3cd0dc13fcb6d0ecce3"
+    "artifactSha256": "a0e23e4dc235c9932ea29991aaca5df3c36808b730929918d7f80a74db67e10c"
   }
 }

@@ -233,3 +233,11 @@ roll-forward recovery for saves written by the newer release.
 
 [Exact qualification CI](https://github.com/gthgomez/reliquary/actions/runs/46360390530)
 · [Qualification evidence](https://drive.google.com/file/d/14F6CZESNyP3dE6d8HR5Y8VOpSZNKqj_U/view)
+
+## Art of the Pact release approval
+
+On December 4, 2026, the owner approved candidate
+`161032e857b4a9294291b149e89898f70d49151b` and runtime SHA-256
+`a0e23e4dc235c9932ea29991aaca5df3c36808b730929918d7f80a74db67e10c`
+for the release record. All five [candidate CI jobs](https://github.com/gthgomez/reliquary/actions/runs/47406067584) passed.
+Public promotion follows the staged release procedure above.
