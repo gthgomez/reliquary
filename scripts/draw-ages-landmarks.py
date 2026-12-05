@@ -288,6 +288,95 @@ def paint_sedge():
     return image
 
 
+def paint_chapterhouse():
+    image = Image.new('RGBA', (64, 64))
+    brush = ImageDraw.Draw(image)
+    rng = Random(826)
+    roof = ('#21383f', '#304952', '#3e5a60', '#52706b', '#70857a', '#8d9a80')
+    masonry = ('#494d4c', '#62685e', '#818374', '#969680', '#aeaa91', '#c8baa0')
+    brass = ('#846342', '#ab8250', '#d6ad6a', '#edca8b')
+
+    brush.polygon([(4, 57), (7, 51), (30, 50), (57, 47), (63, 53), (58, 59), (45, 63),
+                   (17, 63), (8, 61)], fill=(35, 43, 35, 88))
+    front = [(9, 26), (51, 26), (51, 55), (46, 59), (12, 59), (8, 56)]
+    side = [(48, 28), (58, 22), (57, 49), (51, 56), (48, 57)]
+    brush.polygon(front, fill=masonry[3])
+    brush.polygon(side, fill=masonry[1])
+    for wall, x_span, y_span, tones in [(front, (7, 53), (26, 61), masonry[2:6]),
+                                        (side, (47, 59), (22, 56), masonry[:4])]:
+        stencil = Image.new('L', image.size)
+        ImageDraw.Draw(stencil).polygon(wall, fill=255)
+
+        def stone_courses(detail):
+            for y in range(*y_span, 4):
+                x = x_span[0] - rng.randrange(5)
+                while x < x_span[1]:
+                    size = rng.randrange(4, 8)
+                    tone = rng.choices(tones, (1, 4, 3, 1))[0]
+                    detail.rectangle((x, y, x + size - 1, y + 2), fill=tone)
+                    detail.line((x + 1, y, x + size - 2, y), fill=tones[2])
+                    x += size + 1
+
+        apply_details(image, stencil, stone_courses)
+    brush.line([(8, 54), (11, 57), (48, 57), (52, 53), (57, 48)], fill=masonry[0], width=2)
+    brush.line((11, 55, 48, 55), fill=masonry[4])
+
+    roofs = [
+        ([(4, 27), (13, 10), (48, 10), (53, 26)], roof[3]),
+        ([(48, 10), (57, 14), (62, 26), (52, 28)], roof[1]),
+        ([(18, 34), (18, 29), (33, 6), (50, 29), (50, 33), (45, 32), (33, 15),
+          (22, 32)], roof[4]),
+    ]
+    for outline, tone in roofs:
+        brush.polygon(outline, fill=tone)
+        stencil = Image.new('L', image.size)
+        ImageDraw.Draw(stencil).polygon(outline, fill=255)
+
+        def slate_rows(detail):
+            for y in range(8, 35, 3):
+                for x in range(2 - (y % 4), 63, 4):
+                    detail.line((x, y, x + 2, y), fill=rng.choice((*roof[1:4], tone, tone)))
+                    if rng.randrange(4) == 0:
+                        detail.point((x + 1, y + 1), fill=roof[5])
+
+        apply_details(image, stencil, slate_rows)
+    brush.line([(4, 27), (12, 28), (17, 28)], fill=roof[0], width=2)
+    brush.line([(50, 29), (59, 28), (62, 26)], fill=roof[0], width=2)
+    brush.polygon([(22, 32), (33, 15), (45, 32), (44, 36), (22, 36)], fill=masonry[4])
+    brush.line([(18, 31), (33, 6), (50, 31)], fill=roof[0], width=2)
+    brush.line([(19, 28), (33, 8), (46, 27)], fill=roof[5])
+    brush.line([(21, 34), (33, 17), (45, 34)], fill=masonry[2], width=2)
+    brush.line((22, 34, 44, 34), fill=masonry[5])
+    brush.polygon([(33, 20), (37, 25), (33, 31), (29, 25)], fill=roof[0])
+    brush.line([(30, 25), (33, 21), (36, 25), (33, 29), (30, 25)], fill=brass[2])
+    brush.point((33, 24), fill=brass[3])
+    brush.point((33, 26), fill=brass[3])
+
+    # Keep the present night-light positions and centered south threshold.
+    for cx in (20, 45):
+        brush.polygon([(cx - 4, 43), (cx - 4, 36), (cx, 32), (cx + 4, 36),
+                       (cx + 4, 43)], fill=masonry[0])
+        brush.line([(cx - 3, 42), (cx - 3, 36), (cx, 33)], fill=masonry[5])
+        brush.rectangle((cx - 2, 36, cx + 2, 41), fill=roof[0])
+        brush.line((cx - 1, 37, cx - 1, 40), fill='#669080')
+        brush.line((cx, 35, cx, 41), fill=brass[0])
+        brush.line((cx - 4, 43, cx + 4, 43), fill=masonry[5])
+    brush.polygon([(25, 55), (25, 42), (28, 38), (33, 36), (38, 38), (41, 42), (41, 55)], fill=masonry[0])
+    brush.line([(25, 51), (25, 43), (28, 39), (33, 37), (39, 40)], fill=masonry[5], width=2)
+    brush.polygon([(27, 56), (27, 43), (30, 40), (34, 39), (37, 41), (39, 44), (39, 56)], fill=OAK[2])
+    for x in (28, 30, 32, 35, 37):
+        brush.line((x, 43 if x in (28, 37) else 41, x, 55), fill=OAK[4 + x % 2])
+    brush.line((33, 41, 33, 56), fill=OAK[1])
+    for y in (46, 51):
+        brush.line((28, y, 38, y), fill=OAK[2])
+    brush.point((32, 49), fill=brass[2])
+    brush.point((35, 49), fill=brass[2])
+    brush.polygon([(25, 55), (41, 55), (44, 59), (22, 59)], fill=masonry[1])
+    brush.polygon([(26, 55), (40, 55), (42, 57), (24, 57)], fill=masonry[4])
+    brush.line((24, 58, 42, 58), fill=masonry[5])
+    return image
+
+
 def assets():
     oak = paint_oak(7103)
     smaller_oak = paint_oak(1743, broad=False).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
@@ -296,6 +385,7 @@ def assets():
         'ages-grove-ritual-court': (paint_ritual_court(), [0, 0], ['A01', 'A02', 'A12']),
         'ages-wildwood-oak': (smaller_oak, [60, 77], ['A04', 'A07', 'A08']),
         'ages-crownpool-shrine': (paint_shrine(), [21, 44], ['A01', 'A11', 'A12']),
+        'ages-elderhall-chapterhouse': (paint_chapterhouse(), [32, 59], ['A01', 'A07', 'A12']),
         'ages-mirefen-sedge': (paint_sedge(), [16, 29], ['A06', 'A11', 'A14']),
     }
 
