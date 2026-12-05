@@ -21,6 +21,11 @@ PROFILES = {
     "wildwood": ("142f2d 234839 355c42 466c46 5b7a4a", "423a32 594a3a 745d47 8e7657 a28a63", "9fb377"),
     "crownpool": ("183a35 2c5548 466752 5b7754 758c5c", "3b5246 535e45 646d4d 7e7958 928868", "c0ba76"),
     "mirefen": ("183533 28473d 405849 536955 668163", "413b36 554e40 6a644d 807458 938265", "beae75"),
+    "autumn_sanctuary": ("312e30 523b36 744e39 936444 ae8056", "514340 6c5347 896750 a77e5b c1946d", "c6a86c"),
+    "ashvale_manor": ("3a3035 4e3b40 65464c 815a56 9c6e5f", "443638 624a49 785a56 946c60 ad876f", "c9a67e"),
+    "reedcrypt_intake": ("242d32 354249 48585a 526567 6c7a73", "292f33 3d484a 526060 697777 808c82", "a5a67c"),
+    "reedcrypt_reservoir": ("1e3033 2d484e 405f60 537476 6e8987", "293138 3b4a51 536468 667d80 81948f", "aeb88f"),
+    "hollowmere_underway": ("26292f 323643 474655 5d596b 756a7e", "353444 474756 5e5664 766774 8e7e85", "b3a6a0"),
 }
 WATER = "14323d 1a4551 28606b 367782 5c9992"
 MARSH = "253b36 354f42 4d634d 5c7051 78865b"
@@ -36,6 +41,10 @@ PLACE = {
     "crownpool": [(3.2, 9.6, "clay"), (6.5, 9.8, "clay"), (9.9, 9.1, "clay"),
                   (12.8, 8.4, "clay"), (14.0, 7.6, "cobbles")],
     "mirefen": [(6.8, 6.3, "meadow"), (13.0, 8.8, "meadow"), (14.1, 9.8, "meadow")],
+    "autumn_sanctuary": [(6.5, 10.2, "meadow"), (12.3, 8.9, "meadow"), (15.4, 8.1, "cobbles")],
+    "reedcrypt_intake": [(7.5, 9.2, "cobbles"), (10.5, 6.2, "cobbles")],
+    "reedcrypt_reservoir": [(7.75, 7.9, "cobbles")],
+    "hollowmere_underway": [(8.2, 7.8, "cobbles")],
 }
 LIGHT = {
     "elderhall": [(11, 10, 5.6, .40), (17, 7, 3.4, .30)],
@@ -44,6 +53,11 @@ LIGHT = {
     "wildwood": [(10.5, 10.5, 4.3, .37), (7.5, 15, 3.2, .24)],
     "crownpool": [(9.8, 8, 5.3, .38), (14.0, 8.0, 2.7, .21)],
     "mirefen": [(9.5, 7.8, 4.7, .25), (14.6, 8, 3.0, .22)],
+    "autumn_sanctuary": [(9.3, 9.1, 4.6, .45), (15.6, 7.6, 3.1, .34)],
+    "ashvale_manor": [(7.5, 6.8, 5.2, .42)],
+    "reedcrypt_intake": [(7.6, 9.9, 4.8, .36)],
+    "reedcrypt_reservoir": [(7.7, 7.8, 4.1, .34)],
+    "hollowmere_underway": [(7.0, 7.6, 4.0, .37)],
 }
 
 
@@ -99,8 +113,13 @@ def terrain(data, scene):
     sheet = np.empty((height, width, 3), dtype=np.uint8)
     scale_color(sheet, grass, lighting)
     other = sheet.copy()
-    route = select(mask_for(grid, "pc", width, height), wave * 115 + cloud * 40, 4)
-    route_halo = select(mask_for(grid, "pc", width, height), wave * 84 + cloud * 40 + 32, 4)
+    route_grid = grid.copy()
+    for x, y in data["paths"]:
+        if route_grid[y, x] not in "=w#x":
+            route_grid[y, x] = "p"
+    route_mask = mask_for(route_grid, "pc", width, height)
+    route = select(route_mask, wave * 115 + cloud * 40, 4)
+    route_halo = select(route_mask, wave * 84 + cloud * 40 + 32, 4)
     sheet[route_halo] = colors(grass)[1]
     scale_color(other, trail, lighting * .45 + wave * .22 + .08)
     sheet[route] = other[route]
@@ -121,7 +140,8 @@ def terrain(data, scene):
     sheet[water] = other[water]
 
     rock = select(mask_for(grid, "s#x", width, height), wave * 92 + cloud * 40, 3.5)
-    scale_color(other, STONE, cloud - .3)
+    scale_color(other, grass if scene in {"reedcrypt_intake", "reedcrypt_reservoir", "hollowmere_underway"}
+                else STONE, lighting - .12)
     sheet[rock] = other[rock]
     walls = np.asarray(mask_for(grid, "#x", width, height)) > 127
     scale_color(other, WALL, lighting)
@@ -130,7 +150,8 @@ def terrain(data, scene):
     scale_color(other, STONE, cloud + .1)
     sheet[cobble] = other[cobble]
     wood = np.asarray(mask_for(grid, "f", width, height)) > 0
-    scale_color(other, WOOD, wave + np.cos(xs / 6) * .17 - .2)
+    scale_color(other, grass if scene == "ashvale_manor" else WOOD,
+                lighting * .7 + np.cos(xs / 6) * .17 + np.where((xs.astype(int) % 9) == 0, -.4, .05))
     sheet[wood] = other[wood]
 
     bridge = np.asarray(mask_for(grid, "=", width, height)) > 0
@@ -143,7 +164,9 @@ def terrain(data, scene):
     draw_features(img, draw, data, scene, rng, accent, cloud)
     draw_surface_marks(draw, grid, rng, grass, trail, accent, lighting, route, water, marsh, rock)
     draw_decks(draw, grid, rng)
-    return img
+    assembled_path = (route | bridge) & ~(water | walls) | bridge
+    painted_blocking = (water | walls) & ~bridge
+    return img, assembled_path, painted_blocking
 
 
 def draw_features(img, draw, data, scene, rng, accent, cloud):
@@ -248,10 +271,37 @@ def draw_decks(draw, grid, rng):
                 draw.point((sx, sy - 1), fill="#ca9a69")
 
 
+def draft_review(data, artwork, route, blocking):
+    """Report observed material centers and retained game-layer placements."""
+    centers = range(PIXELS // 2, route.shape[1], PIXELS)
+    rows = range(PIXELS // 2, route.shape[0], PIXELS)
+    object_collision = {tuple(cell) for obj in data["objects"] for cell in obj["collision_cells"]}
+    visual_blocking = [
+        "".join("#" if blocking[py, px] or (x, y) in object_collision else "."
+                for x, px in enumerate(centers)) for y, py in enumerate(rows)
+    ]
+    visual_paths = [[x, y] for y, py in enumerate(rows) for x, px in enumerate(centers)
+                    if route[py, px] and visual_blocking[y][x] == "."]
+    # The ground layer replaces terrain. The game still draws props and door cues
+    # at their original positions. Check those separately in camera-space captures.
+    return {
+        "schema_version": "ages.scene-art-review/1",
+        "geometry_sha256": sha256(json.dumps(data, sort_keys=True, separators=(",", ":"),
+                                              ensure_ascii=False).encode()).hexdigest(),
+        "artwork": {"file": artwork.name, "sha256": sha256(artwork.read_bytes()).hexdigest()},
+        "assessment_method": "Authored raster material centers with retained runtime object and transition placements",
+        "visual_blocking": visual_blocking,
+        "visual_paths": visual_paths,
+        "transition_cells": {item["id"]: item["cells"][0] for item in data["transitions"]},
+        "object_anchors": {obj["id"]: obj["ground_anchor"] for obj in data["objects"]},
+    }
+
+
 def main():
     cli = ArgumentParser(description=__doc__)
     cli.add_argument("geometry", type=Path)
     cli.add_argument("output", type=Path)
+    cli.add_argument("--draft-review", type=Path, help="Write geometry observations beside the source image")
     args = cli.parse_args()
     data = json.loads(args.geometry.read_text())
     scene = data["map"]["id"]
@@ -259,9 +309,14 @@ def main():
         cli.error(f"No ground art recipe for {scene}")
     if data["tile_size"] != {"width": 32, "height": 32}:
         cli.error("This artwork targets Reliquary's 32-pixel tiles")
-    raster = terrain(data, scene)
+    raster, route, blocking = terrain(data, scene)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     raster.resize((raster.width * 2, raster.height * 2), Image.Resampling.NEAREST).save(args.output, format="PNG")
+    if args.draft_review:
+        if args.draft_review.parent.resolve() != args.output.parent.resolve():
+            cli.error("Review and source raster must use the same directory")
+        report = draft_review(data, args.output, route, blocking)
+        args.draft_review.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
