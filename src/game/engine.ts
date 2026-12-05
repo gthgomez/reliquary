@@ -150,6 +150,7 @@ import {
 } from "./world/world-time.ts";
 import { BRIAR_MAP_ID, BRIAR_SURVEY, BRIAR_SITES, briarObservation, briarSite, briarSurvey, settleBriarSurvey, startBriarSurvey, withBriarHabitats } from "./world/briar-habitats.ts";
 import { withMirefenLanterns } from "./world/mirefen-lanterns.ts";
+import { withSupplementalSceneArt } from "./maps/supplemental-scene-art.ts";
 import { elderhallNightEncounterAt, HOLLOWMERE_LANTERN_ID, HOLLOWMERE_LANTERN_OBJECT_ID, inspectHollowmereLantern, withElderhallRevisited } from "./world/elderhall-revisited.ts";
 import { drawHollowmereBuildingLights, drawHollowmereLantern, drawHollowmereNightMotes, drawTallowHandLantern, paintHollowmereNightWash } from "./render/elderhall-revisited-art.ts";
 import { applyEvolution, awardExperience, creatureIdentity, equipKnownSkill, evolutionTarget, knownSkillIds } from "./systems/progression.ts";
@@ -4384,7 +4385,7 @@ export class ReliquaryGame {
 		this.drawWorld(ctx, dt);
 	}
 	private drawWorld(ctx: CanvasRenderingContext2D, dt: number): void {
-		const m = this.map();
+		const m = withSupplementalSceneArt(this.map());
 		const elderhallCandidate = isElderhallCandidateBuild();
 		const mw = m.ground[0]?.length ?? 0;
 		const mh = m.ground.length;

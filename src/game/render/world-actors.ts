@@ -63,6 +63,8 @@ const PROP_BASE: Record<string, { left: number; width: number; bottom: number }>
   "elderhall-shop-reference": { left: 20 / 160, width: 120 / 160, bottom: 156 / 160 },
   "elderhall-tree-reference": { left: 55 / 160, width: 50 / 160, bottom: 140 / 144 },
   tree: { left: 44 / 128, width: 40 / 128, bottom: 115 / 128 },
+  "supplemental-grove-tree": { left: 91 / 152, width: 25 / 152, bottom: 1 },
+  "supplemental-mirefen-gauge": { left: 11 / 44, width: 23 / 44, bottom: 39 / 42 },
   well: { left: 3 / 48, width: 35 / 48, bottom: 33 / 48 },
   shrub: { left: 10 / 48, width: 32 / 48, bottom: 35 / 48 },
   boulder: { left: 7 / 48, width: 30 / 48, bottom: 35 / 48 },
@@ -97,7 +99,7 @@ const OVERHANG_BOTTOM: Record<string, number> = {
   "elderhall-tree-reference": 0.8, "elderhall-well-reference": 0.48,
   "elderhall-cottage-reference": 0.56, "elderhall-guild-reference": 0.56,
   "elderhall-shop-reference": 0.56, "elderhall-inn": 0.56, tree: 0.62, well: 0.48,
-  cottage: 0.56, inn: 0.56, shop: 0.56,
+  cottage: 0.56, inn: 0.56, shop: 0.56, "supplemental-grove-tree": 0.63,
 };
 
 export function worldPropOverhang(sprite: string, visual: DrawFootprint): DrawFootprint | null {
