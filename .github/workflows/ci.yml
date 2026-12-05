@@ -54,6 +54,21 @@ jobs:
         run: npm run build:web
       - name: Production runtime gate
         run: npm run verify:web:runtime
+      - name: Qualify reconstructed world art loading and offline recovery
+        if: ${{ matrix.os == 'ubuntu-latest' }}
+        run: node tests/browser/world-art-recovery.mjs
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+          VITE_ELDERHALL_CANDIDATE: '1'
+      - name: Archive the playable review build
+        if: ${{ github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: reliquary-playable-review
+          path: .vercel/output/static/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
       - name: Qualify immersive exploration and offline recovery
         run: node tests/browser/immersive-behavior.mjs
       - name: Qualify exploration notice lifecycle
