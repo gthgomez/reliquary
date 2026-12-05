@@ -5,6 +5,22 @@ source-license file was present in the initial repository, and the repository
 has one initial commit. Unresolved entries are retained and flagged rather than
 deleted.
 
+## Reference-driven world reconstruction
+
+The five `scripts/draw-world-*.py` recipes draw Reliquary's own terrain, scenery
+and furnishings from original shapes and fixed seeds using Pillow. They use
+registered geometry to place path wear, water boundaries, plant masses,
+thresholds and prop anchors. The private reference atlas informed composition,
+lighting and material choices. The recipes accept no reference image inputs.
+
+[The world art manifest](../assets/world-art/manifest.json) records the source
+and runtime SHA-256 digests, image dimensions, byte counts and native pixel
+density. [World art integrity tests](../scripts/world-art-integrity.test.mjs)
+cover asset registration and source/output consistency without Drive or Pillow.
+Each recipe's `--check` mode verifies its original PNGs with Pillow 13.0.0.
+The repository license governs the new runtime artwork. The approved Elderhall
+pack and existing creature art retain their own provenance records.
+
 ## Rowan's cottage room
 
 `public/game/rooms/rowan-cottage.png` is original project artwork drawn by

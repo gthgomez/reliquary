@@ -1,5 +1,6 @@
 import { SPECIES } from "./content.ts";
 import { MAPS, GROUND_TILE } from "./maps.ts";
+import { WORLD_ART, worldDecorations, worldObjectArt } from "./maps/art/index.ts";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "./elderhall-assets.ts";
 import { bramblePortraitKey, PORTRAITS, portraitSource, resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
@@ -33,10 +34,16 @@ const PLAYER_FRAMES = ["down", "left", "right", "up"].flatMap((direction) =>
   Array.from({ length: 4 }, (_, frame) => `player_${direction}${frame}`),
 );
 const NPC_SPRITES = new Set(Object.values(MAPS).flatMap((map) => map.npcs.map((npc) => npc.sprite)));
-const PROP_SPRITES = new Set(["tallgrass", ...Object.values(MAPS).flatMap((map) => [
-  ...(map.decorations ?? []).map(({ sprite }) => sprite),
-  ...map.objects.map(({ sprite }) => sprite).filter((sprite) => !SPECIES[sprite] && !NPC_SPRITES.has(sprite)),
-])]);
+const PROP_SPRITES = new Set([
+  "tallgrass",
+  ...Object.values(MAPS).flatMap((map) => [
+    ...(map.decorations ?? []).map(({ sprite }) => sprite),
+    ...map.objects.flatMap((object) => [object.sprite, worldObjectArt(map.id, object).sprite])
+      .filter((sprite) => !SPECIES[sprite] && !NPC_SPRITES.has(sprite)),
+  ]),
+  ...Object.values(WORLD_ART).flatMap(({ underlays, decorations }) =>
+    [...(underlays ?? []), ...(decorations ?? [])].map(({ sprite }) => sprite)),
+]);
 
 /** One inventory for scene planning, renderer keys and offline coverage. */
 export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}): readonly AssetEntry[] {
@@ -114,7 +121,8 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
   const keys = new Set([...terrainKeys(map), ...PLAYER_FRAMES]);
   for (const object of visibleObjects(map.objects, flags)) {
     if (object.id === HOLLOWMERE_LANTERN_OBJECT_ID) continue; // Drawn directly by the world renderer.
-    const sprite = elderhallCandidateObject(map.id, object, isElderhallCandidateBuild()).sprite;
+    const baseArt = elderhallCandidateObject(map.id, object, isElderhallCandidateBuild());
+    const sprite = worldObjectArt(map.id, baseArt).sprite;
     keys.add(SPECIES[sprite] ? `sprite_${sprite}` : NPC_SPRITES.has(sprite) ? `npc_${sprite}` : `prop_${sprite}`);
   }
   for (const npc of map.npcs) {
@@ -124,7 +132,7 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
     if (portrait && portraitSource(portrait, isElderhallCandidateBuild())) keys.add(`portrait_${portrait}`);
   }
   if (flags.ending && !flags.ending_seen) keys.add("portrait_warden-cael");
-  for (const decoration of map.decorations ?? []) keys.add(`prop_${decoration.sprite}`);
+  for (const decoration of worldDecorations(map)) keys.add(`prop_${decoration.sprite}`);
   for (const companion of companions) keys.add(`sprite_${companion.speciesId}`);
   return [...keys];
 }

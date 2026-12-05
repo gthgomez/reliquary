@@ -33,13 +33,16 @@ try {
       return saved();
     }
     async function step(key) {
-      await page.keyboard.press(key, { delay: 85 });
-      await page.waitForTimeout(150);
+      await page.keyboard.press(key);
+      await page.waitForTimeout(240);
     }
     async function walk(x, y) {
-      const from = await save();
-      for (const { key } of pathFor(MAPS.briar_road, from, { x, y }, true)) await step(key);
-      const arrived = await save();
+      let arrived = await save();
+      for (let attempt = 0; (arrived.x !== x || arrived.y !== y) && attempt < 3; attempt++) {
+        const route = pathFor(MAPS.briar_road, arrived, { x, y }, true);
+        for (const { key } of route) await step(key);
+        arrived = await save();
+      }
       assert.deepEqual([arrived.mapId, arrived.x, arrived.y], ["briar_road", x, y]);
       return arrived;
     }
@@ -89,11 +92,20 @@ try {
     assert.ok(approaching.worldMinutes < 18 * 60);
     await step("ArrowRight");
     assert.equal(await button("Observe Hollowowl").count(), 0, "the perch is empty during daylight");
-    const beforeNight = await save();
-    for (let i = beforeNight.worldMinutes; i <= 18 * 60; i += 2) {
+    let atDusk = await save();
+    for (let pair = 0; atDusk.worldMinutes < 18 * 60 && pair < 12; pair++) {
       await step("ArrowLeft");
       await step("ArrowRight");
+      atDusk = await save();
     }
+    assert.ok(atDusk.worldMinutes >= 18 * 60, "ordinary movement advances the clock to dusk");
+    if (atDusk.x !== 13 || atDusk.y !== 21 || atDusk.dir !== 2) {
+      await walk(12, 21);
+      await step("ArrowRight");
+      atDusk = await save();
+    }
+    assert.deepEqual([atDusk.mapId, atDusk.x, atDusk.y, atDusk.dir], ["briar_road", 13, 21, 2],
+      "Rowan faces Cedar Perch from its western approach after dusk");
     await button("Observe Hollowowl").waitFor();
     await capture("dusk-cedar-perch");
     await openWorldAction("Observe Hollowowl");

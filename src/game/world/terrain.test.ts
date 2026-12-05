@@ -95,7 +95,7 @@ test("woodland terrain marks only active encounter ground and removes square edg
     woodlandTerrain: { drawEncounter: (x, y) => active.push([x, y]) },
     drawTile: () => {}, drawOverlay: (style) => overlays.push(style), drawDecoration: () => {} });
   bakeMapTerrain({ map, tileSize: 32, drawTile: () => {}, drawOverlay: () => {},
-    drawDecoration: (_sprite, x, y) => original.push([x, y]) });
+    drawDecoration: (sprite, x, y) => { if (sprite === "tallgrass") original.push([x, y]); } });
   assert.deepEqual(active, [[32, 0], [32, 32]]);
   assert.deepEqual(original, [[32, 0], [32, 32], [64, 32]]);
   assert.equal(overlays.includes("edge"), false);

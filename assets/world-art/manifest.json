@@ -1,0 +1,697 @@
+{
+  "baseline": "28d4558fc6405dcab28a4f54167195adabea40ee",
+  "method": "Original pixel artwork from blank canvases and map-aware recipes. No source images enter generation.",
+  "environment": {
+    "python": "3.11+",
+    "pillow": "13.0.0",
+    "node": "24"
+  },
+  "recipes": [
+    {
+      "path": "scripts/draw-world-settlements.py",
+      "sha256": "83522367c0d2d9bd4374d8812854beca34fef36c4d55c90733c5e1d7a724c52a",
+      "nativePixelsPerTile": [
+        16,
+        32
+      ],
+      "assets": [
+        {
+          "path": "public/game/props/world-settlement-elderhall-ground.png",
+          "pixels": [
+            384,
+            288
+          ],
+          "bytes": 106392,
+          "sha256": "6669a430b1c9b59ce3a97633217db61248064df182307c8f209a8e0a15f2d219"
+        },
+        {
+          "path": "public/game/props/world-settlement-hedge-canopy.png",
+          "pixels": [
+            112,
+            124
+          ],
+          "bytes": 4357,
+          "sha256": "535241a0acf148f7771a9efffeaa1c1fff544a2d28175d69a6ff0a3288b33559"
+        },
+        {
+          "path": "public/game/props/world-settlement-keep-canopy.png",
+          "pixels": [
+            112,
+            124
+          ],
+          "bytes": 3861,
+          "sha256": "86e7605dfa2d49a95b70d41cd4878143031cadb5db0bc75e3fcdfa9e392933bb"
+        },
+        {
+          "path": "public/game/props/world-settlement-keep-hall-canopy.png",
+          "pixels": [
+            96,
+            128
+          ],
+          "bytes": 4556,
+          "sha256": "4def8aacfb2733cf4059967d9f6871985f786059d8be60b6ef0c5083e7a7bccb"
+        },
+        {
+          "path": "public/game/props/world-settlement-oak-canopy.png",
+          "pixels": [
+            112,
+            124
+          ],
+          "bytes": 4207,
+          "sha256": "017a2902292e2a3f6803f5466a32465e83d35a0fb8b07053d75729e3129bb6ff"
+        },
+        {
+          "path": "public/game/props/world-settlement-thornkeep-ground.png",
+          "pixels": [
+            352,
+            256
+          ],
+          "bytes": 76655,
+          "sha256": "85535d245b2b5b0a76df98e1c32cb4838170e2715771c3848b2201e155ac847d"
+        }
+      ]
+    },
+    {
+      "path": "scripts/draw-world-woodlands.py",
+      "sha256": "3c887df2c10cc8af5c145211e0508ab19bcdf9e23fb147cd92abdaf24a0db0a5",
+      "nativePixelsPerTile": [
+        16
+      ],
+      "assets": [
+        {
+          "path": "public/game/props/world-woodland-barrow-mouth.png",
+          "pixels": [
+            56,
+            41
+          ],
+          "bytes": 1620,
+          "sha256": "84aa950b5c55bf90b71a3949772f6c91d5d900cc275ea9e6fb962837030a460d"
+        },
+        {
+          "path": "public/game/props/world-woodland-birch-canopy.png",
+          "pixels": [
+            62,
+            65
+          ],
+          "bytes": 2143,
+          "sha256": "2399db7d3b60d07e81d1d33c867da547d7c244c0056e42903d091973fcb86aaa"
+        },
+        {
+          "path": "public/game/props/world-woodland-birch-west-canopy.png",
+          "pixels": [
+            62,
+            65
+          ],
+          "bytes": 2286,
+          "sha256": "69d7edc835faeb20df9cc2aa38733e57d8b287ae885a03c7fa9742f6e993384c"
+        },
+        {
+          "path": "public/game/props/world-woodland-briar-verges.png",
+          "pixels": [
+            320,
+            448
+          ],
+          "bytes": 19890,
+          "sha256": "4dbc7703bcd334e6275fffd8f8a4b68cbbe4a1e64895de17ed89d763eb625d52"
+        },
+        {
+          "path": "public/game/props/world-woodland-camp-floor.png",
+          "pixels": [
+            288,
+            256
+          ],
+          "bytes": 68778,
+          "sha256": "85c740ce2007aa014f71abc3585773891d7b9c00fb46b7af7b67e23b3cc0e60b"
+        },
+        {
+          "path": "public/game/props/world-woodland-camp-tent.png",
+          "pixels": [
+            56,
+            43
+          ],
+          "bytes": 1171,
+          "sha256": "a08986d922bfdd4d01bb71bbc15342fde1aa2e3b079232b041d9aa6048e84448"
+        },
+        {
+          "path": "public/game/props/world-woodland-campfire.png",
+          "pixels": [
+            26,
+            30
+          ],
+          "bytes": 431,
+          "sha256": "fdb9a253ea53b3246ae5c090eec4a16d60722fad878b6cde7c553378c2bb27cd"
+        },
+        {
+          "path": "public/game/props/world-woodland-cart.png",
+          "pixels": [
+            46,
+            34
+          ],
+          "bytes": 894,
+          "sha256": "2ef16d4bf1e9adb77904dcdfbbdcc295319ad239f24d35c8c407dd581ef14d6b"
+        },
+        {
+          "path": "public/game/props/world-woodland-cedar-canopy.png",
+          "pixels": [
+            56,
+            70
+          ],
+          "bytes": 2063,
+          "sha256": "0e22b7f2cb12f860b1ab933454c615fa3c8317a0ebc4c71ece4a9e1535dce165"
+        },
+        {
+          "path": "public/game/props/world-woodland-gold-canopy.png",
+          "pixels": [
+            62,
+            65
+          ],
+          "bytes": 2341,
+          "sha256": "d9afd0030d4801e36548545c8e53e9a3a35232769950eeb0a8d929c33338405a"
+        },
+        {
+          "path": "public/game/props/world-woodland-grove-floor.png",
+          "pixels": [
+            256,
+            224
+          ],
+          "bytes": 52261,
+          "sha256": "9776a5b15789c246e20bda1b23e307d1794c86cf2c0602fe903eba887475afdb"
+        },
+        {
+          "path": "public/game/props/world-woodland-manor-gatehouse.png",
+          "pixels": [
+            88,
+            66
+          ],
+          "bytes": 2223,
+          "sha256": "7f65a96bf0718e70327229ea51f94078dc5bcfcec43fcc9b6bbfc5d79065a96d"
+        },
+        {
+          "path": "public/game/props/world-woodland-oak-canopy.png",
+          "pixels": [
+            62,
+            65
+          ],
+          "bytes": 2182,
+          "sha256": "6f1d9a1694252d6c3838c0d62418ade198ed632e2189919d6b38ffb2bd6e0dad"
+        },
+        {
+          "path": "public/game/props/world-woodland-pact-oak-canopy.png",
+          "pixels": [
+            126,
+            106
+          ],
+          "bytes": 5260,
+          "sha256": "4510cfdf7b0f2422f5f8e4dfd3eb470aff0a5ab3abc17ad104b55974f44fb2a4"
+        },
+        {
+          "path": "public/game/props/world-woodland-russet-canopy.png",
+          "pixels": [
+            62,
+            65
+          ],
+          "bytes": 2202,
+          "sha256": "43f8c9d0c66fb676cef619fd584b02d8efd5c615242c92463e6f661e8349d2c5"
+        },
+        {
+          "path": "public/game/props/world-woodland-sanctuary-floor.png",
+          "pixels": [
+            320,
+            256
+          ],
+          "bytes": 82971,
+          "sha256": "25db104c3baccf09be0bfdd78a81bd7d76c868e1aa5346c9a16c5e1fa121b8ee"
+        },
+        {
+          "path": "public/game/props/world-woodland-sanctuary-lantern.png",
+          "pixels": [
+            24,
+            34
+          ],
+          "bytes": 395,
+          "sha256": "89e0135292c170288781e3f603dc3ff3ba0b3eeeea63fa7eb656cd62d0d59c63"
+        },
+        {
+          "path": "public/game/props/world-woodland-wildwood-floor.png",
+          "pixels": [
+            352,
+            352
+          ],
+          "bytes": 112072,
+          "sha256": "28a64a4bd32dd90121396aa2159f811533292a97ea4736cf6e214a9b60048350"
+        },
+        {
+          "path": "public/game/props/world-woodland-wildwood-oak-canopy.png",
+          "pixels": [
+            126,
+            106
+          ],
+          "bytes": 5187,
+          "sha256": "e324069b3fac55fd8c51338cd971d5b07a73a7d251cd682fe356c850e987c358"
+        }
+      ]
+    },
+    {
+      "path": "scripts/draw-world-wetlands.py",
+      "sha256": "a02b5e44adcf4e125521e502b187b871d30261474cadfeafa14027dcdd5ef871",
+      "nativePixelsPerTile": [
+        16
+      ],
+      "assets": [
+        {
+          "path": "public/game/props/world-wetland-crown-shrine.png",
+          "pixels": [
+            64,
+            59
+          ],
+          "bytes": 1454,
+          "sha256": "75c91a1b666a14e36779a1a0821fc0d268f6acdb48cff2a5e9450562ebd3b5a9"
+        },
+        {
+          "path": "public/game/props/world-wetland-crownpool.png",
+          "pixels": [
+            320,
+            288
+          ],
+          "bytes": 24823,
+          "sha256": "092506f0fbe17dd14b67412c0669dcaeea6baf806d8661335beb07271795b6e5"
+        },
+        {
+          "path": "public/game/props/world-wetland-intake-gate.png",
+          "pixels": [
+            42,
+            39
+          ],
+          "bytes": 749,
+          "sha256": "3d4f8be9693d847db7a576cd72b008a4b58376cddedb671b3799b241f8fef450"
+        },
+        {
+          "path": "public/game/props/world-wetland-meridian-orrery.png",
+          "pixels": [
+            62,
+            54
+          ],
+          "bytes": 1413,
+          "sha256": "9126045c4b087a7935813d8dc439c5dee04f4fa5bcf905d958da682e4575f359"
+        },
+        {
+          "path": "public/game/props/world-wetland-meridian-well.png",
+          "pixels": [
+            240,
+            192
+          ],
+          "bytes": 9565,
+          "sha256": "d8530febf4acada89e43404b15ec38b8c02d82e87cf21521173dbde42972cfaf"
+        },
+        {
+          "path": "public/game/props/world-wetland-mirefen.png",
+          "pixels": [
+            320,
+            288
+          ],
+          "bytes": 21900,
+          "sha256": "3a779041c2cdc66f3a81cf854409c109ddc3a447cb70d626ac3828f1df407bbe"
+        },
+        {
+          "path": "public/game/props/world-wetland-reedcrypt-intake.png",
+          "pixels": [
+            240,
+            224
+          ],
+          "bytes": 10171,
+          "sha256": "155f969493de2f3064a03387911efddbf40b3f02c7b5a29b4b3dcf55e083277a"
+        },
+        {
+          "path": "public/game/props/world-wetland-reedcrypt-reservoir.png",
+          "pixels": [
+            240,
+            208
+          ],
+          "bytes": 10603,
+          "sha256": "55d25c1f57888d6bea0e1d0cce770efe43f4e12646233a8c442d8685291ec3c8"
+        },
+        {
+          "path": "public/game/props/world-wetland-watch-basin.png",
+          "pixels": [
+            40,
+            37
+          ],
+          "bytes": 710,
+          "sha256": "2b34d2f4a56b997025e95db0404b72266f5d818fb92e062a14ef0a7ad6292f71"
+        },
+        {
+          "path": "public/game/props/world-wetland-willow-1.png",
+          "pixels": [
+            76,
+            72
+          ],
+          "bytes": 2297,
+          "sha256": "22199df42b0738b9daa9c10b7bf1e99e0910bea8e11a0845d845c0f174d029ab"
+        },
+        {
+          "path": "public/game/props/world-wetland-willow-2.png",
+          "pixels": [
+            76,
+            72
+          ],
+          "bytes": 2448,
+          "sha256": "41b7f5535f0b74b8bfedb8d7a2bcbea1cbbfcfc0b6bee75bdacfded7d0571c06"
+        }
+      ]
+    },
+    {
+      "path": "scripts/draw-world-ruins.py",
+      "sha256": "59131e0f08fec9d6524b38c5c25263078bd89b2a6a05fbe1e8a1725d5053f7e5",
+      "nativePixelsPerTile": [
+        16,
+        32
+      ],
+      "assets": [
+        {
+          "path": "public/game/props/world-ruin-ashenbarrow.png",
+          "pixels": [
+            576,
+            576
+          ],
+          "bytes": 76651,
+          "sha256": "621a3200cff2a410479e92d8cc091a1c59ccab074dc77c4ca97d907d358487b2"
+        },
+        {
+          "path": "public/game/props/world-ruin-ashvale-gate-canopy.png",
+          "pixels": [
+            32,
+            73
+          ],
+          "bytes": 1297,
+          "sha256": "ab5b57f7526572561bda389f60df2dbebc17c2a6493cf81f3641c5973b68332e"
+        },
+        {
+          "path": "public/game/props/world-ruin-cairn-hearth-canopy.png",
+          "pixels": [
+            126,
+            92
+          ],
+          "bytes": 2357,
+          "sha256": "785f45463182921490ca72607d36e72d735e674316158e5338e2c802dcf02227"
+        },
+        {
+          "path": "public/game/props/world-ruin-cairn-vault.png",
+          "pixels": [
+            480,
+            384
+          ],
+          "bytes": 39465,
+          "sha256": "13089e7cfb50ebd6a5db2a6861045d80bdc0e60923727fc6221b0c0edb737091"
+        },
+        {
+          "path": "public/game/props/world-ruin-cellar-coffer.png",
+          "pixels": [
+            39,
+            32
+          ],
+          "bytes": 568,
+          "sha256": "35497b6264bea9a583089ec7ad2c5030106b33a54634423509ea9078a95011e6"
+        },
+        {
+          "path": "public/game/props/world-ruin-elderhall-cellar.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "bytes": 31668,
+          "sha256": "37586150842ea6ac364c4869c476d20f0d557de8c0cacb75c79165b676a1e774"
+        },
+        {
+          "path": "public/game/props/world-ruin-gallery-keeper-canopy.png",
+          "pixels": [
+            38,
+            50
+          ],
+          "bytes": 729,
+          "sha256": "c1cd6900c2517d02f4ee90700de16445c7a707a90ca46b6bb6c781051a045f6c"
+        },
+        {
+          "path": "public/game/props/world-ruin-gallery-stayer-canopy.png",
+          "pixels": [
+            38,
+            50
+          ],
+          "bytes": 743,
+          "sha256": "e375ec29172a827522a1993ec39f0f1dec4951d41d2dfffe501046f65d017714"
+        },
+        {
+          "path": "public/game/props/world-ruin-gallery-traveler-canopy.png",
+          "pixels": [
+            38,
+            50
+          ],
+          "bytes": 726,
+          "sha256": "47cf6923bf493a68e331ab58ee2238ead93f75bb14dac6493998d8bfb1063da1"
+        },
+        {
+          "path": "public/game/props/world-ruin-hollowmere-underway.png",
+          "pixels": [
+            480,
+            352
+          ],
+          "bytes": 21617,
+          "sha256": "38bd5da0d9fb739ddbf41e4a04ca92ed8d950c7d267c4ab36a546ecb15c7dc6a"
+        },
+        {
+          "path": "public/game/props/world-ruin-quiet-bell-canopy.png",
+          "pixels": [
+            56,
+            61
+          ],
+          "bytes": 1116,
+          "sha256": "ff27da942333e8d8a4b828f6e7f28b9fda1bf15e752d9a8dd7397a31205b0c29"
+        },
+        {
+          "path": "public/game/props/world-ruin-westroad-heart.png",
+          "pixels": [
+            416,
+            352
+          ],
+          "bytes": 24522,
+          "sha256": "d9a0e97974286c67c829ccf19cdb5fe26f04a7f009f241192a5356f3bff9681a"
+        },
+        {
+          "path": "public/game/props/world-ruin-westroad-wayhouse-canopy.png",
+          "pixels": [
+            120,
+            106
+          ],
+          "bytes": 3188,
+          "sha256": "c94b5459c3f868146cf40ffc339e22be1054449bdfa1fb426895276a35c8d953"
+        },
+        {
+          "path": "public/game/props/world-ruin-westroad.png",
+          "pixels": [
+            576,
+            320
+          ],
+          "bytes": 45930,
+          "sha256": "19193fa68576eb83d0b7f6b0bf490c8ffb189c8023b26fd9088ccfd1309eb77c"
+        }
+      ]
+    },
+    {
+      "path": "scripts/draw-world-interiors.py",
+      "sha256": "72964a05fcbb45126709bf4404d2cd0d38cc663dee27d7c872075d1a8821d503",
+      "nativePixelsPerTile": [
+        16
+      ],
+      "assets": [
+        {
+          "path": "public/game/props/world-interior-ash-grate.png",
+          "pixels": [
+            24,
+            28
+          ],
+          "bytes": 455,
+          "sha256": "755f4ed080753a8b6d80788049c4d6af1011b72121d15f51347178f8a41c23db"
+        },
+        {
+          "path": "public/game/props/world-interior-ashvale-manor.png",
+          "pixels": [
+            240,
+            176
+          ],
+          "bytes": 11297,
+          "sha256": "167d30b7ff4bafa9d828f36d21bd3a1ca72560feecc47b53da52e5e387d7b540"
+        },
+        {
+          "path": "public/game/props/world-interior-ashvale-mirror.png",
+          "pixels": [
+            23,
+            33
+          ],
+          "bytes": 551,
+          "sha256": "09587b71a4cc8e865662835b366bb7a177492186d509db8729768f3495ee9f18"
+        },
+        {
+          "path": "public/game/props/world-interior-ashvale-runner-wear.png",
+          "pixels": [
+            112,
+            16
+          ],
+          "bytes": 252,
+          "sha256": "7e216279d5d04c15b06c525da0c3cbb90fb7ade3b3617a25c0a25b4314db5057"
+        },
+        {
+          "path": "public/game/props/world-interior-ashvale-sealed-door.png",
+          "pixels": [
+            20,
+            27
+          ],
+          "bytes": 344,
+          "sha256": "e71bac225f3bfb41f3f241823b0e2fe4969f0e207c1e8e78c53e4ab619562a06"
+        },
+        {
+          "path": "public/game/props/world-interior-ashvale-sill.png",
+          "pixels": [
+            19,
+            14
+          ],
+          "bytes": 193,
+          "sha256": "8f81ae38a3da6b35bdb39636490d40d57ab7c513f352660d380f43135a7c0907"
+        },
+        {
+          "path": "public/game/props/world-interior-bed-moss.png",
+          "pixels": [
+            24,
+            26
+          ],
+          "bytes": 390,
+          "sha256": "6380a4d3c84edddeb10118e4f68052d10c2c980bca369ec550f49c8af2abd177"
+        },
+        {
+          "path": "public/game/props/world-interior-bed-slate.png",
+          "pixels": [
+            24,
+            26
+          ],
+          "bytes": 396,
+          "sha256": "034b2f072365af4db8b0ed168de05e744d090452d674d64bbe8b6c614d3183a1"
+        },
+        {
+          "path": "public/game/props/world-interior-calders-jar.png",
+          "pixels": [
+            15,
+            15
+          ],
+          "bytes": 313,
+          "sha256": "1cc5be3c54103e0b64276dff726cb60c56785c8d7a8cf8daeae25cee51cf14d0"
+        },
+        {
+          "path": "public/game/props/world-interior-calders.png",
+          "pixels": [
+            176,
+            144
+          ],
+          "bytes": 6095,
+          "sha256": "ebfb8e43a94e07580f0975949049bca9b7e7c2d219e611f0ed64d199ca6d0998"
+        },
+        {
+          "path": "public/game/props/world-interior-chandler.png",
+          "pixels": [
+            176,
+            144
+          ],
+          "bytes": 6481,
+          "sha256": "a9e6f4499efaa4c99cd5a63eb644560a89d626172c1e01d7aa1e3d671a8767e2"
+        },
+        {
+          "path": "public/game/props/world-interior-chapter.png",
+          "pixels": [
+            208,
+            176
+          ],
+          "bytes": 8719,
+          "sha256": "199b3c9b02fa1acf4b90a47809af011dc972976677d67d37edd8bf5b4560c7a4"
+        },
+        {
+          "path": "public/game/props/world-interior-firebox.png",
+          "pixels": [
+            24,
+            28
+          ],
+          "bytes": 465,
+          "sha256": "e4518174b7470ef9b03a9f63467cb6e49c884d1609f6cb06e395700f181613d0"
+        },
+        {
+          "path": "public/game/props/world-interior-inn-counter.png",
+          "pixels": [
+            30,
+            22
+          ],
+          "bytes": 414,
+          "sha256": "6642a4dbf96a65ca08d418dee79df059b4e2b6078fff7a08a081164f0c0c23f8"
+        },
+        {
+          "path": "public/game/props/world-interior-keep-inn.png",
+          "pixels": [
+            208,
+            160
+          ],
+          "bytes": 7818,
+          "sha256": "0c45079afed0f33e407611054fd836bdf5af07289f52f4ade8edd3a69c1468dc"
+        },
+        {
+          "path": "public/game/props/world-interior-quiet-lantern.png",
+          "pixels": [
+            208,
+            160
+          ],
+          "bytes": 7775,
+          "sha256": "dae294880b996075d5ccc50e77780b273388dbbb550b086515f447c484d13411"
+        },
+        {
+          "path": "public/game/props/world-interior-rowan-details.png",
+          "pixels": [
+            176,
+            144
+          ],
+          "bytes": 1037,
+          "sha256": "2e5e85ee711644299d1546ea46b38e0201c4c9e3aefa00890c15e81f0af2767a"
+        },
+        {
+          "path": "public/game/props/world-interior-shop-counter.png",
+          "pixels": [
+            30,
+            22
+          ],
+          "bytes": 396,
+          "sha256": "3bd853bc42034087648f5c1b6558e95a985accaf99ee15f5fe95164844a90692"
+        },
+        {
+          "path": "public/game/props/world-interior-warden-hall.png",
+          "pixels": [
+            224,
+            192
+          ],
+          "bytes": 10121,
+          "sha256": "37589c1dfec9887fb3b682f7805cd23d41fafaadbc5ee87250e1c651a0e4b814"
+        },
+        {
+          "path": "public/game/props/world-interior-warden-seat.png",
+          "pixels": [
+            27,
+            34
+          ],
+          "bytes": 509,
+          "sha256": "2b12c48c6132ffc7c7a50291f79e5e0cf84ca4784c9fcb2b577bddb3c243b450"
+        },
+        {
+          "path": "public/game/props/world-interior-wax-counter.png",
+          "pixels": [
+            30,
+            22
+          ],
+          "bytes": 418,
+          "sha256": "372ada554a313caabedb621ac384d2bbd5ee5104168460487e186e15acd8d489"
+        }
+      ]
+    }
+  ]
+}

@@ -34,6 +34,28 @@ const HOUSE_LIGHT_MARKS: Record<string, { windows: LightMark[]; doorX: number }>
   },
 };
 
+/** Light is drawn over the glazed openings in the approved revision 5 art. */
+const VILLAGE_FACADE_LIGHTS: typeof HOUSE_LIGHT_MARKS = {
+  "elderhall-cottage-reference": {
+    windows: [{ x: 26, y: 111, w: 18, h: 17 }, { x: 80, y: 113, w: 10, h: 14 }],
+    doorX: 0.4,
+  },
+  "elderhall-inn": {
+    windows: [{ x: 34, y: 62, w: 8, h: 10 }, { x: 60, y: 96, w: 9, h: 18 },
+      { x: 83, y: 96, w: 9, h: 18 }, { x: 112, y: 99, w: 9, h: 17 }],
+    doorX: 0.24,
+  },
+  "elderhall-shop-reference": {
+    windows: [{ x: 40, y: 69, w: 9, h: 9 }, { x: 31, y: 113, w: 41, h: 23 }],
+    doorX: 0.59,
+  },
+  "elderhall-guild-reference": {
+    windows: [{ x: 20, y: 73, w: 10, h: 11 }, { x: 48, y: 73, w: 9, h: 11 },
+      { x: 76, y: 73, w: 9, h: 11 }, { x: 112, y: 73, w: 9, h: 11 }],
+    doorX: 0.43,
+  },
+};
+
 const NIGHT_MOTES: readonly [number, number, "amber" | "blue"][] = [
   [6, 5, "amber"],
   [3, 8, "blue"],
@@ -52,17 +74,18 @@ const NIGHT_MOTES: readonly [number, number, "amber" | "blue"][] = [
 export function drawHollowmereBuildingLights(
   ctx: CanvasRenderingContext2D,
   objectId: string,
+  sprite: string,
   x: number,
   y: number,
   width: number,
   height: number,
   worldMinutes: number,
 ): void {
-  const marks = HOUSE_LIGHT_MARKS[objectId];
+  const marks = VILLAGE_FACADE_LIGHTS[sprite] ?? HOUSE_LIGHT_MARKS[objectId];
   const wash = nightWashAlpha(worldMinutes);
   if (!marks || wash <= 0 || width <= 0 || height <= 0) return;
 
-  const strength = Math.min(1, wash * 2.2);
+  const strength = Math.min(1, wash * 2.5);
   const sx = width / 160;
   const sy = height / 160;
   ctx.save();
@@ -95,16 +118,16 @@ export function drawHollowmereBuildingLights(
 
   // Pool a little light just outside the threshold without washing the whole path.
   const doorX = x + marks.doorX * width;
-  const doorY = y + height * 0.93;
-  const radius = width * 0.17;
-  const stepGlow = ctx.createRadialGradient(doorX, doorY, 0, doorX, doorY, radius);
-  stepGlow.addColorStop(0, "rgba(255, 196, 105, 0.34)");
-  stepGlow.addColorStop(0.5, "rgba(235, 142, 65, 0.14)");
-  stepGlow.addColorStop(1, "rgba(218, 111, 48, 0)");
+  const doorY = y + height * 0.97;
+  const radius = width * 0.34;
+  ctx.translate(doorX, doorY);
+  ctx.scale(1, 0.53);
+  const stepGlow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+  stepGlow.addColorStop(0, "rgba(255, 205, 125, 0.40)");
+  stepGlow.addColorStop(0.52, "rgba(233, 151, 75, 0.17)");
+  stepGlow.addColorStop(1, "rgba(218, 122, 54, 0)");
   ctx.fillStyle = stepGlow;
-  ctx.beginPath();
-  ctx.ellipse(doorX, doorY, radius, Math.max(2, radius * 0.42), 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillRect(-radius, -radius, 2 * radius, 2 * radius);
   ctx.restore();
 }
 
@@ -123,14 +146,17 @@ export function drawHollowmereLantern(
   if (lit) {
     // A compact pool starts exactly at the post's ground contact, so the lamp
     // reads as a source on the path instead of a floating beacon.
-    const pool = ctx.createRadialGradient(x, y, 0, x, y, tileSize * 1.15);
-    pool.addColorStop(0, "rgba(255, 196, 96, 0.26)");
-    pool.addColorStop(0.42, "rgba(246, 159, 78, 0.12)");
+    const radius = tileSize * 1.55;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, 0.52);
+    const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+    pool.addColorStop(0, "rgba(255, 202, 109, 0.38)");
+    pool.addColorStop(0.42, "rgba(246, 165, 81, 0.15)");
     pool.addColorStop(1, "rgba(226, 127, 58, 0)");
     ctx.fillStyle = pool;
-    ctx.beginPath();
-    ctx.ellipse(x, y, tileSize * 1.15, tileSize * 0.42, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(-radius, -radius, 2 * radius, 2 * radius);
+    ctx.restore();
 
     const halo = ctx.createRadialGradient(
       x,

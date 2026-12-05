@@ -32,8 +32,9 @@ test("the Westroad listening stone is authored and precached as part of its scen
     "/game/props/westroad-listening-stone.png");
 });
 
-test("the Ashvale chapter loads Sela's portrait and original leaf litter", () => {
+test("the Ashvale chapter loads Sela's portrait and its authored scenery", () => {
   const scene = new Set(sceneAssetKeys(MAPS.autumn_sanctuary!, {}));
+  assert.ok(scene.has("prop_world-woodland-sanctuary-floor"));
   assert.ok(scene.has("prop_ashvale-leaflitter"));
   assert.ok(scene.has("portrait_sela"));
   assert.equal(collectGameAssets().find(({ key }) => key === "prop_ashvale-leaflitter")?.url,
@@ -41,7 +42,8 @@ test("the Ashvale chapter loads Sela's portrait and original leaf litter", () =>
   assert.equal(collectGameAssets().find(({ key }) => key === "portrait_sela")?.url,
     "/game/portraits/sela.png");
   const manor = new Set(sceneAssetKeys(MAPS.ashvale_manor!, {}));
-  assert.ok(manor.has("prop_ashvale-oval-mirror"));
+  assert.ok(manor.has("prop_world-interior-ashvale-mirror"));
+  assert.ok(manor.has("prop_world-interior-ashvale-manor"));
   assert.ok(manor.has("prop_ashvale-runner"));
 });
 

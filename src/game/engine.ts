@@ -87,6 +87,8 @@ import { clipSoftPath, clipStoneTransition, drawAtlasTile, paintCottageFloor, pa
 import { paintDirtPathJunctions } from "./render/road-junctions.ts";
 import { chapterRouteRows, drawChapterRouteMaterial, drawWoodlandMaterial, drawWoodlandUndergrowth, drawWoodlandVerge, woodlandPalette } from "./render/terrain-atlas.ts";
 import { snapWorldCameraForPlayer, type WorldCameraSnapState } from "./render/world-transform.ts";
+import { worldDecorations, worldObjectArt } from "./maps/art/index.ts";
+import { paintWorldWater } from "./render/world-water.ts";
 import { compareWorldDepth, paintActorBehindPost, paintPropWithLocalFade, paintWorldActorShadow, paintWorldPropShadow, PLAYER_HEIGHT_TILES, playerHeadCanvasYForCamera, resolvePlayerDrawFootprint, resolvePlayerScreenFootprint, resolveWorldPropLayout, shouldFadePropForPlayer, worldPropCullBounds, worldPropOverhang } from "./render/world-actors.ts";
 import { elderhallCandidateObject, elderhallGateRenderRegions, elderhallTerrainAtlas, paintCandidateGateFallback, paintCandidateBenchFallback, paintCandidateTerrainJunctions } from "./render/elderhall-visual.ts";
 import { captureChance, storeCapturedBeast } from "./systems/capture.ts";
@@ -826,10 +828,10 @@ export class ReliquaryGame {
 		if (!framedRoom && portrait && devicePortrait && this.mode === "world" && !this.menu) {
 			const map = this.map();
 			if ((map.ground[0]?.length ?? 0) >= VIEW_W_PORT) {
-				// Frame the Grove at the edge of its authored clearing.
-				const minMapHeight = map.id === "grove" ? 0 : VIEW_H_PORT;
-				const maxHeight = Math.min(20, Math.max(minMapHeight, map.ground.length)) * TILE;
-				const height = Math.max(12 * TILE, Math.min(maxHeight, Math.floor(stageH / stageW * vw * TILE)));
+				// Match shallow areas to their real height so the playfield ends at
+				// its authored boundary. The touch controls use the space outside it.
+				const maxHeight = Math.min(20, map.ground.length) * TILE;
+				const height = Math.min(maxHeight, Math.max(12 * TILE, Math.floor(stageH / stageW * vw * TILE)));
 				vh = height / TILE;
 			}
 		}
@@ -4583,6 +4585,7 @@ export class ReliquaryGame {
 		const visibleBottom = Math.min(mh * TILE, renderCamY + this.ch());
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
+		paintWorldWater(ctx, m, TILE, renderCamX, renderCamY, visibleTop, visibleBottom, this.lastTs, this.reducedMotion);
 		const ambientNight = nightWashAlpha(this.worldMinutes);
 		const nightAlpha = m.id === BRIAR_MAP_ID ? ambientNight * 0.65
 			: m.id === "elderhall" || m.id === "meridian_well" ? ambientNight : 0;
@@ -4607,7 +4610,9 @@ export class ReliquaryGame {
 				continue;
 			}
 			const candidateObject = elderhallCandidateObject(m.id, o, elderhallCandidate);
-			const art = candidateObject !== o && this.images[`prop_${candidateObject.sprite}`] ? candidateObject : o;
+			const paintedObject = worldObjectArt(m.id, candidateObject);
+			const art = this.images[`prop_${paintedObject.sprite}`] ? paintedObject
+				: this.images[`prop_${candidateObject.sprite}`] ? candidateObject : o;
 			const visual = resolveWorldPropLayout(art, TILE);
 			const bounds = worldPropCullBounds(o, visual, TILE);
 			if (bounds.left >= renderCamX + this.cw() || bounds.right <= renderCamX || bounds.top >= visibleBottom || bounds.bottom <= visibleTop) continue;
@@ -4651,7 +4656,8 @@ export class ReliquaryGame {
 							const treeCanopy = art.sprite === "elderhall-tree-reference";
 							paintPropWithLocalFade(ctx, img, { x: dx, y: dy, width: dw, height: dh },
 								{ x: playerFoot.x - renderCamX, y: playerFoot.y - renderCamY, width: playerFoot.width, height: playerFoot.height },
-								treeCanopy ? 0.15 : 0.45, overhang.y + overhang.height - renderCamY, undefined,
+								treeCanopy ? 0.15 : art.sprite.startsWith("world-") ? 0.18 : 0.45,
+								overhang.y + overhang.height - renderCamY, undefined,
 								treeCanopy ? "elderhall-tree" : undefined);
 						} else {
 							ctx.drawImage(img, dx, dy, dw, dh);
@@ -4717,7 +4723,7 @@ export class ReliquaryGame {
 				}
 			}
 		});
-		for (const deco of m.decorations ?? []) {
+		for (const deco of worldDecorations(m)) {
 			if (deco.layer !== "canopy") continue;
 			const baseline = (deco.y + deco.h) * TILE;
 			const width = deco.w * TILE;
@@ -4740,7 +4746,7 @@ export class ReliquaryGame {
 					paintWorldPropShadow(ctx, deco.sprite, dx, dy, width, height);
 					if (faded && overhang) paintPropWithLocalFade(ctx, img, { x: dx, y: dy, width, height },
 						{ x: playerFoot.x - renderCamX, y: playerFoot.y - renderCamY, width: playerFoot.width, height: playerFoot.height },
-						0.45, overhang.y + overhang.height - renderCamY);
+						deco.sprite.startsWith("world-") ? 0.18 : 0.45, overhang.y + overhang.height - renderCamY);
 					else ctx.drawImage(img, dx, dy, width, height);
 				},
 			});
@@ -4752,9 +4758,10 @@ export class ReliquaryGame {
 			sprite.draw();
 			const building = nightAlpha > 0 && m.objects.find((object) => object.id === sprite.id && object.id.startsWith("h_"));
 			if (building) {
-				const art = elderhallCandidateObject(m.id, building, elderhallCandidate);
-				const layout = resolveWorldPropLayout(this.images[`prop_${art.sprite}`] ? art : building, TILE);
-				villageLights.push(() => drawHollowmereBuildingLights(ctx, building.id, layout.x - renderCamX,
+				const art = worldObjectArt(m.id, elderhallCandidateObject(m.id, building, elderhallCandidate));
+				const displayed = this.images[`prop_${art.sprite}`] ? art : building;
+				const layout = resolveWorldPropLayout(displayed, TILE);
+				villageLights.push(() => drawHollowmereBuildingLights(ctx, building.id, displayed.sprite, layout.x - renderCamX,
 					layout.y - renderCamY, layout.width, layout.height, this.worldMinutes));
 			}
 		}

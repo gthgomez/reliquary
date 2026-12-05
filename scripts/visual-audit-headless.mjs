@@ -1,8 +1,7 @@
-import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startStaticServer, selectClassicHud, waitForGameBoot } from "../tests/browser/helpers.mjs";
+import { launchQaChrome, startStaticServer, selectClassicHud, waitForGameBoot } from "../tests/browser/helpers.mjs";
 import { finishStarterPact } from "./finish-starter-pact.mjs";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
@@ -19,7 +18,7 @@ const VIEWPORTS = [
 
 async function runAudit() {
   const { server, baseUrl } = await startStaticServer(0);
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchQaChrome();
   const findings = [];
   const metrics = [];
 
@@ -271,8 +270,8 @@ async function runAudit() {
       await page.waitForSelector(".party-grid", { timeout: 5000 });
       const partyBoxes = await getElementBoxes({
         partyGrid: ".party-grid",
-        beastCard: ".beast-card",
-        beastName: ".beast-name",
+        companionRow: ".party-grid .rq-party-row",
+        companionName: ".party-grid .rq-party-head strong",
         actionBtn: ".party-grid button",
       });
       metrics.push({ viewport: vp.name, scene: "Party Screen", boxes: partyBoxes });
@@ -281,9 +280,9 @@ async function runAudit() {
 
       // Card actions sub-panel
       try {
-        await page.locator(".party-grid .beast-card").click();
-        await page.waitForTimeout(200);
+        await page.getByRole("button", { name: /^Inspect Emberkit, level/ }).click();
         await page.screenshot({ path: join(auditDir, `${vp.name}-13-card-actions.png`) });
+        await checkOverflow("Companion Details");
       } catch (err) {
         findings.push({ severity: "P2", viewport: vp.name, scene: "Card Actions", type: "INTERACTION_ERROR", details: [String(err)] });
       }

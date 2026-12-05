@@ -1,4 +1,5 @@
 import type { MapDef } from "../types.ts";
+import { worldDecorations } from "../maps/art/index.ts";
 import { chooseTileAccent, type TileAccentKind } from "../render/tile-surface.ts";
 import { encounterAt } from "./encounters.ts";
 import { GROUND_TILE } from "./tiles.ts";
@@ -120,7 +121,7 @@ export function bakeMapTerrain(ctx: TerrainBakeContext): void {
     }
   }
   ctx.drawJunctions?.();
-  for (const deco of map.decorations ?? []) {
+  for (const deco of worldDecorations(map)) {
     if (deco.layer !== "ground") continue;
     ctx.drawDecoration(
       deco.sprite,
