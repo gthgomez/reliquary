@@ -94,6 +94,7 @@ export function compareWorldDepth(a: { y: number; priority: number; id: string }
 
 /** Grounded walls, trunks and low props stay opaque; only their overhang can reveal an actor. */
 const OVERHANG_BOTTOM: Record<string, number> = {
+  "ages-grove-ancient-oak": 0.46, "ages-wildwood-oak": 0.46, "ages-elderhall-chapterhouse": 0.56,
   "elderhall-tree-reference": 0.8, "elderhall-well-reference": 0.48,
   "elderhall-cottage-reference": 0.56, "elderhall-guild-reference": 0.56,
   "elderhall-shop-reference": 0.56, "elderhall-inn": 0.56, tree: 0.62, well: 0.48,

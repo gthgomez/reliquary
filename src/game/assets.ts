@@ -4,6 +4,7 @@ import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "./elderhall-assets.ts";
 import { bramblePortraitKey, PORTRAITS, portraitSource, resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
 import { elderhallCandidateObject, elderhallTerrainAtlas } from "./render/elderhall-visual.ts";
+import { AGES_LANDMARK_SPRITES, agesGroundDecoration, agesLandmarkVisual } from "./render/ages-scene-art.ts";
 import { chapterRouteRows, woodlandPalette } from "./render/terrain-atlas.ts";
 import { FIXED_ENCOUNTERS } from "./encounters.ts";
 import { bakeMapTerrain } from "./world/terrain.ts";
@@ -38,6 +39,14 @@ const PROP_SPRITES = new Set(["tallgrass", ...Object.values(MAPS).flatMap((map) 
   ...map.objects.map(({ sprite }) => sprite).filter((sprite) => !SPECIES[sprite] && !NPC_SPRITES.has(sprite)),
 ])]);
 
+const PAINTED_GROUND_SCENES = new Set([
+  "elderhall", "grove", "briar_road", "wildwood", "crownpool", "mirefen",
+]);
+
+export function paintedGroundKey(mapId: string): string | undefined {
+  return PAINTED_GROUND_SCENES.has(mapId) ? `ground_${mapId}` : undefined;
+}
+
 /** One inventory for scene planning, renderer keys and offline coverage. */
 export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}): readonly AssetEntry[] {
   const candidate = options.elderhallCandidate ?? isElderhallCandidateBuild();
@@ -48,6 +57,7 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
   add("bg_briar_road", "/game/bg/bg_briar_road.webp");
   add("woodland_terrain", "/game/tiles/woodland-atlas.png");
   add("chapter_route_terrain", "/game/tiles/chapter-route-atlas.png");
+  for (const scene of PAINTED_GROUND_SCENES) add(`ground_${scene}`, `/game/scenes/${scene}.png`);
   for (const tile of new Set(Object.values(GROUND_TILE))) {
     add(`tile_${tile}`, `/game/tiles/${tile}.png`);
     add(`tile_${tile}-2x2`, `/game/tiles/${tile}-2x2.png`);
@@ -61,6 +71,7 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
     if (ELDERHALL_ENVIRONMENT_IDS.some((id) => sprite === `elderhall-${id}`)) continue;
     add(`prop_${sprite}`, `/game/props/${sprite}.png`);
   }
+  for (const sprite of AGES_LANDMARK_SPRITES) add(`prop_${sprite}`, `/game/props/${sprite}.png`);
   if (candidate) {
     for (const id of ELDERHALL_ENVIRONMENT_IDS) {
       add(`${id.endsWith("-atlas") ? "tile" : "prop"}_elderhall-${id}`, elderhallEnvironmentUrl(id));
@@ -80,6 +91,8 @@ function terrainKeys(map: MapDef): Set<string> {
   const cached = terrainByMap.get(map);
   if (cached) return cached;
   const keys = new Set<string>();
+  const painting = paintedGroundKey(map.id);
+  if (painting) keys.add(painting);
   const candidate = isElderhallCandidateBuild();
   const woodland = woodlandPalette(map.id);
   const route = chapterRouteRows(map.id);
@@ -114,8 +127,11 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
   const keys = new Set([...terrainKeys(map), ...PLAYER_FRAMES]);
   for (const object of visibleObjects(map.objects, flags)) {
     if (object.id === HOLLOWMERE_LANTERN_OBJECT_ID) continue; // Drawn directly by the world renderer.
-    const sprite = elderhallCandidateObject(map.id, object, isElderhallCandidateBuild()).sprite;
+    const original = elderhallCandidateObject(map.id, object, isElderhallCandidateBuild());
+    const sprite = original.sprite;
     keys.add(SPECIES[sprite] ? `sprite_${sprite}` : NPC_SPRITES.has(sprite) ? `npc_${sprite}` : `prop_${sprite}`);
+    const landmark = agesLandmarkVisual(map.id, original);
+    if (landmark !== original) keys.add(`prop_${landmark.sprite}`);
   }
   for (const npc of map.npcs) {
     if (!isNpcPresent(npc, flags)) continue;
@@ -124,7 +140,10 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
     if (portrait && portraitSource(portrait, isElderhallCandidateBuild())) keys.add(`portrait_${portrait}`);
   }
   if (flags.ending && !flags.ending_seen) keys.add("portrait_warden-cael");
-  for (const decoration of map.decorations ?? []) keys.add(`prop_${decoration.sprite}`);
+  for (const decoration of map.decorations ?? []) {
+    keys.add(`prop_${decoration.sprite}`);
+    if (decoration.layer === "ground") keys.add(`prop_${agesGroundDecoration(map.id, decoration.sprite)}`);
+  }
   for (const companion of companions) keys.add(`sprite_${companion.speciesId}`);
   return [...keys];
 }
