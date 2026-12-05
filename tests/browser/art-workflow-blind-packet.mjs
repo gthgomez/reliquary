@@ -15,21 +15,27 @@ const captures = await Promise.all([main, armA, armB].map(async (directory) => (
 assert.equal(new Set(captures.map(({ receipt }) => receipt.artifactSha256)).size, captures.length,
   "main and both arms need distinct runtime artifacts");
 const [baseline] = captures;
+const armMatrix = captures[1].receipt.samples.map(({ name }) => name);
+const selected = new Set(armMatrix);
+assert.ok(selected.size, "no matched scenes");
+const includeMatched = (samples) => samples.filter(({ name }) => selected.has(name));
+const baselineMatrix = includeMatched(baseline.receipt.samples);
 const matchFields = ["heldOut", "fixtureSha256", "start", "end", "framing"];
 const files = new Map();
-for (const { directory, receipt } of captures) {
+for (const [role, { directory, receipt }] of captures.entries()) {
   assert.equal(receipt.status, "PASS", "each capture run must pass");
   assert.match(receipt.sourceCommit, /^[0-9a-f]{40}$/);
   assert.match(receipt.artifactSha256, /^[0-9a-f]{64}$/);
   assert.deepEqual(receipt.errors, []);
   assert.equal(receipt.browser, baseline.receipt.browser, "browser mismatch");
   assert.deepEqual(receipt.conditions, baseline.receipt.conditions, "capture settings mismatch");
-  assert.deepEqual(receipt.samples.map(({ name }) => name), baseline.receipt.samples.map(({ name }) => name), "capture scene/viewport matrix mismatch");
   assert.equal(new Set(receipt.samples.map(({ name }) => name)).size, receipt.samples.length, "duplicate capture samples");
-  for (const [index, sample] of receipt.samples.entries()) {
+  const samples = role === 0 ? baselineMatrix : receipt.samples;
+  assert.deepEqual(samples.map(({ name }) => name), armMatrix, "capture scene/viewport matrix mismatch");
+  for (const [index, sample] of samples.entries()) {
     assert.deepEqual(sample.errors, []);
     assert.match(sample.name, /^[a-z0-9_]+-(portrait|landscape|desktop)$/);
-    const match = baseline.receipt.samples[index];
+    const match = baselineMatrix[index];
     for (const field of matchFields) {
       assert.deepEqual(sample[field], match[field], `${sample.name} differs in ${field}`);
     }
@@ -43,7 +49,6 @@ for (const { directory, receipt } of captures) {
     }
   }
 }
-assert.ok(baseline.receipt.samples.length, "no matched scenes");
 
 function shuffled(items) {
   const result = [...items];
@@ -67,7 +72,7 @@ for (let reviewer = 1; reviewer <= Number(count); reviewer++) {
     await mkdir(groupPath);
     keys.push({ reviewer, group, role, commit: receipt.sourceCommit, artifactSha256: receipt.artifactSha256 });
     const samples = [];
-    for (const sample of receipt.samples) {
+    for (const sample of includeMatched(receipt.samples)) {
       const entry = { scene: sample.scene, viewport: sample.viewport, still: `${group}/${sample.still.file}` };
       await writeFile(join(groupPath, sample.still.file), files.get(join(directory, sample.still.file)));
       if (sample.clip) {

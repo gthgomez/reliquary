@@ -48,4 +48,4 @@ node tests/browser/art-workflow-capture.mjs "$SOURCE_SHA" "$ARTIFACT_SHA" "$STAT
 node tests/browser/art-workflow-blind-packet.mjs "$MAIN_EVIDENCE" "$ARM_A_EVIDENCE" "$ARM_B_EVIDENCE" "$NEW_PRIVATE_REVIEW_DIR"
 ```
 
-The capture command also accepts map IDs after the evidence directory. Use the same IDs in each run for a narrower matched scope. Share only each reviewer's numbered subdirectory with that reviewer. Keep `private-key.json`, the original receipts and the canonical references in authorized private storage. Give each reviewer independent access to the applicable references and retain individual score sheets before using the key.
+The capture command also accepts map IDs after the evidence directory. Use the same IDs in both candidate runs for a narrower matched scope. The packet can use matching samples from a wider baseline capture. Share only each reviewer's numbered subdirectory with that reviewer. Keep `private-key.json`, the original receipts and the canonical references in authorized private storage. Give each reviewer independent access to the applicable references and retain individual score sheets before using the key.
