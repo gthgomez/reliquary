@@ -26,6 +26,24 @@ PROFILES = {
     "reedcrypt_intake": ("242d32 354249 48585a 526567 6c7a73", "292f33 3d484a 526060 697777 808c82", "a5a67c"),
     "reedcrypt_reservoir": ("1e3033 2d484e 405f60 537476 6e8987", "293138 3b4a51 536468 667d80 81948f", "aeb88f"),
     "hollowmere_underway": ("26292f 323643 474655 5d596b 756a7e", "353444 474756 5e5664 766774 8e7e85", "b3a6a0"),
+    "briar_camp": ("222e26 334637 49583a 667247 818654", "4d3b31 674d3b 815d47 947358 ae8960", "c8a97d"),
+    "thornkeep": ("263733 35493b 4b5b42 626f4b 798656", "413a37 5b4c44 745a50 8e7161 a48c74", "c5b585"),
+    "westroad": ("1d3830 324b3e 4a6250 637964 7c8d73", "444638 5b5946 747057 8f8166 a99673", "bcba8a"),
+    "westroad_heart": ("27313e 39424d 4c555e 647075 818b83", "383b49 4c4d56 62616b 797982 90918f", "b0b9ac"),
+    "ashenbarrow": ("2c2931 403842 534851 685a62 80706e", "443438 564348 705459 8c6968 a98076", "c5aa9c"),
+    "cairn_vault": ("283332 384644 4c5a54 626d5c 788170", "373d40 4b5453 626861 797c70 939079", "bdad88"),
+    "meridian_well": ("202e37 30424b 415861 556d74 708386", "353f49 46575e 597071 708483 879a92", "adc1b4"),
+    "elderhall_cellar": ("302b31 433b3e 524847 685950 7f6c5b", "473739 593f41 71524b 896556 a37a66", "b2a08b"),
+    "warden_hall": ("31353a 43474a 555a59 6b6f67 818678", "48393b 604849 785554 936963 ae7f73", "c9b69b"),
+}
+VAULT_FLOORS = {"ashenbarrow", "cairn_vault", "meridian_well", "westroad_heart"}
+ROOM_WASH = {
+    "home": ((4.2, 4.9, 3.7), "e5ae76", "513b50", (1.25, 1.35, 9.7, 7.3)),
+    "inn_in": ((2.2, 5.1, 4.1), "e2a16c", "53364d", (1.1, 1.3, 11.8, 8.4)),
+    "shop_in": ((7.7, 2.3, 3.8), "daca9f", "404d53", (1.15, 1.3, 9.75, 7.5)),
+    "guild_in": ((6.7, 3.0, 4.6), "d9b689", "3f405c", (1.15, 1.3, 11.75, 9.6)),
+    "keep_inn": ((2.6, 4.7, 4.6), "e4ae6d", "4f385a", (1.15, 1.3, 11.75, 8.6)),
+    "keep_shop": ((6.3, 2.5, 4.1), "c9bf8e", "374956", (1.15, 1.3, 9.75, 7.5)),
 }
 WATER = "14323d 1a4551 28606b 367782 5c9992"
 MARSH = "253b36 354f42 4d634d 5c7051 78865b"
@@ -45,6 +63,13 @@ PLACE = {
     "reedcrypt_intake": [(7.5, 9.2, "cobbles"), (10.5, 6.2, "cobbles")],
     "reedcrypt_reservoir": [(7.75, 7.9, "cobbles")],
     "hollowmere_underway": [(8.2, 7.8, "cobbles")],
+    "briar_camp": [(2.9, 7.8, "clay"), (8.5, 7.4, "court"), (11.5, 5.1, "clay"), (13.8, 11.7, "meadow")],
+    "thornkeep": [(5, 5.2, "cobbles"), (9.9, 6.0, "court"), (15.5, 5.3, "court"), (15.4, 11.2, "cobbles")],
+    "westroad": [(6.9, 4.1, "cobbles"), (9.5, 7.5, "meadow"), (14.6, 5.7, "clay"), (4.8, 6.4, "meadow")],
+    "ashenbarrow": [(4.3, 7.8, "cobbles"), (12.7, 12.5, "cobbles"), (9.2, 14.4, "clay")],
+    "cairn_vault": [(7.45, 4.4, "court"), (4.65, 5.15, "cobbles"), (10.35, 5.2, "cobbles")],
+    "meridian_well": [(7.6, 4.35, "court"), (7.1, 7.5, "cobbles")],
+    "westroad_heart": [(6.5, 4.8, "court"), (3.5, 6.35, "cobbles")],
 }
 LIGHT = {
     "elderhall": [(11, 10, 5.6, .40), (17, 7, 3.4, .30)],
@@ -58,6 +83,15 @@ LIGHT = {
     "reedcrypt_intake": [(7.6, 9.9, 4.8, .36)],
     "reedcrypt_reservoir": [(7.7, 7.8, 4.1, .34)],
     "hollowmere_underway": [(7.0, 7.6, 4.0, .37)],
+    "briar_camp": [(8.52, 7.10, 4.4, .61), (4.4, 5.9, 3.2, .32)],
+    "thornkeep": [(10.9, 6, 5.9, .57), (15.5, 10.75, 3.2, .25)],
+    "westroad": [(7.5, 4.9, 4.3, .42), (13.6, 6.1, 3.2, .26)],
+    "ashenbarrow": [(3.75, 7.7, 3.7, .46), (12.7, 12.65, 4.0, .48), (9.3, 15.0, 3.25, .2)],
+    "westroad_heart": [(6.5, 4.9, 4.2, .57), (6.5, 9.15, 2, .22)],
+    "cairn_vault": [(7.5, 4.2, 3.95, .61), (7.45, 8.9, 2.8, .25)],
+    "meridian_well": [(7.5, 4.2, 4.1, .56), (7.45, 8.2, 2.8, .26)],
+    "elderhall_cellar": [(3.25, 4.0, 4.5, .48), (10.5, 4.5, 3.25, .38)],
+    "warden_hall": [(7.1, 4.6, 5.0, .43), (7.1, 9.7, 3.2, .21)],
 }
 
 
@@ -105,6 +139,8 @@ def terrain(data, scene):
     generator = np.random.default_rng(seed)
     rng = Random(seed)
     xs, ys, cloud, wave = texture(width, height, generator)
+    if scene in ROOM_WASH:
+        return room_wash(scene, grid, xs, ys, cloud)
     lighting = cloud * .53 + wave * .67 + (1 - xs / width) * .14 - .21
     for tx, ty, radius, power in LIGHT.get(scene, ()):
         nx, ny = (xs / PIXELS - tx) / radius, (ys / PIXELS - ty) * 1.35 / radius
@@ -140,7 +176,7 @@ def terrain(data, scene):
     sheet[water] = other[water]
 
     rock = select(mask_for(grid, "s#x", width, height), wave * 92 + cloud * 40, 3.5)
-    scale_color(other, grass if scene in {"reedcrypt_intake", "reedcrypt_reservoir", "hollowmere_underway"}
+    scale_color(other, grass if scene in VAULT_FLOORS or scene in {"reedcrypt_intake", "reedcrypt_reservoir", "hollowmere_underway"}
                 else STONE, lighting - .12)
     sheet[rock] = other[rock]
     walls = np.asarray(mask_for(grid, "#x", width, height)) > 127
@@ -150,9 +186,13 @@ def terrain(data, scene):
     scale_color(other, STONE, cloud + .1)
     sheet[cobble] = other[cobble]
     wood = np.asarray(mask_for(grid, "f", width, height)) > 0
-    scale_color(other, grass if scene == "ashvale_manor" else WOOD,
+    scale_color(other, grass if scene in {"ashvale_manor", "elderhall_cellar", "warden_hall"} else WOOD,
                 lighting * .7 + np.cos(xs / 6) * .17 + np.where((xs.astype(int) % 9) == 0, -.4, .05))
     sheet[wood] = other[wood]
+    if scene == "elderhall_cellar":
+        damp = np.asarray(mask_for(grid, ",", width, height).filter(ImageFilter.GaussianBlur(2))) > 127
+        scale_color(other, "393437 4b4241 574d45 66574a 776756", lighting * .66 + wave * .4)
+        sheet[damp] = other[damp]
 
     bridge = np.asarray(mask_for(grid, "=", width, height)) > 0
     # Decks stay aligned to the grid. Rippling water and mud can curve outside them.
@@ -164,6 +204,10 @@ def terrain(data, scene):
     draw_features(img, draw, data, scene, rng, accent, cloud)
     draw_surface_marks(draw, grid, rng, grass, trail, accent, lighting, route, water, marsh, rock)
     draw_decks(draw, grid, rng)
+    if scene in VAULT_FLOORS:
+        draw_cave_edges(draw, grid, rng, grass.split())
+    if scene == "thornkeep" or scene == "warden_hall":
+        draw_masonry(draw, grid, rng, interior=scene == "warden_hall")
     assembled_path = (route | bridge) & ~(water | walls) | bridge
     painted_blocking = (water | walls) & ~bridge
     return img, assembled_path, painted_blocking
@@ -271,6 +315,59 @@ def draw_decks(draw, grid, rng):
                 draw.point((sx, sy - 1), fill="#ca9a69")
 
 
+def room_wash(scene, grid, xs, ys, cloud):
+    """Add reflected light over the existing hand-painted walls and furnishings."""
+    (cx, cy, radius), light, shade, (left, top, right, bottom) = ROOM_WASH[scene]
+    x, y = xs / PIXELS, ys / PIXELS
+    falloff = ((x - cx) / radius) ** 2 + ((y - cy) / (radius * .78)) ** 2
+    brightness = (1 - falloff + cloud * .18).clip(0, 1)
+    brightness = np.round(brightness * 8) / 8
+    # Leave the wall lines, their face decorations and the open door untouched.
+    mask = np.asarray(mask_for(grid, "f", xs.shape[1], xs.shape[0])) != 0
+    coverage = np.minimum.reduce((x - left, right - x, y - top, bottom - y)).clip(0, .75) / .75
+    lit = brightness > .30
+    rgba = np.empty((*xs.shape, 4), dtype=np.uint8)
+    for channel, (warm, cool) in enumerate(zip(bytes.fromhex(light), bytes.fromhex(shade))):
+        rgba[..., channel] = np.where(lit, warm, cool)
+    rgba[..., 3] = (np.where(lit, brightness * 49, (1 - brightness) * 32) * coverage * mask).astype(np.uint8)
+    blocking = np.asarray(mask_for(grid, "#x", xs.shape[1], xs.shape[0])) != 0
+    return Image.fromarray(rgba), np.zeros_like(blocking), blocking
+
+
+def draw_cave_edges(draw, grid, rng, pigments):
+    """Pick out dim fault lines and the solid edge above each walkable floor."""
+    for y, row in enumerate(grid):
+        for x, symbol in enumerate(row):
+            px, py = x * PIXELS, y * PIXELS
+            if symbol == "#" and y + 1 < len(grid) and grid[y + 1, x] in ".cs":
+                ridge = py + 10 + rng.randrange(3)
+                draw.line((px, ridge + 1, px + 6, ridge, px + 11, ridge + 1, px + 15, ridge), fill=rgb(pigments[2]))
+                draw.line((px, ridge + 3, px + 15, ridge + 3), fill=rgb(pigments[0]))
+                for dx in (2, 6, 12):
+                    draw.point((px + dx, ridge + 2), fill=rgb(pigments[1]))
+            if symbol == "s" and rng.randrange(4) == 0:
+                fx = px + rng.randrange(2, 7)
+                fy = py + rng.randrange(4, 11)
+                draw.line((fx, fy, fx + 3, fy + 1, fx + 5, fy, fx + 8, fy + 2), fill=rgb(pigments[1]))
+                draw.line((fx + 3, fy, fx + 5, fy - 1), fill=rgb(pigments[3]))
+
+
+def draw_masonry(draw, grid, rng, *, interior):
+    """Mark individual flagstone joints inside the existing cobbled surface."""
+    dark, seam, light = ("4d4c57", "5a5962", "909084") if interior else ("455553", "556664", "849188")
+    for y, row in enumerate(grid):
+        for x, symbol in enumerate(row):
+            if symbol != "c":
+                continue
+            px, py = x * PIXELS, y * PIXELS
+            for course in (3, 8, 13):
+                y0 = py + course + rng.randrange(2)
+                joint = px + 3 + rng.randrange(8)
+                draw.line((px + 1, y0, joint, y0, joint, y0 - 3, joint + 5, y0 - 3), fill=rgb(seam))
+                draw.line((joint + 1, y0 + 1, px + 14, y0 + 1), fill=rgb(dark))
+                draw.line((px + 2, y0 + 1, joint - 1, y0 + 1), fill=rgb(light))
+
+
 def draft_review(data, artwork, route, blocking):
     """Report observed material centers and retained game-layer placements."""
     centers = range(PIXELS // 2, route.shape[1], PIXELS)
@@ -305,7 +402,7 @@ def main():
     args = cli.parse_args()
     data = json.loads(args.geometry.read_text())
     scene = data["map"]["id"]
-    if data["schema_version"] != "ages.scene-geometry/1" or scene not in PROFILES:
+    if data["schema_version"] != "ages.scene-geometry/1" or (scene not in PROFILES and scene not in ROOM_WASH):
         cli.error(f"No ground art recipe for {scene}")
     if data["tile_size"] != {"width": 32, "height": 32}:
         cli.error("This artwork targets Reliquary's 32-pixel tiles")

@@ -42,6 +42,8 @@ const PROP_SPRITES = new Set(["tallgrass", ...Object.values(MAPS).flatMap((map) 
 const PAINTED_GROUND_SCENES = new Set([
   "elderhall", "grove", "briar_road", "wildwood", "crownpool", "mirefen",
   "autumn_sanctuary", "ashvale_manor", "reedcrypt_intake", "reedcrypt_reservoir", "hollowmere_underway",
+  "briar_camp", "thornkeep", "westroad", "westroad_heart", "ashenbarrow", "cairn_vault", "meridian_well",
+  "elderhall_cellar", "warden_hall", "home", "inn_in", "shop_in", "guild_in", "keep_inn", "keep_shop",
 ]);
 
 export function paintedGroundKey(mapId: string): string | undefined {

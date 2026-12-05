@@ -4493,7 +4493,10 @@ export class ReliquaryGame {
 				woodlandTerrain: woodland ? { drawEncounter: (x, y) => {
 					drawWoodlandUndergrowth(ground, woodland.atlas, woodland.palette, x, y, TILE);
 				} } : undefined,
-				drawJunctions: hasPainting ? () => ground.drawImage(painting, 0, 0) : finishFloor,
+				drawJunctions: hasPainting ? () => {
+					if (isInteriorRoom(m.id)) finishFloor?.();
+					ground.drawImage(painting, 0, 0);
+				} : finishFloor,
 				drawTile: (name, dx, dy, variant, pathMask, stoneMask) => {
 					const tx = dx / TILE;
 					const ty = dy / TILE;

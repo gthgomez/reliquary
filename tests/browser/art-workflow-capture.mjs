@@ -30,6 +30,24 @@ const scenes = [
   { id: "ashvale_manor", x: 7, y: 7, dir: 3, walk: "North", holdout: true },
   { id: "reedcrypt_intake", x: 7, y: 6, dir: 3, walk: "North", holdout: true },
 ];
+// Explicit opt-in keeps the frozen comparative matrix above intact.
+const worldExtension = [
+  { id: "briar_camp", x: 8, y: 8, dir: 2, walk: "East" },
+  { id: "thornkeep", x: 11, y: 8, dir: 3, walk: "North" },
+  { id: "westroad", x: 8, y: 5, dir: 2, walk: "East" },
+  { id: "westroad_heart", x: 6, y: 7, dir: 3, walk: "North" },
+  { id: "ashenbarrow", x: 9, y: 14, dir: 3, walk: "North" },
+  { id: "cairn_vault", x: 7, y: 7, dir: 3, walk: "North" },
+  { id: "meridian_well", x: 7, y: 8, dir: 3, walk: "North" },
+  { id: "elderhall_cellar", x: 7, y: 7, dir: 3, walk: "North" },
+  { id: "warden_hall", x: 7, y: 7, dir: 3, walk: "North" },
+  { id: "home", x: 5, y: 6, dir: 3, walk: "North" },
+  { id: "inn_in", x: 6, y: 7, dir: 3, walk: "North" },
+  { id: "shop_in", x: 5, y: 6, dir: 3, walk: "North" },
+  { id: "guild_in", x: 6, y: 8, dir: 3, walk: "North" },
+  { id: "keep_inn", x: 6, y: 7, dir: 3, walk: "North" },
+  { id: "keep_shop", x: 5, y: 6, dir: 3, walk: "North" },
+];
 const viewports = [
   { id: "portrait", width: 390, height: 844, touch: true },
   { id: "landscape", width: 844, height: 390, touch: true },
@@ -40,9 +58,10 @@ const directions = {
   East: { key: "KeyD", x: 1, y: 0 },
   West: { key: "KeyA", x: -1, y: 0 },
 };
-const ids = new Set(requested.length ? requested : scenes.map(({ id }) => id));
-for (const id of ids) assert.ok(scenes.some((scene) => scene.id === id), `Unknown preset: ${id}`);
-const selected = scenes.filter(({ id }) => ids.has(id));
+const ids = new Set(requested);
+const presets = [...scenes, ...worldExtension];
+for (const id of ids) assert.ok(presets.some((scene) => scene.id === id), `Unknown preset: ${id}`);
+const selected = ids.size ? presets.filter(({ id }) => ids.has(id)) : scenes;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const read = (path) => readFile(join(staticRoot, path));
 const shell = await read("index.html");
