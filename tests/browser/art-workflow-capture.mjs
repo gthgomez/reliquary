@@ -1,8 +1,8 @@
 /** Probe-free, matched environment capture. See docs/ART_WORKFLOW_QUALIFICATION.md. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { elderhallArtifactDigest } from "../../scripts/elderhall-release.mjs";
 import { makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY } from "../../src/game/save.ts";
@@ -11,8 +11,9 @@ import { launchQaChrome, startStaticServer, worldMap } from "./helpers.mjs";
 const [commit, expectedArtifact, staticArg, outputArg, ...requested] = process.argv.slice(2);
 assert.ok(/^[0-9a-f]{40}$/.test(commit ?? "") && /^[0-9a-f]{64}$/.test(expectedArtifact ?? "") && staticArg && outputArg,
   "usage: node tests/browser/art-workflow-capture.mjs <source-commit> <artifact-sha256> <static-root> <new-evidence-directory> [map-id …]");
-const staticRoot = resolve(staticArg);
-const output = resolve(outputArg);
+const staticRoot = await realpath(staticArg);
+const requestedOutput = resolve(outputArg);
+const output = join(await realpath(dirname(requestedOutput)), basename(requestedOutput));
 assert.ok(output !== staticRoot && !output.startsWith(`${staticRoot}${sep}`), "evidence belongs outside the static tree");
 assert.equal(elderhallArtifactDigest(staticRoot), expectedArtifact, "artifact digest does not match the locked build");
 
@@ -91,7 +92,7 @@ async function checkpoint(page, tap) {
 }
 
 async function waitForQuiet(page) {
-  await page.waitForFunction(() => ![...document.querySelectorAll(".location-arrival-banner, .toast")]
+  await page.waitForFunction(() => ![...document.querySelectorAll(".location-arrival-banner, .toast, .app-status")]
     .some((node) => node.getClientRects().length && getComputedStyle(node).visibility !== "hidden"),
   null, { timeout: 12_000 });
   await page.locator(".game-canvas").waitFor({ state: "visible" });
@@ -174,6 +175,18 @@ try {
         await waitForQuiet(page);
         sample.framing = await framing(page);
         assert.deepEqual(sample.framing.viewport, { width, height, dpr: 1, scale: 1 });
+        sample.sampledCanvasColors = await page.locator(".game-canvas").evaluate((canvas) => {
+          const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+          const colors = new Set();
+          for (let y = 0; y < canvas.height; y += 16) {
+            for (let x = 0; x < canvas.width; x += 16) {
+              const i = (y * canvas.width + x) * 4;
+              colors.add((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2]);
+            }
+          }
+          return colors.size;
+        });
+        assert.ok(sample.sampledCanvasColors > 4, "world canvas is blank or unpainted");
         const still = `${name}.png`;
         sample.still = { file: still, sha256: sha256(await page.screenshot({ path: join(output, still) })) };
         const move = directions[scene.walk];
