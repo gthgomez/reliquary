@@ -35,7 +35,10 @@ artifacts/
 screenshots/
 .grok/
 AGENTS.md
+!/AGENTS.md
 AGENTS.project.md
+/AGENTS.local.md
+/.art-references/
 /tmp/
 
 # vite / tanstack

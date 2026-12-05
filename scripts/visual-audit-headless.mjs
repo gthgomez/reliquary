@@ -1,8 +1,7 @@
-import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startStaticServer, selectClassicHud, waitForGameBoot } from "../tests/browser/helpers.mjs";
+import { launchQaChrome, startStaticServer, selectClassicHud, waitForGameBoot } from "../tests/browser/helpers.mjs";
 import { finishStarterPact } from "./finish-starter-pact.mjs";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
@@ -19,7 +18,7 @@ const VIEWPORTS = [
 
 async function runAudit() {
   const { server, baseUrl } = await startStaticServer(0);
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchQaChrome();
   const findings = [];
   const metrics = [];
 

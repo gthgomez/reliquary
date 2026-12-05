@@ -98,10 +98,13 @@ const OVERHANG_BOTTOM: Record<string, number> = {
   "elderhall-cottage-reference": 0.56, "elderhall-guild-reference": 0.56,
   "elderhall-shop-reference": 0.56, "elderhall-inn": 0.56, tree: 0.62, well: 0.48,
   cottage: 0.56, inn: 0.56, shop: 0.56,
+  "world-wetland-willow-1": 0.74, "world-wetland-willow-2": 0.74,
+  "world-woodland-barrow-mouth": 0.62, "world-woodland-manor-gatehouse": 0.60,
 };
 
 export function worldPropOverhang(sprite: string, visual: DrawFootprint): DrawFootprint | null {
-  const fraction = OVERHANG_BOTTOM[sprite];
+  const fraction = OVERHANG_BOTTOM[sprite] ??
+    (sprite.startsWith("world-") && sprite.endsWith("-canopy") ? 0.74 : undefined);
   return fraction === undefined ? null : { ...visual, height: visual.height * fraction };
 }
 
