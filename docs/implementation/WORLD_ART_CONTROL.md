@@ -102,3 +102,15 @@ Main p95 values ranged from 16.8 to 33.4 ms during the paired run. These are
 The independent image review identified a remaining low-contrast silhouette
 when Rowan is partially hidden by the Wildwood oak. The local canopy reveal,
 trail traversal, and save and reload under that canopy were exercised.
+
+The final local platform suite completed with 876 passes and six skips.
+Type checking, content validation, and source lint passed. Lint excludes
+generated evidence and the private reference directory.
+
+The repeated cold Continue tests transferred 1,658,724 bytes on main and
+1,788,278–1,792,044 bytes on the control. Both profiles kept the new-game
+startup scene free of distant assets. In the same run, mobile-profile
+Continue to world was 352 ms on main and 356 ms on the control. Broadband
+Continue to world was 173 ms and 495 ms respectively. These are single
+profile runs on a shared host. The archive includes the waterfall traces
+from both passes, including the runs made during concurrent review.
