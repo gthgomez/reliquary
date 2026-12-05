@@ -1,5 +1,6 @@
 import { SPECIES } from "./content.ts";
 import { MAPS, GROUND_TILE } from "./maps.ts";
+import { withSupplementalSceneArt } from "./maps/supplemental-scene-art.ts";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "./elderhall-assets.ts";
 import { bramblePortraitKey, PORTRAITS, portraitSource, resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
@@ -33,7 +34,7 @@ const PLAYER_FRAMES = ["down", "left", "right", "up"].flatMap((direction) =>
   Array.from({ length: 4 }, (_, frame) => `player_${direction}${frame}`),
 );
 const NPC_SPRITES = new Set(Object.values(MAPS).flatMap((map) => map.npcs.map((npc) => npc.sprite)));
-const PROP_SPRITES = new Set(["tallgrass", ...Object.values(MAPS).flatMap((map) => [
+const PROP_SPRITES = new Set(["tallgrass", ...Object.values(MAPS).map(withSupplementalSceneArt).flatMap((map) => [
   ...(map.decorations ?? []).map(({ sprite }) => sprite),
   ...map.objects.map(({ sprite }) => sprite).filter((sprite) => !SPECIES[sprite] && !NPC_SPRITES.has(sprite)),
 ])]);
@@ -110,7 +111,8 @@ function terrainKeys(map: MapDef): Set<string> {
   return keys;
 }
 
-export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, companions: readonly { speciesId: string }[] = []): string[] {
+export function sceneAssetKeys(world: MapDef, flags: Record<string, boolean>, companions: readonly { speciesId: string }[] = []): string[] {
+  const map = withSupplementalSceneArt(world);
   const keys = new Set([...terrainKeys(map), ...PLAYER_FRAMES]);
   for (const object of visibleObjects(map.objects, flags)) {
     if (object.id === HOLLOWMERE_LANTERN_OBJECT_ID) continue; // Drawn directly by the world renderer.

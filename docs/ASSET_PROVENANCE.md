@@ -20,6 +20,30 @@ whose attribution is recorded elsewhere in this manifest.
 transparent 160 × 48 PNG is a ground decoration aligned to the existing
 starter positions at 16 art pixels per world tile.
 
+## Binding Grove and Mirefen supplemental comparison
+
+These four original pieces were drawn on blank canvases at 16 art pixels per
+32-pixel game tile by `scripts/draw-supplemental-scene-art.py` with Pillow.
+The scene floors read the existing ground symbols as placement guides. The
+Grove tree is anchored to the existing northeast tree footprint. Mirefen’s
+gauge stands over existing water, and the plank crossing follows the current
+bridge row. The scene layers preserve the map definitions and their actors,
+interactions and exits.
+
+The private reference atlas and Visual Bible informed landmark scale, layered
+shoreline values and the mix of warm materials with cool shade. The recipe
+reads the map grid and draws its own forms and colors.
+
+| Runtime PNG in `public/game/props/` | Native dimensions | SHA-256 |
+| --- | --- | --- |
+| `supplemental-grove-floor.png` | 256 × 224 | `6e6378c084cb3c511ed0d07b666bbec6d8f673f4c1d68303e5417ed875abb39e` |
+| `supplemental-grove-tree.png` | 152 × 80 | `17f17d92bf86b4a7c2efe83760c6c68cd5ba7b9f50938cba6a5fd20527232cc8` |
+| `supplemental-mirefen-floor.png` | 320 × 288 | `f5f60a0bc503c788bb47717f547f1375dfa59f9bec7ed8a6e6ef024971214cfe` |
+| `supplemental-mirefen-gauge.png` | 44 × 42 | `8a8c3348d3797bf9ccab1d43bd046209a8df98ec6b8a99f37145b027d4c9a908` |
+
+Run `python scripts/draw-supplemental-scene-art.py --check` to verify the
+runtime images against the editable recipe.
+
 ## Briar Road and Wildwood terrain
 
 `public/game/tiles/woodland-atlas.png` is original pixel artwork drawn from a
