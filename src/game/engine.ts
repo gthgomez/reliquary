@@ -24,7 +24,8 @@ import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
 import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted, playBattleActionCue, stopBattleVoices } from "./audio.ts";
 import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
-import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneNpcDetailKeys } from "./assets.ts";
+import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, paintedGroundKey, sceneAssetKeys, sceneNpcDetailKeys } from "./assets.ts";
+import { agesGroundDecoration, agesLandmarkVisual } from "./render/ages-scene-art.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
 import { mathRandom, type RandomSource } from "./rng.ts";
@@ -4448,6 +4449,9 @@ export class ReliquaryGame {
 			const ground = canvas.getContext("2d");
 			if (!ground) return;
 			ground.imageSmoothingEnabled = false;
+			const paintingKey = paintedGroundKey(m.id);
+			const painting = paintingKey ? this.images[paintingKey] : undefined;
+			const hasPainting = painting?.naturalWidth === canvas.width && painting.naturalHeight === canvas.height;
 			const palette = woodlandPalette(m.id);
 			const woodlandAtlas = this.images.woodland_terrain;
 			const woodland = palette && woodlandAtlas ? { palette, atlas: woodlandAtlas } : null;
@@ -4489,7 +4493,7 @@ export class ReliquaryGame {
 				woodlandTerrain: woodland ? { drawEncounter: (x, y) => {
 					drawWoodlandUndergrowth(ground, woodland.atlas, woodland.palette, x, y, TILE);
 				} } : undefined,
-				drawJunctions: finishFloor,
+				drawJunctions: hasPainting ? () => ground.drawImage(painting, 0, 0) : finishFloor,
 				drawTile: (name, dx, dy, variant, pathMask, stoneMask) => {
 					const tx = dx / TILE;
 					const ty = dy / TILE;
@@ -4568,7 +4572,8 @@ export class ReliquaryGame {
 					}
 				},
 				drawDecoration: (sprite, dx, dy, w, h) => {
-					const img = this.images[`prop_${sprite}`];
+					if (hasPainting && (sprite === "living-wilds-briar-road" || sprite === "living-wilds-crownpool")) return;
+					const img = this.images[`prop_${agesGroundDecoration(m.id, sprite)}`] || this.images[`prop_${sprite}`];
 					if (img) ground.drawImage(img, dx, dy, w * TILE, h * TILE);
 				},
 				drawAccent: (kind, dx, dy) => paintTileAccent(ground, dx, dy, TILE, kind),
@@ -4607,7 +4612,9 @@ export class ReliquaryGame {
 				continue;
 			}
 			const candidateObject = elderhallCandidateObject(m.id, o, elderhallCandidate);
-			const art = candidateObject !== o && this.images[`prop_${candidateObject.sprite}`] ? candidateObject : o;
+			const baselineArt = candidateObject !== o && this.images[`prop_${candidateObject.sprite}`] ? candidateObject : o;
+			const landmark = agesLandmarkVisual(m.id, baselineArt);
+			const art = this.images[`prop_${landmark.sprite}`] ? landmark : baselineArt;
 			const visual = resolveWorldPropLayout(art, TILE);
 			const bounds = worldPropCullBounds(o, visual, TILE);
 			if (bounds.left >= renderCamX + this.cw() || bounds.right <= renderCamX || bounds.top >= visibleBottom || bounds.bottom <= visibleTop) continue;

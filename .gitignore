@@ -31,6 +31,7 @@ Thumbs.db
 *.swp
 
 # local / generated work product (not the game)
+.agent-game/
 artifacts/
 screenshots/
 .grok/
