@@ -60,9 +60,11 @@ try {
   await withBrowser(async (page, context) => {
     await seed(page);
     await page.goto(baseUrl);
+    await page.getByRole("button", { name: "Download for offline play", exact: true }).click();
+    await page.getByText("Available offline", { exact: true }).waitFor({ timeout: 60_000 });
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await worldMap(page, "elderhall").waitFor();
-    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     assert.equal(await page.evaluate(async (target) => {
       const cacheName = (await caches.keys()).find(name => name.startsWith("workbox-precache"));
       const cache = await caches.open(cacheName);

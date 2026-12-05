@@ -74,3 +74,31 @@ viewport filters to repeat these measurements in a quiet environment.
 
 Browser qualification records Chromium viewport and input emulation.
 Physical-device qualification requires access to physical devices.
+
+## Candidate qualification
+
+The control artifact SHA-256 is
+`829faa2abe994033939ac20192120621e38af6b7bd4de62376c78d7ecfaf3205`.
+It contains 71 original PNGs totaling 967,547 bytes.
+The installed precache grew from 177 files and 6,107,019 bytes to 248 files
+and 7,090,161 bytes, including all 71 new PNGs.
+
+Ordinary browser input qualified all three starter pacts, the first real
+encounter and reload, settlement services and the Warden threshold, the
+Briar day/night survey, the Wildwood cave approach, Mirefen binding and
+evolution, Crownpool rematches, Reedcrypt sluice and offline retreat,
+Westroad and Ashvale story interactions, and the Cairn and Meridian pacts.
+The asset recovery test simulates a missing Elderhall ground painting and
+checks retry, offline reopening, and the saved position. The browser visual
+audit ran across five emulated viewports. Its initial companion inspection
+finding came from a stale selector, which was updated to use the current
+accessible button. The revised audit reported zero findings.
+
+The idle frame interval median was 16.7 ms across both builds in the six
+sampled map/viewport cases. Control p95 values ranged from 16.7 to 16.8 ms.
+Main p95 values ranged from 16.8 to 33.4 ms during the paired run. These are
+90-interval Chromium samples with motion enabled and a shared host.
+
+The independent image review identified a remaining low-contrast silhouette
+when Rowan is partially hidden by the Wildwood oak. The local canopy reveal,
+trail traversal, and save and reload under that canopy were exercised.

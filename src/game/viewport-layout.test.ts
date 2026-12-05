@@ -36,11 +36,15 @@ test("short maps, large maps, resizes and save state retain safe bounds", () => 
   assert.equal(notifications, 1, "unchanged ResizeObserver measurements do not emit again");
   assert.deepEqual(game.currentSave(), originalSave, "camera dimensions do not alter save data");
 
-  game.mapId = "home"; // 9 tiles high: do not make its existing empty area larger.
+  game.mapId = "home";
   game.layout(390, 708, true);
-  assert.deepEqual([canvas.width, canvas.height, game.cssW, game.cssH], [320, 512, 390, 624]);
+  assert.deepEqual([canvas.width, canvas.height, game.cssW, game.cssH], [320, 288, 390, 351]);
   game.layout(390, 548, true);
-  assert.equal(canvas.height, 449, "short phones still use the available width in interiors");
+  assert.equal(canvas.height, 9 * TILE, "the unframed room also ends at its last tile");
+
+  game.mapId = "westroad";
+  game.layout(390, 708, true);
+  assert.equal(canvas.height, 10 * TILE, "short outdoor maps end at their true boundary");
 
   game.mapId = "briar_road"; // A taller map may use more of a very tall screen, with a cap.
   game.layout(390, 1100, true);
