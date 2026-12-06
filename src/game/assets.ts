@@ -45,6 +45,8 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
   const add = (key: string, url: string) => out.push({ key, url, type: "image", integrity: integrity[url] });
   add("title", TITLE_ART_URL);
   add("room_rowan_cottage", "/game/rooms/rowan-cottage.png");
+  add("grove_live_ground", "/game/props/grove-live-ground.png");
+  add("prop_grove-live-oak", "/game/props/grove-live-oak.png");
   add("bg_briar_road", "/game/bg/bg_briar_road.webp");
   add("woodland_terrain", "/game/tiles/woodland-atlas.png");
   add("chapter_route_terrain", "/game/tiles/chapter-route-atlas.png");
@@ -127,6 +129,10 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
   for (const decoration of map.decorations ?? []) keys.add(`prop_${decoration.sprite}`);
   for (const companion of companions) keys.add(`sprite_${companion.speciesId}`);
   return [...keys];
+}
+
+export function sceneOptionalArtKeys(map: MapDef): string[] {
+  return map.id === "grove" ? ["grove_live_ground", "prop_grove-live-oak"] : [];
 }
 
 export function sceneNpcDetailKeys(map: MapDef, flags: Record<string, boolean>, reducedMotion: boolean): string[] {
