@@ -24,7 +24,7 @@ import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
 import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted, playBattleActionCue, stopBattleVoices } from "./audio.ts";
 import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
-import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
+import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
 import { mathRandom, type RandomSource } from "./rng.ts";
@@ -4446,7 +4446,8 @@ export class ReliquaryGame {
 			reportWorldCameraGeometry(this.cw(), this.ch(), { ...cameraReport,
 				effectivePlayerHeadCanvasY: playerHeadCanvasYForCamera(this.px, this.py, TILE, renderCamX, renderCamY) });
 		}
-		const painting = m.id === "grove" ? this.images.grove_live_ground : undefined;
+		const groundArt = sceneGroundArt(m.id);
+		const painting = groundArt ? this.images[groundArt.key] : undefined;
 		if (this.terrain?.map !== m || this.terrain.painting !== painting) {
 			const canvas = document.createElement("canvas");
 			canvas.width = mw * TILE;
@@ -4467,7 +4468,10 @@ export class ReliquaryGame {
 			const groveDirt = m.id === "grove" ? this.images.tile_dirt : undefined;
 			const cottageExit = m.id === "home" ? m.warps.find((warp) => warp.to === "elderhall") : undefined;
 			let finishFloor: (() => void) | undefined;
-			if (painting?.naturalWidth === canvas.width * 2 && painting.naturalHeight === canvas.height * 2) {
+			const paintingScale = painting ? painting.naturalWidth / canvas.width : 0;
+			const validPainting = painting !== undefined && (paintingScale === 1 || paintingScale === 2) &&
+				painting.naturalHeight === canvas.height * paintingScale;
+			if (validPainting) {
 				finishFloor = () => ground.drawImage(painting, 0, 0, canvas.width, canvas.height);
 			} else if (elderhallCandidate && (m.id === "elderhall" || m.id === "grove") && candidateDirtAtlas && candidateGrassAtlas) {
 				finishFloor = () => paintCandidateTerrainJunctions(ground, m, TILE, candidateDirtAtlas);
@@ -4576,6 +4580,7 @@ export class ReliquaryGame {
 					}
 				},
 				drawDecoration: (sprite, dx, dy, w, h) => {
+					if (validPainting && sprite === groundArt?.replacesDecoration) return;
 					const img = this.images[`prop_${sprite}`];
 					if (img) ground.drawImage(img, dx, dy, w * TILE, h * TILE);
 				},
