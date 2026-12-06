@@ -45,6 +45,8 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
   const add = (key: string, url: string) => out.push({ key, url, type: "image", integrity: integrity[url] });
   add("title", TITLE_ART_URL);
   add("room_rowan_cottage", "/game/rooms/rowan-cottage.png");
+  add("grove_live_ground", "/game/props/grove-live-ground.png");
+  add("prop_grove-live-oak", "/game/props/grove-live-oak.png");
   add("bg_briar_road", "/game/bg/bg_briar_road.webp");
   add("woodland_terrain", "/game/tiles/woodland-atlas.png");
   add("chapter_route_terrain", "/game/tiles/chapter-route-atlas.png");
@@ -84,6 +86,10 @@ function terrainKeys(map: MapDef): Set<string> {
   const woodland = woodlandPalette(map.id);
   const route = chapterRouteRows(map.id);
   if (map.id === "home") keys.add("room_rowan_cottage");
+  if (map.id === "grove") {
+    keys.add("grove_live_ground");
+    keys.add("prop_grove-live-oak");
+  }
   if (woodland) keys.add("woodland_terrain");
   if (route) keys.add("chapter_route_terrain");
   if (map.id === "grove" && !candidate) keys.add("tile_dirt");

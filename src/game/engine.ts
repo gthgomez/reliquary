@@ -406,7 +406,7 @@ export class ReliquaryGame {
 	private titleArt: TitleArt | null = null;
 	private transition: SceneTransition | null = null;
 	private lastPrefetch = "";
-	private terrain: { map: MapDef; canvas: HTMLCanvasElement } | null = null;
+	private terrain: { map: MapDef; canvas: HTMLCanvasElement; painting?: HTMLImageElement } | null = null;
 	private visibilityHandler = (): void => {
 		this.battlePresentation?.setVisible(document.visibilityState !== "hidden");
 		if (document.visibilityState === "hidden") {
@@ -4441,7 +4441,8 @@ export class ReliquaryGame {
 			reportWorldCameraGeometry(this.cw(), this.ch(), { ...cameraReport,
 				effectivePlayerHeadCanvasY: playerHeadCanvasYForCamera(this.px, this.py, TILE, renderCamX, renderCamY) });
 		}
-		if (this.terrain?.map !== m) {
+		const painting = m.id === "grove" ? this.images.grove_live_ground : undefined;
+		if (this.terrain?.map !== m || this.terrain.painting !== painting) {
 			const canvas = document.createElement("canvas");
 			canvas.width = mw * TILE;
 			canvas.height = mh * TILE;
@@ -4461,7 +4462,9 @@ export class ReliquaryGame {
 			const groveDirt = m.id === "grove" ? this.images.tile_dirt : undefined;
 			const cottageExit = m.id === "home" ? m.warps.find((warp) => warp.to === "elderhall") : undefined;
 			let finishFloor: (() => void) | undefined;
-			if (elderhallCandidate && (m.id === "elderhall" || m.id === "grove") && candidateDirtAtlas && candidateGrassAtlas) {
+			if (painting?.naturalWidth === canvas.width * 2 && painting.naturalHeight === canvas.height * 2) {
+				finishFloor = () => ground.drawImage(painting, 0, 0, canvas.width, canvas.height);
+			} else if (elderhallCandidate && (m.id === "elderhall" || m.id === "grove") && candidateDirtAtlas && candidateGrassAtlas) {
 				finishFloor = () => paintCandidateTerrainJunctions(ground, m, TILE, candidateDirtAtlas);
 			} else if (groveDirt) {
 				finishFloor = () => paintDirtPathJunctions(ground, m, TILE, (x, y) => {
@@ -4573,7 +4576,7 @@ export class ReliquaryGame {
 				},
 				drawAccent: (kind, dx, dy) => paintTileAccent(ground, dx, dy, TILE, kind),
 			});
-			this.terrain = { map: m, canvas };
+			this.terrain = { map: m, canvas, painting };
 		}
 		// Extend only beyond the map. Available terrain uses the same integer
 		// camera sample as the actor and prop destinations.
@@ -4606,7 +4609,10 @@ export class ReliquaryGame {
 				});
 				continue;
 			}
-			const candidateObject = elderhallCandidateObject(m.id, o, elderhallCandidate);
+			const candidateObject = m.id === "grove" && o.id === "g8" ? {
+				...o, sprite: "grove-live-oak",
+				visual: { width: 2.25, height: 2.4375, anchorX: 0.5, anchorY: 142 / 156 },
+			} : elderhallCandidateObject(m.id, o, elderhallCandidate);
 			const art = candidateObject !== o && this.images[`prop_${candidateObject.sprite}`] ? candidateObject : o;
 			const visual = resolveWorldPropLayout(art, TILE);
 			const bounds = worldPropCullBounds(o, visual, TILE);
@@ -4634,7 +4640,7 @@ export class ReliquaryGame {
 					}
 				continue;
 			}
-			const overhang = worldPropOverhang(art.sprite, visual);
+			const overhang = worldPropOverhang(art.sprite === "grove-live-oak" ? o.sprite : art.sprite, visual);
 			const faded = overhang !== null && shouldFadePropForPlayer(overhang, playerFoot);
 			list.push({
 				y: visual.baseline,

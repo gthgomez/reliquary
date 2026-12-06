@@ -18,6 +18,23 @@ test("every required asset path exists on disk", () => {
   assert.equal(missing.length, 0, `missing required assets: ${missing.join(", ")}`);
 });
 
+test("the Grove requests both live art layers alongside its ritual props", () => {
+  const grove = new Set(sceneAssetKeys(MAPS.grove!, {}));
+  const elderhall = new Set(sceneAssetKeys(MAPS.elderhall!, {}));
+  const inventory = new Map(collectGameAssets().map(({ key, url }) => [key, url]));
+  const layers = [
+    ["grove_live_ground", "/game/props/grove-live-ground.png"],
+    ["prop_grove-live-oak", "/game/props/grove-live-oak.png"],
+  ];
+  for (const [key, url] of layers) {
+    assert.ok(grove.has(key), key);
+    assert.ok(!elderhall.has(key), key);
+    assert.equal(inventory.get(key), url);
+  }
+  assert.ok(grove.has("prop_grove-ritual"));
+  assert.ok(grove.has("prop_tree"));
+});
+
 test("new release creatures register sprite paths", () => {
   for (const id of ["dewslime", "bogslime", "slime_king", "gutterrat", "gravegnaw", "blighted_gravepup", "ashforged_ironnewt"]) {
     const hit = collectGameAssets().some((a) => a.url === `/game/sprites/${id}.png`);
