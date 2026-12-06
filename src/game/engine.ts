@@ -4611,7 +4611,7 @@ export class ReliquaryGame {
 			}
 			const candidateObject = m.id === "grove" && o.id === "g8" ? {
 				...o, sprite: "grove-live-oak",
-				visual: { width: 2.25, height: 2.4375, anchorX: 0.5, anchorY: 142 / 156 },
+				visual: { width: 2.25, height: 2.4375, anchorX: 0.5, anchorY: 142 / 156, groundX: o.w / 2, groundY: o.h },
 			} : elderhallCandidateObject(m.id, o, elderhallCandidate);
 			const art = candidateObject !== o && this.images[`prop_${candidateObject.sprite}`] ? candidateObject : o;
 			const visual = resolveWorldPropLayout(art, TILE);
