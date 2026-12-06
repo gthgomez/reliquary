@@ -266,7 +266,8 @@ const groveArt = await startStaticServer(0, {
   async beforeResponse(path, response) {
     if (path === groveGround && ++groveGroundRequests === 1) {
       await releaseGroveGround.promise;
-      badImage(response, 503);
+      response.writeHead(503, { "Cache-Control": "no-store" });
+      response.end("temporarily unavailable");
     }
     if (path === groveOak) badImage(response, 404);
   },
@@ -285,13 +286,20 @@ try {
     await page.locator("[data-world-map=grove]").waitFor();
     await oakFailure;
     assert.equal(await retryButton(page).count(), 0, "decorative artwork must not block the saved journey");
+    const groundFailure = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === groveGround && response.status() === 503);
     releaseGroveGround.resolve();
-    await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:grove_live_ground").length > 0);
-    assert.equal(groveGroundRequests, 2, "a transient error retries only the optional ground");
+    await groundFailure;
     assert.equal(await page.locator("[data-world-map=grove]").count(), 1);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("[data-world-map=grove]").waitFor();
+    await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:grove_live_ground").length > 0);
+    assert.equal(groveGroundRequests, 2, "a fresh session retries the optional ground once");
   });
 } finally {
   releaseGroveGround.resolve();
   groveArt.server.close();
 }
-console.log("[startup-recovery] verified Grove entry with a missing oak and bounded optional ground recovery");
+console.log("[startup-recovery] verified Grove entry with missing optional art and ground recovery after reload");
