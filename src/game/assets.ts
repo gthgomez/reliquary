@@ -86,10 +86,6 @@ function terrainKeys(map: MapDef): Set<string> {
   const woodland = woodlandPalette(map.id);
   const route = chapterRouteRows(map.id);
   if (map.id === "home") keys.add("room_rowan_cottage");
-  if (map.id === "grove") {
-    keys.add("grove_live_ground");
-    keys.add("prop_grove-live-oak");
-  }
   if (woodland) keys.add("woodland_terrain");
   if (route) keys.add("chapter_route_terrain");
   if (map.id === "grove" && !candidate) keys.add("tile_dirt");
@@ -133,6 +129,10 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
   for (const decoration of map.decorations ?? []) keys.add(`prop_${decoration.sprite}`);
   for (const companion of companions) keys.add(`sprite_${companion.speciesId}`);
   return [...keys];
+}
+
+export function sceneOptionalArtKeys(map: MapDef): string[] {
+  return map.id === "grove" ? ["grove_live_ground", "prop_grove-live-oak"] : [];
 }
 
 export function sceneNpcDetailKeys(map: MapDef, flags: Record<string, boolean>, reducedMotion: boolean): string[] {

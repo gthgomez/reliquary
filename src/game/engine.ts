@@ -24,7 +24,7 @@ import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
 import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted, playBattleActionCue, stopBattleVoices } from "./audio.ts";
 import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
-import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneNpcDetailKeys } from "./assets.ts";
+import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
 import { mathRandom, type RandomSource } from "./rng.ts";
@@ -649,12 +649,17 @@ export class ReliquaryGame {
 		}
 		const nearby = adjacentScenes(map, this.flags, this.tx, this.ty).slice(0, 2);
 		const encounters = encounterAssetKeys(map, this.flags, this.party);
-		const keys = [...new Set(nearby.flatMap((id) => sceneAssetKeys(this.map(id), this.flags)))];
+		const optional = sceneOptionalArtKeys(map);
+		const keys = [...new Set(nearby.flatMap((id) => {
+			const neighbor = this.map(id);
+			return [...sceneAssetKeys(neighbor, this.flags), ...sceneOptionalArtKeys(neighbor)];
+		}))];
 		const npcDetails = sceneNpcDetailKeys(map, this.flags, this.reducedMotion);
-		const signature = JSON.stringify([map.id, nearby, encounters, keys, npcDetails]);
+		const signature = JSON.stringify([map.id, nearby, encounters, keys, npcDetails, optional]);
 		if (signature === this.lastPrefetch) return;
 		this.lastPrefetch = signature;
-		this.art.retainSpeculation([...encounters, ...keys, ...npcDetails]);
+		this.art.retainSpeculation([...encounters, ...keys, ...npcDetails, ...optional]);
+		void this.art.prepare(optional, AssetPriority.Encounter);
 		void this.art.prepare(npcDetails, AssetPriority.Prefetch);
 		void this.art.prepare(encounters, AssetPriority.Encounter);
 		void this.art.prepare(keys, AssetPriority.Prefetch);

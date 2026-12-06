@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { adjacentScenes, battleAssetKeys, collectGameAssets, sceneAssetKeys } from "./assets.ts";
+import { adjacentScenes, battleAssetKeys, collectGameAssets, sceneAssetKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "./elderhall-assets.ts";
 import { ELDERHALL_PORTRAIT_URLS } from "./portraits.ts";
 import { MAPS } from "./maps.ts";
@@ -18,17 +18,18 @@ test("every required asset path exists on disk", () => {
   assert.equal(missing.length, 0, `missing required assets: ${missing.join(", ")}`);
 });
 
-test("the Grove requests both live art layers alongside its ritual props", () => {
+test("the Grove can load live art without making it a condition of entry", () => {
   const grove = new Set(sceneAssetKeys(MAPS.grove!, {}));
-  const elderhall = new Set(sceneAssetKeys(MAPS.elderhall!, {}));
+  const groveOptional = new Set(sceneOptionalArtKeys(MAPS.grove!));
+  assert.deepEqual(sceneOptionalArtKeys(MAPS.elderhall!), []);
   const inventory = new Map(collectGameAssets().map(({ key, url }) => [key, url]));
   const layers = [
     ["grove_live_ground", "/game/props/grove-live-ground.png"],
     ["prop_grove-live-oak", "/game/props/grove-live-oak.png"],
   ];
   for (const [key, url] of layers) {
-    assert.ok(grove.has(key), key);
-    assert.ok(!elderhall.has(key), key);
+    assert.ok(!grove.has(key), key);
+    assert.ok(groveOptional.has(key), key);
     assert.equal(inventory.get(key), url);
   }
   assert.ok(grove.has("prop_grove-ritual"));
