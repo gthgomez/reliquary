@@ -21,7 +21,10 @@ test("every required asset path exists on disk", () => {
 test("the Grove can load live art without making it a condition of entry", () => {
   const grove = new Set(sceneAssetKeys(MAPS.grove!, {}));
   const groveOptional = new Set(sceneOptionalArtKeys(MAPS.grove!));
-  assert.deepEqual(sceneOptionalArtKeys(MAPS.elderhall!), []);
+  assert.deepEqual(sceneOptionalArtKeys(MAPS.elderhall!), ["elderhall_live_ground"]);
+  assert.deepEqual(sceneOptionalArtKeys(MAPS.crownpool!), ["crownpool_live_ground"]);
+  assert.deepEqual(sceneOptionalArtKeys(MAPS.home!), []);
+  assert.ok(sceneAssetKeys(MAPS.crownpool!, {}).includes("prop_living-wilds-crownpool"));
   const inventory = new Map(collectGameAssets().map(({ key, url }) => [key, url]));
   const layers = [
     ["grove_live_ground", "/game/props/grove-live-ground.png"],

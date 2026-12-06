@@ -38,6 +38,19 @@ const PROP_SPRITES = new Set(["tallgrass", ...Object.values(MAPS).flatMap((map) 
   ...map.objects.map(({ sprite }) => sprite).filter((sprite) => !SPECIES[sprite] && !NPC_SPRITES.has(sprite)),
 ])]);
 
+const SCENE_GROUND_ART = new Map<string, { key: string; url: string; replacesDecoration?: string }>([
+  ["grove", { key: "grove_live_ground", url: "/game/props/grove-live-ground.png" }],
+  ["elderhall", { key: "elderhall_live_ground", url: "/game/props/elderhall-live-ground.webp" }],
+  ["crownpool", {
+    key: "crownpool_live_ground", url: "/game/props/crownpool-live-ground.webp",
+    replacesDecoration: "living-wilds-crownpool",
+  }],
+]);
+
+export function sceneGroundArt(mapId: string) {
+  return SCENE_GROUND_ART.get(mapId);
+}
+
 /** One inventory for scene planning, renderer keys and offline coverage. */
 export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}): readonly AssetEntry[] {
   const candidate = options.elderhallCandidate ?? isElderhallCandidateBuild();
@@ -45,7 +58,7 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
   const add = (key: string, url: string) => out.push({ key, url, type: "image", integrity: integrity[url] });
   add("title", TITLE_ART_URL);
   add("room_rowan_cottage", "/game/rooms/rowan-cottage.png");
-  add("grove_live_ground", "/game/props/grove-live-ground.png");
+  for (const { key, url } of SCENE_GROUND_ART.values()) add(key, url);
   add("prop_grove-live-oak", "/game/props/grove-live-oak.png");
   add("bg_briar_road", "/game/bg/bg_briar_road.webp");
   add("woodland_terrain", "/game/tiles/woodland-atlas.png");
@@ -132,7 +145,10 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
 }
 
 export function sceneOptionalArtKeys(map: MapDef): string[] {
-  return map.id === "grove" ? ["grove_live_ground", "prop_grove-live-oak"] : [];
+  const ground = sceneGroundArt(map.id);
+  const keys = ground ? [ground.key] : [];
+  if (map.id === "grove") keys.push("prop_grove-live-oak");
+  return keys;
 }
 
 export function sceneNpcDetailKeys(map: MapDef, flags: Record<string, boolean>, reducedMotion: boolean): string[] {
