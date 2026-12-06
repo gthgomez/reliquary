@@ -32,7 +32,9 @@ test("reconstruction artwork is used by each registered map and pinned to origin
   assert.deepEqual(readdirSync(propsDir).filter(name => name.startsWith("world-")).sort(),
     runtimePaths.map(path => path.split("/").at(-1)));
   for (const recipe of manifest.recipes) {
-    assert.equal(createHash("sha256").update(read(recipe.path)).digest("hex"), recipe.sha256, recipe.path);
+    const source = read(recipe.path);
+    assert.ok(!source.includes(0x0d), `Expected LF recipe checkout: ${recipe.path}`);
+    assert.equal(createHash("sha256").update(source).digest("hex"), recipe.sha256, recipe.path);
     for (const asset of recipe.assets) {
       const image = read(asset.path);
       assert.equal(image.length, asset.bytes, asset.path);
