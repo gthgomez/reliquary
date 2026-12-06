@@ -10,3 +10,6 @@ assets/elderhall-portraits/manifest.json text eol=lf
 /public-game.html text eol=lf
 /public/** text=auto eol=lf
 /src/** text=auto eol=lf
+
+# The world-art manifest hashes the recipe source bytes on every platform.
+/scripts/draw-world-*.py text eol=lf
