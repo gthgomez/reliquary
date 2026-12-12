@@ -186,7 +186,9 @@
     justify-items: center;
   }
   .location-arrival-name {
-    max-inline-size: calc(100% - 123px);
+    /* Center even the longest single name beside the 44px Lantern.
+       Its outer inset is .4rem, leaving .1rem on each side. */
+    max-inline-size: calc(100% - 2 * (44px + .5rem));
     min-block-size: 58px;
     align-content: center;
     font-size: 1rem;

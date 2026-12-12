@@ -191,7 +191,10 @@ async function inspectNotice(saving) {
   const rows = selectors.map(selector => {
     const node = document.querySelector(selector);
     const b = node.getBoundingClientRect();
+    const ink = document.createRange();
+    ink.selectNodeContents(node);
     return {
+      lines: new Set([...ink.getClientRects()].map(rect => rect.top)).size,
       text: node.innerText, size: parseFloat(getComputedStyle(node).fontSize),
       visible: getComputedStyle(node).opacity !== "0" && getComputedStyle(node).visibility === "visible",
       covered: Object.keys(window.lastCompanions).filter(key => {
@@ -301,7 +304,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       }
     }
     const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
-    const pactView = mode === "candidate" && preset === "grove" && view === "landscape";
+    const pactView = mode === "candidate" && preset === "grove";
     const checkTitle = mode === "candidate" && (large || pactView || preset.endsWith("-north"));
     if (checkTitle) {
       // Read the actual destination on the final canvas, independent of
@@ -437,7 +440,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       await page.waitForFunction(() => !!window.lastPlayer && !!document.querySelector(".location-arrival-banner"));
       if (pactView) await page.waitForFunction(() => Object.keys(window.lastCompanions).length === 3);
       const measure = () => page.evaluate(inspectNotice, false);
-      const check = ({ head, feet, rows, named, directions }) => {
+      const check = ({ head, feet, rows, named, directions, gate }) => {
         if (tracked) {
           assert.ok(named && directions, "The location and tracked Objective control must remain legible");
           assert.ok(!rows[0].visible, "A HUD with the full name needs no second heading");
@@ -448,6 +451,11 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         if (rows.every(row => row.visible)) assert.ok(rows[1].top >= rows[0].bottom);
         for (const row of rows) {
           if (!row.visible) continue;
+          if (row === rows[0] && !row.text.includes(" ")) assert.equal(row.lines, 1, row.text);
+          if (preset === "elderhall-north") {
+            assert.ok(gate && (row.top >= gate.bottom || row.bottom <= gate.top),
+              "Village gate during arrival " + JSON.stringify({ gate, row }));
+          }
           assert.deepEqual(row.covered, [], "Arrival covers the pact " + JSON.stringify(row));
           assert.ok(row.centered && row.fits && !row.hit
             && (row.top >= feet + 4 || row.bottom <= head - 4), JSON.stringify({ head, feet, row }));

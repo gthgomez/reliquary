@@ -11,7 +11,7 @@ import {
   type PwaStatus,
 } from "../../pwa/register.ts";
 import { FieldMessage, LocationArrivalBanner } from "./exploration/LocationArrivalBanner.tsx";
-import { noticeMessage, useExplorationNotice } from "./exploration/use-exploration-notice.ts";
+import { briefMessage, noticeMessage, useExplorationNotice } from "./exploration/use-exploration-notice.ts";
 import "./app-status.css";
 
 const offlineLabels: Record<PwaStatus, string> = {
@@ -92,7 +92,10 @@ export function AppStatus({ game, snap, showTransientHealth = true }: NoticeProp
   const update = playable && pwa === "updating" ? offlineLabels.updating : null;
   const message = warning ?? (notice ? noticeMessage(notice) : null) ?? update;
   if (!message) return null;
-  if (!warning) return <FieldMessage game={game} kind={notice?.kind ?? "update"} message={message} />;
+  if (!warning) {
+    return <FieldMessage game={game} kind={notice?.kind ?? "update"} message={message}
+      brief={notice ? briefMessage(notice) : "Update ready"} />;
+  }
   // Keep actionable warnings stationary while someone uses the controls.
   return (
     <div className="app-status app-status-backed" data-notice-kind="save">

@@ -179,6 +179,21 @@ export function noticeMessage(notice: Exclude<Notice, { arrival: LocationArrival
   return notice.message;
 }
 
+/** Only summarize information also available from the party, Chronicle
+ * or objective. Never replace an activity receipt or a save warning. */
+export function briefMessage(notice: Exclude<Notice, { arrival: LocationArrival }>): string | undefined {
+  if (notice.kind === "achievement") {
+    const count = notice.achievements.length;
+    return count === 1 ? "Chronicle updated" : `${count} achievements unlocked`;
+  }
+  if (notice.kind === "health") {
+    const fainted = notice.episodes.filter(({ condition }) => condition === "fainted").length;
+    const low = notice.episodes.length - fainted;
+    return [fainted && `${fainted} fainted`, low && `${low} low on HP`].filter(Boolean).join(" · ");
+  }
+  if (notice.kind === "objective" && notice.message.startsWith("Objective updated.")) return "Objective updated";
+}
+
 export function useExplorationNotice(snap: Snapshot, mapId: string, pwa: PwaStatus, playable: boolean, showHealth: boolean) {
   const visible = useSyncExternalStore(subscribeVisibility, documentVisible, () => true);
   const eligible = playable && visible;

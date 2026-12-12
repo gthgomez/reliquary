@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { ReliquaryGame } from "../../engine.ts";
-import { messageClearance, placeArrival } from "../ui-geometry.ts";
+import { messageClearance, placeArrival, needsBriefNotice } from "../ui-geometry.ts";
 import { LOCATION_DESCRIPTIONS } from "../../maps/location-descriptions.ts";
 import type { LocationArrival } from "../../types.ts";
 
@@ -27,10 +27,18 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
     let top = 0, height = 0, heading = 0, description = 0, available = 0;
     const place = viewport.querySelector<HTMLElement>(".hud-place");
     const stage = viewport.closest(".stage");
+    const detail = label.querySelector<HTMLElement>(".field-detail");
+    const summary = label.querySelector<HTMLElement>(".field-summary");
+    let expanded = 0, brief = 0;
     let margin = 0, origin = 0, painted = 0, namedInHud = false, clearCenter = false;
     const measure = () => {
       top = label.offsetTop + (banner?.offsetTop ?? 0);
       height = (banner ?? label).offsetHeight;
+      if (detail && summary) {
+        const frame = height - detail.parentElement!.offsetHeight;
+        expanded = frame + detail.scrollHeight;
+        brief = frame + summary.scrollHeight;
+      }
       heading = name?.offsetHeight ?? 0;
       description = lore?.offsetHeight ?? 0;
       available = viewport.clientHeight;
@@ -59,10 +67,15 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
     if (place) observer.observe(place);
     measure();
     let previous: number | null | undefined, extra: number | null | undefined;
+    let concise: boolean | undefined;
     const stop = game.trackArrival((head, feet) => {
       const y = origin + head * painted, bottom = origin + feet * painted;
-      // A confirmation is a single readable block. It has no duplicate
-      // in the HUD. Keep the live message intact even on a short screen.
+      if (detail && summary) {
+        const compact = needsBriefNotice(expanded, brief, top, available, margin, Math.round(bottom - y));
+        if (concise !== compact) label.toggleAttribute("data-brief", compact);
+        concise = compact;
+        height = compact ? brief : expanded;
+      }
       const { shift, separate } = name && lore
         ? placeArrival(y, bottom, top, height, heading, description, available, namedInHud, clearCenter)
         : { shift: messageClearance(y, bottom, top, height, available, margin), separate: null };
@@ -86,15 +99,27 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
   return overlay;
 }
 
-export function FieldMessage({ game, kind, message }: {
+function MessageText({ message, brief }: { message: string; brief?: string }) {
+  return (
+    <p role="status">
+      {brief ? <>
+        <span className="field-detail">{message}</span>
+        <span className="field-summary" aria-hidden="true">{brief}</span>
+      </> : message}
+    </p>
+  );
+}
+
+export function FieldMessage({ game, kind, message, brief }: {
   game: ReliquaryGame;
   kind: string;
   message: string;
+  brief?: string;
 }) {
   const overlay = useNoticePosition(game, game.mapId, message);
   return (
     <div ref={overlay} className="app-status app-status-backed" data-notice-kind={kind}>
-      <p role="status">{message}</p>
+      <MessageText message={message} brief={brief} />
     </div>
   );
 }
@@ -112,7 +137,7 @@ export function LocationArrivalBanner({ game, arrival, durationMs, mapId }: {
   if (arrival.mapId !== mapId) {
     return discoveryLabel ? (
       <div ref={overlay} className="app-status app-status-backed" data-notice-kind="discovery">
-        <p role="status">Chronicle · {discoveryLabel} — {arrival.name}</p>
+        <MessageText message={`Chronicle · ${discoveryLabel} — ${arrival.name}`} brief={`Chronicle · ${arrival.name}`} />
       </div>
     ) : null;
   }

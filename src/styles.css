@@ -1617,6 +1617,12 @@
   background: currentColor;
   clip-path: polygon(50% 5%, 100% 95%, 0 95%);
 }
+@media (forced-colors: active) {
+  /* The arrows are clipped fills. Restore the user's button ink on
+     the glyph alone and keep the bevel and the control system-colored. */
+  .dpad .d span { forced-color-adjust: none; background: ButtonText; }
+  .dpad .d:focus-visible { outline: 3px solid Highlight; outline-offset: -5px; }
+}
 .dpad .left span { transform: rotate(-90deg); }
 .dpad .right span { transform: rotate(90deg); }
 .dpad .down span { transform: rotate(180deg); }
@@ -2020,6 +2026,9 @@
     height: 100%;
     & .game-canvas { height: min(100%, var(--scene-height)); }
     & .location-arrival-banner { max-inline-size: calc(100% - 14px); }
+    /* The Lantern is on its own rail here. At the north gate let
+       the name fit above the traveler and the story below the posts. */
+    & .location-arrival-name { max-inline-size: 100%; min-block-size: 0; }
     & .app-status-backed:not([data-notice-kind="save"]) {
       max-width: min(26rem, calc(100% - 12px));
       padding: min(6px, .35rem) min(9px, .55rem);
@@ -3350,6 +3359,37 @@ button:disabled {
         at var(--actor-center) var(--crossing), transparent 72%, #000);
     }
     @supports not (mask-composite: intersect) { --overhang: 0px; }
+  }
+}
+.game-root[data-surround][data-world-map="grove"] .viewport {
+  --arrival-clear-center: 1;
+}
+/* The canvas can disappear under overhanging branches. Keep keyboard
+   focus visible on the unobscured perimeter of the same playing surface. */
+@media (orientation: portrait) {
+  @supports selector(.stage:has(.game-canvas:focus-visible)) {
+    .game-root:is([data-surround="canopy"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .stage:has(.game-canvas:focus-visible) {
+      & .game-canvas:focus-visible { outline: none; }
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 1px;
+        /* Above the gradient on the touch deck. The keys stay live. */
+        z-index: 13;
+        pointer-events: none;
+        border: 2px solid #e5c37e;
+        box-shadow: inset 0 0 0 2px #21180e, 0 0 0 1px #21180e;
+      }
+    }
+    @media (forced-colors: active) {
+      .game-root:is([data-surround="canopy"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .stage:has(.game-canvas:focus-visible)::after {
+        /* Highlight can be translucent. Pair the user's two opaque
+           system colors here so both forest and sky have contrast. */
+        forced-color-adjust: none;
+        border-color: CanvasText;
+        box-shadow: inset 0 0 0 2px Canvas;
+      }
+    }
   }
 }
 .game-root[data-night] {

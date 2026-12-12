@@ -33,6 +33,15 @@ export function arrivalClearance(head: number, feet: number, top: number, height
   return Math.max(0, lower - top);
 }
 
+/** Keep one size while moving. If the full text cannot clear the
+ * player at both edges, show the brief version for the whole notice. */
+export function needsBriefNotice(full: number, brief: number, top: number, available: number,
+  margin: number, actor: number): boolean {
+  // From the top to the lower edge allow room for the two placements,
+  // the figure, and three six-pixel gaps (two at the figure, one below).
+  return brief > 0 && brief < full && margin < full + 12 && 2 * full + actor + 18 > available - top;
+}
+
 /** Use the stage above the painting if the whole notice fits there.
  * The stage already excludes device insets and touch controls. */
 export function messageClearance(head: number, feet: number, top: number, height: number, available: number, margin: number): number {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { arrivalClearance, messageClearance, placeArrival, formatUiSafeTopPx, observeUiSafeTop, UI_SAFE_TOP_GAP_PX } from "./ui-geometry.ts";
+import { arrivalClearance, messageClearance, needsBriefNotice, placeArrival, formatUiSafeTopPx, observeUiSafeTop, UI_SAFE_TOP_GAP_PX } from "./ui-geometry.ts";
 
 test("the place name clears the walking sprite at the north edge without chasing it", () => {
   for (const [top, title, actor, room] of [[12, 69, 49, 704], [18, 84, 51, 382], [24, 176, 40, 560]]) {
@@ -147,4 +147,20 @@ test("give a spare row to the description if the HUD already includes the locati
       else assert.ok(!fits(top, 60) && !fits(264 - 60 - 6, 60));
     }
   }
+});
+
+test("paired Chronicle and update notices leave a lane for a moving actor on the short screen", () => {
+  for (const top of [74, 93]) for (const full of [122, 158, 194, 270]) {
+    for (let head = 0; head <= 283; ++head) {
+      const feet = head + 37;
+      const h = needsBriefNotice(full, 86, top, 320, 0, 37) ? 86 : full;
+      const start = top + messageClearance(head, feet, top, h, 320, 0);
+      assert.ok(start >= top && start + h <= 320);
+      assert.ok(start >= feet + 6 || start + h <= head - 6);
+    }
+  }
+  assert.equal(needsBriefNotice(86, 50, 74, 320, 0, 37), false);
+  assert.equal(needsBriefNotice(194, 86, 74, 320, 206, 37), false);
+  assert.equal(needsBriefNotice(194, 86, 74, 695, 0, 48), false);
+  assert.equal(needsBriefNotice(194, 199, 74, 320, 0, 37), false);
 });

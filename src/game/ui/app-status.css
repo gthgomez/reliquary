@@ -18,6 +18,22 @@
 .game-root[data-surround] .app-status-backed:not([data-notice-kind="save"]) {
   font-size: .9rem;
 }
+.app-status .field-detail,
+.app-status .field-summary { display: block; }
+
+/* Both lines keep their intrinsic width so the observer can measure each
+   at its actual wrapping width. Keep the full announcement in the live
+   region when the visible message has to fit between the thumb rails. */
+.app-status[data-brief] .field-detail,
+.app-status:not([data-brief]) .field-summary {
+  block-size: 1px;
+  margin-block-end: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.app-status[data-brief] { text-align: center; }
+
 .app-status[data-notice-kind="save"] {
   border-color: var(--color-copper);
 }
