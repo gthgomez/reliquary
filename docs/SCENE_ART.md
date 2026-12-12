@@ -7,6 +7,10 @@ the game. The approved production artifact is still pinned separately.
 
 ## Play the study
 
+Read [the Hollowmere visual bible](design/VISUAL_BIBLE.md) before
+comparing scenes. It connects the private atlas IDs to original drawings,
+player decisions and the landmarks that should survive each camera crop.
+
 Use Node 24 with the lockfile and a local Chromium channel supported by
 `tests/browser/helpers.mjs`. Run each command from the game root and check
 its result before continuing.

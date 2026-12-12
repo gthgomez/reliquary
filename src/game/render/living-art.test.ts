@@ -14,7 +14,7 @@ import { drawings } from "./scene-art.generated.ts";
 import { studies } from "./pose-art.generated.ts";
 import { familyKeys, lookFor, poseAt } from "./pose-art.ts";
 import { landscapeKeys, stageRect } from "./landscape.ts";
-import { alignRoomExterior, drawingKeys, elderhallLookAhead, groveCameraX, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneNight, surroundFor } from "./scene-art.ts";
+import { alignRoomExterior, campLookAhead, clearingCameraX, drawingKeys, elderhallLookAhead, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneNight, surroundFor } from "./scene-art.ts";
 import { nightWashAlpha } from "../world/world-time.ts";
 
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -148,6 +148,26 @@ test("the pact is replaced exactly once after both images decode, with all twelv
   assert.equal(ready(),undefined);
 });
 
+test("west road in camp holds the tent peak and both feet on the first approach", () => {
+  const tent = registerDrawing("briar_camp", drawings.briar_camp!).objects.get("camp_tent")!.visual;
+  assert.equal(campLookAhead(352,512,32), 0);
+  for (const [w,h] of [[512,332],[384,288]] as const) {
+    const top = 8.5 * 32 - h / 2 - campLookAhead(w,h,32);
+    assert.ok(top >= 0 && top < tent.y, "retain the top of the painted tent");
+    assert.ok(top + h >= 10 * 32, "leave a full tile beyond the player's boots");
+  }
+  for (const width of [352,384,512]) {
+    let previous = 0;
+    for (let x = 0; x <= 17*32; ++x) {
+      const left = clearingCameraX(x,width,18*32,32,9);
+      assert.ok(left >= previous && left - previous <= 1);
+      assert.ok(left <= x && x+32 <= left + width);
+      if (x >= 4*32 && x <= 13*32) assert.ok(left <= 4*32 && left+width >= 14*32, "see Patch and the king together");
+      previous = left;
+    }
+  }
+});
+
 test("both wide cameras retain the gate ridge, the square and the approach to the well", () => {
   const town = registerDrawing("elderhall", drawings.elderhall!);
   const gate = town.objects.get("north_gate_candidate")!.visual;
@@ -252,7 +272,7 @@ test("the view includes all three companions from entry through the ring, with c
   for (const width of [352,384,512]) {
     let previous = 0;
     for (let player = 0; player <= 15*32; ++player) {
-      const view = groveCameraX(player,width,16*32,32);
+      const view = clearingCameraX(player,width,16*32,32,8.5);
       assert.ok(view >= previous && view - previous <= 1);
       assert.ok(view <= player && player + 32 <= view + width);
       if (player >= 4*32 && player <= 13*32) assert.ok(view <= 4*32-8 && view+width >= 12*32+8);

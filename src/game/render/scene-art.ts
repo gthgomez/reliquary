@@ -127,11 +127,17 @@ export function elderhallLookAhead(width: number, height: number, tile: number):
   return Math.max(0, Math.min(height / 2 - 2.25 * tile, 6.75 * tile - height / 2));
 }
 
-/** The approach begins two tiles from the east edge. Let the player travel
- * across the gathering before tracking the last steps to either side.
- * Keep half a tile ahead of the player until the map itself ends. */
-export function groveCameraX(playerX: number, width: number, mapWidth: number, tile: number): number {
-  const center = 8.5 * tile - width / 2;
+/** The camp road runs below the tent and the hearth. Keep the tent in
+ * sight from the west and leave one more tile below the player's feet. */
+export function campLookAhead(width: number, height: number, tile: number): number {
+  if (width <= height) return 0;
+  return Math.max(0, Math.min(height / 2 - 1.5 * tile, 8 * tile - height / 2));
+}
+
+/** Let the player travel across a gathering before tracking the last steps
+ * to either side. Keep half a tile ahead until the map itself ends. */
+export function clearingCameraX(playerX: number, width: number, mapWidth: number, tile: number, focusTile: number): number {
+  const center = focusTile * tile - width / 2;
   const follow = Math.max(playerX + tile * 1.5 - width, Math.min(center, playerX - tile / 2));
   return Math.max(0, Math.min(follow, mapWidth - width));
 }

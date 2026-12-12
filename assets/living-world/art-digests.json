@@ -4,9 +4,9 @@
     "ashenbarrow": {
       "files": {
         "ashenbarrow": {
-          "bytes": 562386,
-          "rgba": "38de26ec82a5d6390f5caec150231298aac49951be344fdf61e23faa610993f9",
-          "sha256": "296501b62a04d10e49b7daa93c1a4f9d4223dd79c512b0afeaf7d2203a001058",
+          "bytes": 562322,
+          "rgba": "c582840face2e46e1d41b236ee89a2982416820f7e24e7bb7dd164c89f9dbe88",
+          "sha256": "b7c12556e7ac903b75afa294e3df76af742b5827d9a04865563ee988d24780d2",
           "size": [
             576,
             576
@@ -24,8 +24,8 @@
       },
       "geometry": "c2d9dca60b6d18f834d368976f19530485154dfff752a6ab8405795dc1f086f6",
       "layout": "17fc940b9dabb69197768bd7da4af6cacc38470e31dc18197376cc94de7d5c0a",
-      "pack": "82aaada3e2b6f7ad1a7ce87c935c2c225326a506f101ad60b5278bf96a846b72",
-      "review": "fc8f338722b93dc2ad8ba47daac9bddfd69a76b11f19b29079ee2d2eeab53d03"
+      "pack": "161bff3001a2477adcf31460e9a7db708aa1bf82ad4d5071ad53836a661e750b",
+      "review": "bf779341a8d23623f9c0bfb4982c1695a12af7a2550a8c06ab135e7d1fe0e36e"
     },
     "ashvale_manor": {
       "files": {
@@ -82,18 +82,18 @@
     "briar_camp": {
       "files": {
         "briar_camp": {
-          "bytes": 547958,
-          "rgba": "21c3ea47941330161dee6c5948ec9f4a47706c1395aeb021261e6908892a357a",
-          "sha256": "fe03cb521bab0d06a0991fae80e5e95d86b1afea15d1d3edff1b6ec156337e69",
+          "bytes": 544818,
+          "rgba": "48877c609dcca66327d313e6011d5f20594be29d9581a310b532072c14ea16b9",
+          "sha256": "750f66496005e5fc4fc3c5681ae267008af0eac2d781e57e6745ca950ecee7fa",
           "size": [
             576,
             512
           ]
         },
         "briar_camp-layers": {
-          "bytes": 65692,
-          "rgba": "3891b40ebabbe0bf3d3a5ae57afa2c613f09bb6c0ec3e3a0aac4adc82b10d355",
-          "sha256": "752a0dbc0a1a10219dd66a2e0484ec468cf0428fad3bd0247bc5c27d05aa0e6f",
+          "bytes": 65660,
+          "rgba": "b092aefc329d0e2d5bb9de2f1f74b724c4d9d3877038c3ef01b390b3ee6166ea",
+          "sha256": "7114a2280392b061d0c9813ad0c1bd3cbdbaa50f47f597f403ef58dfbcabc39f",
           "size": [
             329,
             367
@@ -102,8 +102,8 @@
       },
       "geometry": "6d1c828acb2aa19fbd5bb153d03de2578279257367630cb71861a7fc651e51f2",
       "layout": "ce6dc84b28f4c617a4d37557b97681e161f056752d80cc317858ce189ee49c91",
-      "pack": "d48f1c1c4521f726fb610d5c44005f78e69ae2185b8dd552736a2317261206cf",
-      "review": "3bdb8dd888091a442fabca2eafc7ef46737ab7a5fee65f2367b2494344c139eb"
+      "pack": "c173430814b7ca222f383167b58f2de35788070ab47601b452eb61843cbf7cc9",
+      "review": "54530f92eedd2f06387f75d6579f354a353fba61375a6d5558067fc8e1747f95"
     },
     "briar_road": {
       "files": {

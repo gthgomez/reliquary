@@ -73,10 +73,10 @@ for (const entry of ["Continue", "warp", "import"] as const) {
 }
 
 if (isElderhallCandidateBuild()) {
-  test("widen the view at both ends of the gate without changing the save or the short layout", () => {
+  test("widen the view at camp and both ends of the gate without changing the save or the short layout", () => {
     const game = new ReliquaryGame();
     const canvas = { width: 0, height: 0, getContext: () => null };
-    for (const mapId of ["grove", "elderhall"]) {
+    for (const mapId of ["grove", "elderhall", "briar_camp"]) {
       Object.assign(game, { canvas, mode: "world", mapId, tx: 8, ty: 8 });
       const start = game.currentSave();
       for (const [width,height] of [[608,390], [628,390], [1280,800]] as const) {

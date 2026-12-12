@@ -26,7 +26,7 @@ import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
-import { alignRoomExterior, elderhallLookAhead, groveCameraX, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
+import { alignRoomExterior, campLookAhead, clearingCameraX, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
@@ -894,24 +894,24 @@ export class ReliquaryGame {
 		// Keep the service room and its exit in frame while a shop is open.
 		// The cottage's full-room composition uses the responsive shell flag.
 		const framedRoom = room && (this.mapId !== "home" || frameCottage) ? room : null;
-		// Frame both sides of the gate at one scale. Eleven phone columns
-		// include the outer companions. With space beside the controls,
-		// retain the high bough and the foot of the sign in the same view.
-		const gatePair = this.mode === "world" && isElderhallCandidateBuild() &&
-			(this.mapId === "grove" || this.mapId === "elderhall");
+		// Eleven phone columns keep both ends of the trading circle or
+		// all three companions visible. Wide screens also take in the
+		// canopy above the sign and the camp pennant.
+		const scenic = this.mode === "world" && isElderhallCandidateBuild() &&
+			(this.mapId === "grove" || this.mapId === "elderhall" || this.mapId === "briar_camp");
 		const wide = wideWorld && this.mode === "world" && stageH > 0 && !portrait;
 		// Ten rows plus 12 pixels retain the branch above the owl. The
 		// 512 × 332 view fills 601 px across at 390 px tall, clear of both rails.
-		const rows = wide && gatePair && stageW >= stageH * 1.45 ? 10 + 12 / TILE : VIEW_H;
+		const rows = wide && scenic && stageW >= stageH * 1.45 ? 10 + 12 / TILE : VIEW_H;
 		const outdoorColumns = wide
 			? Math.max(VIEW_W, Math.min(18, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * rows)))
 			: VIEW_W;
-		const phoneColumns = gatePair ? 11 : VIEW_W_PORT;
+		const phoneColumns = scenic ? 11 : VIEW_W_PORT;
 		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? phoneColumns : outdoorColumns);
 		let vh = framedRoom?.ground.length ?? battleSize?.viewH ?? (portrait ? VIEW_H_PORT : rows);
 		// The desktop pact has a narrower column beside the conversation.
 		// Extend it to both tree lines while keeping the exploration width.
-		if (wide && gatePair && this.mapId === "grove" && (this.dialog || this.namePrompt)) {
+		if (wide && scenic && this.mapId === "grove" && (this.dialog || this.namePrompt)) {
 			vh = this.map().ground.length;
 		}
 		// Dialogue stays on the exploration view. Snapping back to the short
@@ -4511,9 +4511,11 @@ export class ReliquaryGame {
 		const mw = m.ground[0]?.length ?? 0;
 		const mh = m.ground.length;
 		const gathering = elderhallCandidate && m.id === "grove";
-		const camX = gathering ? groveCameraX(this.px, this.cw(), mw * TILE, TILE)
+		const camp = elderhallCandidate && m.id === "briar_camp";
+		const camX = gathering || camp ? clearingCameraX(this.px, this.cw(), mw * TILE, TILE, camp ? 9 : 8.5)
 			: Math.max(0, Math.min(this.px - (this.viewW / 2 - 0.5) * TILE, Math.max(0, mw * TILE - this.cw())));
 		const lookAhead = gathering ? groveLookAhead(this.ch(), TILE, this.cw())
+			: camp ? campLookAhead(this.cw(), this.ch(), TILE)
 			: elderhallCandidate && m.id === "elderhall" ? elderhallLookAhead(this.cw(), this.ch(), TILE) : 0;
 		let camY = Math.max(0, Math.min(this.py - (this.viewH / 2 - 0.5) * TILE - lookAhead, Math.max(0, mh * TILE - this.ch())));
 		const canvas = this.canvas;
