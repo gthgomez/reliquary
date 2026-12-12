@@ -295,6 +295,21 @@ export function shadeDistance(ctx: CanvasRenderingContext2D, actor: Foot, camera
   ctx.restore();
 }
 
+/** Center the reveal on the same snapped footprint as the moving sprite.
+ * Express vertical distances in canvas heights so the border follows a
+ * resize without measuring the document or disturbing the camera. */
+export function partBoughs(canvas: HTMLCanvasElement, player: Foot, edge: "north" | "south"): void {
+  const style = canvas.parentElement?.style;
+  if (!style || !canvas.width || !canvas.height) return;
+  const center = ((player.x + player.width / 2) / canvas.width) * 100 + "%";
+  const y = (player.y + player.height / 2) / canvas.height;
+  const inset = String(edge === "north" ? y : 1 - y);
+  const radius = String(player.height / canvas.height);
+  if (style.getPropertyValue("--actor-center") !== center) style.setProperty("--actor-center", center);
+  if (style.getPropertyValue("--actor-inset") !== inset) style.setProperty("--actor-inset", inset);
+  if (style.getPropertyValue("--actor-radius") !== radius) style.setProperty("--actor-radius", radius);
+}
+
 /** The foreground steps are centered in each painting. Extend the band
  * symmetrically about the real exit, then translate it by the same snapped
  * pixels as the terrain. In the cellar the exit is half a tile off center. */
@@ -321,4 +336,43 @@ const setting = {
 
 export function surroundFor(id: string) {
   return setting.eaves.has(id) ? "eaves" : setting.depths.has(id) ? "depths" : "canopy";
+}
+
+/** The same distant plane continues from the margins behind the map
+ * when the camera moves down to clear the HUD. */
+export function panoramaFor(id: string): string {
+  switch (id) {
+    case "crownpool": case "mirefen": return "river";
+    case "briar_camp": return "fir";
+    case "thornkeep": case "autumn_sanctuary": case "westroad": return "russet";
+    default: return surroundFor(id);
+  }
+}
+
+const edgeWeights = [.85, .69, .51, .35, .22, .1];
+
+/** Fill only the exposed band above a painting. A few rows of the
+ * adjoining material turn into shade before meeting the distance.
+ * Keep both planes anchored to the world as the camera pans. */
+export function paintNorthEdge(ctx: CanvasRenderingContext2D, terrain: HTMLCanvasElement,
+  panorama: HTMLImageElement | undefined, left: number, gap: number): void {
+  if (gap <= 0) return;
+  const width = ctx.canvas.width;
+  ctx.save();
+  ctx.fillStyle = "#07141b";
+  ctx.fillRect(0, 0, width, gap);
+  if (panorama?.naturalWidth && panorama.naturalHeight) {
+    const scale = Math.max(1, terrain.width / panorama.naturalWidth, ctx.canvas.height * .4 / panorama.naturalHeight);
+    const w = Math.ceil(panorama.naturalWidth * scale), h = Math.ceil(panorama.naturalHeight * scale);
+    ctx.globalAlpha = .76;
+    ctx.drawImage(panorama, Math.round((terrain.width - w) / 2) - left, gap - h, w, h);
+  }
+  ctx.translate(0, gap);
+  ctx.scale(1, -1);
+  for (let i = 0; i < edgeWeights.length && i * 4 < gap; ++i) {
+    const y = 4 * i, h = Math.min(4, gap - y);
+    ctx.globalAlpha = edgeWeights[i]!;
+    ctx.drawImage(terrain, left, y, width, h, 0, y, width, h);
+  }
+  ctx.restore();
 }

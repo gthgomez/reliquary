@@ -26,7 +26,7 @@ import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
-import { alignRoomExterior, campLookAhead, clearingCameraX, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
+import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
@@ -471,7 +471,7 @@ export class ReliquaryGame {
 		this.listeners.add(fn);
 		return () => this.listeners.delete(fn);
 	};
-	/** The name and lore can move around Rowan. They never enter the camera inset. */
+	/** Single exploration notice slot. Follow Rowan without moving the camera. */
 	trackArrival(position: (head: number, feet: number) => void): () => void {
 		this.positionArrival = position;
 		return () => {
@@ -701,6 +701,9 @@ export class ReliquaryGame {
 		}))];
 		const npcDetails = sceneNpcDetailKeys(map, this.flags, this.reducedMotion);
 		if (isElderhallCandidateBuild()) {
+			// The cottage has its own HUD row above the canvas. Only warm a
+			// panorama for the current map, never for a speculative destination.
+			if (map.id !== "home") npcDetails.push("surround_" + panoramaFor(map.id));
 			// The field guide is empty in a new cottage. Only warm volumes
 			// with something to show, including partners in older saves.
 			const known = Object.keys(SPECIES).filter(id =>
@@ -4724,7 +4727,10 @@ export class ReliquaryGame {
 		// Extend only beyond the map. Available terrain uses the same integer
 		// camera sample as the actor and prop destinations.
 		const edgeFill = Math.max(0, -renderCamY);
-		if (edgeFill > 0 && mh > 0) ctx.drawImage(this.terrain.canvas, renderCamX, 0, this.cw(), 1, 0, 0, this.cw(), edgeFill);
+		if (edgeFill > 0 && mh > 0) {
+			if (elderhallCandidate) paintNorthEdge(ctx, this.terrain.canvas, this.images["surround_" + panoramaFor(m.id)], renderCamX, edgeFill);
+			else ctx.drawImage(this.terrain.canvas, renderCamX, 0, this.cw(), 1, 0, 0, this.cw(), edgeFill);
+		}
 		const visibleTop = Math.max(0, renderCamY);
 		const visibleBottom = Math.min(mh * TILE, renderCamY + this.ch());
 		const floorEdge = visibleBottom - renderCamY;
@@ -4907,6 +4913,7 @@ export class ReliquaryGame {
 			id: "player",
 			draw: () => {
 				const screenPlayer = resolvePlayerScreenFootprint(this.px, this.py, TILE, renderCamX, renderCamY);
+				if (canvas && elderhallCandidate && this.snap.clearEdge) partBoughs(canvas, screenPlayer, this.snap.clearEdge);
 				this.positionArrival?.(screenPlayer.y / this.ch(), screenPlayer.baseline / this.ch());
 				const dx = screenPlayer.x;
 				const dw = screenPlayer.width;

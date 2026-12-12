@@ -2010,21 +2010,25 @@
     --fit-wide-world: 1;
     padding-inline: 116px 100px;
   }
-  /* Keep the three stones visible as Rowan arrives. Use the margins
-     above and below the painting for the title and story. The canvas
-     keeps its measured size and position between the thumb rails. */
-  .game-root[data-surround][data-world-map="grove"].has-explore-touch:not(.classic-touch, .is-dialog, .is-ui-modal) .viewport {
+  /* Frame the title and story with the margins above and below the
+     painting. The canvas keeps its measured size between the thumb
+     rails, leaving the three pact stones and the village gate clear. */
+  .game-root[data-surround].has-explore-touch:not(.classic-touch, .is-dialog, .is-ui-modal) .viewport {
     --arrival-clear-center: 1;
     display: grid;
     align-items: center;
     height: 100%;
     & .game-canvas { height: min(100%, var(--scene-height)); }
     & .location-arrival-banner { max-inline-size: calc(100% - 14px); }
+    & .app-status-backed:not([data-notice-kind="save"]) {
+      max-width: min(26rem, calc(100% - 12px));
+      padding: min(6px, .35rem) min(9px, .55rem);
+    }
   }
   /* The right thumb has a 100px rail. Centre the 44px Lantern in
      it, clear of the field and above the contextual action. Account
      for the top stack's 0.4rem inset without shifting the title. */
-  .game-root[data-surround].has-explore-touch:not(.classic-touch, .is-interior) .hud-menu {
+  .game-root[data-surround].has-explore-touch:not(.classic-touch) .hud-menu {
     position: relative;
     inset-inline-start: calc(72px + 0.4rem);
   }
@@ -2032,7 +2036,7 @@
      stone. The 116px left rail can hold Objective above the D-pad.
      Give the full middle span to the place, crowns and health. */
   @container (max-width: max(360px, 13.75em)) {
-    .game-root[data-surround].has-explore-touch:not(.classic-touch, .is-interior) .hud-row:has(.hud-location) {
+    .game-root[data-surround].has-explore-touch:not(.classic-touch) .hud-row:has(.hud-location) {
       & .hud-menu {
         position: absolute;
         inset-inline: auto calc(-72px - 0.4rem);
@@ -3138,14 +3142,14 @@ button:disabled {
   --scene-edge: url("/game/surround/depths.webp");
   --scene-ink: #080a19;
 }
-.game-root[data-surround="canopy"]:is([data-world-map="westroad"], [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"]) {
+.game-root[data-panorama="russet"] {
   --scene-edge: url("/game/surround/russet.webp");
   --scene-ink: #150e14;
 }
-.game-root[data-surround="canopy"]:is([data-world-map="crownpool"], [data-world-map="mirefen"]) {
+.game-root[data-panorama="river"] {
   --scene-edge: url("/game/surround/river.webp");
 }
-.game-root[data-surround="canopy"][data-world-map="briar_camp"] {
+.game-root[data-panorama="fir"] {
   --scene-edge: url("/game/surround/fir.webp");
 }
 .game-root[data-surround] .stage {
@@ -3314,8 +3318,10 @@ button:disabled {
          shadow between the moving ground and the stationary boughs. */
       --from-edge: to bottom;
       --shade: color-mix(in srgb, var(--scene-ink) 53%, transparent);
-      mask-image: linear-gradient(var(--from-edge), transparent 2%,
+      --margin-fade: linear-gradient(var(--from-edge), transparent 2%,
         #000 36% calc(100% - var(--overhang) * .8), transparent);
+      mask-image: var(--part-boughs, var(--margin-fade));
+      mask-composite: intersect;
       background:
         var(--boughs) center top / 100% 188% no-repeat,
         linear-gradient(var(--from-edge), transparent 16%, var(--shade) calc(100% - var(--overhang)), transparent),
@@ -3329,8 +3335,22 @@ button:disabled {
     }
   }
   .game-root[data-surround="depths"] .viewport::after { --overhang: min(4vw, 16px); }
+  /* The branches stay put. At a crossing part just the leaves on Rowan.
+     Separate the center from the edge by the same distance as on canvas. */
+  .game-root[data-clear-edge="north"] .viewport::before {
+    --crossing: calc(100% - var(--overhang) + var(--actor-inset) * var(--scene-height));
+  }
+  .game-root[data-clear-edge="south"] .viewport::after {
+    --crossing: calc(var(--overhang) - var(--actor-inset) * var(--scene-height));
+  }
   .game-root[data-clear-edge="north"] .viewport::before,
-  .game-root[data-clear-edge="south"] .viewport::after { --overhang: 0px; }
+  .game-root[data-clear-edge="south"] .viewport::after {
+    @supports (mask-composite: intersect) {
+      --part-boughs: var(--margin-fade), radial-gradient(circle calc(var(--actor-radius) * var(--scene-height))
+        at var(--actor-center) var(--crossing), transparent 72%, #000);
+    }
+    @supports not (mask-composite: intersect) { --overhang: 0px; }
+  }
 }
 .game-root[data-night] {
   --scene-ink: #060c1b;

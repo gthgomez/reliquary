@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootWithTestArtwork } from "./test-artwork.ts";
+import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { ReliquaryGame, ROOT_MENU, TILE } from "./engine.ts";
 import { currentStats, ELEMENTS, makeBeast, setLineageStatBonus, SKILLS, SPECIES } from "./content.ts";
 import { createChronicleState, reduceChronicle } from "./systems/chronicle.ts";
@@ -1197,7 +1198,11 @@ test("HUD pan preserves the terrain transform and extends only the map edge", as
       const terrain = { getContext: () => ground, width: 0, height: 0 };
       Object.assign(document, { createElement: () => terrain });
       const draws: unknown[][] = [];
-      const screen = { drawImage(...args: unknown[]) { draws.push(args); }, fillRect() {}, save() {}, restore() {} };
+      const screen = {
+        canvas: { width: game.cw(), height: game.ch() },
+        drawImage(...args: unknown[]) { draws.push(args); },
+        fillRect() {}, save() {}, restore() {}, translate() {}, scale() {},
+      };
       const parent = { getBoundingClientRect: () => ({ top: 0 }) };
       game.canvas = { getContext: () => screen, parentElement: parent, height: game.ch(), width: game.cw(),
         getBoundingClientRect: () => ({ top: 0, height: game.ch() }) } as unknown as HTMLCanvasElement;
@@ -1220,7 +1225,18 @@ test("HUD pan preserves the terrain transform and extends only the map edge", as
         assert.equal(main[4], main[8], "visible terrain is not vertically compressed");
         assert.ok(Math.abs((main[2] as number) - (main[6] as number) - adjustedCamY) < 1e-9,
           "terrain and player use the same camera position");
-        if (adjustedCamY < 0) {
+        if (adjustedCamY < 0 && isElderhallCandidateBuild()) {
+          // No optional painting is ready yet. The very first frame
+          // must also keep the edge at the same density as the road.
+          const gap = -adjustedCamY;
+          let depth = 0;
+          for (const band of groundDraws.slice(0, -1)) {
+            const h = Math.min(4, gap - depth);
+            assert.deepEqual(band.slice(1), [main[1], depth, game.cw(), h, 0, depth, game.cw(), h]);
+            depth += h;
+          }
+          assert.equal(depth, Math.min(gap, 24));
+        } else if (adjustedCamY < 0) {
           assert.equal(groundDraws.length, 2);
           assert.equal(groundDraws[0]![4], 1, "only one map-edge row is extended");
           assert.equal(groundDraws[0]![8], -adjustedCamY);

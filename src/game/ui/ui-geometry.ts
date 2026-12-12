@@ -22,14 +22,22 @@ export function formatUiSafeTopPx(measuredBottomFromViewportTop: number): string
   return `${Math.max(0, Math.ceil(measuredBottomFromViewportTop + UI_SAFE_TOP_GAP_PX))}`;
 }
 
-/** Use one stationary position below the top row while the name could
- * hide Rowan. Return to the normal position once the entire figure clears
- * the text. Work in CSS pixels and leave room for the text shadow. */
+/** When Rowan enters from the north, leave the approaching gate and
+ * the road below the traveler visible. Keep the text on one of two
+ * fixed edges, never chasing the player. Allow for the text shadow. */
 export function arrivalClearance(head: number, feet: number, top: number, height: number, available: number): number {
   const gap = 6;
-  if (head >= top + height + gap || feet + gap <= top) return 0;
-  const lower = height + Math.round(feet - head) + 2 * gap + 1;
-  return Math.ceil(Math.max(0, Math.min(lower, available - top - height - gap)));
+  if (head >= top + height + gap) return 0;
+  const lower = available - height - gap;
+  if (feet + gap > lower && feet + gap <= top) return 0;
+  return Math.max(0, lower - top);
+}
+
+/** Use the stage above the painting if the whole notice fits there.
+ * The stage already excludes device insets and touch controls. */
+export function messageClearance(head: number, feet: number, top: number, height: number, available: number, margin: number): number {
+  if (margin >= height + 12) return -top - Math.round((margin + height) / 2);
+  return arrivalClearance(head, feet, top, height, available);
 }
 
 /** At large text sizes Rowan may have to stand between the two lines.

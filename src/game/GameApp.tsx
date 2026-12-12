@@ -22,7 +22,7 @@ import type { ReliquaryHandle, Snapshot } from "./types.ts";
 import { setMuted } from "./audio.ts";
 import { SceneArtProgress } from "./ui/SceneArtProgress.tsx";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
-import { surroundFor } from "./render/scene-art.ts";
+import { panoramaFor, surroundFor } from "./render/scene-art.ts";
 import { isNight } from "./world/world-time.ts";
 import { isInteriorRoom } from "./render/room-visual.ts";
 import { acquireSaveSession } from "./save-session.ts";
@@ -406,6 +406,7 @@ export function GameApp() {
       data-world-map={snap.mode === "world" ? mapId : undefined}
       data-clear-edge={snap.clearEdge}
       data-surround={surround}
+      data-panorama={surround && panoramaFor(mapId)}
       data-night={surround === "canopy" && isNight(snap.worldMinutes) ? true : undefined}
     >
       <IllustrationProvider lookup={isElderhallCandidateBuild() ? key => g.imageSource(key) : undefined}>

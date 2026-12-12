@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { arrivalClearance, placeArrival, formatUiSafeTopPx, observeUiSafeTop, UI_SAFE_TOP_GAP_PX } from "./ui-geometry.ts";
+import { arrivalClearance, messageClearance, placeArrival, formatUiSafeTopPx, observeUiSafeTop, UI_SAFE_TOP_GAP_PX } from "./ui-geometry.ts";
 
 test("the place name clears the walking sprite at the north edge without chasing it", () => {
   for (const [top, title, actor, room] of [[12, 69, 49, 704], [18, 84, 51, 382], [24, 176, 40, 560]]) {
@@ -14,6 +14,29 @@ test("the place name clears the walking sprite at the north edge without chasing
     }
     assert.equal(shifts.size, 2);
     assert.equal(arrivalClearance(room / 2, room / 2 + actor, top, title, room), 0);
+  }
+});
+
+test("a confirmation stays above the gate when the painted margin has room", () => {
+  const top = 59, height = 31;
+  for (const head of [26, 60, 300]) {
+    const shift = messageClearance(head, head + 44, top, height, 638, 43.6);
+    assert.ok(top + shift >= -43.6 + 5 && top + shift + height <= -5);
+  }
+  // A tight frame in Wildwood has no spare row above the scene.
+  for (const margin of [0, 4, 42.9]) {
+    assert.equal(top + messageClearance(29, 78, top, height, 717, margin) + height, 717 - 6);
+    assert.equal(messageClearance(110, 159, top, height, 717, margin), 0);
+  }
+});
+
+test("the gate roof stays clear when an enlarged notice has to sit on the painting", () => {
+  // In these two north arrivals the initial top is already below the feet.
+  for (const [head, feet, top, height, room, margin, gateBottom] of [
+    [22, 58, 74, 96, 437, 7, 192], [22, 59, 74, 60, 264, 28, 194],
+  ]) {
+    const y = top + messageClearance(head, feet, top, height, room, margin);
+    assert.ok(y >= gateBottom && y + height <= room - 6);
   }
 });
 

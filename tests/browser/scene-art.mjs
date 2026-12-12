@@ -173,6 +173,59 @@ function fixture(id, x, y, worldMinutes, walk) {
   };
 }
 
+async function inspectNotice(saving) {
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const controls = [...document.querySelectorAll("button, .hud-chip")].map(b => b.getBoundingClientRect())
+    .filter(b => b.width && b.height);
+  const canvas = document.querySelector(".game-canvas");
+  const world = canvas.getBoundingClientRect();
+  const [, y, , h] = window.lastPlayer;
+  const play = canvas.closest(".viewport").getBoundingClientRect();
+  const stage = saving ? canvas.closest(".stage").getBoundingClientRect() : play;
+  const scale = getComputedStyle(canvas).objectFit === "contain"
+    ? Math.min(world.width / canvas.width, world.height / canvas.height) : world.height / canvas.height;
+  const origin = world.top + (world.height - scale * canvas.height) / 2;
+  const head = origin + y * scale;
+  const feet = origin + (y + h) * scale;
+  const selectors = saving ? ['[data-notice-kind="activity"]'] : [".location-arrival-name", ".location-arrival-description"];
+  const rows = selectors.map(selector => {
+    const node = document.querySelector(selector);
+    const b = node.getBoundingClientRect();
+    return {
+      text: node.innerText, size: parseFloat(getComputedStyle(node).fontSize),
+      visible: getComputedStyle(node).opacity !== "0" && getComputedStyle(node).visibility === "visible",
+      covered: Object.keys(window.lastCompanions).filter(key => {
+        const [top, height] = window.lastCompanions[key];
+        return b.bottom > origin + top * scale && b.top < origin + (top + height) * scale;
+      }),
+      top: b.top, bottom: b.bottom,
+      centered: Math.abs(b.left + b.width / 2 - world.left - world.width / 2) <= 1,
+      hit: controls.some(c => b.right > c.left && b.bottom > c.top && b.left < c.right && b.top < c.bottom),
+      // The six framed rooms also paint the roof and steps in
+      // the viewport above and below the inset floor canvas.
+      fits: b.top >= Math.max(0, stage.top) && b.bottom <= Math.min(innerHeight, stage.bottom)
+        && b.left >= Math.max(0, play.left) && b.right <= Math.min(innerWidth, play.right)
+        && (!saving || (play.top - stage.top >= node.offsetHeight + 12
+          ? b.bottom <= play.top - 4 : b.top >= play.top && b.bottom <= play.bottom)),
+    };
+  });
+  const place = document.querySelector(".hud-place");
+  const track = document.querySelector(".hud-objective-btn");
+  const b = track?.getBoundingClientRect();
+  const label = track?.querySelector(".hud-objective-label");
+  const preview = track?.querySelector(".hud-objective-preview");
+  const directions = b && b.width >= 44 && b.height >= 44 && track.scrollWidth <= b.width + 1
+    && track.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
+    && (label.offsetWidth > 1 || preview.offsetWidth > 1);
+  const named = place?.innerText === rows[0].text && place.offsetWidth > 1
+    && place.scrollWidth <= place.clientWidth + 1;
+  const gate = window.lastGate && {
+    top: origin + window.lastGate[0] * scale,
+    bottom: origin + (window.lastGate[0] + window.lastGate[1]) * scale,
+  };
+  return { head, feet, rows, named, directions, gate };
+}
+
 async function run(browser, url, preset, [view, width, height, touch]) {
   const id = preset.split("-")[0];
   const [x, y, walk, startingMinute = 540] = scenes[preset];
@@ -253,7 +306,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     if (checkTitle) {
       // Read the actual destination on the final canvas, independent of
       // camera rounding, aspect ratio, and any HUD corrections.
-      await page.addInitScript(({ size, clips, cell, kin }) => {
+      await page.addInitScript(({ size, clips, cell, kin, gate, sheet }) => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         const frames = Object.values(clips).flat();
         const rowan = new WeakSet(), companions = new WeakMap();
@@ -271,11 +324,21 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           }
           if (out.classList.contains("game-canvas")) {
             if (rowan.has(image)) window.lastPlayer = args.slice(-4);
+            // The gate is drawn in three parts. Read the left post,
+            // which retains the full crop height and source origin.
+            if (gate && image.naturalWidth === sheet[0] && image.naturalHeight === sheet[1]
+                && args.length === 8 && gate.source[0] === args[0] && gate.source[1] === args[1] && gate.source[3] === args[3]) {
+              window.lastGate = [args[5], args[7]];
+            }
             if (companions.has(image)) window.lastCompanions[companions.get(image)] = [args.at(-3), args.at(-1)];
           }
           return draw.call(this, image, ...args);
         };
-      }, { ...studies.rowan, kin: pactView ? studies.grovekin : null });
+      }, {
+        ...studies.rowan, kin: pactView ? studies.grovekin : null,
+        gate: preset === "elderhall-north" && drawings[id].layers.find(layer => layer.object === "north_gate_candidate"),
+        sheet: drawings[id].sheet,
+      });
     }
     if (checkLight) {
       const { sheet, layers } = drawings[id];
@@ -373,50 +436,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     if (checkTitle) {
       await page.waitForFunction(() => !!window.lastPlayer && !!document.querySelector(".location-arrival-banner"));
       if (pactView) await page.waitForFunction(() => Object.keys(window.lastCompanions).length === 3);
-      const measure = () => page.evaluate(async () => {
-        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-        const controls = [...document.querySelectorAll("button, .hud-chip")].map(b => b.getBoundingClientRect())
-          .filter(b => b.width && b.height);
-        const canvas = document.querySelector(".game-canvas");
-        const world = canvas.getBoundingClientRect();
-        const [, y, , h] = window.lastPlayer;
-        const stage = canvas.closest(".viewport").getBoundingClientRect();
-        const scale = getComputedStyle(canvas).objectFit === "contain"
-          ? Math.min(world.width / canvas.width, world.height / canvas.height) : world.height / canvas.height;
-        const origin = world.top + (world.height - scale * canvas.height) / 2;
-        const head = origin + y * scale;
-        const feet = origin + (y + h) * scale;
-        const rows = [".location-arrival-name", ".location-arrival-description"].map(selector => {
-          const node = document.querySelector(selector);
-          const b = node.getBoundingClientRect();
-          return {
-            text: node.innerText, size: parseFloat(getComputedStyle(node).fontSize),
-            visible: getComputedStyle(node).opacity !== "0",
-            covered: Object.keys(window.lastCompanions).filter(key => {
-              const [top, height] = window.lastCompanions[key];
-              return b.bottom > origin + top * scale && b.top < origin + (top + height) * scale;
-            }),
-            top: b.top, bottom: b.bottom,
-            centered: Math.abs(b.left + b.width / 2 - world.left - world.width / 2) <= 1,
-            hit: controls.some(c => b.right > c.left && b.bottom > c.top && b.left < c.right && b.top < c.bottom),
-            // The six framed rooms also paint the roof and steps in
-            // the viewport above and below the inset floor canvas.
-            fits: b.top >= Math.max(0, stage.top) && b.bottom <= Math.min(innerHeight, stage.bottom)
-              && b.left >= Math.max(0, stage.left) && b.right <= Math.min(innerWidth, stage.right),
-          };
-        });
-        const place = document.querySelector(".hud-place");
-        const track = document.querySelector(".hud-objective-btn");
-        const b = track?.getBoundingClientRect();
-        const label = track?.querySelector(".hud-objective-label");
-        const preview = track?.querySelector(".hud-objective-preview");
-        const directions = b && b.width >= 44 && b.height >= 44 && track.scrollWidth <= b.width + 1
-          && track.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
-          && (label.offsetWidth > 1 || preview.offsetWidth > 1);
-        const named = place?.innerText === rows[0].text && place.offsetWidth > 1
-          && place.scrollWidth <= place.clientWidth + 1;
-        return { head, feet, rows, named, directions };
-      });
+      const measure = () => page.evaluate(inspectNotice, false);
       const check = ({ head, feet, rows, named, directions }) => {
         if (tracked) {
           assert.ok(named && directions, "The location and tracked Objective control must remain legible");
@@ -716,6 +736,19 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     sample.reverse = await step(back);
     sample.end = await commit();
     assert.deepEqual(sample.end, [id, x, y, minute+2]);
+    if (checkTitle && preset.endsWith("-north")) {
+      await page.locator('[data-notice-kind="activity"]').getByRole("status")
+        .filter({ hasText: "The lantern is written." }).waitFor();
+      sample.confirmation = await page.evaluate(inspectNotice, true);
+      await page.screenshot({ path: join(output, name + "-save.png") });
+      const { head, feet, rows: [note], gate } = sample.confirmation;
+      if (preset === "elderhall-north") {
+        assert.ok(gate && (note.top >= gate.bottom || note.bottom <= gate.top),
+          "Village gate " + JSON.stringify({ gate, note }));
+      }
+      assert.ok(note.visible && note.fits && !note.hit && (note.top >= feet + 4 || note.bottom <= head - 4),
+        "Save confirmation " + JSON.stringify({ head, feet, note }));
+    }
   } catch (e) {
     errors.push(String(e.stack || e));
     await page.screenshot({ path: join(output, name + "-error.png") }).catch(() => {});

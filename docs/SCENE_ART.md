@@ -105,6 +105,23 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   `SCENE_ART_TRACKED=compact` with `SCENE_ART_LARGE=1` to check the map
   label and the Objective button, including the full accessible name.
   Walk both ways during the title.
+  On the return step, save through the Lantern. The confirmation can
+  use an empty band above the illustration or sit along the lower edge.
+  Read it beside the actual character and touch controls. In Elderhall,
+  keep the whole gate in view. The test follows the gate's left post,
+  which spans its full height. A warning with recovery buttons stays put.
+* For the border, walk north on Briar Road. At the last bend, take two
+  steps to the right of the central crossing. Walk north onto the last
+  row, then one step right and back. Repeat at the southern end of
+  Wildwood. Where the leaves part, the traveler should remain visible
+  and the rest of the frame should stay still. Return to the center and
+  cross. Confirm the road, destination and world time in the save.
+  With the Classic panel and large text, look between the panel and the
+  top of the map. The camera can reveal a strip of the distant painting
+  above the floor. The nearest 24 logical pixels turn the material of
+  the floor into shade at its original density. The rest uses the same
+  regional art as the margins. The strip is scenery beyond the map and
+  adds no collision, movement or save state.
   Include `reedcrypt_reservoir`, `westroad` and `home-north`.
   In the cellar, Warden’s Hall and Ashvale Manor, compare the exterior
   threshold with the floor as the camera pans. Use `warden_hall-side`

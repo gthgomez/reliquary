@@ -14,7 +14,8 @@ import { drawings } from "./scene-art.generated.ts";
 import { studies } from "./pose-art.generated.ts";
 import { familyKeys, lookFor, poseAt } from "./pose-art.ts";
 import { landscapeKeys, stageRect } from "./landscape.ts";
-import { alignRoomExterior, campLookAhead, clearingCameraX, drawingKeys, elderhallLookAhead, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneNight, surroundFor } from "./scene-art.ts";
+import { resolvePlayerScreenFootprint } from "./world-actors.ts";
+import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, drawingKeys, elderhallLookAhead, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneNight, surroundFor } from "./scene-art.ts";
 import { nightWashAlpha } from "../world/world-time.ts";
 
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -277,6 +278,84 @@ test("the view includes all three companions from entry through the ring, with c
       assert.ok(view <= player && player + 32 <= view + width);
       if (player >= 4*32 && player <= 13*32) assert.ok(view <= 4*32-8 && view+width >= 12*32+8);
       previous = view;
+    }
+  }
+});
+
+test("each raised view continues its local panorama, without stretching a row of terrain", () => {
+  const registered = new Set(collectGameAssets().map(asset => asset.key));
+  const planes = new Set(Object.keys(drawings).map(panoramaFor));
+  assert.deepEqual([...planes].sort(), ["canopy", "depths", "eaves", "fir", "river", "russet"]);
+  assert.equal(panoramaFor("mirefen"), "river");
+  assert.equal(panoramaFor("westroad"), "russet");
+  if (isElderhallCandidateBuild()) for (const plane of planes) assert.ok(registered.has("surround_" + plane));
+  const terrain = { width: 768 } as HTMLCanvasElement;
+  const leaves = { naturalWidth: 720, naturalHeight: 164 } as HTMLImageElement;
+  for (const gap of [0, 1, 13, 24, 67, 149]) for (const picture of [undefined, leaves]) {
+    const bands: number[][] = [];
+    let saved = 0, distant = 0, height = 0;
+    const ctx = {
+      canvas: { width: 320, height: 576 },
+      save() { ++saved; }, restore() { --saved; },
+      fillRect(x: number, y: number, w: number, h: number) {
+        assert.deepEqual([x,y,w,h], [0,0,320,gap]);
+      },
+      translate(x: number, y: number) { assert.deepEqual([x,y], [0,gap]); height = y; },
+      scale(x: number, y: number) { assert.deepEqual([x,y], [1,-1]); },
+      drawImage(img: unknown, ...args: number[]) {
+        assert.equal(saved, 1);
+        if (img === leaves) {
+          const [left, top, w, h] = args;
+          assert.ok(left <= 0 && left + w >= 320 && top <= 0 && top + h === gap);
+          ++distant;
+        } else {
+          assert.equal(img, terrain);
+          assert.equal(height, gap);
+          bands.push(args);
+        }
+      },
+    };
+    paintNorthEdge(ctx as unknown as CanvasRenderingContext2D, terrain, picture, 163, gap);
+    assert.equal(distant, Number(!!picture && gap > 0));
+    let offset = 0;
+    for (const band of bands) {
+      const h = Math.min(4, gap - offset);
+      assert.deepEqual(band, [163,offset,320,h,0,offset,320,h]);
+      offset += h;
+    }
+    assert.equal(offset, Math.min(24, gap));
+    assert.equal(saved, 0);
+  }
+});
+
+test("the border parts around the whole actor and stays still on an idle frame", () => {
+  const vars = new Map<string, string>();
+  let writes = 0;
+  const style = {
+    getPropertyValue(name: string) { return vars.get(name) ?? ""; },
+    setProperty(name: string, value: string) { vars.set(name, value); ++writes; },
+  };
+  const canvas = { parentElement: { style }, width: 320, height: 576 } as unknown as HTMLCanvasElement;
+  for (const edge of ["north", "south"] as const) {
+    for (const [w, h] of [[320, 576], [352, 576], [352, 288], [416, 512]]) {
+      canvas.width = w;
+      canvas.height = h;
+      for (const px of [0, 31, w / 2 - 16, w - 32]) for (let i = 0; i <= 32; i++) {
+        const y = edge === "north" ? i : h - i - 32;
+        const player = resolvePlayerScreenFootprint(px, y, 32, 0, 0);
+        partBoughs(canvas, player, edge);
+        const x = parseFloat(vars.get("--actor-center")!) * w / 100;
+        const inset = Number(vars.get("--actor-inset")) * h;
+        const center = edge === "north" ? inset : h - inset;
+        const radius = Number(vars.get("--actor-radius")) * h;
+        assert.equal(radius, 40);
+        for (const a of [player.x, player.x + player.width]) for (const b of [player.y, player.baseline]) {
+          assert.ok(Math.hypot(x - a, center - b) < .72 * radius);
+        }
+        const prior = writes;
+        partBoughs(canvas, player, edge);
+        assert.equal(writes, prior);
+      }
     }
   }
 });
