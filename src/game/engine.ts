@@ -722,7 +722,12 @@ export class ReliquaryGame {
 				(key.startsWith("art_") || key.startsWith("plate_")) && !keep.has(key));
 			for (const key of this.art.releaseOptional(distant)) delete this.images[key];
 		}
-		void this.art.prepare(optional, AssetPriority.Encounter);
+		// On the first step out of the cottage the destination is certain.
+		// Start its painting ahead of the Pack and the village fallback.
+		// Keep the work speculative so entering the village can retry it.
+		const exit = isElderhallCandidateBuild() && map.id === "home" ? nearby[0] : undefined;
+		if (exit) void this.art.prepare(sceneEntranceArtKeys(this.map(exit)), AssetPriority.Prefetch);
+		void this.art.prepare(optional, exit ? AssetPriority.Prefetch : AssetPriority.Encounter);
 		void this.art.prepare(npcDetails, AssetPriority.Prefetch);
 		void this.art.prepare(encounters, AssetPriority.Encounter);
 		void this.art.prepare(keys, AssetPriority.Prefetch);
@@ -4623,6 +4628,9 @@ export class ReliquaryGame {
 				woodlandTerrain: woodland ? { drawEncounter: (x, y) => {
 					drawWoodlandUndergrowth(ground, woodland.atlas, woodland.palette, x, y, TILE);
 				} } : undefined,
+				// The importer verifies a full, opaque floor. The previous ground
+				// artwork can have holes and still needs all the tiles beneath it.
+				drawOpaqueFloor: drawing && validPainting ? finishFloor : undefined,
 				drawJunctions: finishFloor,
 				drawTile: (name, dx, dy, variant, pathMask, stoneMask) => {
 					const tx = dx / TILE;

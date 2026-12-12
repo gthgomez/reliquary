@@ -42,6 +42,8 @@ export type TerrainBakeContext = {
   drawDecoration: (sprite: string, dx: number, dy: number, w: number, h: number) => void;
   drawAccent?: (kind: TileAccentKind, dx: number, dy: number) => void;
   drawJunctions?: () => void;
+  /** Registered opaque map and its underlays cover every base tile. */
+  drawOpaqueFloor?: () => void;
   candidateTerrain?: boolean;
   chapterRouteTerrain?: boolean;
   woodlandTerrain?: { drawEncounter: (dx: number, dy: number) => void };
@@ -68,6 +70,16 @@ function stoneNeighborMask(ground: string[], x: number, y: number): number {
 
 /** Bake static ground, edge accents, ground-layer décor, and canopy shadows. */
 export function bakeMapTerrain(ctx: TerrainBakeContext): void {
+  const { map, tileSize: TILE } = ctx;
+  if (ctx.drawOpaqueFloor) ctx.drawOpaqueFloor();
+  else drawBaseTiles(ctx);
+  for (const deco of map.decorations ?? []) {
+    if (deco.layer !== "ground") continue;
+    ctx.drawDecoration(deco.sprite, deco.x * TILE, deco.y * TILE, deco.w, deco.h);
+  }
+}
+
+function drawBaseTiles(ctx: TerrainBakeContext): void {
   const { map, tileSize: TILE } = ctx;
   const mh = map.ground.length;
   const mw = map.ground[0]?.length ?? 0;
@@ -120,14 +132,4 @@ export function bakeMapTerrain(ctx: TerrainBakeContext): void {
     }
   }
   ctx.drawJunctions?.();
-  for (const deco of map.decorations ?? []) {
-    if (deco.layer !== "ground") continue;
-    ctx.drawDecoration(
-      deco.sprite,
-      deco.x * TILE,
-      deco.y * TILE,
-      deco.w,
-      deco.h,
-    );
-  }
 }

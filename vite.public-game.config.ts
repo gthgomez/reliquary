@@ -67,10 +67,11 @@ export default defineConfig(({ command, mode }) => {
       candidate && {
         name: "reliquary-walking-frames",
         apply: "build",
-        // Let the browser use idle bandwidth while the game script loads.
-        // The scheduler still verifies, decodes and retries every frame.
+        // A browser preload can outlive a cancelled fetch. Keep a stalled
+        // group below the HTTP/1.1 connection limit so the game can retry.
+        // The scheduler still verifies and decodes all sixteen frames.
         transformIndexHtml() {
-          return PLAYER_FRAMES.map(({ url }) => ({
+          return PLAYER_FRAMES.slice(0, 4).map(({ url }) => ({
             tag: "link",
             injectTo: "head" as const,
             attrs: { rel: "preload", as: "fetch", href: url, crossorigin: "anonymous", fetchpriority: "low" },

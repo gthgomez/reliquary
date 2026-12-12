@@ -21,6 +21,24 @@ test("walkableEdgeMask detects interior grass", () => {
   assert.ok(mask > 0);
 });
 
+test("a complete painting skips the covered base and still places live decorations once", () => {
+  let count = 0;
+  for (const map of Object.values(MAPS)) {
+    const order: unknown[] = [];
+    const unexpected = () => assert.fail("hidden base work on " + map.id);
+    bakeMapTerrain({
+      map, tileSize: 32,
+      drawOpaqueFloor: () => order.push("floor"), drawJunctions: unexpected,
+      drawTile: unexpected, drawOverlay: unexpected, drawAccent: unexpected,
+      drawDecoration: (...args) => order.push(args),
+    });
+    const left = (map.decorations ?? []).filter(d => d.layer === "ground");
+    assert.deepEqual(order, ["floor", ...left.map(d => [d.sprite, d.x * 32, d.y * 32, d.w, d.h])], map.id);
+    count += left.length;
+  }
+  assert.ok(count > 0);
+});
+
 test("bakeMapTerrain invokes decoration callbacks", () => {
   const map = MAPS.elderhall;
   let deco = 0;

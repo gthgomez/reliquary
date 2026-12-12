@@ -67,7 +67,7 @@ try {
     const links = await page.locator('link[rel="preload"][as="fetch"]').evaluateAll(nodes =>
       nodes.map(node => new URL(node.href).pathname).sort());
     if (await home.getAttribute("data-surround")) {
-      assert.deepEqual(links, PLAYER_FRAMES.map(frame => frame.url).sort());
+      assert.deepEqual(links, PLAYER_FRAMES.slice(0, 4).map(frame => frame.url).sort());
     }
     for (const { url } of PLAYER_FRAMES) {
       assert.equal(walking.get(url), url === brokenFrame ? 2 : 1, url);
@@ -75,6 +75,34 @@ try {
   });
 } finally {
   frames.server.close();
+}
+
+// Stall the first six distinct walking transfers for the whole visit.
+// A retry must reach the origin without the test releasing a connection.
+const firstWalk = new Set();
+const blockers = [];
+const delayed = await startStaticServer(0, {
+  beforeResponse(path) {
+    if (!path.startsWith("/game/sprites/player/") || firstWalk.has(path) || firstWalk.size === 6) return;
+    firstWalk.add(path);
+    return new Promise(resolve => blockers.push(resolve));
+  },
+});
+try {
+  await withBrowser(async (page, context) => {
+    await context.addInitScript(() => {
+      const schedule = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...args) => schedule(fn, ms === 8_000 ? 900 : ms, ...args);
+    });
+    await page.goto(delayed.baseUrl, { waitUntil: "domcontentloaded" });
+    await startButton(page).click({ timeout: 12_000 });
+    await page.getByText(/A lantern ticks on the sill/).waitFor();
+    assert.equal(firstWalk.size, 6);
+    assert.equal(await retryButton(page).count(), 0);
+  });
+} finally {
+  for (const resume of blockers) resume();
+  delayed.server.close();
 }
 
 let paused = [];

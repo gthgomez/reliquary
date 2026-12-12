@@ -85,7 +85,7 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   In the cellar, Warden’s Hall and Ashvale Manor, compare the exterior
   threshold with the floor as the camera pans. Use `warden_hall-side`
   and `ashvale_manor-side` to include horizontal movement.
-* In Briar Camp, enter from the west. Trade with Patch on the woven
+* In Briar Camp, enter from the west. Talk to Patch on the woven
   mat, walk past the cooking braid and check the tent by daylight and
   after dark. In Ashenbarrow, cross the fish impression and follow the
   east rock face past the spiral fossil. Confirm the stair, the grate and
@@ -173,6 +173,12 @@ container structure, placements, coverage and timing.
 
 ## Entry, distance and occlusion
 
+The web preview hints at four walking frames during script loading.
+A browser can hold a hint open after a timed-out request. The limit
+leaves room to retry on a six-connection origin. The scheduler still
+checks and decodes all sixteen before Start. To test recovery, hold six
+different walking frames until the first page of the story appears.
+
 The title warms the floor, object sheet and visible cast of the selected
 destination. The same small set travels with a door transition. The two
 speculative request slots have lower priority than ordinary entry assets.
@@ -180,6 +186,14 @@ The game can still open a save with both new layers stalled. Retrying the
 visible title illustration can proceed independently. Active map art
 and the nearest two exits stay in memory. The scheduler releases distant
 scene and encounter paintings without evicting the offline copy.
+
+In the cottage, the first exit takes precedence over the Pack pictures.
+Walk through the door immediately after the three opening pages, then
+compare with a journey that visits the bookshelf first. Measure both
+the first responsive frame and the last image to appear. In a complete
+scene, the opaque floor covers the whole map. Only the remaining ground
+decorations need to draw above that floor. The old base tiles still draw
+when either new sheet is unavailable.
 
 The open gate keeps Rowan's full silhouette. Under the seven roofs and
 high foliage, a soft reveal follows the head and coat. The boots remain

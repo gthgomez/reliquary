@@ -166,6 +166,38 @@ if (isElderhallCandidateBuild()) {
     assert.deepEqual([...portraits].sort(), pictures, "pact portraits do not require previous discovery");
   });
 
+  test("the cottage warms the first exit before decorations without making it a startup dependency", async t => {
+    const game = new ReliquaryGame();
+    const observed: string[] = [];
+    const cold: AssetPriority[] = [];
+    const art = new AssetScheduler(collectGameAssets(), () => {}, async ({ key }, priority) => {
+      observed.push(key);
+      if (key.startsWith("art_elderhall")) {
+        cold.push(priority);
+        return { reason: "missing" };
+      }
+      return { image: {} as HTMLImageElement, source: "blob:" + key };
+    });
+    t.after(() => art.dispose());
+    Object.assign(game, { art });
+    game.prepareNewGame();
+    await new Promise<void>(done => setImmediate(done));
+    assert.ok(art.isReady(sceneAssetKeys(MAPS.home!, {})));
+    assert.ok(!observed.includes("art_elderhall"), "no village bytes while deciding whether to play");
+    game.startNew();
+    await new Promise<void>(done => setImmediate(done));
+    assert.equal(game.mapId, "home");
+    assert.equal(game.mode, "world");
+    assert.deepEqual(cold, [AssetPriority.Prefetch, AssetPriority.Prefetch]);
+    const goods = observed.indexOf("pose_goods");
+    assert.ok(goods > 0);
+    for (const name of ["art_elderhall", "art_elderhall-layers"]) {
+      assert.ok(observed.includes(name) && observed.indexOf(name) < goods);
+      assert.ok(!art.isReady([name]));
+    }
+    assert.ok(!observed.includes("art_grove"), "no second hop");
+  });
+
   test("late title recovery starts even if both optional paintings have stalled", async t => {
     const game = new ReliquaryGame();
     const pending = new Set<string>();
