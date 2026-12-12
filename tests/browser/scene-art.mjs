@@ -70,7 +70,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
   const context = await browser.newContext({
     viewport, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1, serviceWorkers: "block",
     reducedMotion: reduced ? "reduce" : "no-preference",
-    ...(clip && !touch ? { recordVideo: { dir: output, size: viewport } } : {}),
+    ...(clip && (!touch || view === process.env.SCENE_ART_VIEW) ? { recordVideo: { dir: output, size: viewport } } : {}),
   });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
@@ -112,6 +112,14 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     await page.addInitScript(({ key, save }) => {
       if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(save));
       Math.random = () => .99;
+      // Record entry before the save menu or quiet-screen wait can conceal a
+      // flash of the old floor. This code lives only in the browser harness.
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector("[data-world-map]")) return;
+        observer.disconnect();
+        requestAnimationFrame(() => { performance.mark("test:first-world-frame"); });
+      });
+      observer.observe(document, { childList: true, subtree: true, attributeFilter: ["data-world-map"] });
     }, { key: SAVE_KEY, save });
     const start = performance.now();
     await page.goto(url, { waitUntil: "load", timeout: 30000 });
@@ -127,6 +135,14 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     if (mode === "candidate") {
       await page.waitForFunction(keys => keys.every(key =>
         performance.getEntriesByName("reliquary:image-decode:" + key).length), layers);
+      sample.entry = await page.evaluate(keys => {
+        const first = performance.getEntriesByName("test:first-world-frame")[0].startTime;
+        const at = key => {
+          const e = performance.getEntriesByName("reliquary:image-decode:" + key)[0];
+          return e ? Math.round(e.startTime + e.duration - first) : null;
+        };
+        return { firstFrameMs: Math.round(first), paintingMs: Math.max(...keys.map(at)), playerMs: at("pose_rowan") };
+      }, layers);
     }
     await quiet();
     if (mode === "fallback") assert.ok(sample.aborts > 0);

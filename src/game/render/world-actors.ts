@@ -141,7 +141,7 @@ const gateActorContours = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 export function paintActorBehindPost(
   ctx: CanvasRenderingContext2D, image: CanvasImageSource, postImage: CanvasImageSource,
   post: DrawRect, player: DrawRect, revealBottom: number, source: DrawRect,
-  treatment: "post" | "canopy" = "post",
+  treatment: "post" | "canopy" | "roof" = "post",
 ): void {
   let buffer = fadeBuffers.get(ctx.canvas);
   if (!buffer) { buffer = ctx.canvas.ownerDocument.createElement("canvas"); fadeBuffers.set(ctx.canvas, buffer); }
@@ -169,8 +169,8 @@ export function paintActorBehindPost(
   mask.clip();
   mask.drawImage(image, actor.x, actor.y, actor.width, actor.height);
   mask.globalCompositeOperation = "source-atop";
-  // Broad eaves can cover the entire figure. Keep the hair, tunic and
-  // boot colors readable there while retaining the post's original cue.
+  // Keep the gate's established tint. The taller layers reveal the
+  // actor's actual colors where they cross the hair and shoulders.
   mask.fillStyle = `rgba(255, 244, 198, ${treatment === "post" ? GATE_ACTOR_TINT_ALPHA : 0.07})`;
   mask.fillRect(0, 0, width, height);
   mask.globalCompositeOperation = "destination-in";
@@ -200,7 +200,21 @@ export function paintActorBehindPost(
   contourCtx.restore();
 
   ctx.save();
-  ctx.globalAlpha *= treatment === "post" ? GATE_ACTOR_OVERLAY_ALPHA : 0.94;
+  if (treatment === "roof") {
+    // Taper the glimpse of the face into the shingle rows. A hard cutoff
+    // or a fully opaque outline makes the actor appear to stand on top.
+    const veil = mask.createLinearGradient(0, revealHeight - actor.height * .2, 0, revealHeight);
+    veil.addColorStop(0, "#000");
+    veil.addColorStop(1, "transparent");
+    for (const layer of [mask, contourCtx]) {
+      layer.save();
+      layer.globalCompositeOperation = "destination-in";
+      layer.fillStyle = veil;
+      layer.fillRect(0, 0, width, height);
+      layer.restore();
+    }
+  }
+  ctx.globalAlpha *= treatment === "post" ? GATE_ACTOR_OVERLAY_ALPHA : treatment === "roof" ? .67 : .94;
   ctx.drawImage(contour, post.x, post.y, post.width, post.height);
   ctx.drawImage(buffer, post.x, post.y, post.width, post.height);
   ctx.restore();

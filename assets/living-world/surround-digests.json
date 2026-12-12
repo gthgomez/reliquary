@@ -1,5 +1,14 @@
 [
   {
+    "file": "/game/surround/basalt.webp",
+    "size": [
+      390,
+      176
+    ],
+    "sha256": "49d7e3215381fcaeaf7266b1048a3448de787a75e74cf49d71e7757b2a77de0f",
+    "rgba": "fa76d3fba4838747f56a2e010fd213b5ff8443b91f9fec330e7114563727709d"
+  },
+  {
     "file": "/game/surround/canopy.webp",
     "size": [
       720,
@@ -7,6 +16,24 @@
     ],
     "sha256": "3c2465a056c221477d86ef4bd118714a10ded2011a3036f0a3235eca88fd826d",
     "rgba": "91e118bdf67111b93549349ef144496c69e877b5578d55c05ef8dce9500b10e1"
+  },
+  {
+    "file": "/game/surround/cistern.webp",
+    "size": [
+      390,
+      176
+    ],
+    "sha256": "b6a7f7be61315a928bac902e334493eefded4f104ca75f7fc232ff7ded1cc9f1",
+    "rgba": "31c46f0825cfa24f6334ed1bb0edadf32f20aec80c523b1a74c5bf6b547db65d"
+  },
+  {
+    "file": "/game/surround/conduit.webp",
+    "size": [
+      390,
+      176
+    ],
+    "sha256": "1acd9539d42fac7d95924e7cefdc1e563c80d1711344f14c7fcb7863892aca07",
+    "rgba": "be45aa49c9137d56c7c35332a87c2ea47962c99932dc7d7efc15afb8b9d6ce51"
   },
   {
     "file": "/game/surround/depths.webp",
@@ -25,6 +52,15 @@
     ],
     "sha256": "5ea8de64e22fdad72321c433bfe3c6d596f379b3beacdfeb76b5af5bbda1b52a",
     "rgba": "152d8964acb10985db4a7317b7d9716de6d171a173a9b39975b1f02eaee9e9f6"
+  },
+  {
+    "file": "/game/surround/geode.webp",
+    "size": [
+      390,
+      176
+    ],
+    "sha256": "64c0930e7f49f48f54acef410b8119d5ee9fe5284ef6fcda425c11bf04b6218d",
+    "rgba": "3f6e1142d0b9afbd6539fe65e57ab4d5cdf0157a94159d9a067cde41286e3b49"
   },
   {
     "file": "/game/surround/karst.webp",
@@ -52,6 +88,15 @@
     ],
     "sha256": "7a38816fcce605cd6ced2a53de8bc7277f7c0cfa258113bc927dfd6e90f3288e",
     "rgba": "482815f0f80950021ce049d3ad8eb61caeca66f07db2a7a9f0fc56140c9cd219"
+  },
+  {
+    "file": "/game/surround/shoal.webp",
+    "size": [
+      390,
+      176
+    ],
+    "sha256": "1f92091153aea2d4f64feca5c5fec1a9ae82a7789974dcddc15fe3f755751f5b",
+    "rgba": "e5354f53fa0dfe0a942c06d9f16d025af69469f5ef6085d4d0d9b0ef1c2a4efa"
   },
   {
     "file": "/game/surround/terrace.webp",

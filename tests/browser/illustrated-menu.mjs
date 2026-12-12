@@ -114,6 +114,8 @@ async function visit(browser, url, view) {
     await act(page.locator(".shop-row").last());
     const detail = page.locator(".shop-detail");
     await detail.scrollIntoViewIfNeeded();
+    const selection = page.locator(".shop-row[aria-pressed=true] .shop-row-name");
+    assert.equal(await detail.locator(".shop-detail-name").innerText(), await selection.innerText());
     await shot("detail");
     await act(button("Leave"));
     await button("Menu").waitFor();

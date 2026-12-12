@@ -1,6 +1,6 @@
 import { elderhallNightEncounters } from "./world/world-time.ts";
 import { landscapeKeys, registerLandscapes } from "./render/landscape.ts";
-import { familyKeys, poseKeys, registerPoseImages } from "./render/pose-art.ts";
+import { familyKeys, registerPoseImages } from "./render/pose-art.ts";
 import { drawingKeys, registerSceneImages } from "./render/scene-art.ts";
 import { SPECIES } from "./content.ts";
 import { MAPS, GROUND_TILE } from "./maps.ts";
@@ -153,14 +153,23 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
   return [...keys];
 }
 
+/** Warm just the destination and its visible cast while the entry action is
+ * being prepared. Never include these in the playable readiness predicate. */
+export function sceneEntranceArtKeys(map: MapDef): string[] {
+  if (!isElderhallCandidateBuild()) return [];
+  const keys = [...drawingKeys(map.id), "pose_rowan"];
+  if (map.npcs.length) keys.push("pose_township");
+  if (map.id === "grove") keys.push("pose_grovekin");
+  else keys.push(...familyKeys("field", map.objects.map(o => o.sprite)));
+  return keys;
+}
+
 export function sceneOptionalArtKeys(map: MapDef): string[] {
   const ground = sceneGroundArt(map.id);
-  const keys = isElderhallCandidateBuild() ? [...drawingKeys(map.id), ...poseKeys(map.npcs.length > 0)] : [];
+  const keys = sceneEntranceArtKeys(map);
   if (isElderhallCandidateBuild()) {
-    keys.push(...landscapeKeys(map.id, map.battleBg), "pose_goods", "pose_marks");
+    keys.push("pose_cameos", ...landscapeKeys(map.id, map.battleBg), "pose_goods", "pose_marks");
     if (map.id === "shop_in" || map.id === "keep_shop") keys.push("pose_shopgoods");
-    if (map.id === "grove") keys.push("pose_grovekin");
-    else keys.push(...familyKeys("field", map.objects.map(o => o.sprite)));
   }
   if (ground) keys.push(ground.key);
   if (map.id === "grove") keys.push("prop_grove-live-oak");

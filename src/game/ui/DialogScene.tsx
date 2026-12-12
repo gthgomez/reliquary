@@ -124,9 +124,31 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
   useEffect(() => {
     if (document.activeElement === document.body) primary.current?.focus({ preventScroll: true });
   }, [dialog.revision]);
-  useEffect(() => {
-    if (content.current) content.current.scrollTop = 0;
-  }, [dialog.text]);
+  useLayoutEffect(() => {
+    const region = content.current;
+    if (!region) return;
+    region.scrollTop = 0;
+    // The copy, portrait and panel can all resize after fonts or artwork
+    // arrive. A visual cue must follow the scroll position on this page.
+    const update = () => {
+      const remaining = region.scrollHeight - region.clientHeight;
+      if (remaining < 2) {
+        delete region.dataset.reading;
+        return;
+      }
+      region.dataset.reading = region.scrollTop < remaining - 1 ? "more" : "end";
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(region);
+    for (const child of region.children) observer.observe(child);
+    region.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      region.removeEventListener("scroll", update);
+      observer.disconnect();
+      delete region.dataset.reading;
+    };
+  }, [dialog.revision, dialog.text, showPortrait]);
   const back = () => {
     onBack();
     // After Back reaches a page where the secondary action is disabled,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AssetPriority, AssetScheduler } from "../asset-scheduler.ts";
-import { collectGameAssets, sceneAssetKeys, sceneOptionalArtKeys } from "../assets.ts";
+import { collectGameAssets, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneOptionalArtKeys } from "../assets.ts";
 import { ReliquaryGame } from "../engine.ts";
 import { MAPS } from "../maps.ts";
 import { SAVE_KEY, writeSave, type SaveStorage } from "../save.ts";
@@ -72,6 +72,74 @@ for (const entry of ["Continue", "warp", "import"] as const) {
   });
 }
 
+if (isElderhallCandidateBuild()) {
+  test("changing the planned entry leaves the title illustration's retry active", async t => {
+    const game = new ReliquaryGame();
+    let finish!: () => void;
+    const title = new Promise<void>(resolve => { finish = resolve; });
+    const art = new AssetScheduler(collectGameAssets(), () => {}, async ({key}) => {
+      if (key === "title") await title;
+      return { image: {} as HTMLImageElement, source: "blob:" + key };
+    });
+    t.after(() => art.dispose());
+    Object.assign(game, { art });
+    const retry = game.recoverTitleArtwork();
+    await new Promise<void>(done => setImmediate(done));
+    game.prepareNewGame();
+    finish();
+    assert.equal(await retry, "blob:title");
+  });
+
+  test("Continue warms only the saved painting and still opens if both layers hang", async t => {
+    const game = new ReliquaryGame();
+    const saved = { ...game.currentSave(), ...MAPS.grove!.spawn, mapId: "grove", worldMinutes: 540 };
+    const slotStorage = { getItem: (key: string) => key === SAVE_KEY ? JSON.stringify(saved) : null };
+    const pending = new Set<string>();
+    const art = new AssetScheduler(collectGameAssets(), () => {}, async ({key}, _, __, signal) => {
+      if (key.startsWith("art_")) {
+        pending.add(key);
+        await new Promise<void>(done => signal.addEventListener("abort", () => done(), { once: true }));
+        return { reason: "cancelled" };
+      }
+      return { image: {} as HTMLImageElement, source: "blob:ready" };
+    });
+    t.after(() => art.dispose());
+    Object.assign(game, { art, slotStorage });
+    game.prepareContinue();
+    await new Promise<void>(done => setImmediate(done));
+    assert.deepEqual([...pending].sort(), ["art_grove", "art_grove-layers"]);
+    assert.ok(art.isReady(sceneAssetKeys(MAPS.grove!, {})));
+    assert.ok(!art.isReady(sceneEntranceArtKeys(MAPS.grove!)));
+    game.continueGame();
+    assert.equal(game.mode, "world");
+    assert.equal(game.mapId, "grove");
+  });
+
+  test("an active doorway keeps its destination layers and can abandon them on cancel", async t => {
+    const game = new ReliquaryGame();
+    const art = new AssetScheduler(collectGameAssets(), () => {}, async ({key}, _, __, signal) => {
+      if (key === "sprite_lantern_skater" || key.startsWith("art_grove")) {
+        await new Promise<void>(done => signal.addEventListener("abort", () => done(), { once: true }));
+        return { reason: "cancelled" };
+      }
+      return { image: {} as HTMLImageElement, source: "blob:ready" };
+    });
+    t.after(() => art.dispose());
+    await art.prepare(sceneAssetKeys(MAPS.home!, {}), AssetPriority.Scene);
+    Object.assign(game, { mode: "world", mapId: "home", art });
+    const layers = sceneEntranceArtKeys(MAPS.grove!);
+    void art.prepare(layers, AssetPriority.Prefetch);
+    await new Promise<void>(done => setImmediate(done));
+    game["enterWhenReady"](["sprite_lantern_skater"], "Grove", () => assert.fail(), true, layers);
+    await new Promise<void>(done => setImmediate(done));
+    const phases = () => art.diagnostics(["art_grove", "art_grove-layers"]).map(r => [r.phase, r.attempts]);
+    assert.deepEqual(phases(), [["loading", 1], ["loading", 1]]);
+    game.cancelSceneTransition();
+    assert.deepEqual(phases(), [["queued", 0], ["queued", 0]]);
+    assert.equal(game.mapId, "home");
+  });
+}
+
 for (const exit of ["cancel", "return"] as const) {
   test(`a cold encounter restores interrupted world artwork on ${exit} without another step`, async t => {
     const game = new ReliquaryGame();
@@ -122,4 +190,18 @@ test("Grove boughs yield when ordinary movement reaches the edge and return on d
   game.ty = 11;
   game["afterStep"]();
   assert.equal(game.getSnapshot().clearEdge, undefined);
+});
+
+test("edge clearance covers both ends of every map, including the autumn borders", () => {
+  const game = new ReliquaryGame();
+  for (const [mapId, map] of Object.entries(MAPS)) {
+    Object.assign(game, { mode: "world", mapId, tx: 4, ty: 1 });
+    assert.equal(game["clearEdge"](), "north", mapId);
+    game.ty = Math.floor(map.ground.length / 2);
+    assert.equal(game["clearEdge"](), undefined, mapId);
+    game.ty = map.ground.length - 2;
+    assert.equal(game["clearEdge"](), "south", mapId);
+    game.mode = "battle";
+    assert.equal(game["clearEdge"](), undefined);
+  }
 });

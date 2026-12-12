@@ -439,7 +439,9 @@ reference pixels, extracted game sprites from other titles, private
 reference sheets, prompts or source declarations belong in the runtime.
 
 * `public/game/art` contains a floor and a transparent layer sheet for
-  each of 26 resolved maps. The receipt in
+  each of 26 resolved maps. The gate fixtures, valve, parapets, damaged
+  stair treads, standing lamps, stock, hearth and foliage come from the
+  same original art process. The receipt in
   [art-digests.json](../assets/living-world/art-digests.json) binds each
   set to its map snapshot, reviewed geometry annotations and scene pack.
 * `public/game/poses` holds registered walking, expression, creature,
@@ -451,8 +453,9 @@ reference sheets, prompts or source declarations belong in the runtime.
   contact and crop are selected in `src/game/render/landscape.ts`.
   [Plate receipts](../assets/living-world/landscapes-digests.json) record
   dimensions, file hashes and decoded RGBA hashes.
-* `public/game/surround` contains the tree, cave and room extensions and
-  two sets of foreground foliage. The [surround ledger](../assets/living-world/surround-digests.json)
+* `public/game/surround` contains 12 tree, cave and room extensions and
+  foregrounds, including mineral, aqueduct, crystal and volcanic variants.
+  The [surround ledger](../assets/living-world/surround-digests.json)
   records those files separately.
 
 This is a review candidate. Project use and integration were requested by

@@ -40,12 +40,20 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   the runs and checks the offline cache by decoding the selected images.
 * The scene route starts from prepared saves and holds the encounter roll
   fixed. It steps in both directions, verifies the saved coordinates and
-  records animation frame intervals. Pass map IDs to focus a run. Extra
+  records animation frame intervals. In a candidate run, the entry report
+  gives the last layer and player decode times relative to the first frame
+  with the world visible. Positive times flag possible late transitions.
+  Inspect the clip as well. Use a single named view to record touch video.
+  Pass map IDs to focus a run. Extra
   views include `grove-oak`, `grove-sign`, `elderhall-market`,
   `elderhall-lamps`, `crownpool-echo` and `crownpool-grate`.
 * The encounter route prepares party and encounter conditions. Walk or
   use a landmark, then play the turn. The illustration route checks both
   normal and enlarged text. These are separate from a new-game journey.
+  Use `SCENE_ART_IMMEDIATE=1` on the encounter route to move as soon as
+  the world opens. The test records any missing plates or poses at the
+  command and again after the turn. Use `SCENE_ART_LARGE=1` on the pact
+  route to read the scrollable pages at 200% text.
 * Set `SCENE_ART_VIEW` to `portrait`, `landscape` or `desktop` for maps
   and encounters. Use `SCENE_ART_REDUCED=1` for their reduced-motion runs
   and `SCENE_ART_VIDEO=1` for journey clips. Set `SCENE_ART_MODE=fallback`
@@ -104,6 +112,20 @@ files and reference materials separate. Background plates have a marked
 contact line in `landscape.ts`. The decorative foliage uses a separate
 ledger and cannot receive input. The living art tests check inventory,
 container structure, placements, coverage and timing.
+
+## Entry, distance and occlusion
+
+The title warms the floor, object sheet and visible cast of the selected
+destination. The same small set travels with a door transition. The two
+speculative request slots have lower priority than ordinary entry assets.
+The game can still open a save with both new layers stalled. Active map art
+and the nearest two exits stay in memory. The scheduler releases distant
+scene and encounter paintings without evicting the offline copy.
+
+The painter keeps a full silhouette at the open gate. Only the head and
+shoulders show through high foliage. A shallower, translucent reveal under
+the seven roofs fades back into the shingle courses above the player's
+feet. Bramble keeps the approved still, gesture sheet and registration.
 
 ## Recovery and release
 

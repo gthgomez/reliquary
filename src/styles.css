@@ -3108,15 +3108,23 @@ button:disabled {
     filter: saturate(.59) hue-rotate(-25deg) brightness(.75);
   }
   .game-root[data-surround="depths"] { --boughs: url("/game/surround/karst.webp"); }
+  .game-root[data-surround]:is([data-world-map="ashenbarrow"], [data-world-map="cairn_vault"]) {
+    --boughs: url("/game/surround/basalt.webp");
+  }
+  .game-root[data-surround][data-world-map="hollowmere_underway"] { --boughs: url("/game/surround/cistern.webp"); }
+  .game-root[data-surround][data-world-map="reedcrypt_intake"] { --boughs: url("/game/surround/conduit.webp"); }
+  .game-root[data-surround][data-world-map="reedcrypt_reservoir"] { --boughs: url("/game/surround/geode.webp"); }
+  .game-root[data-surround][data-world-map="meridian_well"] { --boughs: url("/game/surround/shoal.webp"); }
   .game-root[data-surround][data-world-map="grove"] { --boughs: url("/game/surround/oak.webp"); }
-  .game-root[data-surround][data-world-map="westroad"] {
+  .game-root[data-surround]:is([data-world-map="westroad"], [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"]) {
     --boughs: url("/game/surround/maple.webp");
     --scene-ink: #150e14;
   }
-  .game-root[data-surround][data-world-map="westroad"] .stage::before {
+  .game-root[data-surround]:is([data-world-map="westroad"], [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"]) .stage::before {
     filter: sepia(.85) saturate(2) hue-rotate(328deg);
   }
-  .game-root[data-surround]:is([data-world-map="grove"], [data-world-map="westroad"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .viewport {
+  .game-root[data-surround]:is([data-world-map="grove"], [data-world-map="westroad"],
+    [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .viewport {
     --overhang: min(5vw, 23px);
     & .game-canvas { box-shadow: 0 0 36px 5px #03050af2; }
     &::before, &::after {
@@ -3178,6 +3186,8 @@ button:disabled {
   background: var(--rq-panel-strong);
   border-inline-start: 2px solid var(--rq-border);
 }
+.shop-detail-name { display: block; color: var(--rq-text); }
+.shop-detail > span { min-width: 0; overflow-wrap: anywhere; }
 .shop-tabs .shop-portrait { object-fit: contain; }
 .shop-list:has(.rq-icon) .shop-row-main { flex-basis: min(100%, 10rem); }
 .shop-list:has(.rq-icon) .shop-row-price { max-width: 100%; align-self: center; }

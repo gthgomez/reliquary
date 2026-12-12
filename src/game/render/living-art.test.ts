@@ -186,6 +186,15 @@ test("the view includes all three companions from entry through the ring, with c
 test("behind a solid eave or a high root only the upper body is outlined", () => {
   const actor = { y: 220, height: 40 };
   assert.equal(overhangRevealBottom(360, actor), 247);
+  assert.equal(overhangRevealBottom(360, actor, true), 244);
+  for (const [id, map, keys] of [
+    ["elderhall", drawings.elderhall, ["h_shop", "h_home", "h_guild", "h_inn"]],
+    ["thornkeep", drawings.thornkeep, ["k_inn", "k_hall", "k_shop"]],
+  ] as const) {
+    const art = registerDrawing(id, map);
+    for (const [key, item] of art.objects) assert.equal(!!item.roof, keys.some(k => k === key), key);
+    for (const key of keys) assert.ok(art.objects.get(key)?.roof, key);
+  }
   assert.equal(overhangRevealBottom(230, actor), 230);
   assert.equal(overhangRevealBottom(200, actor), 200);
   assert.equal(overhangRevealBottom(40, { y: -10, height: 40 }), 17);

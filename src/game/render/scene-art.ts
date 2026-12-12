@@ -20,7 +20,9 @@ export type SceneDrawing = {
 
 type Foot = ReturnType<typeof resolvePlayerDrawFootprint>;
 type Source = Omit<Foot, "baseline">;
-type Placed = { kind: Layer["kind"]; effect?: string; visual: Foot; source: Source };
+type Placed = { kind: Layer["kind"]; effect?: string; roof?: boolean; visual: Foot; source: Source };
+const roofs = new Set(["elderhall/h_home", "elderhall/h_guild", "elderhall/h_inn", "elderhall/h_shop",
+  "thornkeep/k_inn", "thornkeep/k_hall", "thornkeep/k_shop"]);
 type Prepared = {
   floor: string;
   atlas?: string;
@@ -47,7 +49,7 @@ export function registerDrawing(id: string, record: SceneDrawing): Prepared {
     };
     if (layer.kind === "object") {
       if (!layer.object || objects.has(layer.object)) throw new Error("Missing or duplicate object claim");
-      objects.set(layer.object, placed);
+      objects.set(layer.object, roofs.has(id + "/" + layer.object) ? { ...placed, roof: true } : placed);
     } else if (layer.kind === "underlay") under.push(placed);
     else if (layer.kind === "lighting") lights.push(placed);
     else front.push(placed);
@@ -64,7 +66,7 @@ export function drawingKeys(id: string): string[] {
 }
 
 export function registerSceneImages(add: (key: string, url: string) => void): void {
-  for (const key of ["eaves", "depths", "canopy", "oak", "maple", "karst", "terrace"]) add("surround_" + key, "/game/surround/" + key + ".webp");
+  for (const key of ["eaves", "depths", "canopy", "oak", "maple", "karst", "terrace", "basalt", "conduit", "shoal", "cistern", "geode"]) add("surround_" + key, "/game/surround/" + key + ".webp");
   for (const id of inventory.keys()) {
     for (const key of drawingKeys(id)) add(key, "/game/art/" + key.slice(4) + ".webp");
   }
@@ -92,16 +94,18 @@ export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageEleme
     // Keep the lower body behind the roof or root. A full-height outline
     // would put the boots on the tiles above the door. Follow the face and
     // shoulder line, including when a whole tree conceals the sprite.
-    const limit = overhangRevealBottom(dy + visual.height, player);
-    paintPropWithLocalFade(ctx, sheet, destination, player, .37, limit, source);
-    if (image) paintActorBehindPost(ctx, image, sheet, destination, player, limit, source, "canopy");
+    const limit = overhangRevealBottom(dy + visual.height, player, placement.roof);
+    // A roof retains its continuous tile lines across the face. A small
+    // translucent glimpse underneath is enough to follow the player.
+    paintPropWithLocalFade(ctx, sheet, destination, player, placement.roof ? .79 : .37, limit, source);
+    if (image) paintActorBehindPost(ctx, image, sheet, destination, player, limit, source, placement.roof ? "roof" : "canopy");
   } else {
     ctx.drawImage(sheet, source.x, source.y, source.width, source.height, dx, dy, visual.width, visual.height);
   }
 }
 
-export function overhangRevealBottom(bottom: number, player: Pick<Foot, "y" | "height">) {
-  return Math.min(bottom, Math.round(player.y + player.height * .68));
+export function overhangRevealBottom(bottom: number, player: Pick<Foot, "y" | "height">, roof = false) {
+  return Math.min(bottom, Math.round(player.y + player.height * (roof ? .6 : .68)));
 }
 
 /** Keep the oak and sign together on short screens. Keep camera travel
@@ -193,8 +197,8 @@ export function shadeDistance(ctx: CanvasRenderingContext2D, actor: Foot, camera
 }
 
 const setting = {
-  eaves: new Set(["home", "inn_in", "shop_in", "guild_in", "warden_hall", "keep_shop", "keep_inn", "ashvale_manor"]),
-  depths: new Set(["ashenbarrow", "elderhall_cellar", "hollowmere_underway", "westroad_heart", "cairn_vault",
+  eaves: new Set(["home", "inn_in", "shop_in", "guild_in", "warden_hall", "keep_shop", "keep_inn", "ashvale_manor", "elderhall_cellar"]),
+  depths: new Set(["ashenbarrow", "hollowmere_underway", "westroad_heart", "cairn_vault",
     "meridian_well", "reedcrypt_intake", "reedcrypt_reservoir"]),
 };
 

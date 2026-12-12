@@ -49,7 +49,7 @@ async function route(browser, url, species) {
   const shot = id => page.screenshot({path:join(output,species + "-" + id + ".png")});
   const inspectText = async dialog => {
     await page.waitForTimeout(165);
-    const result = await dialog.evaluate(panel => {
+    const result = await dialog.evaluate(async panel => {
       const rect = panel.getBoundingClientRect();
       const text = panel.querySelector(".dialog-content");
       const copy = panel.querySelector(".dialog-text");
@@ -60,10 +60,20 @@ async function route(browser, url, species) {
           && b.left >= -1 && b.right <= innerWidth+1 && b.width >= 44 && b.height >= 44;
         return {label:button.textContent,visible};
       });
+      const cue = () => {
+        const mark = getComputedStyle(panel.querySelector(".dialog-actions"), "::before");
+        return mark.content !== "none" && parseFloat(mark.borderBottomWidth) > 0;
+      };
+      const long = text.scrollHeight - text.clientHeight > 1;
+      const before = cue();
+      const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       text.scrollTop = text.scrollHeight;
+      await paint();
       const bottom = copy.getBoundingClientRect().bottom <= text.getBoundingClientRect().bottom+1;
+      const after = cue();
       text.scrollTop = 0;
-      return {actions,bottom,line,body:text.clientHeight,width:text.clientWidth,overflow:text.scrollWidth-text.clientWidth};
+      await paint();
+      return {actions,bottom,line,long,before,after,body:text.clientHeight,width:text.clientWidth,overflow:text.scrollWidth-text.clientWidth};
     });
     (sample.large ??= []).push(result);
     await shot("large-" + sample.large.length);
@@ -179,6 +189,8 @@ async function route(browser, url, species) {
       for (const line of sample.large) {
         assert.ok(line.bottom && line.overflow <= 1 && line.body >= Math.max(44,line.line),JSON.stringify(line));
         assert.ok(line.actions.every(a => a.visible),JSON.stringify(line));
+        assert.equal(line.before, line.long, "an overflowing page has a visible scroll cue");
+        assert.equal(line.after, false, "the cue clears after the final line");
       }
       await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
     }

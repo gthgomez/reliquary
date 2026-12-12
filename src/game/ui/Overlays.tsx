@@ -742,10 +742,13 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
       {selected ? (
         <p className="sheet-sub shop-detail" aria-live="polite">
           <ItemPicture id={selected.id} detail />
-          {selected.desc}
-          {snap.shopMode === "buy" && !canAffordBuy
-            ? ` — ${quote?.price} cr required (short ${(quote?.price ?? 0) - snap.gold}).`
-            : null}
+          <span>
+            <strong className="shop-detail-name">{selected.name}</strong>
+            {selected.desc}
+            {snap.shopMode === "buy" && !canAffordBuy
+              ? ` — ${quote?.price} cr required (short ${(quote?.price ?? 0) - snap.gold}).`
+              : null}
+          </span>
         </p>
       ) : null}
     </OverlayPanel>

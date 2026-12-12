@@ -45,9 +45,10 @@ const reduced = process.env.SCENE_ART_REDUCED === "1";
 const fallback = process.env.SCENE_ART_MODE === "fallback";
 const baseline = process.env.SCENE_ART_MODE === "baseline";
 const clips = process.env.SCENE_ART_VIDEO === "1";
+const immediate = process.env.SCENE_ART_IMMEDIATE === "1";
 const capture = process.env.SCENE_ART_SAMPLES === "1";
 const touch = view !== "desktop";
-const args = { digest, view, reduced, fallback, baseline, clips, width, height, samples: [] };
+const args = { digest, view, reduced, fallback, baseline, clips, immediate, width, height, samples: [] };
 const flags = {
   starter: true, trial: true, boss_slime: true, westroad_bell_answered: true, westroad_watch_first_win: true, sela_pledged: true,
   cairn_inscription_read: true, meridian_inscription_read: true, reedcrypt_sluice_open: true,
@@ -120,7 +121,7 @@ async function visit(browser, url, mapId) {
     await button("Menu").waitFor();
     assert.equal(await page.evaluate(() => Boolean(window.__controlsTest || window.__reliquary?.startBattleWith)), false);
     const keys = [...familyKeys("battle", [lead,foe]), ...landscapeKeys(mapId, mapId === "thornkeep" ? "keep" : MAPS[mapId].battleBg)];
-    if (!baseline && !fallback) await page.waitForFunction(list =>
+    if (!baseline && !fallback && !immediate) await page.waitForFunction(list =>
       list.every(k => performance.getEntriesByName("reliquary:image-decode:" + k).length), keys);
     if (challenge) {
       await page.keyboard.press("KeyZ");
@@ -139,6 +140,9 @@ async function visit(browser, url, mapId) {
     if (fallback) assert.ok(sample.aborts > 0);
     sample.stage = await page.locator(".game-canvas").evaluate(c => [c.width, c.height]);
     sample.hud = await page.locator(".battle-controls").innerText();
+    const missing = () => page.evaluate(list => list.filter(k =>
+      !performance.getEntriesByName("reliquary:image-decode:" + k).length), keys);
+    sample.pendingAtCommand = await missing();
     await shot("command");
     await page.waitForTimeout(375);
     await shot("ready");
@@ -173,6 +177,8 @@ async function visit(browser, url, mapId) {
     sample.after = await page.locator(".battle-controls").getAttribute("data-battle-phase");
     sample.hp = [previous, await page.locator(".battler.foe [role=meter]").first().getAttribute("aria-valuenow",{ timeout:800 }).catch(() => null)];
     await shot("turn");
+    sample.pendingAfterTurn = await missing();
+    if (!baseline && !fallback) assert.deepEqual(sample.pendingAfterTurn, [], "missing encounter art after a turn");
     if (capture) {
       const encoded = await page.evaluate(() => window.artProof);
       await writeFile(join(output, mapId + "-poses.png"), Buffer.from(encoded,"base64"));

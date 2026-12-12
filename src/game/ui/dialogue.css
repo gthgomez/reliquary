@@ -611,3 +611,29 @@
     max-height: min(65dvh, 22rem);
   }
 }
+
+/* Put the continuation mark beside the copy. It follows a touch or
+   keyboard scroll without moving either action or covering the final line. */
+.dialog-scene .dialog-content[data-reading] {
+  padding-inline-end: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: #715137 #dac7a3;
+}
+.dialog-content[data-reading] + .dialog-actions {
+  position: relative;
+}
+.dialog-content[data-reading="more"] + .dialog-actions::before {
+  content: "";
+  position: absolute;
+  inset-inline-end: 5px;
+  bottom: calc(100% + 13px);
+  inline-size: 10px;
+  block-size: 10px;
+  transform: rotate(45deg);
+  border-right: 3px solid #674327;
+  border-bottom: 3px solid #674327;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .dialog-content[data-reading] + .dialog-actions::before { border-color: CanvasText; }
+}

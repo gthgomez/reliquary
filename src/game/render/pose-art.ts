@@ -33,10 +33,6 @@ export function lookFor(id: string): string {
   return cast.get(id) ?? id;
 }
 
-export function poseKeys(hasPeople: boolean): string[] {
-  return hasPeople ? ["pose_rowan", "pose_township", "pose_cameos"] : ["pose_rowan", "pose_cameos"];
-}
-
 /** The exact same registered pixels feed the actor and its occlusion mask.
  * Cache only touched cells. Releasing the decoded atlas releases its crops. */
 export function poseFrame(images: Images, sheet: string, state: string, index = 0): HTMLCanvasElement | undefined {

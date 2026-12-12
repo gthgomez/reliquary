@@ -1079,6 +1079,21 @@
     right: 2.8%;
     gap: 3%;
   }
+  /* Anchor the already-announced resume note like a footnote below the
+     party card. Leave the skyline and the encounter's focal point open.
+     Save failures and action feedback keep their more prominent slot. */
+  .battle-status-zone > .battle-toast-resumed {
+    top: 100%;
+    left: 0.35rem;
+    transform: none;
+    margin: 0;
+    max-width: 46%;
+    padding: 0.15rem 0.35rem 0.24rem;
+    border-top: 0;
+    border-radius: 0 0 0.45rem 0.45rem;
+    color: var(--bq-ivory);
+    background: var(--bq-panel-strong);
+  }
   .battle-status-card {
     width: 48.5%;
     grid-template-columns: minmax(0, 1fr);

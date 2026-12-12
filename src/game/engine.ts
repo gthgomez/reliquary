@@ -27,7 +27,7 @@ import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, par
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
 import { groveCameraX, groveLookAhead, paintPlaced, paintWaterLight, readyDrawing, sceneLight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
-import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
+import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
 import { mathRandom, type RandomSource } from "./rng.ts";
@@ -281,7 +281,7 @@ const ACTIVE_JOURNEY_KEY = "reliquary.journey.active";
 const MOVEMENT_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"]);
 const CONTROL_KEYS = new Set([...MOVEMENT_KEYS, "KeyZ", "KeyX", "KeyC", "KeyM", "Enter", "Space", "Escape", "ShiftLeft"]);
 type TitleArt = { kind: "new" | "saved"; mapId: string; keys: string[] };
-type SceneTransition = { label: string; keys: string[]; enter: () => void; loading: boolean; canCancel: boolean; run: number };
+type SceneTransition = { label: string; keys: string[]; optional: string[]; enter: () => void; loading: boolean; canCancel: boolean; run: number };
 
 export class ReliquaryGame {
 	mode: Mode = "title";
@@ -644,13 +644,21 @@ export class ReliquaryGame {
 		}
 	}
 	private prepareTitle(save: GameSave | null, retry = false): Promise<boolean> {
-		if (!this.art || this.mode !== "title") return Promise.resolve(false);
+		const art = this.art;
+		if (!art || this.mode !== "title") return Promise.resolve(false);
 		const keys = this.saveSceneArt(save);
 		const previous = this.titleArt;
 		this.titleArt = { mapId: save?.mapId ?? "home", kind: save ? "saved" : "new", keys };
-		this.art.cancel(previous?.keys.filter((key) => !keys.includes(key)) ?? []);
+		art.cancel(previous?.keys.filter((key) => !keys.includes(key)) ?? []);
+		const ready = art.prepare(keys, AssetPriority.Startup, retry);
+		if (isElderhallCandidateBuild()) {
+			const optional = sceneEntranceArtKeys(this.savedMap(save));
+			// A title recovery belongs to the screen, independent of the slot.
+			art.retainSpeculation(["title", ...optional]);
+			void art.prepare(optional, AssetPriority.Encounter, retry);
+		}
 		this.emit();
-		return this.art?.prepare(keys, AssetPriority.Startup, retry) ?? Promise.resolve(false);
+		return ready;
 	}
 	prepareNewGame(): void {
 		void this.prepareTitle(null);
@@ -699,13 +707,14 @@ export class ReliquaryGame {
 		void this.art.prepare(encounters, AssetPriority.Encounter);
 		void this.art.prepare(keys, AssetPriority.Prefetch);
 	}
-	private enterWhenReady(keys: string[], label: string, enter: () => void, canCancel = true): boolean {
+	private enterWhenReady(keys: string[], label: string, enter: () => void, canCancel = true, optional: string[] = []): boolean {
 		if (this.transition) return false;
 		if (!this.art || this.art.isReady(keys)) {
+			if (optional.length) void this.art?.prepare(optional, AssetPriority.Encounter);
 			enter();
 			return true;
 		}
-		const transition = { keys, label, enter, canCancel, loading: true, run: 0 };
+		const transition = { keys, optional, label, enter, canCancel, loading: true, run: 0 };
 		this.transition = transition;
 		this.releaseMovement();
 		this.injected = null;
@@ -718,7 +727,8 @@ export class ReliquaryGame {
 		transition.loading = true;
 		const run = ++transition.run;
 		const prepared = this.art.prepare(transition.keys, AssetPriority.Scene, retry);
-		this.art.retainSpeculation([]);
+		this.art.retainSpeculation(transition.optional);
+		if (transition.optional.length) void this.art.prepare(transition.optional, AssetPriority.Encounter, retry);
 		// An interrupted atlas still belongs to this map after a cancelled
 		// transition or battle. The previous request list is no longer live.
 		this.lastPrefetch = "";
@@ -874,7 +884,7 @@ export class ReliquaryGame {
 		// The Lantern covers this same painting. Reverting to 16 rows there
 		// would add transparent rows below a short map before the panel opens.
 		if (!framedRoom && portrait && devicePortrait && this.mode === "world" &&
-			(!this.menu || isElderhallCandidateBuild())) {
+			(!this.menu || (isElderhallCandidateBuild() && this.map().ground.length < VIEW_H_PORT))) {
 			const map = this.map();
 			if ((map.ground[0]?.length ?? 0) >= VIEW_W_PORT) {
 				// Stop the canvas at the edge of a short painting. Let the stage
@@ -1370,7 +1380,7 @@ export class ReliquaryGame {
 		const keys = this.saveSceneArt(save);
 		const apply = () => this.importPreparedSave(save, predecessor);
 		if (!this.art || this.art.isReady(keys)) return apply();
-		return this.enterWhenReady(keys, MAPS[save.mapId]!.name, apply);
+		return this.enterWhenReady(keys, MAPS[save.mapId]!.name, apply, true, sceneEntranceArtKeys(this.savedMap(save)));
 	}
 	private importPreparedSave(save: GameSave, predecessor: string | null | undefined): boolean {
 		const raw = serializeSave(save);
@@ -1487,9 +1497,11 @@ export class ReliquaryGame {
 		const populated = withBrambleInnAtNight(map, night, flags);
 		return withMirefenLanterns(withBriarHabitats(populated, worldMinutes), worldMinutes);
 	}
+	private savedMap(save: GameSave | null): MapDef {
+		return this.map(save?.mapId ?? "home", save?.flags ?? {}, save?.worldMinutes ?? INITIAL_WORLD_MINUTES);
+	}
 	private saveSceneArt(save: GameSave | null): string[] {
-		const flags = save?.flags ?? {};
-		return sceneAssetKeys(this.map(save?.mapId ?? "home", flags, save?.worldMinutes ?? INITIAL_WORLD_MINUTES), flags, save?.party);
+		return sceneAssetKeys(this.savedMap(save), save?.flags ?? {}, save?.party);
 	}
 	private groundAt(x: number, y: number): string {
 		const m = this.map();
@@ -1682,11 +1694,12 @@ export class ReliquaryGame {
 		if (!map) return;
 		const departure = to !== this.mapId ? brambleDepartureFlag(this.mapId, this.flags) : undefined;
 		const arrivalFlags = departure ? { ...this.flags, [departure]: true } : this.flags;
-		this.enterWhenReady(sceneAssetKeys(this.map(to, arrivalFlags), arrivalFlags), map.name, () => {
+		const destination = this.map(to, arrivalFlags);
+		this.enterWhenReady(sceneAssetKeys(destination, arrivalFlags), map.name, () => {
 			this.applyWarp(to, x, y, dir, !arrived);
 			arrived?.();
 			this.prepareNearby();
-		}, !arrived);
+		}, !arrived, sceneEntranceArtKeys(destination));
 	}
 	private applyWarp(to: string, x: number, y: number, dir: Dir, announce = true, saveDeparture = true): void {
 		this.pendingKeyStep = null;
@@ -2267,8 +2280,10 @@ export class ReliquaryGame {
 		this.interact();
 	};
 	private clearEdge(): Snapshot["clearEdge"] {
-		if (this.mode !== "world" || (this.mapId !== "grove" && this.mapId !== "westroad" && surroundFor(this.mapId) !== "depths")) return;
-		return this.ty <= 1 ? "north" : this.ty >= this.map().ground.length - 2 ? "south" : undefined;
+		if (this.mode !== "world") return;
+		// The shell chooses which borders have artwork. Always describe the
+		// player's position, even if a different border arrives after a warp.
+		return this.ty <= 1 ? "north" : this.ty >= MAPS[this.mapId]!.ground.length - 2 ? "south" : undefined;
 	}
 	private refreshInteraction(): void {
 		const interaction = this.currentInteraction();
@@ -3029,14 +3044,10 @@ export class ReliquaryGame {
 		return result.ok;
 	}
 	private prepareBattle(bg: BattleBg, opponents: readonly { speciesId: string; level: number }[], enter: () => void): boolean {
-		const keys = battleAssetKeys(this.map(), bg, [...opponents.map(({ speciesId }) => speciesId), ...this.party.map(({ speciesId }) => speciesId)]);
-		return this.enterWhenReady(keys, "encounter", () => {
-			if (isElderhallCandidateBuild() && this.art) {
-				const ids = [...opponents, ...this.party].map(beast => beast.speciesId);
-				void this.art.prepare([...landscapeKeys(this.mapId, bg), ...familyKeys("battle", ids)], AssetPriority.Encounter);
-			}
-			enter();
-		});
+		const ids = [...opponents, ...this.party].map(beast => beast.speciesId);
+		const keys = battleAssetKeys(this.map(), bg, ids);
+		const optional = isElderhallCandidateBuild() ? [...landscapeKeys(this.mapId, bg), ...familyKeys("battle", ids)] : [];
+		return this.enterWhenReady(keys, "encounter", enter, true, optional);
 	}
 	private startWildFrom(speciesId: string, level: number, random = this.random): void {
 		this.prepareBattle(this.map().battleBg, [{ speciesId, level }], () => this.beginWild(makeBeast(speciesId, level, { random })));
@@ -4167,7 +4178,7 @@ export class ReliquaryGame {
 				session.applyDefeatWake();
 				this.applySessionSettlement(session);
 				if (this.progressionSaved || this.saveSessionOnly) this.finishWake();
-			}, false);
+			}, false, sceneEntranceArtKeys(map));
 			return;
 		}
 		const recovery = this.defeatRecovery();
@@ -4788,7 +4799,7 @@ export class ReliquaryGame {
 					const atlas = profile && this.images[`npc_atlas_${n.sprite}`];
 					if (!img && !atlas) return;
 					paintWorldActorShadow(ctx, n.x * TILE - renderCamX, footY - renderCamY - (identity ? 1 : 4),
-						TILE, identity ? contactLight : undefined);
+						TILE, drawing && (identity || profile) ? contactLight : undefined);
 					if (atlas && profile) {
 						const dialog = this.dialog?.npcId === n.id ? this.dialog.animation : undefined;
 						const gesture = this.npcGesture?.npcId === n.id && this.lastTs < this.npcGesture.endsAt ? this.npcGesture : null;

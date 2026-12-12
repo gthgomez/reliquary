@@ -1,12 +1,12 @@
 {
-  "catalog": "4b5add5edd00969d5327428d566d1517d101a79eab17cc1d00f7ff7ddf7be04e",
+  "catalog": "50ec853bf78113dfb5646c2fe1ede6ea90f5077a0ddbd2dc29f98046e40dbebe",
   "scenes": {
     "ashenbarrow": {
       "files": {
         "ashenbarrow": {
-          "bytes": 561698,
-          "rgba": "06358a92e7031d2fc00884687021b86b8aa98344e8baf9c6d2a66a91027bf762",
-          "sha256": "fc926c695b62b18e9b820aeb840f36d362497b2f5087074f66204c06bcdbd6ce",
+          "bytes": 566464,
+          "rgba": "a91edbb344d92142123f2ac63f3f20f7acad62d7bbfafc8b1eb24773ee5807ae",
+          "sha256": "78360b5fc363e13315d0ce6cc7323542ab11c0eaa8a8b44684debea5129a8af0",
           "size": [
             576,
             576
@@ -24,15 +24,15 @@
       },
       "geometry": "c2d9dca60b6d18f834d368976f19530485154dfff752a6ab8405795dc1f086f6",
       "layout": "17fc940b9dabb69197768bd7da4af6cacc38470e31dc18197376cc94de7d5c0a",
-      "pack": "05c9fe4c304e44c2ed0682f5cc7759e5682775ed45a3ab38f1d3154b4470dfbb",
-      "review": "40eadc480469a7939ed209021972581a700e56bc5004ad859166a656e66208a7"
+      "pack": "185d2b0679f74a12f2541dd0cf010dc59aa19ab5fe6b8868f2285f752b2964a7",
+      "review": "02378c84f7a1bb30e6bbdef1047b8dffcfd1429bfb84fb83f3bb7bdd56ec6b65"
     },
     "ashvale_manor": {
       "files": {
         "ashvale_manor": {
-          "bytes": 204610,
-          "rgba": "ac91a5cf0bb50d537f8216366b35aae0815f1c02138e1594051d6ac1d070e2a9",
-          "sha256": "23d8dc79860aceb6d116c34ccc11025df4ede97569d68c81746b7f1befe03e83",
+          "bytes": 211192,
+          "rgba": "9038281cfee27d5f32ccd2a69148890977f0534e7160ec708d6c234c32a56de3",
+          "sha256": "fc491ea734c52f4652ad12f8cdf385c0bd37f82107c54ef936fbffd1b9e98722",
           "size": [
             480,
             352
@@ -50,24 +50,24 @@
       },
       "geometry": "3c3506b7c64ea9aa721b5241fd28498c8dfb04ad90c823ba4063d1f94e8c1591",
       "layout": "0bb6f7d07a0c5ad1168b144f84ab6f9c38b84dcc33a2ae450f1a85a089afbff0",
-      "pack": "faf834e92eeeb4ed8678ddd9f1040b9888cf8d7d3495ac7624bf60b751df99f6",
-      "review": "1095cd53be5131c5e09a7129eabd6c3d7aed5e02c56b0108ac7650d91ad8f13b"
+      "pack": "0fd4e2e8a9a5f334ca3a5a3256550a6303c56d6c1e7897bfffb6870e05ea87ce",
+      "review": "2de697df4375b61c36ce8dc2250fbd1543898d87794dfae98b0861a381e71154"
     },
     "autumn_sanctuary": {
       "files": {
         "autumn_sanctuary": {
-          "bytes": 655144,
-          "rgba": "c8f35e857543883abb89c87350ac1b6e8320d9683ce938e247160a294f97a8b9",
-          "sha256": "792b956a7d490b8795e53414e6035bce0602ddc9bfdd2e2030981e367a186a82",
+          "bytes": 656718,
+          "rgba": "8609f87adeb931da2ff18f215e3528ad26c27c7af7c19cf27c4bfbe25821d355",
+          "sha256": "35f7a071a2cc9f779bd632dcce8ad72bcaa49ccffa01a29ddf0920676e1a9719",
           "size": [
             640,
             512
           ]
         },
         "autumn_sanctuary-layers": {
-          "bytes": 202238,
-          "rgba": "0e0ede4a0148ae5c47aa0aedc40f0a0a670a01afa81f508e2f6d7272e6aaa88e",
-          "sha256": "22fbded1a14b97110a05090957bd5a8ed4bd39bb64c474464efd78f3d3ae8fcc",
+          "bytes": 202242,
+          "rgba": "c412a5f52154b9b5a105ff2175796763bfa14fdc477913749f1970e182c657b4",
+          "sha256": "4648a8ddd05a714c363c9ee607e0146f08d56ab1e9f527224fcc5647018b7383",
           "size": [
             640,
             862
@@ -76,8 +76,8 @@
       },
       "geometry": "dc4c5ea650f2956d9b68913ce81e242e67f3d35eaf10e605d16a05f09759b0d1",
       "layout": "796215454bab9d6e97eeea7fc042b592d2d9e0901368fc6be8db3239ef019709",
-      "pack": "fdd7ce9612bce9e89f359162741dd55d847f43f9ea178b30c702f8cac0de6c5d",
-      "review": "fbd633abbbbd762fe2b90edc7100304f57c40c327ab7513f5e491fefe9939722"
+      "pack": "18e29cdf52f723515c0d3d7fbe8b80eb628a1c5c59093866d2a420666b64aba7",
+      "review": "f9a3fe9a9ba5e51993dc414e088c3eed657542f0ba62f0de3f722e536e5628b4"
     },
     "briar_camp": {
       "files": {
@@ -134,9 +134,9 @@
     "cairn_vault": {
       "files": {
         "cairn_vault": {
-          "bytes": 315748,
-          "rgba": "b5f6105a36d3c0c2e15cffc4a6f22e399a96adfc70b83a64bc0ff2a405ed9f0a",
-          "sha256": "4b3b9a7e408ef3fc8b9076b536ba9cc7418d50a22d93feacaed7072c7abe1062",
+          "bytes": 316372,
+          "rgba": "4d96f23decc2362a5bd4757e4dacd0e112b217429ba8411b042f4cf0a90d0bfc",
+          "sha256": "21b2fcd362d79dd182d7986436bb2f48e0f19a019388dddef1016529bb5105bd",
           "size": [
             480,
             384
@@ -154,8 +154,8 @@
       },
       "geometry": "e60ba890fe96257bb22da917a33ac291da09f3e3b9836a8d9c99638444b290ab",
       "layout": "194121d703dc412e47e4cd8347094f0a04a1ba3aad9c4d2627986fef2520982a",
-      "pack": "b2fa40330f1856b2e75676de3071e9c709cf56d479fa44c94a17524d48ae5373",
-      "review": "e1deaccbe40e7b7e35b087736f8b07215e69393b4eca78a3671adc391bd7bb7c"
+      "pack": "39ec94657c01d29362d92d669c0f0c65a56f62d3d0b485a24652dc774969a244",
+      "review": "6fc83ceed282bc909fccef579c7c18a8a6012d254a27db6fafa8fd6cdbb381d0"
     },
     "crownpool": {
       "files": {
@@ -212,9 +212,9 @@
     "elderhall_cellar": {
       "files": {
         "elderhall_cellar": {
-          "bytes": 216422,
-          "rgba": "879261a578b1ea572f48e32b5372743d913489ca835847bf5a56968dfb2d1842",
-          "sha256": "7d4f572f912ccea26bc43c5af2427a79508847749e382abdecdaa5880c4b13ac",
+          "bytes": 218098,
+          "rgba": "6add72fb3f3615378d05d4680ed5d4294a057ee8f26b60008b19a04395c58027",
+          "sha256": "618569977f1cdba1e6dd8016efb9edd77053c80c6138be4fa8293c05236ec174",
           "size": [
             448,
             384
@@ -232,8 +232,8 @@
       },
       "geometry": "d285b37a0cb04fc9e3c2cb8fc1d2461584b68b4a78f97d0f4eef1967db66958b",
       "layout": "eb0e8050c35f687caf5df25df1f62b1c7f5d030f4fb27617d2431be7c25d4db9",
-      "pack": "2af551235e0ab3f70f1bffa7d93cda067ce45bb02e0e46b1568188f30e2919c3",
-      "review": "951383999d6ef4f67cbb8efeba096101049f3ea3e362d8a5a324a52487a8d45b"
+      "pack": "86f8611b1b8855cd06c25e40828af8c1b664f3ac66fef864767ddc6ec474f4a8",
+      "review": "c1ddbcbbc85b246c4a47cfd877e85ed0464ae9843badfcde8e645a6d6fd6fcac"
     },
     "grove": {
       "files": {
@@ -290,28 +290,28 @@
     "hollowmere_underway": {
       "files": {
         "hollowmere_underway": {
-          "bytes": 281192,
-          "rgba": "e042c9c8438a55d2cbeb646b1fea060b0c16d4672fc070d3e6f15c8bce9ef226",
-          "sha256": "def0315af738b86a9ca94099a57012cde966131cd5182f77b51308009caab5ac",
+          "bytes": 282854,
+          "rgba": "930ed12b1e4ee90a0bb8c2c7fcb91af160bbdd7f9e2fae8a0f50455f0fb16ff3",
+          "sha256": "13b0f1f6e6fc55a28b62bb5d2880e76faf1d608df0564849d21895ec4ee81c21",
           "size": [
             480,
             352
           ]
         },
         "hollowmere_underway-layers": {
-          "bytes": 28364,
-          "rgba": "0224e6d64b5e26938b97f33f471de44ed9b5e0d70521be697582106a65dce29e",
-          "sha256": "eb91ee4e7132fc3f9ace13e93bf597819974739f8e5b647db0dfd7676e4feae7",
+          "bytes": 30752,
+          "rgba": "d05b0e04856aa610835a242ee5fae71cc5c190bd269daa3e0a468df532c88e5b",
+          "sha256": "beaccb05316ad1a38b6bba77e9ca5cd01056987b3d4467908c663094b6c9e3c9",
           "size": [
-            491,
+            498,
             172
           ]
         }
       },
       "geometry": "9ad23cfe4bfe9734644371395cf85aa3ff1fc209d6e1a6212de20666e305d9e5",
-      "layout": "c0f8c90d5d9474353b0010927d9c1ecce3a496ef9dca1472728564dd91b19b3b",
-      "pack": "52948d42a4c3941a68ae0d802898b085d8223922c99b7f8bedddf486c58996f7",
-      "review": "09d23038dd29efb9c700215e238f2ac05957ea8139dc204b94f2271a26070b9d"
+      "layout": "2f1d4bf478ffe7ebedd37673d7f1bfaebc3d899021e2ed98847994f1c2abc14a",
+      "pack": "aeb143a041ea217121eb528b8dab00e57625c26cd9b0dbf01d539a903ee8703d",
+      "review": "7d50137615428bbb728238a87fae03d169f7e41f4041b2d9087cc309575a6782"
     },
     "home": {
       "files": {
@@ -394,35 +394,35 @@
     "keep_shop": {
       "files": {
         "keep_shop": {
-          "bytes": 139348,
-          "rgba": "e8b9d93175c461cdf2b0e14f0498ee6ef394176c131bc4a47332a2da8258b7d6",
-          "sha256": "fa3cd94d964e0fc4e4ff4fe241de190129f1c3502fba414cb350796fd4ab53f5",
+          "bytes": 129128,
+          "rgba": "f92216f0c535b1ea06c25069196ce03c9a6f380cd1191cb059f5d04f8a8d7317",
+          "sha256": "b9baee4baf99c1ea36e6bf79994ef6d5ebc29933903826adda5be9c36fa65d7c",
           "size": [
             352,
             288
           ]
         },
         "keep_shop-layers": {
-          "bytes": 3816,
-          "rgba": "0465746f076415b4d241792f80026d436df6565f52062a6ef90ba746d3e8d291",
-          "sha256": "88c86b63ed5caaf49954e3e7632872ba7303c6a9bd36152e44e76ce4e6a2278f",
+          "bytes": 5530,
+          "rgba": "b1237deca48188f1674b51a9b201b2e5e2b1b36b6091b6e130d0799d44672975",
+          "sha256": "7b034b0860cbb0065a6213155f52382578c17cd86382949e4756cf0f17c8ded1",
           "size": [
-            84,
-            38
+            102,
+            65
           ]
         }
       },
       "geometry": "29efc902db588a8c4b40091d621574ff0b6639024cb82494cdcb87ea6f6c687f",
-      "layout": "d48170b6d13960bdbf5095804c20ca880572caa5f1b1890a1b80cd4a65ad8548",
-      "pack": "d98f8f602b4a33c4be02791a8de9dda8289587ccc8a085ee6d9c9d23c95fbdcd",
-      "review": "56c53274aca6b41e6ec3f14dc5c28095c152454a87940d3b5f9c6b62b06cbdcf"
+      "layout": "eeb066aa185822b42b2b55a0e9dbb4103601ced29566dae3a89bb6eda08a4c3c",
+      "pack": "8c6f92b3ef3385d1a34fc16679993362b5a617e41557aca9f164cd8a74e9b0de",
+      "review": "3762d259e2bae36d0f556ec7425bf2bc712ddcdfb83964e15e4fb48bd5bb531c"
     },
     "meridian_well": {
       "files": {
         "meridian_well": {
-          "bytes": 301156,
-          "rgba": "3821a0261f7fde795c7ff4ff816d30f2e73e47887e8003ea9a9590f04c15131c",
-          "sha256": "f531cf946dfa982c643995b8547b979ba93d39f37e5bbc654ab6b336158e1f35",
+          "bytes": 302086,
+          "rgba": "f174aeda3dac9e8c6338ca96faafa5cd314c7a3253a9403933ccf47964b29b11",
+          "sha256": "2e4f3c7abf1a77954c6cbbe64041edfcfee8206cb3b7ef48d24bf48df6f526a7",
           "size": [
             480,
             384
@@ -440,8 +440,8 @@
       },
       "geometry": "bb39328b3a075aaf566101062ac8df49d6dee36335e9aaedeaa6943bab22bfb2",
       "layout": "1eb9ed05f1dcf3345470c6804e3c7eb6cf2c1ee20d98f7f2c461f0edd96079db",
-      "pack": "9b8a9143939db24f7654404a0835a216daaa3ad61471088f1b7ec4459741cc06",
-      "review": "aa87839f64b90d78a205032b7c93cb2df75ce41148292e7fbc878b768ed028e4"
+      "pack": "8de19024b7efab0fec6b3646753c2d8061f766e63db61589e949f55876363d64",
+      "review": "d9dc21dfbdf0ce83b539f381752c907582afb7921116309ef6abd89fbec30e74"
     },
     "mirefen": {
       "files": {
@@ -472,35 +472,35 @@
     "reedcrypt_intake": {
       "files": {
         "reedcrypt_intake": {
-          "bytes": 363992,
-          "rgba": "523ad72c8eb4a460790ff5bea70bfe00e24171271ec1e2c7002d4c36d771ab3c",
-          "sha256": "1abaf3a4b01dd3bbdbed6d571520a14826c402269d8eaffd42d3eecf8a9ae3ff",
+          "bytes": 368160,
+          "rgba": "e180f085aa414914db94259e346547ae6419afd872372e6d1d0c24e0e7b53519",
+          "sha256": "c873f3b94202850f831afdf3d3855b5ebd06cf017b7700134f306fd6a8e116fc",
           "size": [
             480,
             448
           ]
         },
         "reedcrypt_intake-layers": {
-          "bytes": 14580,
-          "rgba": "cdd743f01e79ba303962ce03f4401873d21b0dd95f5dbcd4bfbe46739b19ae70",
-          "sha256": "de9d452be810a6a0c959b320c1b38900b5d6856a214e44e4d5159afb13e154cb",
+          "bytes": 20440,
+          "rgba": "f9aeb61a422155eab04b0782b89c5e3bfdf1e2da01bbee5733a95036ca6dbcbf",
+          "sha256": "68b380353b32749c2c5e8f75cabc1f739ccf75b5db092543625ab44e9ad645d1",
           "size": [
-            249,
+            272,
             86
           ]
         }
       },
       "geometry": "013c1f6a80f4d2c6afe035ab8d6c97a031b577f436414e5ae73b8f4a3ee0abfb",
-      "layout": "2b09f49db5787c9566e382555166666903d74e008b1212fce98080ccd4bcd145",
-      "pack": "068014c68adc11d78166f0ebce20322b6bf32a1b6a58307de2efacd9fec653d3",
-      "review": "d3e2f2fbb5a9bc4af6ab7a1e467cb0e6fb5809e0044224aa8125cebf35a8a01b"
+      "layout": "31f6627cf15b08089f9ee9aa4b0b138a70e34ab5ed6d995bc7ac864d3e5d925e",
+      "pack": "5839c4cb59da61077967a43cd71fbb2e27d95c5ab2b2241aa157336483ab0371",
+      "review": "544ede3d8c65efcacac19101d18ac500b0f42c448c0a37bddda02820bca63f3f"
     },
     "reedcrypt_reservoir": {
       "files": {
         "reedcrypt_reservoir": {
-          "bytes": 330778,
-          "rgba": "07f04c32b3d0e7067b6bf2c517146cf259504eaccfc7969085c09798c3c0abb8",
-          "sha256": "63ae7773931d6e8c04a29512eba1e115c6f5ee5588bb40df4dee62398aa7b0b5",
+          "bytes": 332420,
+          "rgba": "8d6214f8eab21b5d6365251d873e81e55fc4cd6067a45b5ca8698ba987952ad8",
+          "sha256": "ef5a69070af5e2215aa44915b0fc96f24e86edfad9dcebe5c58ab5d112cb2cbf",
           "size": [
             480,
             416
@@ -518,8 +518,8 @@
       },
       "geometry": "3f743e1846d5687051b47d81ddf6ba564751e877796038a0d22bc45f1ea7a28b",
       "layout": "f0a2bb2e8f31147f04684ad7843ab618af570c4d7b13160c2f593afa49f92555",
-      "pack": "73bd866e30eb6b42ab423ac3f198890dcffbcb39d764ab4974ecae584cf7e57d",
-      "review": "119bb52a9c79141e980b8383da5ab601365e73197b96da21e5889c38f0918038"
+      "pack": "9fef67fcaecf622f13ad6b2b94ab28896dbd5d44536862d230fdfcb75ebfff47",
+      "review": "efbc1b3967790a749696232e2a6b9cad84dc66f0682cb66304742fcd1d930356"
     },
     "shop_in": {
       "files": {
