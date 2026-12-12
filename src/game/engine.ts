@@ -28,6 +28,7 @@ import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
 import { alignRoomExterior, campLookAhead, clearingCameraX, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
+import { paintAtmosphere } from "./render/atmosphere.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
@@ -4732,6 +4733,7 @@ export class ReliquaryGame {
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
 		if (drawing && !this.reducedMotion) {
 			paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
+			paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes);
 			this.ripples.paint(ctx, this.images, m, renderCamX, renderCamY, this.lastTs);
 		} else this.ripples.clear();
 		if (drawing && gathering) {
@@ -4830,6 +4832,9 @@ export class ReliquaryGame {
 					if (img) {
 						if (replacement) {
 							paintPlaced(ctx, img, replacement, renderCamX, renderCamY, faded ? playerFoot : undefined);
+							if (!this.reducedMotion && !faded) {
+								paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes, o.id);
+							}
 							// The scout and the king are actors bound to solid scenery slots.
 							if (mark && o.id.endsWith("_npc")) {
 								figures.push(surface => paintPlaced(surface, img, replacement, renderCamX, renderCamY));

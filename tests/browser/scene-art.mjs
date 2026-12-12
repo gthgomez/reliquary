@@ -26,16 +26,16 @@ const directions = {
 };
 // The game decodes object URLs. Recognize the actual crop, follow it to
 // the player-facing canvas and subtract the terrain draw's camera offset.
-function observeRipples({ water, floor, actor }) {
+function observeCells({ sheet, floor, actor }) {
   const draw = CanvasRenderingContext2D.prototype.drawImage;
   const crops = new WeakMap(), traveler = new WeakSet();
-  window.rings = [];
-  let offset, pending;
+  window.paintedCells = [];
+  let offset, start = 0;
   CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
     const out = this.canvas;
-    if (args.length === 8 && image.naturalWidth === water.size[0] && image.naturalHeight === water.size[1]
-        && out.width === water.cell[0] && out.height === water.cell[1]) {
-      for (const [name, frames] of Object.entries(water.clips)) {
+    if (args.length === 8 && image.naturalWidth === sheet.size[0] && image.naturalHeight === sheet.size[1]
+        && out.width === sheet.cell[0] && out.height === sheet.cell[1]) {
+      for (const [name, frames] of Object.entries(sheet.clips)) {
         const index = frames.findIndex(([left, top]) => args[0] === left && args[1] === top);
         if (index >= 0) crops.set(out, { name, index });
       }
@@ -46,14 +46,15 @@ function observeRipples({ water, floor, actor }) {
       if (args.length === 8 && image instanceof HTMLCanvasElement && image.width === floor[0]
           && image.height === floor[1]) {
         offset = [args[4] - args[0], args[5] - args[1]];
-        pending = null;
+        start = window.paintedCells.length;
       }
       if (crops.has(image)) {
         const at = offset ? [args[0] - offset[0], args[1] - offset[1]] : [];
-        pending = { ...crops.get(image), at, ms: Math.round(performance.now()), under: false };
-        window.rings.push(pending);
+        window.paintedCells.push({ ...crops.get(image), at, ms: Math.round(performance.now()), under: false });
       }
-      if (pending && traveler.has(image)) pending.under = true;
+      if (traveler.has(image)) {
+        for (; start < window.paintedCells.length; start++) window.paintedCells[start].under = true;
+      }
     }
     return draw.call(this, image, ...args);
   };
@@ -66,7 +67,26 @@ const rippleCases = {
   "briar_road-seep": ["seep", 8, 19], "briar_road-sleep": null,
 };
 
+const passages = {
+  "crownpool-rain": [["spring", 248, 152], ["shale", 158, 257]],
+  "crownpool-fair": [],
+  "mirefen-rain": [["reeds", 276, 146]],
+  "briar_road-rain": [["shale", 293, 295], ["rut", 269, 365]],
+  "wildwood-rain": [["mist", 331, 235], ["bark", 296, 148]],
+  "grove-leaves": [["coppice", 142, 73], ["coppice", 322, 256]],
+  "autumn_sanctuary-leaves": [["saffron", 191, 358]],
+  "autumn_sanctuary-bough": [["saffron", 170, 84]],
+  "briar_camp-fire": [["kindle", 240, 159]],
+  "ashenbarrow-coals": [["kiln", 368, 342], ["seam", 299, 338]],
+};
+
 const scenes = {
+  "crownpool-rain": [9, 7, "West", 840], "crownpool-fair": [9, 7, "West", 720],
+  "mirefen-rain": [10, 7, "East", 840], "wildwood-rain": [10, 9, "North", 840],
+  "briar_road-rain": [12, 10, "East", 840], "grove-leaves": [8, 8, "North"],
+  "autumn_sanctuary-bough": [7, 5, "West"],
+  "autumn_sanctuary-leaves": [9, 9, "North"], "briar_camp-fire": [5, 8, "East"],
+  "ashenbarrow-coals": [9, 14, "North"],
   "elderhall-tallow": [18, 13, "West", 1280],
   "crownpool-spring": [9, 7, "West"], "crownpool-stones": [7, 7, "West"],
   "mirefen-reed": [8, 7, "East"], "mirefen-pier": [11, 7, "West"],
@@ -188,12 +208,14 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       await page.route("**/game/art/" + id + "-layers.webp*", r => { sample.aborts++; return r.abort(); });
     }
     const ripple = mode === "candidate" && Object.hasOwn(rippleCases, preset);
-    const miss = ripple && process.env.SCENE_ART_DRY === "1";
-    if (ripple) {
-      await page.addInitScript(observeRipples, { water: studies.ripples, floor: drawings[id].size, actor: studies.rowan });
+    const air = (mode === "candidate" || mode === "fallback") && Object.hasOwn(passages, preset);
+    const motion = ripple ? "ripples" : air ? "seasons" : null;
+    const miss = mode === "candidate" && motion && process.env.SCENE_ART_DRY === "1";
+    if (motion) {
+      await page.addInitScript(observeCells, { sheet: studies[motion], floor: drawings[id].size, actor: studies.rowan });
       if (miss) {
         sample.aborts = 0;
-        await page.route("**/game/poses/ripples.webp*", r => { sample.aborts++; return r.abort(); });
+        await page.route("**/game/poses/" + motion + ".webp*", r => { sample.aborts++; return r.abort(); });
       }
     }
     const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
@@ -422,10 +444,19 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         return { firstFrameMs: Math.round(first), paintingMs: Math.max(...keys.map(at)), playerMs: at("pose_rowan") };
       }, layers);
     }
-    if (ripple && !miss) await page.waitForFunction(() =>
-      performance.getEntriesByName("reliquary:image-decode:pose_ripples").length);
+    if (motion && !miss) await page.waitForFunction(key =>
+      performance.getEntriesByName("reliquary:image-decode:pose_" + key).length, motion);
     await quiet();
-    if (ripple) assert.deepEqual(await page.evaluate(() => window.rings), [], "Arriving must not trigger water");
+    if (ripple) assert.deepEqual(await page.evaluate(() => window.paintedCells), [], "Arriving must not trigger water");
+    if (air) {
+      // Wait for the full player pose and record longer than a leaf cycle
+      // before the first movement. Missing and static sheets draw nothing.
+      if (!reduced && !miss && mode === "candidate") {
+        await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:pose_rowan").length);
+        await page.evaluate(() => { window.paintedCells.length = 0; });
+      }
+      await page.waitForTimeout(2600);
+    }
     if (mode === "fallback") assert.ok(sample.aborts > 0);
     sample.frame = await page.locator(".game-canvas").evaluate(canvas =>
       [canvas.width, canvas.height, document.documentElement.scrollWidth - innerWidth]);
@@ -562,13 +593,27 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     const [, dx, dy, back] = directions[walk];
     if (checkLight) await page.evaluate(() => { window.checkingStride = true; });
     sample.forward = await step(walk);
+    if (air) {
+      const sites = !miss && !reduced && mode === "candidate" ? passages[preset] : [];
+      const seen = await page.evaluate(() => window.paintedCells);
+      if (miss) assert.ok(sample.aborts > 0, "No attempt to fetch the optional sheet");
+      if (!sites.length) assert.deepEqual(seen, [], "Keep the scene still");
+      sample.motion = sites.map(([label, x, y]) => {
+        const frames = seen.filter(f => f.name === label && f.at[0] === x && f.at[1] === y);
+        const indices = [...new Set(frames.map(f => f.index))];
+        const looped = frames.some((f, i) => i && f.index < frames[i-1].index);
+        assert.ok(indices.length >= 8 && looped, "Missing loop at " + [label, x, y]);
+        assert.ok(frames.every(f => f.under), "The registered passage must pass behind Rowan");
+        return { label, x, y, indices, looped, draws: frames.length };
+      });
+    }
     if (ripple) {
       const landing = !reduced && !miss && rippleCases[preset];
       if (landing) {
-        await page.waitForFunction(() => window.rings.length > 0);
-        await page.waitForFunction(() => performance.now() - window.rings[0].ms > 1200);
+        await page.waitForFunction(() => window.paintedCells.length > 0);
+        await page.waitForFunction(() => performance.now() - window.paintedCells[0].ms > 1200);
       } else await page.waitForTimeout(650);
-      const taken = await page.evaluate(() => window.rings);
+      const taken = await page.evaluate(() => window.paintedCells);
       sample.waves = taken;
       if (miss) assert.ok(sample.aborts > 0, "Optional sheet request was never intercepted");
       if (landing) {

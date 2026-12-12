@@ -460,7 +460,12 @@ reference sheets, prompts or source declarations belong in the runtime.
   original chapter scenes for Lantern, Party, Pack, Chronicle, the species
   index and the shop. The nineteenth holds seven ten-frame wave sequences.
   AGES paints the crests and their shadows from original shoreline masks,
-  palettes and seed values, then registers them to the matching cells. The
+  palettes and seed values, then registers them to the matching cells.
+  The twentieth sheet holds eleven original sixteen-frame sequences.
+  AGES draws rain, leaves and embers from hand-placed contacts within
+  64 × 64 masks. The artist's script adds broken reflections, curling
+  flame tips and steam at the lip of the pot. They share the registration
+  of the source drawing. No part of the backdrop enters the sheet. The
   [pose ledger](../assets/living-world/pose-digests.json) preserves the
   originating package digest and its **PREVIEW_ONLY** disposition.
   The underlying license evidence is declared and unverified.

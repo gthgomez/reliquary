@@ -71,6 +71,18 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   begin on a completed step, expand under the actors and vanish. Test
   still water with `SCENE_ART_REDUCED=1` or `SCENE_ART_DRY=1`. The
   latter interrupts the optional animation sheet only.
+* At 2 p.m. compare `crownpool-rain` with the clear noon walk in
+  `crownpool-fair`. Check `mirefen-rain`, `wildwood-rain`,
+  `briar_road-rain`, `grove-leaves`, `autumn_sanctuary-leaves`, `autumn_sanctuary-bough`,
+  `briar_camp-fire` and `ashenbarrow-coals` at normal speed. Each
+  drawing stays registered to its water, path, bough or source of heat
+  as the camera moves. The player and nearby figures must remain clear.
+  Try the same walks with reduced motion, with `SCENE_ART_DRY=1` to
+  interrupt the atmosphere sheet and in fallback mode. The new
+  marks should disappear in all three cases. The existing field clock
+  brings the rain in from 1:15 p.m. and out by 3:15 p.m. The twelve
+  minutes at either edge make the change gradual. No gameplay effect
+  or save data accompanies the shower.
 * Use `SCENE_ART_LARGE=1` for 320 × 568 and 568 × 320 arrivals at 200%
   text. Try `wildwood-north`, `elderhall-north`, `briar_road-north`,
   `ashenbarrow-north` and `home-north`. Compare the actual drawn player

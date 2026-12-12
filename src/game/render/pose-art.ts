@@ -33,12 +33,19 @@ export function lookFor(id: string): string {
   return cast.get(id) ?? id;
 }
 
+/** Keep the backing wash and the cel on a single readiness check. */
+export function registeredAtlas(source: HTMLImageElement | undefined, sheet: string): Atlas | undefined {
+  const atlas = studies[sheet];
+  return source && atlas && source.naturalWidth === atlas.size[0] && source.naturalHeight === atlas.size[1]
+    ? atlas : undefined;
+}
+
 /** The exact same registered pixels feed the actor and its occlusion mask.
  * Cache only touched cells. Releasing the decoded atlas releases its crops. */
 export function poseFrame(images: Images, sheet: string, state: string, index = 0): HTMLCanvasElement | undefined {
   const source = images["pose_" + sheet];
-  const atlas = studies[sheet];
-  if (!source || !atlas || source.naturalWidth !== atlas.size[0] || source.naturalHeight !== atlas.size[1]) return;
+  const atlas = registeredAtlas(source, sheet);
+  if (!source || !atlas) return;
   const frame = atlas.clips[state]?.[index];
   if (!frame) return;
   const [x, y] = frame;
