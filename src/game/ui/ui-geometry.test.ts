@@ -30,6 +30,7 @@ test("a large arrival clears moving feet even when the description needs its own
       assert.ok(y >= 0 && y + h <= 264);
       assert.ok(y + h <= head - 5 || y >= head + 37 + 5);
     };
+    assert.ok(shift !== null);
     clear(3 + shift, 58);
     if (separate !== null) clear(63 + shift + separate, 91);
   }
@@ -77,5 +78,38 @@ test("the safe top follows the HUD stack and clears when it closes", () => {
     assert.ok(disconnected);
   } finally {
     Object.assign(globalThis, { ResizeObserver: saved });
+  }
+});
+
+test("a tall tracked HUD leaves room for Rowan before a duplicate title", () => {
+  // The second slot could once be capped inside the actor.
+  const place = (head: number, top: number) => placeArrival(head, head + 37, top, 159, 66, 91, 264);
+  assert.deepEqual(place(185, 185), { shift: null, separate: null });
+  for (const top of [0, 76, 118, 153, 185, 200]) {
+    for (let head = 0; head <= 227; head += 0.25) {
+      const { shift, separate } = place(head, top);
+      const clear = (start: number, height: number) => start >= top && start + height <= 264
+        && (start + height <= head - 6 || start >= head + 37 + 6);
+      if (shift === null) {
+        assert.equal(separate, null);
+        assert.ok(!clear(top, 66) && !clear(264 - 66 - 6, 66));
+      } else {
+        assert.ok(clear(top + shift, 66));
+        if (separate !== null) assert.ok(clear(top + shift + 68 + separate, 91));
+      }
+    }
+  }
+});
+
+test("give a spare row to the description if the HUD already includes the location", () => {
+  for (const top of [78, 111, 131, 160, 185]) {
+    for (let head = 0; head <= 227; head += 0.25) {
+      const { shift, separate } = placeArrival(head, head + 37, top, 128, 66, 60, 264, true);
+      const fits = (y: number, size: number) => y >= top && y + size <= 264
+        && (y + size <= head - 6 || y >= head + 37 + 6);
+      assert.equal(shift, null);
+      if (separate !== null) assert.ok(fits(top + 68 + separate, 60));
+      else assert.ok(!fits(top, 60) && !fits(264 - 60 - 6, 60));
+    }
   }
 });

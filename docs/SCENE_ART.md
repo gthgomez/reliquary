@@ -62,7 +62,13 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   can occupy its illustrated roof above the inset play surface. A short
   view can place Rowan between the two lines. If movement leaves room
   for the name alone, the full description remains in the announcement
-  and at the foot of the Lantern. The title never moves the camera.
+  and at the foot of the Lantern. Classic and Compact keep the place name
+  on the HUD, leaving the arrival space for the description. If neither row
+  fits, the announcement stays accessible and the Lantern retains both.
+  The title never moves the camera. Set `SCENE_ART_TRACKED=classic` or
+  `SCENE_ART_TRACKED=compact` with `SCENE_ART_LARGE=1` to check the map
+  label and the Objective button, then walk both ways during the title.
+  Include `reedcrypt_reservoir`, `westroad` and `home-north`.
   In the cellar, Warden’s Hall and Ashvale Manor, compare the exterior
   threshold with the floor as the camera pans. Use `warden_hall-side`
   and `ashvale_manor-side` to include horizontal movement.

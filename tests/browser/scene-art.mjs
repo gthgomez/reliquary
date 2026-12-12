@@ -60,7 +60,9 @@ const views = large ? [
 const mode = process.env.SCENE_ART_MODE ?? "candidate";
 const clip = process.env.SCENE_ART_VIDEO === "1";
 const reduced = process.env.SCENE_ART_REDUCED === "1";
-const report = { digest, mode, reduced, large, clip, samples: [], input: "keyboard or touch, prepared v12 save, fixed encounter roll" };
+const tracked = process.env.SCENE_ART_TRACKED;
+if (tracked) assert.ok(large && mode === "candidate" && ["classic", "compact"].includes(tracked));
+const report = { digest, mode, reduced, large, tracked, clip, samples: [], input: "keyboard or touch, prepared v12 save, fixed encounter roll" };
 function fixture(id, x, y, worldMinutes, walk) {
   const wild = id === "grove";
   const lead = makeBeast("emberkit", 14, { nickname: "Kindling", random: () => .5 });
@@ -77,8 +79,8 @@ function fixture(id, x, y, worldMinutes, walk) {
 
 async function run(browser, url, preset, [view, width, height, touch]) {
   const id = preset.split("-")[0];
-  const [x, y, walk, minute = 540] = scenes[preset];
-  const save = fixture(id, x, y, minute, walk);
+  const [x, y, walk, startingMinute = 540] = scenes[preset];
+  const save = fixture(id, x, y, startingMinute, walk);
   if (preset === "crownpool-echo") save.flags.defeated_slime_king = true;
   const name = preset + "-" + view;
   const errors = [];
@@ -222,6 +224,9 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         };
       }, { sheet, source, size, strides, cell, groveSheet, groveCell, briarling });
     }
+    if (tracked) await page.addInitScript(mode => {
+      localStorage.setItem("reliquary-exploration-hud", JSON.stringify({ mode, trackObjective: true }));
+    }, tracked);
     await page.addInitScript(({ key, save }) => {
       if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(save));
       Math.random = () => .99;
@@ -244,9 +249,9 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     assert.equal(await page.evaluate(() => !!(window.__controlsTest || window.__reliquary?.startBattleWith)), false);
     if (checkTitle) {
       await page.waitForFunction(() => !!window.lastPlayer && !!document.querySelector(".location-arrival-banner"));
-      sample.title = await page.evaluate(async () => {
+      const measure = () => page.evaluate(async () => {
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-        const controls = [...document.querySelectorAll("button")].map(b => b.getBoundingClientRect())
+        const controls = [...document.querySelectorAll("button, .hud-chip")].map(b => b.getBoundingClientRect())
           .filter(b => b.width && b.height);
         const canvas = document.querySelector(".game-canvas");
         const world = canvas.getBoundingClientRect();
@@ -272,17 +277,51 @@ async function run(browser, url, preset, [view, width, height, touch]) {
               && b.left >= Math.max(0, stage.left) && b.right <= Math.min(innerWidth, stage.right),
           };
         });
-        return { head, feet, rows };
+        const place = document.querySelector(".hud-place");
+        const track = document.querySelector(".hud-objective-btn");
+        const b = track?.getBoundingClientRect();
+        const label = track?.querySelector(".hud-objective-label");
+        const preview = track?.querySelector(".hud-objective-preview");
+        const directions = b && b.width >= 44 && b.height >= 44 && track.scrollWidth <= b.width + 1
+          && track.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
+          && (label.offsetWidth > 1 || preview.offsetWidth > 1);
+        const named = place?.innerText === rows[0].text && place.offsetWidth > 1
+          && place.scrollWidth <= place.clientWidth + 1;
+        return { head, feet, rows, named, directions };
       });
+      const check = ({ head, feet, rows, named, directions }) => {
+        if (tracked) {
+          assert.ok(named && directions, "The location and tracked Objective control must remain legible");
+          assert.ok(!rows[0].visible, "A HUD with the full name needs no second heading");
+        } else {
+          assert.ok(rows.every(row => row.visible));
+        }
+        if (rows.every(row => row.visible)) assert.ok(rows[1].top >= rows[0].bottom);
+        for (const row of rows) {
+          if (!row.visible) continue;
+          assert.ok(row.centered && row.fits && !row.hit
+            && (row.top >= feet + 4 || row.bottom <= head - 4), JSON.stringify({ head, feet, row }));
+          if (large) assert.ok(row.size >= 28);
+        }
+      };
+      sample.title = await measure();
       await page.screenshot({ path: join(output, name + "-arrival.png") });
-      const { head, feet, rows } = sample.title;
-      assert.ok(rows[1].top >= rows[0].bottom);
-      for (const row of rows) {
-        assert.ok(row.visible && row.centered && row.fits && !row.hit
-          && (row.top >= feet + 4 || row.bottom <= head - 4), JSON.stringify(sample.title));
-        if (large) assert.ok(row.size >= 28);
+      check(sample.title);
+      if (tracked) {
+        // Move before a manual save interrupts the title. The two extra
+        // steps must return to this cell and advance the clock normally.
+        sample.movingTitle = [];
+        for (const direction of [walk, directions[walk][3]]) {
+          await button(page, direction).tap();
+          await page.waitForTimeout(48);
+          const stride = await measure();
+          sample.movingTitle.push(stride);
+          check(stride);
+          await page.waitForTimeout(185);
+        }
       }
     }
+    const minute = startingMinute + (tracked ? 2 : 0);
     sample.start = await commit();
     assert.deepEqual(sample.start, [id, x, y, minute]);
     const layers = ["art_" + id];

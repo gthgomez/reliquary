@@ -92,6 +92,45 @@
   line-height: 1;
 }
 
+/* The narrow HUD clips the directions to an accessible preview. Give
+   the real Objective action a visible label and a clear touch target.
+   Wrap the stats if a long value needs the full width. */
+@container (max-width: 13.75em) {
+  .exploration-hud .hud-chip {
+    padding: 6px 9px;
+    gap: 4px 6px;
+  }
+
+  .exploration-hud .hud-location {
+    flex-basis: 100%;
+  }
+
+  .exploration-hud .hud-stats {
+    display: grid;
+    gap: 0;
+  }
+
+  .exploration-hud .hud-objective-slot {
+    flex: 0 1 auto;
+  }
+
+  .exploration-hud .hud-objective-btn {
+    grid-template-columns: auto;
+    justify-content: center;
+    padding: 2px 6px;
+    background: #3a3924b8;
+    box-shadow: inset 0 0 0 1px #97805a;
+  }
+
+  .exploration-hud .hud-objective-label {
+    display: block;
+  }
+
+  .exploration-hud .hud-objective-chevron {
+    display: none;
+  }
+}
+
 .rq-party-health-warning {
   color: #ffc9a8;
   font-weight: 700;

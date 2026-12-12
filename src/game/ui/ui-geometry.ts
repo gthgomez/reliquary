@@ -34,19 +34,30 @@ export function arrivalClearance(head: number, feet: number, top: number, height
 
 /** At large text sizes Rowan may have to stand between the two lines.
  * Keep each at a fixed edge while moving. If only the place name fits,
- * the lore remains in the live announcement and the scrollable Lantern. */
+ * the lore remains in the live announcement and the scrollable Lantern.
+ * The Classic HUD can fill the upper half at 200% text. When even the
+ * heading cannot fit, keep the live status and existing labels in the HUD. */
 export function placeArrival(head: number, feet: number, top: number, height: number,
-  heading: number, description: number, available: number): { shift: number; separate: number | null } {
+  heading: number, description: number, available: number, namedInHud = false,
+): { shift: number | null; separate: number | null } {
   const gap = 6;
+  const fits = (offset: number, size: number) => top + offset + size <= available
+    && (top + offset + size + gap <= head || top + offset >= feet + gap);
+  // Classic and Compact already show the name. Use the space below
+  // the HUD for the story instead of showing a second heading.
+  if (namedInHud) {
+    const lore = arrivalClearance(head, feet, top, description, available);
+    return { shift: null, separate: fits(lore, description) ? lore - (height - description) : null };
+  }
   const shift = arrivalClearance(head, feet, top, height, available);
-  const end = top + shift + height;
-  if (end <= available && (end + gap <= head || top + shift >= feet + gap)) {
+  if (fits(shift, height)) {
     return { shift, separate: 0 };
   }
   if (top + heading + gap <= head && available - description - gap >= feet + gap) {
     return { shift: 0, separate: available - gap - top - height };
   }
-  return { shift: arrivalClearance(head, feet, top, heading, available), separate: null };
+  const title = arrivalClearance(head, feet, top, heading, available);
+  return { shift: fits(title, heading) ? title : null, separate: null };
 }
 
 /** Publish the exploration HUD and status stack's bottom edge. */
