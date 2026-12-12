@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { studies } from "../../src/game/render/pose-art.generated.ts";
 import { rectsOverlap } from "../../src/game/render/battle-layout-dom.ts";
 import { startStaticServer, waitForGameBoot, withBrowser } from "./helpers.mjs";
 
@@ -187,14 +188,35 @@ async function checkEnlargedSkillMenu(page, viewport) {
 }
 
 async function checkWideSilhouettes() {
-  for (const [width, height, textScale] of [[390, 844, 1], [568, 320, 1], [568, 320, 2], [320, 568, 2]]) {
+  const sizes = [[390, 844, 1], [568, 320, 1], [568, 320, 2], [320, 568, 2]];
+  const candidate = process.env.VITE_ELDERHALL_CANDIDATE === "1";
+  // Follow the actual crop into its offscreen canvas. Once it replaces the
+  // initial still, a measurement of the last PNG draw can be out of date.
+  const frames = {};
+  for (const [sheet, atlas] of Object.entries(studies)) {
+    if (!sheet.startsWith("battle_")) continue;
+    for (const id of ["emberkit", "pebblet", "crownwyrm", "vesperion"]) {
+      for (const [x, y] of atlas.clips[id] ?? []) frames[[sheet, x, y, ...atlas.cell]] = id;
+    }
+  }
+  // Keep the early encounter and also exercise three-digit HP and MP,
+  // with the EXP row still present. The tight portrait includes a write error.
+  const levels = [...sizes.map(size => [...size, 5]), [568, 320, 2, 39], [320, 568, 2, 39]];
+  const cases = candidate ? [...levels, ...levels.map(size => [...size, true])] : levels;
+  for (const [width, height, textScale, level, fallback] of cases) {
     await withBrowser(async (page) => {
-      const viewport = `${width}x${height}${textScale === 2 ? "-200pct" : ""}`;
+      const viewport = `${width}x${height}${textScale === 2 ? "-200pct" : ""}${level > 5 ? "-late" : ""}${fallback ? "-fallback" : ""}`;
+      const pair = level > 5 ? ["crownwyrm", "vesperion"] : ["emberkit", "pebblet"];
+      const writeFailure = width === 320 && level > 5;
+      if (fallback) {
+        await page.route("**/game/poses/battle_*.webp*", route => route.fulfill({ status: 404 }));
+      }
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion: "reduce" });
       // Observe actual game-canvas draw calls. Include the player mirror and
       // position transform, and use source alpha rather than padded sheets.
-      await page.addInitScript(() => {
+      await page.addInitScript((frames) => {
+        const crops = new WeakMap();
         const drawImage = CanvasRenderingContext2D.prototype.drawImage;
         const sourceByBlob = new WeakMap();
         const sourceByUrl = new Map();
@@ -214,13 +236,19 @@ async function checkWideSilhouettes() {
         const alphaBounds = new WeakMap();
         window.wideBattleSprites = sprites;
         CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
-          const species = /\/(emberkit|pebblet)\.png$/.exec(sourceByUrl.get(image?.src) ?? image?.src ?? "")?.[1];
+          const url = sourceByUrl.get(image?.src) ?? image?.src ?? "";
+          const sheet = /\/poses\/(battle_\w+)\.webp(?:\?|$)/.exec(url)?.[1];
+          if (sheet && args.length === 8) {
+            const id = frames[[sheet, ...args.slice(0, 4)]];
+            if (id) crops.set(this.canvas, id);
+          }
+          const species = crops.get(image) ?? /\/(emberkit|pebblet|crownwyrm|vesperion)\.png(?:\?|$)/.exec(url)?.[1];
           if (species && args.length === 4 && this.canvas.classList.contains("game-canvas")) {
             let bounds = alphaBounds.get(image);
             if (!bounds) {
               const canvas = document.createElement("canvas");
-              canvas.width = image.naturalWidth;
-              canvas.height = image.naturalHeight;
+              canvas.width = image.naturalWidth ?? image.width;
+              canvas.height = image.naturalHeight ?? image.height;
               const ctx = canvas.getContext("2d", { willReadFrequently: true });
               drawImage.call(ctx, image, 0, 0);
               const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -247,6 +275,7 @@ async function checkWideSilhouettes() {
             const b = transform.transformPoint({ x: x + right * w, y: y + bottom * h });
             const box = this.canvas.getBoundingClientRect();
             sprites.set(species, {
+              illustrated: crops.has(image),
               left: box.left + Math.min(a.x, b.x) * box.width / this.canvas.width,
               right: box.left + Math.max(a.x, b.x) * box.width / this.canvas.width,
               top: box.top + Math.min(a.y, b.y) * box.height / this.canvas.height,
@@ -255,7 +284,7 @@ async function checkWideSilhouettes() {
           }
           return drawImage.call(this, image, ...args);
         };
-      });
+      }, frames);
       await page.goto(baseUrl);
       await waitForGameBoot(page);
       await page.evaluate((save) => localStorage.setItem("reliquary.save.v3", JSON.stringify(save)), SAVE);
@@ -272,15 +301,33 @@ async function checkWideSilhouettes() {
       if (textScale === 2) {
         await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
       }
-      await page.evaluate(() => window.__reliquary.startBattleWith("emberkit", "pebblet", [5, 5]));
-      await page.waitForFunction(() => window.wideBattleSprites.size === 2);
-      // Let the ResizeObserver's status reservation reach the painted canvas.
-      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const geometry = await page.evaluate(() => {
+      await page.evaluate(({ pair, level, writeFailure }) => {
+        if (level > 5) Math.random = () => 0.99;
+        if (writeFailure) {
+          const write = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (key, value) {
+            if (key.startsWith("reliquary.save")) throw new DOMException("Full", "QuotaExceededError");
+            return write.call(this, key, value);
+          };
+        }
+        window.__reliquary.startBattleWith(pair[0], pair[1], [level, level]);
+      }, { pair, level, writeFailure });
+      const painted = expected => window.wideBattleSprites.size === 2 &&
+        [...window.wideBattleSprites.values()].every(sprite => sprite.illustrated === expected);
+      await page.waitForFunction(painted, candidate && !fallback);
+      // Fonts and the ResizeObserver can both move the cards. Require a
+      // fresh pair of actual battle draws after those changes settle.
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        window.wideBattleSprites.clear();
+      });
+      await page.waitForFunction(painted, candidate && !fallback);
+      const geometry = await page.evaluate(([lead, opponent]) => {
         const rect = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
         return {
-          player: window.wideBattleSprites.get("emberkit"),
-          foe: window.wideBattleSprites.get("pebblet"),
+          player: window.wideBattleSprites.get(lead),
+          foe: window.wideBattleSprites.get(opponent),
           canvas: rect(".game-canvas"),
           cards: rect(".battle-status-zone"),
           playerCard: rect(".battler.me"),
@@ -296,25 +343,46 @@ async function checkWideSilhouettes() {
           }),
           clippedCommands: [...document.querySelectorAll(".battle-action-label")].flatMap((label) =>
             label.scrollWidth > label.clientWidth + 1 ? [label.textContent] : []),
+          affinities: [...document.querySelectorAll(".battle-affinity")].filter((tag) => {
+            const range = document.createRange();
+            range.selectNodeContents(tag);
+            const text = range.getBoundingClientRect();
+            const box = tag.parentElement;
+            const outer = getComputedStyle(box).display === "contents" ? tag.closest(".battler") : box;
+            const edge = outer.getBoundingClientRect();
+            return text.width > 0 && text.left >= edge.left - 1 && text.right <= edge.right + 1;
+          }).map(tag => tag.textContent.trim()),
         };
-      });
+      }, pair);
       await page.screenshot({ path: join(artifactDir, `battle-wide-${viewport}.png`) });
       const { player, foe, canvas, cards, controls, playerCard, foeCard, toast, toastRole } = geometry;
+      for (const sprite of [player, foe]) {
+        assert.ok(sprite.bottom - sprite.top >= 32, `${viewport}: legible silhouettes ${JSON.stringify(geometry)}`);
+      }
       assert.ok(player.right + 2 <= foe.left, `${viewport}: silhouettes should separate ${JSON.stringify(geometry)}`);
       assert.ok(player.left >= canvas.left && foe.right <= canvas.right, `${viewport}: silhouettes fit canvas`);
       assert.ok(Math.min(player.top, foe.top) > cards.bottom, `${viewport}: sprites clear the status cards ${JSON.stringify({ player, foe, cards })}`);
       assert.ok(Math.max(player.bottom, foe.bottom) < controls.top, `${viewport}: sprites clear commands`);
-      if (width > 320) {
+      if (level > 5) {
+        assert.deepEqual(geometry.affinities, ["Fire", "Wind", "Celestial", "Void"],
+          `${viewport}: both affinities fit on each card`);
+        const values = await page.locator(".me .battle-stat-row .battle-stat-numbers").allTextContents();
+        assert.equal(values.length, 2);
+        for (const value of values) assert.match(value, /^\d{3}\/\d{3}$/, viewport);
+      }
+      if (width > 320 || writeFailure) {
+        assert.ok(toast, `${viewport}: show the save notice`);
         assert.ok(!rectsOverlap(toast, playerCard) && !rectsOverlap(toast, foeCard),
           `${viewport}: toast does not cover status cards`);
         assert.ok(!rectsOverlap(toast, player) && !rectsOverlap(toast, foe),
           `${viewport}: toast does not cover silhouettes`);
-        assert.equal(toastRole, "status", `${viewport}: save confirmation remains announced`);
+        assert.equal(toastRole, writeFailure ? "alert" : "status", `${viewport}: announce save outcome`);
+        if (writeFailure) assert.match(await page.locator(".battle-toast").innerText(), /Save failed/);
       }
       if (textScale === 2) {
         assert.deepEqual(geometry.clippedStats, [], `${viewport}: HP and MP values fit in their cards`);
         assert.deepEqual(geometry.clippedCommands, [], `${viewport}: action labels are fully visible`);
-        if (width > 320) await checkEnlargedSkillMenu(page, viewport);
+        if (width > 320 && level === 5) await checkEnlargedSkillMenu(page, viewport);
       }
       console.log(`[battle-stage-browser] wide pairing ok ${viewport}`);
     }, { context: { hasTouch: textScale === 2 } });

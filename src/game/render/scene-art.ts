@@ -66,7 +66,12 @@ export function drawingKeys(id: string): string[] {
 }
 
 export function registerSceneImages(add: (key: string, url: string) => void): void {
-  for (const key of ["eaves", "depths", "canopy", "oak", "maple", "karst", "terrace", "basalt", "conduit", "shoal", "cistern", "geode"]) add("surround_" + key, "/game/surround/" + key + ".webp");
+  const edges = [
+    "eaves", "depths", "canopy", "oak", "maple", "karst", "terrace", "basalt", "conduit",
+    "shoal", "cistern", "geode", "hostelry", "redoubt", "undercellar",
+    "moon", "flask", "standard", "hart", "copper", "orchard", "willow", "needles",
+  ];
+  for (const key of edges) add("surround_" + key, "/game/surround/" + key + ".webp");
   for (const id of inventory.keys()) {
     for (const key of drawingKeys(id)) add(key, "/game/art/" + key.slice(4) + ".webp");
   }

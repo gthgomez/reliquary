@@ -51,7 +51,7 @@ export function BattleStatusCard({ side, beast, stats, showExperience = side ===
   const low = stats.hp > 0 && beast.hp / stats.hp <= 0.25;
   const nextExp = expToNext(beast.level);
   const ownership = side === "player" ? "Your companion" : sanctuary ? "Sanctuary guardian" : trainerName ? `${trainerName}’s companion` : "Wild enemy";
-  const shortOwnership = side === "player" ? "Your" : sanctuary ? "Guardian" : trainerName ? "Foe" : "Wild";
+  const shortOwnership = side === "player" ? "Ally" : sanctuary ? "Guardian" : trainerName ? "Foe" : "Wild";
   const label = [
     ownership,
     `${displayName}, level ${beast.level}`,

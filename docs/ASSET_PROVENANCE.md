@@ -453,8 +453,12 @@ reference sheets, prompts or source declarations belong in the runtime.
   contact and crop are selected in `src/game/render/landscape.ts`.
   [Plate receipts](../assets/living-world/landscapes-digests.json) record
   dimensions, file hashes and decoded RGBA hashes.
-* `public/game/surround` contains 12 tree, cave and room extensions and
-  foregrounds, including mineral, aqueduct, crystal and volcanic variants.
+* `public/game/surround` contains 23 tree, cave and room extensions and
+  foregrounds. The moon, flask, shield, antlers and scales distinguish
+  five roofs. Apple blossom, willow and pine continue the edges of the
+  outdoor maps. Original battlements and cellar fittings pair with
+  their own approaches. Cave variants include exposed minerals, aqueducts,
+  crystals and volcanic rock.
   The [surround ledger](../assets/living-world/surround-digests.json)
   records those files separately.
 

@@ -90,6 +90,29 @@ if (isElderhallCandidateBuild()) {
     assert.equal(await retry, "blob:title");
   });
 
+  test("late title recovery starts even if both optional paintings have stalled", async t => {
+    const game = new ReliquaryGame();
+    const pending = new Set<string>();
+    const art = new AssetScheduler(collectGameAssets(), () => {}, async ({ key }, _, __, signal) => {
+      if (key.startsWith("art_")) {
+        pending.add(key);
+        await new Promise<void>(done => signal.addEventListener("abort", () => done(), { once: true }));
+        return { reason: "cancelled" };
+      }
+      return { image: {} as HTMLImageElement, source: "blob:" + key };
+    });
+    t.after(() => art.dispose());
+    Object.assign(game, { art });
+    game.prepareNewGame();
+    await new Promise<void>(done => setImmediate(done));
+    assert.deepEqual([...pending].sort(), ["art_home", "art_home-layers"]);
+    const retry = game.recoverTitleArtwork();
+    await new Promise<void>(done => setImmediate(done));
+    assert.ok(art.isReady(["title"]), "the visible retry does not wait for scene decoration");
+    assert.equal(await retry, "blob:title");
+    assert.equal(art.isReady(["art_home", "art_home-layers"]), false);
+  });
+
   test("Continue warms only the saved painting and still opens if both layers hang", async t => {
     const game = new ReliquaryGame();
     const saved = { ...game.currentSave(), ...MAPS.grove!.spawn, mapId: "grove", worldMinutes: 540 };

@@ -625,7 +625,9 @@ export class ReliquaryGame {
 	}
 	async recoverTitleArtwork(): Promise<string | undefined> {
 		const art = this.art;
-		if (art && await art.prepare(["title"], AssetPriority.Prefetch, true)) return art.source("title");
+		// The title is already visible. Recover it even when every speculative
+		// request is stalled, without adding it to any entry's readiness keys.
+		if (art && await art.prepare(["title"], AssetPriority.Scene, true)) return art.source("title");
 	}
 	async seedOfflineArtwork(): Promise<void> {
 		if (!this.art || typeof caches === "undefined") return;
@@ -653,8 +655,7 @@ export class ReliquaryGame {
 		const ready = art.prepare(keys, AssetPriority.Startup, retry);
 		if (isElderhallCandidateBuild()) {
 			const optional = sceneEntranceArtKeys(this.savedMap(save));
-			// A title recovery belongs to the screen, independent of the slot.
-			art.retainSpeculation(["title", ...optional]);
+			art.retainSpeculation(optional);
 			void art.prepare(optional, AssetPriority.Encounter, retry);
 		}
 		this.emit();

@@ -1479,6 +1479,17 @@
 .game-root.is-ui-modal .game-canvas {
   pointer-events: none;
 }
+@media (max-width: 820px), (max-height: 520px) {
+  /* Reading panels can use the whole safe stage. The map's aspect ratio
+     should not shorten or narrow the scroll area at enlarged text. */
+  .game-root.is-ui-modal .viewport:has(> div > .overlay-panel) { position: static; }
+}
+@media (max-height: 440px) {
+  .game-root.is-ui-modal .overlay-panel {
+    top: 6px;
+    max-height: calc(100% - 12px);
+  }
+}
 .toast-modal {
   position: fixed;
   left: 50%;
@@ -3079,34 +3090,98 @@ button:disabled {
       var(--scene-edge) 70% bottom / auto 48% no-repeat;
     opacity: .74;
   }
+  .game-root[data-surround="eaves"] {
+    --grounds: url("/game/surround/canopy.webp");
+    --cornice: url("/game/surround/hostelry.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="inn_in"] {
+    --cornice: url("/game/surround/moon.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="shop_in"] {
+    --cornice: url("/game/surround/flask.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="guild_in"] {
+    --cornice: url("/game/surround/standard.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="keep_inn"] {
+    --cornice: url("/game/surround/hart.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="keep_shop"] {
+    --cornice: url("/game/surround/copper.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="warden_hall"] {
+    --cornice: url("/game/surround/redoubt.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="elderhall_cellar"] {
+    --cornice: url("/game/surround/undercellar.webp");
+    --grounds: url("/game/surround/depths.webp");
+  }
   .game-root[data-surround="eaves"] .stage::before {
     background: linear-gradient(0deg, #04050bbd, transparent 32% 77%, #04050b2b),
-      var(--scene-edge) center 19% / max(100%, 66vh) auto no-repeat,
-      url("/game/surround/canopy.webp") left top / auto 34% no-repeat,
-      url("/game/surround/canopy.webp") right bottom / auto 38% no-repeat;
+      var(--grounds) var(--north-verge, left) top / auto 40% no-repeat,
+      var(--grounds) var(--south-verge, right) bottom / auto 44% no-repeat;
+  }
+  .game-root[data-surround="eaves"]:is([data-world-map="home"], [data-world-map="inn_in"],
+    [data-world-map="shop_in"], [data-world-map="guild_in"]) {
+    --north-verge: 36%;
+    --south-verge: 69%;
   }
 }
-/* Continue the local trees into a tall screen's unused bands. The middle
-   path stays open and the branches have no pointer or layout behavior. */
+/* Frame the room at the actual extent of the painting. In the furnished
+   interiors the outer viewport also includes the margins above and below. */
 @media (orientation: portrait) and (forced-colors: none) {
-  .game-root[data-surround="eaves"]:not(.is-dialog, .is-ui-modal) .viewport::after {
-    content: "";
-    pointer-events: none;
-    position: absolute;
-    inset-inline: 0;
-    top: calc(100% - min(3vw, 12px));
-    height: min(22.56vw, 120px);
-    background: url("/game/surround/terrace.webp") center top / 100% 100% no-repeat,
-      linear-gradient(transparent 10%, #100d16 60%, transparent);
-    image-rendering: pixelated;
-    mask-image: linear-gradient(#000 46%, transparent 95%);
+  .game-root[data-surround="eaves"]:not(.is-dialog, .is-ui-modal) .viewport {
+    --seam: calc(100% - min(1.5vw, 6px));
+    &::before, &::after {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset-inline: 0;
+      height: min(22.56vw, 120px);
+      image-rendering: pixelated;
+      background: var(--cornice) center top / 100% 200% no-repeat;
+    }
+    &::before {
+      bottom: var(--seam);
+      filter: brightness(.82);
+    }
+    &::after {
+      top: var(--seam);
+      background-position: center bottom;
+      mask-image: linear-gradient(#000 56%, transparent 98%);
+    }
   }
-  .game-root[data-surround="eaves"].is-interior:not(.is-dialog, .is-ui-modal) .viewport::after {
-    top: calc(50% + var(--scene-height) / 2 - min(4.2vw, 18px));
+  .game-root[data-surround="eaves"][data-world-map="ashvale_manor"] .viewport {
+    &::before { background: var(--scene-edge) center bottom / cover; }
+    &::after {
+      background: url("/game/surround/terrace.webp") center top / 100% 100% no-repeat;
+      filter: saturate(.59) hue-rotate(-25deg) brightness(.75);
+    }
   }
-  .game-root[data-surround="eaves"][data-world-map="ashvale_manor"] .viewport::after {
-    filter: saturate(.59) hue-rotate(-25deg) brightness(.75);
+  @media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) {
+    .game-root[data-surround="eaves"]:is(.is-interior, .is-cottage):not(.is-dialog, .is-ui-modal) .viewport {
+      --interior-height: min(var(--scene-height), (100vw - .8rem) / var(--ar));
+      --seam: calc(50% + var(--interior-height) / 2 - min(1.5vw, 6px));
+    }
+    /* The cottage keeps a live HUD above the canvas. Place the trim in
+       the canvas row so wrapping the HUD moves all three parts together. */
+    .game-root[data-surround="eaves"].is-cottage:not(.is-dialog, .is-ui-modal) .viewport {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      & .top-stack { grid-area: 1 / 1; }
+      & .game-canvas {
+        grid-area: 2 / 1;
+        justify-self: center;
+        max-height: 100%;
+      }
+      &::before, &::after {
+        grid-area: 2 / 1;
+        inset-inline: -.4rem;
+      }
+    }
   }
+  /* Continue the local trees into the unused bands, clear of the path. */
   .game-root[data-surround="depths"] { --boughs: url("/game/surround/karst.webp"); }
   .game-root[data-surround]:is([data-world-map="ashenbarrow"], [data-world-map="cairn_vault"]) {
     --boughs: url("/game/surround/basalt.webp");
@@ -3115,7 +3190,12 @@ button:disabled {
   .game-root[data-surround][data-world-map="reedcrypt_intake"] { --boughs: url("/game/surround/conduit.webp"); }
   .game-root[data-surround][data-world-map="reedcrypt_reservoir"] { --boughs: url("/game/surround/geode.webp"); }
   .game-root[data-surround][data-world-map="meridian_well"] { --boughs: url("/game/surround/shoal.webp"); }
-  .game-root[data-surround][data-world-map="grove"] { --boughs: url("/game/surround/oak.webp"); }
+  .game-root[data-surround="canopy"] { --boughs: url("/game/surround/oak.webp"); }
+  .game-root[data-surround][data-world-map="elderhall"] { --boughs: url("/game/surround/orchard.webp"); }
+  .game-root[data-surround][data-world-map="briar_camp"] { --boughs: url("/game/surround/needles.webp"); }
+  .game-root[data-surround]:is([data-world-map="crownpool"], [data-world-map="mirefen"]) {
+    --boughs: url("/game/surround/willow.webp");
+  }
   .game-root[data-surround]:is([data-world-map="westroad"], [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"]) {
     --boughs: url("/game/surround/maple.webp");
     --scene-ink: #150e14;
@@ -3123,8 +3203,7 @@ button:disabled {
   .game-root[data-surround]:is([data-world-map="westroad"], [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"]) .stage::before {
     filter: sepia(.85) saturate(2) hue-rotate(328deg);
   }
-  .game-root[data-surround]:is([data-world-map="grove"], [data-world-map="westroad"],
-    [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .viewport {
+  .game-root:is([data-surround="canopy"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .viewport {
     --overhang: min(5vw, 23px);
     & .game-canvas { box-shadow: 0 0 36px 5px #03050af2; }
     &::before, &::after {
@@ -3149,6 +3228,11 @@ button:disabled {
       background-position: center bottom;
       mask-image: linear-gradient(#000 60%, transparent);
     }
+  }
+  /* Leave extra space on the scrolling maps for the edge of the camera. */
+  .game-root[data-surround]:is([data-world-map="wildwood"], [data-world-map="briar_road"],
+    [data-world-map="mirefen"], [data-world-map="crownpool"], [data-world-map="elderhall"]) .viewport {
+    --overhang: min(3vw, 13px);
   }
   .game-root[data-surround="depths"] .viewport::after { --overhang: min(4vw, 16px); }
   .game-root[data-clear-edge="north"] .viewport::before,

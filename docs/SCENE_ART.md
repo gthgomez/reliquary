@@ -118,7 +118,8 @@ container structure, placements, coverage and timing.
 The title warms the floor, object sheet and visible cast of the selected
 destination. The same small set travels with a door transition. The two
 speculative request slots have lower priority than ordinary entry assets.
-The game can still open a save with both new layers stalled. Active map art
+The game can still open a save with both new layers stalled. Retrying the
+visible title illustration can proceed independently. Active map art
 and the nearest two exits stay in memory. The scheduler releases distant
 scene and encounter paintings without evicting the offline copy.
 
@@ -126,6 +127,18 @@ The painter keeps a full silhouette at the open gate. Only the head and
 shoulders show through high foliage. A shallower, translucent reveal under
 the seven roofs fades back into the shingle courses above the player's
 feet. Bramble keeps the approved still, gesture sheet and registration.
+On tall screens, village roofs, battlements and cellar shelves extend
+into the margins. Open the same rooms in portrait and landscape. Check
+the doorway, threshold, first step and return with the clock unchanged.
+
+The browser regression suite measures both the illustrated battle frames
+and fallback stills. It follows a source crop into its offscreen canvas
+and samples opaque bounds after fonts and the status cards settle. A clear
+but almost invisible sprite fails the check. Inspect the two short-screen
+examples again at 200% text with the save notice and the skill list open.
+The late encounter includes both affinities on each card and three-digit
+health and mana. At 320 × 568 the test also forces a storage error. The
+warning must stay above both silhouettes while the commands remain usable.
 
 ## Recovery and release
 
