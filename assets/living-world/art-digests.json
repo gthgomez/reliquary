@@ -1,5 +1,5 @@
 {
-  "catalog": "e9ffa1d8b3e4d928442b44b007920270f5121a670ca86871a963c462ae671db4",
+  "catalog": "4b5add5edd00969d5327428d566d1517d101a79eab17cc1d00f7ff7ddf7be04e",
   "scenes": {
     "ashenbarrow": {
       "files": {
@@ -30,28 +30,28 @@
     "ashvale_manor": {
       "files": {
         "ashvale_manor": {
-          "bytes": 199060,
-          "rgba": "2cf2fbf691348801238d5c2f28fc7dd2c1373d2f81473608b37869d4bc727cb1",
-          "sha256": "2ea441c0c371e6dd9d28f8a5974f4cdf2f7339f19d7a1bf59206fb83a609f8d9",
+          "bytes": 204610,
+          "rgba": "ac91a5cf0bb50d537f8216366b35aae0815f1c02138e1594051d6ac1d070e2a9",
+          "sha256": "23d8dc79860aceb6d116c34ccc11025df4ede97569d68c81746b7f1befe03e83",
           "size": [
             480,
             352
           ]
         },
         "ashvale_manor-layers": {
-          "bytes": 30124,
-          "rgba": "f490217429425bb33a0d6cb236de6bac78262f1ad061167ad15f56fb2d610f9c",
-          "sha256": "cb4aabf404d8c9050048bc29f33bbc3e55bb450a9ae2414a5c67238ed69c0aba",
+          "bytes": 31440,
+          "rgba": "16da61aaaf9aa65462d68c24b17a683b44585bb8c0700dcac11661ef0958a86d",
+          "sha256": "afb456e3153d309f3b8b217a34c8dadd750327eb5adfdf11296d97e7af8cc36d",
           "size": [
-            365,
+            394,
             94
           ]
         }
       },
       "geometry": "3c3506b7c64ea9aa721b5241fd28498c8dfb04ad90c823ba4063d1f94e8c1591",
-      "layout": "4b3352de40936c10f654f7f82e39f1eb45fc2a75d0b84bc9c86c0c200d97f21b",
-      "pack": "e4b0d689c723df6b84aa27a8ef684f11428101d70f51dcf2fb3c75cb396f5e6f",
-      "review": "b497c14d427e84eebcdf288cc6de162865451a78dafea7c875d9422be32cabde"
+      "layout": "0bb6f7d07a0c5ad1168b144f84ab6f9c38b84dcc33a2ae450f1a85a089afbff0",
+      "pack": "faf834e92eeeb4ed8678ddd9f1040b9888cf8d7d3495ac7624bf60b751df99f6",
+      "review": "1095cd53be5131c5e09a7129eabd6c3d7aed5e02c56b0108ac7650d91ad8f13b"
     },
     "autumn_sanctuary": {
       "files": {
@@ -195,9 +195,9 @@
           ]
         },
         "elderhall-layers": {
-          "bytes": 456948,
-          "rgba": "ac2e275977d2c4632b00a3120a7e1482423ba476c3eddc3d366a01ad0c87ee88",
-          "sha256": "d9d8f815a973f4e99393217a0697302063cef93d6a4691b628b26d0dff25fa32",
+          "bytes": 470740,
+          "rgba": "9854abd5619709fcb6ef648491f46ef8f1b3a20f9182d32144e0c23aed369b23",
+          "sha256": "05e1f7911ab9d839db47e897afbc5e6bebb4fb1a9980c12c7e00ed26648b442b",
           "size": [
             768,
             1257
@@ -206,15 +206,15 @@
       },
       "geometry": "10f64a84b0cfcb2bef359bf97f18ee0cfe8a56c0ca60c4fdc2cc58f062e6d258",
       "layout": "77e9aca3e834efac68800849163bec2d3bae580a39a7239cad722e58e6adc82f",
-      "pack": "56cfd69a2d464f8542632be8c952bd7c82c4a8e555aa68266f0ca66c19213a95",
-      "review": "e55b3adc4e412d90881bac1b3b2a5938251592eb0e5f65c842daa4e45d5b858d"
+      "pack": "ba740bde78f1b0b5ab5acc5256692c1d83f3c90c43eab0628752b96f7fa3e0b4",
+      "review": "19d409793e73a47cf94c868f1b26d36ef2316405eff4a0d2304e1e4ae37a3539"
     },
     "elderhall_cellar": {
       "files": {
         "elderhall_cellar": {
-          "bytes": 207060,
-          "rgba": "be61010745000d60a2eb6a364b1ec0a2c9530a61c2590e1659e156d7c2f4901e",
-          "sha256": "3ff338c31542889324e664cf615ae568bd142607e855e970069b5a6c694f26c3",
+          "bytes": 216422,
+          "rgba": "879261a578b1ea572f48e32b5372743d913489ca835847bf5a56968dfb2d1842",
+          "sha256": "7d4f572f912ccea26bc43c5af2427a79508847749e382abdecdaa5880c4b13ac",
           "size": [
             448,
             384
@@ -232,8 +232,8 @@
       },
       "geometry": "d285b37a0cb04fc9e3c2cb8fc1d2461584b68b4a78f97d0f4eef1967db66958b",
       "layout": "eb0e8050c35f687caf5df25df1f62b1c7f5d030f4fb27617d2431be7c25d4db9",
-      "pack": "5be626b2fc7333509662470ccf1596b03742e4177769e58f2644938b435cf180",
-      "review": "5a756c435b4de24b700d2babd6eef4f4d688b5215e494c756088052dcdd43891"
+      "pack": "2af551235e0ab3f70f1bffa7d93cda067ce45bb02e0e46b1568188f30e2919c3",
+      "review": "951383999d6ef4f67cbb8efeba096101049f3ea3e362d8a5a324a52487a8d45b"
     },
     "grove": {
       "files": {
@@ -264,9 +264,9 @@
     "guild_in": {
       "files": {
         "guild_in": {
-          "bytes": 198758,
-          "rgba": "9929b6b2a30dad561291a2506df97149e8830e41f6a783f33d3520df4c5fcd03",
-          "sha256": "634d5711b4c5419bf2b14aaf9041d9c7ec926d65bf7b4f043517e3bfd474df2a",
+          "bytes": 200406,
+          "rgba": "6abd55aca137763a4d2ee8b8306529a1d25102ec32b2e7655429c321bf3d8cae",
+          "sha256": "d1780d70e1335c631a32a5523920159e689386e2809a82279a38f1d179b7f13e",
           "size": [
             416,
             352
@@ -284,8 +284,8 @@
       },
       "geometry": "6d97dbd7326eca26d2b339fe2ca1d2e9daa6dc45fabb3b6f9d32b97492b124f6",
       "layout": "f39c2f72197f6d95d233dd171c872d1bcea73299ee2dabd80be7c6e8cefd9abf",
-      "pack": "302a7424f9b584d9f4f9e541ab1af109c5e13b0eb6bfcfd5e4efae4ec292b85e",
-      "review": "f685211c2626d349fd898b3c314809e6e78a78af0359dd24af09d8c342e88653"
+      "pack": "ca6f8b0cf681a0c869e8d39ae0626e7bcc0252003596835ae677be0b2a5c132d",
+      "review": "1d6ee014b370263219e6f865e400d3b786b895a4b4a0040fe0fdbc88fe9d9323"
     },
     "hollowmere_underway": {
       "files": {
@@ -524,9 +524,9 @@
     "shop_in": {
       "files": {
         "shop_in": {
-          "bytes": 144226,
-          "rgba": "452a16d675c58819bd1c9547b7f59ee01bc334a48fdb58f4c03a451bd870a644",
-          "sha256": "24e42eb50ed33eb5643342d1fbcb370f8127da4f13e394a52cfb16dde3b9caa3",
+          "bytes": 139906,
+          "rgba": "bbfdfb5fc118aff770d4b18072f30200ecc9992df34ed7a2c9d963dabd1fc615",
+          "sha256": "a15391199b73a33ce42c2bbdb929d64ebfbaddeeb4ae728333078282f51dda01",
           "size": [
             352,
             288
@@ -544,8 +544,8 @@
       },
       "geometry": "c6a50af277bbde31328068c56b6c3f66972ff8da447952a134553d252373f079",
       "layout": "a6b7dbf265ec115b89f12fa6ed6b851c19c71aa6667051338587653721035535",
-      "pack": "cf82d5a24132fdecd4292e769e5ad3839546c8b6faf8bb450bf55a4334167115",
-      "review": "45c57f0aede3a308d49ea7ec5a2aa8782d3c02151e3d6b299b8b532f5c3dd800"
+      "pack": "c2626e5045ed7b17bcdc4a5803455956101733a741abf64a0f23e8b165ce4827",
+      "review": "e7781ecc51f55cf1ae415795b002e2a012b64ba71e4ff6d95101a91d56008b10"
     },
     "thornkeep": {
       "files": {
@@ -628,28 +628,28 @@
     "westroad_heart": {
       "files": {
         "westroad_heart": {
-          "bytes": 225992,
-          "rgba": "5bba36eccfa510c074ceabab66bdb6d4a3fea53dde4c8e3cfbcae886d8de4efe",
-          "sha256": "87b7d93f607342dab3fe73a8af71b1a2b05d810beb8c16b1b47a8313972b91fa",
+          "bytes": 223804,
+          "rgba": "64db98469a60ee38dec5f0ff36a8c3635a293215d511ca2fbfe79e228fa78a69",
+          "sha256": "983b872463bbadbb5270b535a41b8f021dd31f718bfafdb95a76f1180cdfdb70",
           "size": [
             416,
             352
           ]
         },
         "westroad_heart-layers": {
-          "bytes": 8046,
-          "rgba": "718623e59dc3f052fcc733171da0f4da9c5ec8d7d7ba4e755489b2bd86a684e3",
-          "sha256": "c771dea47df1ec7123dd191c7d29b777a0d0f6cb507f082a632bef15d47dfe71",
+          "bytes": 10122,
+          "rgba": "da84f3d0fb9f28dad0de67d358afa1007b67a49913a808b2fc7887d924695f39",
+          "sha256": "a8546816ab41e7eead885eb7e400e1b95e9730094e950ae188cf66d6476c76d9",
           "size": [
-            140,
-            71
+            162,
+            92
           ]
         }
       },
       "geometry": "8f616fa51d2f6cfaa02a17a7942e1a94cfa18d8179e2ed5288b6d0f402b54680",
-      "layout": "f287356af4f73b00f69a5d2414be7c984a19bcc49e95bc893d49716d8b1b5e3c",
-      "pack": "b8dbea1e79a35ee2bdad9e28c087c63101e12ae6e297e28827e0e5157af5384f",
-      "review": "f4fbe95fe89cee8dcac9467e6b8c03c4ac1d2488e4de5cde02dfa8dba37c82d6"
+      "layout": "6d16a5e04bc0a610dd41c1d572ae74b99701fd8637e0195be18fa8244c54d9b6",
+      "pack": "9f9f7d8cb46c7dc84cf4312a66d1bd9ea54fcf1cec78ab86f932ad3676bbc561",
+      "review": "fb300a374caae132a921eb38027726ba1e429f9160975f807942d5efe589a4bf"
     },
     "wildwood": {
       "files": {

@@ -27,6 +27,15 @@
     "rgba": "152d8964acb10985db4a7317b7d9716de6d171a173a9b39975b1f02eaee9e9f6"
   },
   {
+    "file": "/game/surround/karst.webp",
+    "size": [
+      390,
+      176
+    ],
+    "sha256": "da7c79fc788244091a69548f7ff294a57c98381f7a37e0bd379df305cd863e06",
+    "rgba": "30a9190175b2dffddc8e4bfee959d191a1e925820d36447b02c33d9bac89151e"
+  },
+  {
     "file": "/game/surround/maple.webp",
     "size": [
       390,
@@ -43,5 +52,14 @@
     ],
     "sha256": "7a38816fcce605cd6ced2a53de8bc7277f7c0cfa258113bc927dfd6e90f3288e",
     "rgba": "482815f0f80950021ce049d3ad8eb61caeca66f07db2a7a9f0fc56140c9cd219"
+  },
+  {
+    "file": "/game/surround/terrace.webp",
+    "size": [
+      390,
+      88
+    ],
+    "sha256": "97e1e0e0ffd752acf9c31b7ccf77f091df58c6e407adb2b420a06f950286d374",
+    "rgba": "e579be5d8d5e2f2aedb011688b4051dd109ed78de9ec959792926c028c5ef13b"
   }
 ]

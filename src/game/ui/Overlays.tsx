@@ -706,7 +706,7 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                 </span>
                 <span className="shop-row-price">
                   <em>
-                    {price} cr
+                    <span>{price} cr</span>
                     {snap.shopMode === "buy" ? ` · own ×${owned}` : ` · sell ×${owned}`}
                   </em>
                   {unaffordable ? <span className="shop-row-note">Need {price} cr</span> : null}

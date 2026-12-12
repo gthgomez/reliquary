@@ -6,7 +6,7 @@ import { MAPS } from "../../src/game/maps.ts";
 import { makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY, SAVE_VERSION, WORLD_REVISION } from "../../src/game/save.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
-import { imageMatchesResource, startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
+import { imageMatchesPose, startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
 
 const output = process.env.RELIQUARY_HOLLOW_CROWN_EVIDENCE ?? "qa-evidence/hollow-crown";
 await mkdir(output, { recursive: true });
@@ -50,7 +50,7 @@ try {
     await action(page, "Speak with Sela, bridgekeeper").tap();
     await page.locator('.dialog[data-portrait="sela"]').waitFor();
     const portrait = page.locator('.dialog-scene[data-npc-id="sela"] .dialog-portrait img');
-    assert.ok(await imageMatchesResource(portrait, "game/portraits/sela.png"));
+    assert.ok(await imageMatchesPose(portrait, "sela"));
     await page.screenshot({ path: join(output, "sela-on-westroad.png") });
     await advanceDialog(page);
 

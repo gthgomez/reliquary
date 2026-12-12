@@ -486,6 +486,7 @@ export class ReliquaryGame {
 			} : null,
 			viewW: this.viewW,
 			viewH: this.viewH,
+			clearEdge: this.clearEdge(),
 			cssW: this.cssW,
 			cssH: this.cssH,
 			mapName: MAPS[this.mapId]?.name ?? "",
@@ -718,6 +719,9 @@ export class ReliquaryGame {
 		const run = ++transition.run;
 		const prepared = this.art.prepare(transition.keys, AssetPriority.Scene, retry);
 		this.art.retainSpeculation([]);
+		// An interrupted atlas still belongs to this map after a cancelled
+		// transition or battle. The previous request list is no longer live.
+		this.lastPrefetch = "";
 		if (retry) this.emit();
 		const ready = await prepared;
 		if (this.transition !== transition || transition.run !== run) return;
@@ -736,7 +740,7 @@ export class ReliquaryGame {
 		this.art?.cancel(keys);
 		this.releaseMovement();
 		this.injected = null;
-		this.lastPrefetch = "";
+		this.prepareNearby();
 		this.emit();
 	}
 	async boot(canvas: HTMLCanvasElement, loadImage?: LoadImage): Promise<void> {
@@ -2258,9 +2262,14 @@ export class ReliquaryGame {
 		unlockAudio();
 		this.interact();
 	};
+	private clearEdge(): Snapshot["clearEdge"] {
+		if (this.mode !== "world" || (this.mapId !== "grove" && this.mapId !== "westroad" && surroundFor(this.mapId) !== "depths")) return;
+		return this.ty <= 1 ? "north" : this.ty >= this.map().ground.length - 2 ? "south" : undefined;
+	}
 	private refreshInteraction(): void {
 		const interaction = this.currentInteraction();
-		if (interaction?.key !== this.snap.interaction?.key || interaction?.label !== this.snap.interaction?.label) this.emit();
+		if (interaction?.key !== this.snap.interaction?.key || interaction?.label !== this.snap.interaction?.label ||
+			this.clearEdge() !== this.snap.clearEdge) this.emit();
 	}
 	private handleInteract(id: string): void {
 		if (id === HOLLOWMERE_LANTERN_ID) {
@@ -4110,6 +4119,7 @@ export class ReliquaryGame {
 		this.retryProgressionSave();
 		if (wasTrial && victory) this.replayEndingIfOwed();
 		if (capturedUid && this.mode === "world" && !this.dialog) this.offerCapturedName(capturedUid);
+		this.prepareNearby();
 		this.emit();
 	}
 	/**

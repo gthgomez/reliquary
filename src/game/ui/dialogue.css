@@ -513,13 +513,16 @@
     block-size: 100%;
     max-block-size: 100%;
     min-inline-size: 0;
-    padding: .7rem .88rem;
-    gap: .42rem;
+    padding: min(.7rem, 12px) min(.88rem, 14px);
+    gap: min(.42rem, 7px);
     box-shadow: inset 0 0 0 2px #f9e8c6, inset 0 0 0 4px #92724b, 0 8px 26px #0006;
   }
   & .dialog-content { flex: 1 1 auto; }
   & .dialog-starter-heading .dialog-species { width: min(22vw, 10dvh, 104px); }
-  & .dialog-actions button { min-height: max(44px, 2.9em); }
+  & .dialog-actions button { min-height: clamp(44px, 2.9em, 48px); }
+  @container conversation (width < 17rem) {
+    & .dialog-starter-heading .dialog-species { width: min(16cqi, 56px); }
+  }
   & .dialog-name { overflow-wrap: anywhere; }
   @media (orientation: landscape) {
     grid-template-columns: minmax(0, 1fr) min(54%, clamp(20rem, 39%, 34rem));
@@ -533,5 +536,78 @@
       grid-template-rows: minmax(0, 1fr);
     }
     & .dialog-starter-heading .dialog-species { width: min(20dvh, 112px); }
+  }
+}
+
+/* Let the available card width and text size select the layout. A large
+   page counter must never force Cancel and Next to stack one letter per line. */
+.game-root[data-surround] .dialog-scene {
+  container: conversation / inline-size;
+}
+@container conversation (width < 17rem) {
+  .game-root[data-surround] .dialog-scene .dialog {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-starter-heading {
+    gap: 6px;
+    padding-bottom: 4px;
+    line-height: 1.1;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-starter-heading .dialog-name {
+    font-size: 1rem;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-actions {
+    display: flex;
+    flex-flow: row nowrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-actions button {
+    min-height: 46px;
+    padding: 4px 6px;
+    line-height: 1.12;
+    overflow-wrap: anywhere;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-actions .dialog-back {
+    flex: none;
+    margin-right: auto;
+  }
+  /* Cancel and Back share one target. Reserve two lines on every page
+     so the final Bind action stays under the same finger. */
+  .game-root[data-surround] .dialog-scene-starter .dialog-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.63fr);
+  }
+  .game-root[data-surround] .dialog-scene-starter .dialog-actions button:is(.dialog-back,.dialog-next) {
+    inline-size: 100%;
+    block-size: max(48px, 2.8em);
+    margin-inline: 0;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-actions:has(.dialog-back) .dialog-page-count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.game-root[data-surround] .dialog-scene-npc .dialog-content {
+  overflow-wrap: anywhere;
+}
+.game-root[data-surround] .dialog-panel:has(.dialog-species) .dialog-content {
+  display: block;
+}
+.game-root[data-surround] .dialog-panel .dialog-species {
+  float: left;
+  width: min(24%, 96px);
+  margin: 0 8px 4px 0;
+}
+@media (orientation: portrait) {
+  .game-root[data-surround] .dialog-scene-npc .dialog-panel {
+    max-height: min(65dvh, 22rem);
   }
 }

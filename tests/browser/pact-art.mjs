@@ -24,6 +24,7 @@ const starters = {
 };
 const baseline = process.env.SCENE_ART_MODE === "baseline";
 const video = process.env.SCENE_ART_VIDEO === "1";
+const large = process.env.SCENE_ART_LARGE === "1";
 const samples = [];
 const art = collectGameAssets().map(a => a.url).filter(s => /^\/game\/(art|landscapes|poses|surround)\//.test(s));
 const drawChecks = baseline ? [] : art;
@@ -32,7 +33,7 @@ const movement = { KeyW: "North", KeyS: "South", KeyA: "West", KeyD: "East" };
 async function route(browser, url, species) {
   const [width,height,x,y,exit] = starters[species];
   const touch = width < 1000;
-  const viewport = {width,height};
+  const viewport = large && species === "Emberkit" ? {width:320,height:568} : {width,height};
   const context = await browser.newContext({
     viewport, isMobile:touch, hasTouch:touch, deviceScaleFactor:1, serviceWorkers:"allow",
     ...(video ? {recordVideo:{dir:output,size:viewport}} : {}),
@@ -46,6 +47,27 @@ async function route(browser, url, species) {
   const button = name => page.getByRole("button",{name,exact:true});
   const act = target => touch ? target.tap() : target.click();
   const shot = id => page.screenshot({path:join(output,species + "-" + id + ".png")});
+  const inspectText = async dialog => {
+    await page.waitForTimeout(165);
+    const result = await dialog.evaluate(panel => {
+      const rect = panel.getBoundingClientRect();
+      const text = panel.querySelector(".dialog-content");
+      const copy = panel.querySelector(".dialog-text");
+      const line = parseFloat(getComputedStyle(copy).lineHeight);
+      const actions = [...panel.querySelectorAll("button")].map(button => {
+        const b = button.getBoundingClientRect();
+        const visible = b.top >= rect.top-1 && b.bottom <= Math.min(innerHeight,rect.bottom)+1
+          && b.left >= -1 && b.right <= innerWidth+1 && b.width >= 44 && b.height >= 44;
+        return {label:button.textContent,visible};
+      });
+      text.scrollTop = text.scrollHeight;
+      const bottom = copy.getBoundingClientRect().bottom <= text.getBoundingClientRect().bottom+1;
+      text.scrollTop = 0;
+      return {actions,bottom,line,body:text.clientHeight,width:text.clientWidth,overflow:text.scrollWidth-text.clientWidth};
+    });
+    (sample.large ??= []).push(result);
+    await shot("large-" + sample.large.length);
+  };
   const ready = async id => {
     await worldMap(page,id).waitFor();
     await button("Menu").waitFor();
@@ -129,6 +151,10 @@ async function route(browser, url, species) {
     await step("KeyW");
     await page.keyboard.press("KeyZ");
     await page.getByText(/Choose with care/).first().waitFor();
+    if (large) {
+      await page.evaluate(() => document.documentElement.style.setProperty("font-size","200%","important"));
+      await inspectText(page.locator(".dialog"));
+    }
     await shot("sign");
     await finish();
     position = await walk(position,x,y);
@@ -143,11 +169,19 @@ async function route(browser, url, species) {
       const gap = Math.max(panel.left-scene.right,panel.top-scene.bottom);
       return { gap, canvas: [scene.width,scene.height], body: text.clientHeight, copy: text.scrollHeight };
     });
-    if (!baseline) {
+    if (!baseline && !large) {
       assert.ok(sample.meeting.gap >= -1, "Pact panel covers the meeting");
       assert.ok(sample.meeting.body >= 44, "Pact copy lost its reading area");
     }
-    await finishStarterPact(page,{species,onNamePrompt:() => shot("naming")});
+    await finishStarterPact(page,{species,onNamePrompt:() => shot("naming"),onDialogue:large ? inspectText : undefined});
+    if (large) {
+      assert.ok(sample.meeting.gap >= -1);
+      for (const line of sample.large) {
+        assert.ok(line.bottom && line.overflow <= 1 && line.body >= Math.max(44,line.line),JSON.stringify(line));
+        assert.ok(line.actions.every(a => a.visible),JSON.stringify(line));
+      }
+      await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+    }
     await ready("grove");
     position = await checkpoint("pact");
     assert.deepEqual(position.party.map(b => b.speciesId),[species.toLowerCase()]);

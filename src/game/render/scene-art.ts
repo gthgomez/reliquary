@@ -64,7 +64,7 @@ export function drawingKeys(id: string): string[] {
 }
 
 export function registerSceneImages(add: (key: string, url: string) => void): void {
-  for (const key of ["eaves", "depths", "canopy", "oak", "maple"]) add("surround_" + key, "/game/surround/" + key + ".webp");
+  for (const key of ["eaves", "depths", "canopy", "oak", "maple", "karst", "terrace"]) add("surround_" + key, "/game/surround/" + key + ".webp");
   for (const id of inventory.keys()) {
     for (const key of drawingKeys(id)) add(key, "/game/art/" + key.slice(4) + ".webp");
   }
@@ -89,13 +89,19 @@ export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageEleme
   if (actor && shouldFadePropForPlayer({ ...visual, baseline: Infinity }, actor)) {
     const destination = { ...visual, x: dx, y: dy };
     const player = { ...actor, x: actor.x - cameraX, y: actor.y - cameraY };
-    // Only reveal the actor pixels covered by the solid part of this cut.
-    // Feathering alone loses dark hair and boots against deep eaves.
-    paintPropWithLocalFade(ctx, sheet, destination, player, .24, dy + visual.height, source);
-    if (image) paintActorBehindPost(ctx, image, sheet, destination, player, dy + visual.height, source, "canopy");
+    // Keep the lower body behind the roof or root. A full-height outline
+    // would put the boots on the tiles above the door. Follow the face and
+    // shoulder line, including when a whole tree conceals the sprite.
+    const limit = overhangRevealBottom(dy + visual.height, player);
+    paintPropWithLocalFade(ctx, sheet, destination, player, .37, limit, source);
+    if (image) paintActorBehindPost(ctx, image, sheet, destination, player, limit, source, "canopy");
   } else {
     ctx.drawImage(sheet, source.x, source.y, source.width, source.height, dx, dy, visual.width, visual.height);
   }
+}
+
+export function overhangRevealBottom(bottom: number, player: Pick<Foot, "y" | "height">) {
+  return Math.min(bottom, Math.round(player.y + player.height * .68));
 }
 
 /** Keep the oak and sign together on short screens. Keep camera travel

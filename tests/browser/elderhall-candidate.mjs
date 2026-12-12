@@ -14,7 +14,7 @@ import { MAPS } from "../../src/game/maps.ts";
 import { ELDERHALL_PORTRAIT_URLS, portraitSource, resolveNpcPortrait } from "../../src/game/portraits.ts";
 import { isOccupied } from "../../src/game/world/movement.ts";
 import { faceDirection } from "../../scripts/natural-journey-controls.mjs";
-import { imageMatchesResource, launchQaChrome, startStaticServer, waitForGameBoot } from "./helpers.mjs";
+import { imageMatchesPose, imageMatchesResource, launchQaChrome, startStaticServer, waitForGameBoot } from "./helpers.mjs";
 import { verifyElderhallMobileControls } from "./elderhall-mobile-controls.mjs";
 
 export const VIEWPORTS = [
@@ -66,7 +66,7 @@ async function twoFrames(page) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
-async function prepareWorld(page, observations) {
+async function enterVillage(page, observations) {
   await page.goto(observations.url, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await waitForGameBoot(page);
   const start = page.getByRole("button", { name: "Start", exact: true });
@@ -104,6 +104,10 @@ async function prepareWorld(page, observations) {
   assert.ok(observations.runtimeVillageAssets.every((path) => runtimeResponses.includes(path)),
     "the game itself loads the village dependencies by the time it enters Elderhall");
 
+}
+
+async function prepareWorld(page, observations) {
+  await enterVillage(page, observations);
   // All selected assets must remain decodable through the installed pack.
   // Additional regions and speakers are deliberately absent from the title load.
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated", null, { timeout: 30_000 });
@@ -182,7 +186,7 @@ async function captureView(page, viewport, viewpoint) {
     method: "test-probe warp for visual framing only", geometry };
 }
 
-async function captureDialogue(page, viewport, npcId) {
+async function captureDialogue(page, viewport, npcId, fallback = false) {
   const map = Object.values(MAPS).find((world) => world.npcs.some((npc) => npc.id === npcId));
   const npc = map?.npcs.find((entry) => entry.id === npcId);
   assert.ok(npc, `Missing dialogue fixture for ${npcId}`);
@@ -197,12 +201,18 @@ async function captureDialogue(page, viewport, npcId) {
   const img = dialog.locator(vendor ? ".shop-portrait" : ".dialog-portrait img");
   await img.waitFor({ timeout: 8_000 });
   const key = resolveNpcPortrait(npc.id, npc.sprite);
-  assert.ok(await imageMatchesResource(img, portraitSource(key, true)), `${npcId} displays its intended portrait`);
+  if (fallback) {
+    assert.ok(await imageMatchesResource(img, portraitSource(key, true)), `${npcId} displays its intended fallback`);
+  } else {
+    assert.ok(await imageMatchesPose(img, npcId), `${npcId} displays its intended portrait`);
+  }
   const decoded = await img.evaluate(async (image) => {
     await image.decode();
     return { width: image.naturalWidth, height: image.naturalHeight, scale: getComputedStyle(image).imageRendering };
   });
-  assert.deepEqual(decoded, { width: 240, height: 312, scale: "pixelated" });
+  assert.deepEqual(decoded, fallback
+    ? { width: 240, height: 312, scale: "pixelated" }
+    : { width: 112, height: 118, scale: "pixelated" });
   const action = vendor ? dialog.getByRole("button", { name: "Leave", exact: true }) : dialog.locator(".dialog-next");
   await action.waitFor();
   const geometry = await dialog.evaluate((node) => {
@@ -215,7 +225,7 @@ async function captureDialogue(page, viewport, npcId) {
   });
   assert.ok(!geometry.clippedHorizontally && geometry.actionInView && geometry.readableTextHeight >= 24,
     `${npcId} dialogue remains usable at ${viewport.width}x${viewport.height}: ${JSON.stringify(geometry)}`);
-  const path = join(output, `${viewport.width}x${viewport.height}-dialogue-${npcId}.png`);
+  const path = join(output, `${viewport.width}x${viewport.height}-dialogue-${npcId}${fallback ? "-fallback" : ""}.png`);
   await page.screenshot({ path, scale: "css" });
   for (let pageIndex = 0; pageIndex < 16 && await dialog.count(); pageIndex += 1) {
     const back = dialog.locator(".dialog-back").filter({ hasText: /^(?:Close|Leave|Cancel)$/ });
@@ -330,6 +340,23 @@ async function run() {
       } finally {
         await context.close();
       }
+    }
+    // Re-run with the sheet unavailable, preserving the original portrait
+    // identity, intrinsic size, dialogue navigation and layout assertions.
+    const viewport = VIEWPORTS.find(v => v.width === 390 && v.height === 844);
+    const fallback = await browser.newContext({ viewport: { width: 390, height: 844 },
+      isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block" });
+    try {
+      const page = await fallback.newPage();
+      let refused = 0;
+      await page.route("**/game/poses/cameos.webp*", route => { refused++; return route.abort(); });
+      await enterVillage(page, { url: report.url, assetUrls: CANDIDATE_URLS });
+      report.fallbacks = [];
+      for (const id of DIALOGUE_NPCS) report.fallbacks.push(await captureDialogue(page,viewport,id,true));
+      assert.equal(report.fallbacks.length, DIALOGUE_NPCS.length);
+      assert.ok(refused > 0, "the portrait fallback was exercised");
+    } finally {
+      await fallback.close();
     }
     await verifyClassicDialogue(browser, report);
     assert.equal(report.captures.length, VIEWPORTS.length * VIEWPOINTS.length, "all requested visual frames captured");

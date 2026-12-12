@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AssetPriority, AssetScheduler } from "../asset-scheduler.ts";
-import { collectGameAssets } from "../assets.ts";
+import { collectGameAssets, sceneAssetKeys, sceneOptionalArtKeys } from "../assets.ts";
 import { ReliquaryGame } from "../engine.ts";
 import { MAPS } from "../maps.ts";
 import { SAVE_KEY, writeSave, type SaveStorage } from "../save.ts";
@@ -71,3 +71,55 @@ for (const entry of ["Continue", "warp", "import"] as const) {
     assert.equal(art.isReady(["npc_atlas_bramble"]), false, "the still allows an optional animation failure");
   });
 }
+
+for (const exit of ["cancel", "return"] as const) {
+  test(`a cold encounter restores interrupted world artwork on ${exit} without another step`, async t => {
+    const game = new ReliquaryGame();
+    const optional = sceneOptionalArtKeys(MAPS.grove!)[0]!;
+    const required = "sprite_lantern_skater";
+    const tick = () => new Promise<void>(done => setImmediate(done));
+    let attempts = 0;
+    let interrupted = false;
+    const art = new AssetScheduler(collectGameAssets(), () => {}, async ({ key }, _, __, signal) => {
+      if ((key === optional && ++attempts === 1) || (key === required && exit === "cancel")) {
+        await new Promise<void>(done => signal.addEventListener("abort", () => done(), { once: true }));
+        if (key === optional) interrupted = true;
+        return { reason: "cancelled" };
+      }
+      return { image: {} as HTMLImageElement, source: "blob:ready" };
+    });
+    t.after(() => art.dispose());
+    await art.prepare(sceneAssetKeys(MAPS.grove!, {}), AssetPriority.Scene);
+    Object.assign(game, { mode: "world", mapId: "grove", art, tx: 8, ty: 11, retryProgressionSave: () => {} });
+    game["prepareNearby"]();
+    await tick();
+    assert.equal(attempts, 1);
+    game["enterWhenReady"]([required], "Encounter", () => { game.mode = "battle"; });
+    await tick();
+    assert.ok(interrupted);
+    if (exit === "return") {
+      assert.equal(game.mode, "battle");
+      game["endBattle"](false);
+    } else {
+      assert.ok(game.getSnapshot().transitionArt?.canCancel);
+      game.cancelSceneTransition();
+    }
+    await tick();
+    assert.equal(game.mode, "world");
+    assert.equal(attempts, 2);
+    assert.ok(art.isReady([optional]));
+  });
+}
+
+test("Grove boughs yield when ordinary movement reaches the edge and return on departure", () => {
+  const game = new ReliquaryGame();
+  Object.assign(game, { mode: "world", mapId: "grove", tx: 8, ty: 11, viewH: 14, worldMinutes: 540 });
+  game.emitPublic();
+  assert.equal(game.getSnapshot().clearEdge, undefined);
+  game.ty = 12;
+  game["afterStep"]();
+  assert.equal(game.getSnapshot().clearEdge, "south");
+  game.ty = 11;
+  game["afterStep"]();
+  assert.equal(game.getSnapshot().clearEdge, undefined);
+});

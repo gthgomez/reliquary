@@ -13,7 +13,7 @@ import { drawings } from "./scene-art.generated.ts";
 import { studies } from "./pose-art.generated.ts";
 import { familyKeys, lookFor, poseAt } from "./pose-art.ts";
 import { landscapeKeys, stageRect } from "./landscape.ts";
-import { drawingKeys, groveCameraX, groveLookAhead, readyDrawing, registerDrawing, sceneLight } from "./scene-art.ts";
+import { drawingKeys, groveCameraX, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight } from "./scene-art.ts";
 
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const read = (name: string) => JSON.parse(readFileSync("assets/living-world/" + name + "-digests.json", "utf8"));
@@ -181,4 +181,12 @@ test("the view includes all three companions from entry through the ring, with c
       previous = view;
     }
   }
+});
+
+test("behind a solid eave or a high root only the upper body is outlined", () => {
+  const actor = { y: 220, height: 40 };
+  assert.equal(overhangRevealBottom(360, actor), 247);
+  assert.equal(overhangRevealBottom(230, actor), 230);
+  assert.equal(overhangRevealBottom(200, actor), 200);
+  assert.equal(overhangRevealBottom(40, { y: -10, height: 40 }), 17);
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { imageMatchesResource, measureTargetVisibility, openOfflineSettings, startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
+import { imageMatchesPose, imageMatchesResource, measureTargetVisibility, openOfflineSettings, startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
 
 const captures = process.env.RELIQUARY_DIALOGUE_CAPTURES;
 if (captures) mkdirSync(captures, { recursive: true });
@@ -36,6 +36,8 @@ assert.ok(
   `elderhall build marker has expected status: ${candidateManifestResponse.status}`,
 );
 const candidateElderhall = candidateManifestResponse.status === 200;
+const isEmberkit = locator => candidateElderhall ? imageMatchesPose(locator,"emberkit")
+  : imageMatchesResource(locator,"/game/sprites/emberkit.png");
 
 async function settle(page) {
   await page.evaluate(async () => {
@@ -370,7 +372,7 @@ try {
         let bindTarget;
         for (const [primary, secondary] of [["Next", "Cancel"], ["Next", "Back"], ["Bind Emberkit", "Cancel"]]) {
           await assertStableStarterAnchors(page, inspection);
-          assert.ok(await imageMatchesResource(starterSprite, "/game/sprites/emberkit.png"));
+          assert.ok(await isEmberkit(starterSprite));
           await starterSprite.evaluate((image) => image.decode());
           assert.ok(await starterSprite.evaluate((image) => image.complete && image.naturalWidth > 0), "shipped species sprite loads");
           assert.equal(await page.locator(".dialog-next").textContent(), primary);
@@ -422,7 +424,7 @@ try {
         }
         const namingInput = page.getByRole("textbox", { name: "Creature name", exact: true });
         const namingPanel = page.getByRole("dialog", { name: "Name your creature" });
-        assert.ok(await imageMatchesResource(namingPanel.locator("img"), "/game/sprites/emberkit.png"));
+        assert.ok(await isEmberkit(namingPanel.locator("img")));
         assert.match(await namingPanel.textContent(), /\+3 common sigils · \+40 crowns/);
         const submitName = page.getByRole("button", { name: "Confirm name" });
         assert.equal(await submitName.isDisabled(), true, "the default name is the initial action");
@@ -512,8 +514,7 @@ try {
         assert.equal(await page.getByRole("button", { name: "Keep Emberkit" })
           .evaluate((button) => document.activeElement === button), true, "name focus wraps within its controls");
         await page.getByRole("button", { name: "Keep Emberkit" }).click();
-        assert.ok(await imageMatchesResource(page.getByRole("dialog", { name: "Rowan" }).locator(".dialog-species"),
-          "/game/sprites/emberkit.png"), "Rowan addresses the companion in the Grove");
+        assert.ok(await isEmberkit(page.getByRole("dialog", { name: "Rowan" }).locator(".dialog-species")), "Rowan addresses the companion in the Grove");
         await closePages(page);
 
         await speak(page, "thornkeep", 11, 7);

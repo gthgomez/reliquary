@@ -399,7 +399,7 @@ export function GameApp() {
     <div
       className={`game-root${showTouch ? " has-touch" : ""}${showExplorationTouch ? " has-explore-touch" : ""}${showDialogTouch ? " has-dialog-touch" : ""}${classicTouch ? " classic-touch" : ""}${cottage ? " is-cottage" : ""}${interior ? " is-interior" : ""}${uiModal ? " is-ui-modal" : ""}${snap.dialog ? " is-dialog" : ""}${snap.dialog?.portraitKey ? " is-dialog-portrait" : ""}${snap.mode === "battle" ? " is-battle" : ""}${battleSubmenuRootClass(snap.battle?.phase)}`}
       data-world-map={snap.mode === "world" ? mapId : undefined}
-      data-clear-edge={snap.mode !== "world" ? undefined : g.ty <= 1 ? "north" : g.ty >= snap.viewH - 2 ? "south" : undefined}
+      data-clear-edge={snap.clearEdge}
       data-surround={isElderhallCandidateBuild() && (snap.mode === "world" || snap.mode === "shop") ? surroundFor(mapId) : undefined}
     >
       <IllustrationProvider lookup={isElderhallCandidateBuild() ? key => g.imageSource(key) : undefined}>
