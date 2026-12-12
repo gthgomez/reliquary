@@ -12,7 +12,7 @@ import { isNight } from "../../src/game/world/world-time.ts";
 import { surroundFor } from "../../src/game/render/scene-art.ts";
 import { studies } from "../../src/game/render/pose-art.generated.ts";
 import { drawings } from "../../src/game/render/scene-art.generated.ts";
-import { launchQaChrome, startStaticServer, waitForPoseSheet, worldMap } from "./helpers.mjs";
+import { imageMatchesPose, launchQaChrome, startStaticServer, waitForPoseSheet, worldMap } from "./helpers.mjs";
 
 const [root, digest, output, ...presets] = process.argv.slice(2);
 assert.ok(root && /^[a-f0-9]{64}$/.test(digest) && output);
@@ -481,8 +481,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       await content.waitFor({ state: "detached" });
       await page.keyboard.press("KeyZ");
       await face.waitFor();
-      await face.evaluate(img => img.decode());
-      assert.deepEqual(await face.evaluate(img => [img.naturalWidth, img.naturalHeight]), studies.cameos.cell);
+      assert.ok(await imageMatchesPose(face, "tallow", staticRoot), "show Tallow on the next visit");
       await page.waitForTimeout(350);
       await page.screenshot({ path: join(output, name + "-talk.png") });
       await activate(advance);

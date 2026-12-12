@@ -101,6 +101,13 @@ async function visit(browser, url, view) {
     sample.views.push({id,...proof});
     await page.screenshot({ path: join(output,view+"-"+id+".png") });
     if (id === "pack") {
+      // Tab from the selected item into the read-only part of the Pack.
+      const list = page.getByRole("region", { name: "Binding stones" });
+      const count = await page.locator(".menu-list button").count();
+      for (let i = 0; i < count; ++i) await page.keyboard.press("Tab");
+      assert.ok(await list.evaluate(el => el === document.activeElement), "reachable stones");
+      for (const key of ["Enter", "Space", "KeyZ"]) await page.keyboard.press(key);
+      assert.ok(await list.evaluate(el => el === document.activeElement), "reading cannot spend an item");
       const stones = page.getByRole("heading", { name: "Binding stones", exact: true });
       await stones.scrollIntoViewIfNeeded();
       const rows = page.locator(".pack-stones li");
@@ -126,7 +133,7 @@ async function visit(browser, url, view) {
   try {
     if (fallback) await page.route("**/game/poses/*", r => { sample.aborts++; return r.abort(); });
     await page.addInitScript(({ key, save }) => {
-      localStorage.setItem(key,JSON.stringify(save));
+      if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(save));
     }, { key: SAVE_KEY, save });
     await page.goto(url);
     if (scale === 2) await page.evaluate(() => document.documentElement.style.setProperty("font-size","200%","important"));
@@ -172,6 +179,42 @@ async function visit(browser, url, view) {
     await act(button("Leave"));
     await button("Menu").waitFor();
     if (fallback) assert.ok(sample.aborts > 0);
+    if (scale === 2) {
+      // No usable items means Back used to be the only tab stop. Exercise
+      // the fixed footer and reach both ends without locator scrolling.
+      const inventory = Object.fromEntries(Object.entries(save.inventory).filter(([id]) => ITEMS[id]?.kind === "sigil"));
+      await page.evaluate(({ key, record }) => localStorage.setItem(key, JSON.stringify(record)),
+        { key: SAVE_KEY, record: { ...save, inventory } });
+      await page.reload();
+      await page.evaluate(() => document.documentElement.style.setProperty("font-size","200%","important"));
+      await act(button("Continue"));
+      await worldMap(page, mapId).waitFor();
+      await act(button("Menu"));
+      await act(button("Pack"));
+      const list = page.getByRole("region", { name: "Binding stones" });
+      await list.waitFor();
+      assert.equal(await page.locator(".menu-list button").count(), 0);
+      assert.ok(await button("Back").evaluate(el => el === document.activeElement));
+      await page.keyboard.press("Tab");
+      assert.ok(await list.evaluate(el => el === document.activeElement));
+      await page.keyboard.press("Home");
+      await page.waitForFunction(() => document.querySelector(".overlay-panel-body").scrollTop === 0);
+      await page.keyboard.press("PageDown");
+      await page.keyboard.press("End");
+      await page.waitForFunction(() => {
+        const body = document.querySelector(".overlay-panel-body").getBoundingClientRect();
+        const last = document.querySelector(".pack-stones li:last-child").getBoundingClientRect();
+        return last.top >= body.top - 1 && last.bottom <= body.bottom + 1;
+      });
+      await page.screenshot({ path: join(output,view+"-stones-only.png") });
+      await page.keyboard.press("Tab");
+      assert.ok(await button("Back").evaluate(el => el === document.activeElement));
+      await page.keyboard.press("Shift+Tab");
+      assert.ok(await list.evaluate(el => el === document.activeElement));
+      await page.keyboard.press("Escape");
+      await button("Pack").waitFor();
+      sample.keyboardStones = true;
+    }
   } catch (err) {
     errors.push(String(err.stack || err));
     await page.screenshot({ path: join(output,view+"-error.png") }).catch(() => {});

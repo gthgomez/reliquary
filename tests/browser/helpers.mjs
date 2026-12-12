@@ -181,13 +181,13 @@ export async function waitForPoseSheet(page, sheet = "cameos") {
     performance.getEntriesByName("reliquary:image-decode:pose_" + key).length, sheet, { timeout: 8000 });
 }
 
-export async function imageMatchesPose(locator, id) {
+export async function imageMatchesPose(locator, id, root = staticDir) {
   const name = ({ maren2: "maren", cael_hall: "cael", sela_sanctuary: "sela" })[id] ?? id;
   const starter = Object.hasOwn(starters, name);
   const index = starter ? starters[name] : portraits.indexOf(name);
   if (index < 0) throw new Error("Missing independent frame fixture for " + name);
   const [width,height,sheet] = starter ? [180,180,"folio_dawn"] : [112,118,"cameos"];
-  const source = readFileSync(join(staticDir, "game/poses/" + sheet + ".webp")).toString("base64");
+  const source = readFileSync(join(root, "game/poses/" + sheet + ".webp")).toString("base64");
   // Entry can complete before optional artwork. The initial still remains
   // playable, but a successful capture requires the intended full portrait.
   await waitForPoseSheet(locator.page(), sheet);

@@ -563,8 +563,28 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
           {ids.length === 0 ? <li className="empty">No usable items.</li> : null}
         </ul>
         {stones.length > 0 ? (
-          <section className="pack-stones">
-            <h3>Binding stones</h3>
+          <section
+            className="pack-stones"
+            aria-labelledby="pack-stones-title"
+            tabIndex={0}
+            onKeyDown={(event) => {
+              // This reading stop can be the only content in the Pack.
+              // Stop a pending native scroll at either edge, even when
+              // Home, Page Down and End are pressed in quick succession.
+              if (event.key === "Home" || event.key === "End") {
+                const body = event.currentTarget.closest<HTMLElement>(".overlay-panel-body");
+                if (body) {
+                  event.preventDefault();
+                  body.scrollTop = event.key === "Home" ? 0 : body.scrollHeight;
+                }
+              }
+              // Reading the counts must never activate a selected item.
+              if (["ArrowUp", "ArrowDown", "KeyW", "KeyS", "Space", "Enter", "KeyZ"].includes(event.code)) {
+                event.stopPropagation();
+              }
+            }}
+          >
+            <h3 id="pack-stones-title">Binding stones</h3>
             <ul>
               {stones.map(id => <li key={id}>
                 <span><ItemPicture id={id} />{ITEMS[id]?.name}</span>
