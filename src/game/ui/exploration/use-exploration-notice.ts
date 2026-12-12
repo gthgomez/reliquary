@@ -111,7 +111,7 @@ function collectLocations(state: NoticeState, snap: Snapshot, eligible: boolean,
     remove(state, previous);
     const lastShown = state.arrivalsShown.get(arrival.mapId);
     const repeat = lastShown !== undefined && performance.now() - lastShown < REVISIT_DELAY_MS;
-    if (arrival.initial || (eligible && !repeat)) {
+    if (arrival.mapId === mapId && (arrival.initial || (eligible && !repeat))) {
       state.pending.push({ kind: "arrival", arrival, remainingMs: 3_000 });
     }
   }
@@ -135,15 +135,19 @@ function collectActivity(state: NoticeState, snap: Snapshot, eligible: boolean) 
   }
 }
 
-function nextNotice(state: NoticeState, showHealth: boolean) {
+function nextNotice(state: NoticeState, showHealth: boolean, mapId: string) {
   // One slot for each routine kind, one bounded batch for the finite achievement
   // roster, and one receipt per authored location. Battle and menus own their own feedback.
   const priorities: Notice["kind"][] = ["activity", "discovery", "arrival", "health", "achievement", "objective", "offline"];
   for (const kind of priorities) {
     if (kind === "health" && !showHealth) continue;
-    const next = state.pending.find((notice) => notice.kind === kind);
+    const next = state.pending.find((notice) => notice.kind === kind &&
+      (notice.kind !== "discovery" || notice.arrival.mapId === mapId));
     if (next) return next;
   }
+  // Save recovery can release several discoveries at once. Give the current
+  // place its title first, then acknowledge earlier visits in the Chronicle.
+  return state.pending.find((notice) => notice.kind === "discovery");
 }
 
 export function noticeMessage(notice: Exclude<Notice, { arrival: LocationArrival }>): string {
@@ -190,7 +194,7 @@ export function useExplorationNotice(snap: Snapshot, mapId: string, pwa: PwaStat
     collectProgress(current, snap, mapId, pwa);
     collectLocations(current, snap, eligible, mapId);
     collectActivity(current, snap, eligible);
-    setSelected(eligible ? nextNotice(current, showHealth) : undefined);
+    setSelected(eligible ? nextNotice(current, showHealth, mapId) : undefined);
   }, [snap, mapId, pwa, eligible, showHealth]);
 
   useLayoutEffect(() => {
@@ -198,18 +202,18 @@ export function useExplorationNotice(snap: Snapshot, mapId: string, pwa: PwaStat
     if (!eligible || !selected || !current) return;
     const startedAt = performance.now();
     selected.started = true;
-    if (selected.kind === "arrival" || selected.kind === "discovery") {
+    if ("arrival" in selected && selected.arrival.mapId === mapId) {
       current.arrivalsShown.set(selected.arrival.mapId, startedAt);
     }
     const expire = window.setTimeout(() => {
       remove(current, selected);
-      setSelected(nextNotice(current, showHealth));
+      setSelected(nextNotice(current, showHealth, mapId));
     }, selected.remainingMs);
     return () => {
       window.clearTimeout(expire);
       selected.remainingMs = Math.max(0, selected.remainingMs - (performance.now() - startedAt));
     };
-  }, [selected, eligible, showHealth]);
+  }, [selected, eligible, showHealth, mapId]);
 
   return eligible && (showHealth || selected?.kind !== "health") ? selected : undefined;
 }

@@ -8,9 +8,21 @@ const discoveryLabels = {
   hidden: "Location discovered",
 } as const;
 
-export function LocationArrivalBanner({ arrival, durationMs }: { arrival: LocationArrival; durationMs: number }) {
+export function LocationArrivalBanner({ arrival, durationMs, mapId }: {
+  arrival: LocationArrival;
+  durationMs: number;
+  mapId: string;
+}) {
   const description = LOCATION_DESCRIPTIONS[arrival.mapId] ?? arrival.region;
   const discoveryLabel = arrival.discoveryKind ? discoveryLabels[arrival.discoveryKind] : undefined;
+
+  if (arrival.mapId !== mapId) {
+    return discoveryLabel ? (
+      <div className="app-status app-status-backed" data-notice-kind="discovery">
+        <p role="status">Chronicle · {discoveryLabel} — {arrival.name}</p>
+      </div>
+    ) : null;
+  }
 
   return (
     <div className="location-arrival" role="status" aria-live="polite" aria-atomic="true">

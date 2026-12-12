@@ -90,6 +90,9 @@ async function route(browser, url, species) {
     const {mapId,dir,x,y,worldMinutes,version,worldRevision,party,gold,inventory,flags} = data;
     const state = {mapId,dir,x,y,worldMinutes,version,worldRevision,
       party: party.map(({uid,hp,mp,speciesId,nickname}) => ({uid,hp,mp,speciesId,nickname})),gold,inventory,flags};
+    if (mapId !== "home") {
+      assert.equal(data.chronicle.counters["discovery:elderhall:first-visit"], 1);
+    }
     sample.checkpoints.push({name,state});
     return state;
   };
@@ -104,6 +107,17 @@ async function route(browser, url, species) {
     const path = pathFor(MAPS[start.mapId],start,{x,y},start.flags);
     for (const move of path) await step(move.key);
     if (to) await ready(to);
+    if (to === "grove" && !start.flags.starter && !baseline) {
+      // A first visit to Elderhall can still be queued behind the save notice.
+      // Wait through the notice, before opening the menu interrupts the title.
+      const title = page.locator(".location-arrival-banner");
+      await title.waitFor();
+      sample.firstGroveTitle = await title.locator(".location-arrival-name").textContent();
+      assert.equal(sample.firstGroveTitle, MAPS.grove.name);
+      assert.equal(await title.getAttribute("data-location"), "grove");
+      await page.waitForTimeout(300);
+      await shot("arrival");
+    }
     const point = await checkpoint(to || start.mapId);
     if (to) assert.equal(point.mapId,to);
     else assert.deepEqual([point.mapId,point.x,point.y],[start.mapId,x,y]);
@@ -151,12 +165,23 @@ async function route(browser, url, species) {
       await step("KeyW");
       await page.keyboard.press("KeyZ");
       await page.locator(".dialog-next").waitFor();
+      const conversation = page.locator(".dialog-scene-npc");
+      await conversation.waitFor();
+      await conversation.evaluate(async panel => {
+        await Promise.all(panel.getAnimations({subtree:true})
+          .filter(a => a.animationName?.startsWith("dialogue-")).map(a => a.finished));
+      });
+      assert.equal(await conversation.evaluate(panel => getComputedStyle(panel).opacity), "1");
       await shot("elder");
       await finish();
     }
     position = await walk(position,0,10,"grove");
     await page.waitForTimeout(550);
     await shot("grove");
+    if (!baseline && species === "Mirewhelp") {
+      await page.locator('.app-status[data-notice-kind="activity"]').waitFor({state:"hidden"});
+      assert.equal(await page.locator('.location-arrival-banner[data-location="elderhall"]').count(),0);
+    }
     position = await walk(position,9,10);
     await step("KeyW");
     await page.keyboard.press("KeyZ");

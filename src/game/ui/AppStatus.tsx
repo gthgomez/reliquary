@@ -87,7 +87,7 @@ export function AppStatus({ game, snap, showTransientHealth = true }: NoticeProp
   const notice = useExplorationNotice(snap, game.mapId, pwa, playable && !warning, showTransientHealth);
   if (!world || snap.menu || (!snap.progressionSaved && (snap.progressionReward || snap.evolutionPresentation))) return null;
   if (notice && "arrival" in notice) {
-    return <LocationArrivalBanner arrival={notice.arrival} durationMs={notice.remainingMs} />;
+    return <LocationArrivalBanner mapId={game.mapId} arrival={notice.arrival} durationMs={notice.remainingMs} />;
   }
   const update = playable && pwa === "updating" ? offlineLabels.updating : null;
   const message = warning ?? (notice ? noticeMessage(notice) : null) ?? update;
