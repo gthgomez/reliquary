@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef } from "react";
+import type { ReliquaryGame } from "../../engine.ts";
+import { placeArrival } from "../ui-geometry.ts";
 import { LOCATION_DESCRIPTIONS } from "../../maps/location-descriptions.ts";
 import type { LocationArrival } from "../../types.ts";
 
@@ -8,11 +11,69 @@ const discoveryLabels = {
   hidden: "Location discovered",
 } as const;
 
-export function LocationArrivalBanner({ arrival, durationMs, mapId }: {
+export function LocationArrivalBanner({ game, arrival, durationMs, mapId }: {
+  game: ReliquaryGame;
   arrival: LocationArrival;
   durationMs: number;
   mapId: string;
 }) {
+  const overlay = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const label = overlay.current;
+    const viewport = label?.parentElement;
+    const banner = label?.querySelector<HTMLElement>(".location-arrival-banner");
+    const name = label?.querySelector<HTMLElement>(".location-arrival-name");
+    const lore = label?.querySelector<HTMLElement>(".location-arrival-description");
+    const canvas = viewport?.querySelector<HTMLCanvasElement>(".game-canvas");
+    if (!label || !viewport || !banner || !name || !lore || !canvas) return;
+
+    // Measure at mount and resize only. Read the final painted position,
+    // including the camera correction and fractional movement between tiles.
+    let top = 0, height = 0, heading = 0, description = 0, available = 0;
+    let origin = 0, painted = 0;
+    const measure = () => {
+      top = label.offsetTop + banner.offsetTop;
+      height = banner.offsetHeight;
+      heading = name.offsetHeight;
+      description = lore.offsetHeight;
+      available = viewport.clientHeight;
+      // Framed rooms have a shorter painting centered inside the stage.
+      // Only the canvas, including its contain fit, carries the player.
+      const rect = canvas.getBoundingClientRect();
+      painted = getComputedStyle(canvas).objectFit === "contain" && canvas.width
+        ? Math.min(rect.height, rect.width * canvas.height / canvas.width) : rect.height;
+      origin = rect.top - viewport.getBoundingClientRect().top + (rect.height - painted) / 2;
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(label);
+    observer.observe(name);
+    observer.observe(lore);
+    observer.observe(viewport);
+    observer.observe(canvas);
+    const hud = viewport.querySelector(".top-stack");
+    if (hud) observer.observe(hud);
+    measure();
+    let previous = -1, extra: number | null = -1;
+    const stop = game.trackArrival((head, feet) => {
+      const { shift, separate } = placeArrival(origin + head * painted, origin + feet * painted,
+        top, height, heading, description, available);
+      if (previous !== shift) {
+        label.style.translate = shift ? `0 ${shift}px` : "";
+        previous = shift;
+      }
+      if (extra !== separate) {
+        // Keep the paragraph measured and available to screen readers.
+        lore.style.opacity = separate === null ? "0" : "";
+        lore.style.translate = separate ? `0 ${separate}px` : "";
+        extra = separate;
+      }
+    });
+    return () => {
+      stop();
+      observer.disconnect();
+    };
+  }, [game, arrival.sequence, mapId]);
+
   const description = LOCATION_DESCRIPTIONS[arrival.mapId] ?? arrival.region;
   const discoveryLabel = arrival.discoveryKind ? discoveryLabels[arrival.discoveryKind] : undefined;
 
@@ -25,7 +86,7 @@ export function LocationArrivalBanner({ arrival, durationMs, mapId }: {
   }
 
   return (
-    <div className="location-arrival" role="status" aria-live="polite" aria-atomic="true">
+    <div ref={overlay} className="location-arrival" role="status" aria-live="polite" aria-atomic="true">
       <div
         className="location-arrival-banner"
         key={arrival.sequence}

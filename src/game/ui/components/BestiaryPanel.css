@@ -371,8 +371,7 @@
   }
   .creature-codex .rq-filter-bar summary { font-size: .82rem; }
   .creature-codex .reliq-cell { min-block-size: 4rem; }
-  .creature-codex .overlay-panel-head { padding: 7px 14px; }
-  .creature-codex .overlay-panel-head h2 { margin-block: 0; }
+  .creature-codex .overlay-panel-head h2 { padding: 7px 14px; margin-block: 0; }
   .creature-codex .overlay-panel-foot { padding-block: 6px; }
 }
 

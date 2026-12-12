@@ -93,6 +93,26 @@ if (isElderhallCandidateBuild()) {
     }
   });
 
+  test("the desktop pledge uses the full tree line for reading and naming, then restores the walk", () => {
+    const game = new ReliquaryGame();
+    const canvas = { width: 0, height: 0, getContext: () => null };
+    Object.assign(game, { canvas, mode: "world", mapId: "grove", tx: 9, ty: 10 });
+    const paint = () => {
+      game.layout(1280, 800, false, false, true);
+      return [canvas.width, canvas.height];
+    };
+    const start = paint();
+    const position = [game.tx, game.ty];
+    game.openDialog("Sign", ["Choose with care."]);
+    const meeting = paint();
+    assert.deepEqual(meeting, [start[0], MAPS.grove!.ground.length * 32]);
+    Object.assign(game, { dialog: null, namePrompt: { speciesId: "briarling", kind: "starter" } });
+    assert.deepEqual(paint(), meeting);
+    Object.assign(game, { namePrompt: null });
+    assert.deepEqual(paint(), start);
+    assert.deepEqual([game.tx, game.ty], position);
+  });
+
   test("changing the planned entry leaves the title illustration's retry active", async t => {
     const game = new ReliquaryGame();
     let finish!: () => void;
@@ -108,6 +128,42 @@ if (isElderhallCandidateBuild()) {
     game.prepareNewGame();
     finish();
     assert.equal(await retry, "blob:title");
+  });
+
+  test("optional portraits follow the actual speakers and discovered species", async t => {
+    const game = new ReliquaryGame();
+    const portraits = new Set<string>();
+    const art = new AssetScheduler(collectGameAssets(), () => {}, async ({ key }) => {
+      if (/^pose_(?:cameos|folio_|likeness_)/.test(key)) portraits.add(key);
+      return { image: {} as HTMLImageElement, source: "blob:" + key };
+    });
+    t.after(() => art.dispose());
+    const warm = async (mapId: "home" | "grove" | "elderhall") => {
+      const map = MAPS[mapId]!;
+      await art.prepare(sceneAssetKeys(map, game.flags), AssetPriority.Scene);
+      Object.assign(game, { art, mode: "world", mapId, tx: map.spawn.x, ty: map.spawn.y });
+      game["prepareNearby"]();
+      await new Promise<void>(done => setImmediate(done));
+    };
+    await warm("home");
+    assert.deepEqual([...portraits], [], "a fresh cottage needs no index or villager portraits");
+    game.seen.emberkit = true;
+    await warm("home");
+    assert.deepEqual([...portraits].sort(), ["pose_folio_dawn", "pose_likeness_dawn"]);
+    game.flags.ending = true;
+    await warm("home");
+    assert.ok(portraits.has("pose_cameos"), "the deferred ending can still name its speaker");
+    delete game.flags.ending;
+    assert.deepEqual(art.releaseOptional(["pose_cameos"]), ["pose_cameos"]);
+    portraits.clear();
+    await warm("elderhall");
+    assert.ok(portraits.has("pose_cameos"), "the village warms its current speakers");
+    game.seen = {};
+    const pictures = ["pose_folio_dawn", "pose_likeness_dawn"];
+    assert.deepEqual(art.releaseOptional(pictures), pictures);
+    portraits.clear();
+    await warm("grove");
+    assert.deepEqual([...portraits].sort(), pictures, "pact portraits do not require previous discovery");
   });
 
   test("late title recovery starts even if both optional paintings have stalled", async t => {

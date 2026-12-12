@@ -1,5 +1,5 @@
 {
-  "catalog": "7f64669e473b061dc560e9f57ff9a92b05de9a921e92c45c1a2d9df6ab675340",
+  "catalog": "a4029a34e9da1d258c3f631e4447616323acf35b85e847f51d7f9d70e7ced7ee",
   "files": {
     "battle_air": {
       "bytes": 754804,
@@ -119,6 +119,17 @@
       "size": [
         96,
         96
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "headpieces": {
+      "bytes": 179158,
+      "package": "0643810d693b3404482b7fe914e8618c2dfb7c3da461a43d3198cf51d3842b0c",
+      "rgba": "ee7cb565a198a081a41b6f8e0fb189ee53a3f3c92a2b3ffd65b9c3df49e0f9a4",
+      "sha256": "448f60e562ce62a4a793eb7a2934b0cf91d3af398353e98f2828f261e2ff5935",
+      "size": [
+        240,
+        360
       ],
       "status": "PREVIEW_ONLY"
     },

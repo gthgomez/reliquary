@@ -141,7 +141,6 @@ const gateActorContours = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 export function paintActorBehindPost(
   ctx: CanvasRenderingContext2D, image: CanvasImageSource, postImage: CanvasImageSource,
   post: DrawRect, player: DrawRect, revealBottom: number, source: DrawRect,
-  treatment: "post" | "canopy" | "roof" = "post",
 ): void {
   let buffer = fadeBuffers.get(ctx.canvas);
   if (!buffer) { buffer = ctx.canvas.ownerDocument.createElement("canvas"); fadeBuffers.set(ctx.canvas, buffer); }
@@ -169,9 +168,7 @@ export function paintActorBehindPost(
   mask.clip();
   mask.drawImage(image, actor.x, actor.y, actor.width, actor.height);
   mask.globalCompositeOperation = "source-atop";
-  // Keep the gate's established tint. The taller layers reveal the
-  // actor's actual colors where they cross the hair and shoulders.
-  mask.fillStyle = `rgba(255, 244, 198, ${treatment === "post" ? GATE_ACTOR_TINT_ALPHA : 0.07})`;
+  mask.fillStyle = `rgba(255, 244, 198, ${GATE_ACTOR_TINT_ALPHA})`;
   mask.fillRect(0, 0, width, height);
   mask.globalCompositeOperation = "destination-in";
   mask.drawImage(postImage, source.x, source.y, source.width, source.height, 0, 0, width, height);
@@ -200,22 +197,7 @@ export function paintActorBehindPost(
   contourCtx.restore();
 
   ctx.save();
-  if (treatment !== "post" && revealHeight < height) {
-    // A roof should show a few lines of shingles across the coat. Leaves
-    // already break up the silhouette, so taper them only at the waist.
-    const depth = actor.height * (treatment === "roof" ? .32 : .17);
-    const veil = mask.createLinearGradient(0, revealHeight - depth, 0, revealHeight);
-    veil.addColorStop(0, "#000");
-    veil.addColorStop(1, "transparent");
-    for (const layer of [mask, contourCtx]) {
-      layer.save();
-      layer.globalCompositeOperation = "destination-in";
-      layer.fillStyle = veil;
-      layer.fillRect(0, 0, width, height);
-      layer.restore();
-    }
-  }
-  ctx.globalAlpha *= treatment === "post" ? GATE_ACTOR_OVERLAY_ALPHA : treatment === "roof" ? .78 : .94;
+  ctx.globalAlpha *= GATE_ACTOR_OVERLAY_ALPHA;
   ctx.drawImage(contour, post.x, post.y, post.width, post.height);
   ctx.drawImage(buffer, post.x, post.y, post.width, post.height);
   ctx.restore();
@@ -224,7 +206,7 @@ export function paintActorBehindPost(
 /** Feather a small reveal in the overhang only, leaving the feet and ground contact opaque. */
 export function paintPropWithLocalFade(
   ctx: CanvasRenderingContext2D, image: CanvasImageSource, prop: DrawRect, player: DrawRect,
-  overlapAlpha: number, fadeBottom: number, source?: DrawRect, canopy?: "elderhall-tree",
+  overlapAlpha: number, fadeBottom: number, source?: DrawRect, canopy?: "elderhall-tree" | "painting",
 ): void {
   let buffer = fadeBuffers.get(ctx.canvas);
   if (!buffer) {
@@ -268,11 +250,15 @@ export function paintPropWithLocalFade(
     mask.clip();
   }
   mask.globalCompositeOperation = "destination-out";
-  mask.translate((player.x + player.width / 2 - prop.x) * scaleX, (player.y + player.height * 0.43 - prop.y) * scaleY);
-  mask.scale(player.width * 0.8 * scaleX, player.height * 0.58 * scaleY);
+  const painted = canopy === "painting";
+  // Open the ground *behind* the face. Keep the lower third solid and
+  // let the shingles or roots cross the coat along their own contour.
+  const center = painted ? .12 : .43;
+  mask.translate((player.x + player.width / 2 - prop.x) * scaleX, (player.y + player.height * center - prop.y) * scaleY);
+  mask.scale(player.width * (painted ? 1.56 : .8) * scaleX, player.height * (painted ? .61 : .58) * scaleY);
   const feather = mask.createRadialGradient(0, 0, 0.15, 0, 0, 1);
   feather.addColorStop(0, `rgba(0,0,0,${1 - overlapAlpha})`);
-  feather.addColorStop(0.45, `rgba(0,0,0,${1 - overlapAlpha})`);
+  feather.addColorStop(painted ? .56 : .45, `rgba(0,0,0,${1 - overlapAlpha})`);
   feather.addColorStop(1, "rgba(0,0,0,0)");
   mask.fillStyle = feather;
   mask.fillRect(-1, -1, 2, 2);

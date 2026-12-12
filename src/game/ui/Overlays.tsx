@@ -255,7 +255,7 @@ export function NamePrompt({ game, prompt }: { game: ReliquaryGame; prompt: Name
         <div>
           <p id="creature-name-instructions">What will you call <strong>{prompt.speciesName}</strong>?</p>
           {prompt.kind === "starter" ? (
-            <p className="name-prompt-reward">First pact kept · +{STARTER_PACT_REWARD.sigils} common sigils · +{STARTER_PACT_REWARD.crowns} crowns</p>
+            <p className="name-prompt-reward">First pact kept · <span>+{STARTER_PACT_REWARD.sigils} common sigils ·</span> <span>+{STARTER_PACT_REWARD.crowns} crowns</span></p>
           ) : null}
         </div>
       </div>
@@ -359,7 +359,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   if (!snap.menu) return null;
 
   if (snap.menu === "chronicle") {
-    return <OverlayPanel key="chronicle" title="Living Chronicle" wide onClose={() => game.cancel()} closeLabel="Back">
+    return <OverlayPanel key="chronicle" page="chronicle" title="Living Chronicle" wide onClose={() => game.cancel()} closeLabel="Back">
       <ChroniclePanel state={snap.chronicle} onStateChange={(next) => game.chooseChronicleTitle(next.displayTitle)} />
     </OverlayPanel>;
   }
@@ -494,6 +494,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
     return (
       <OverlayPanel
         key="reliquary"
+        page="reliquary"
         wide
         className="creature-codex"
         title="Reliquary"
@@ -544,7 +545,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
       (id) => (snap.inventory[id] ?? 0) > 0 && ITEMS[id]?.kind === "sigil",
     );
     return (
-      <OverlayPanel title="Pack" onClose={() => game.cancel()}>
+      <OverlayPanel page="pack" title="Pack" onClose={() => game.cancel()}>
         <MenuActivityStatus game={game} snap={snap} />
         <ul className="menu-list">
           {ids.map((id, i) => (
@@ -658,6 +659,7 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
 
   return (
     <OverlayPanel
+      page="shop"
       title={namedVendor ? snap.mapName : "Chandler"}
       subtitle={`${namedVendor ? `${vendor} · ` : ""}${snap.gold} crowns in purse`}
       onClose={() => game.cancel()}

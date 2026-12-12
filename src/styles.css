@@ -938,7 +938,8 @@
   border-bottom-right-radius: 6px;
 }
 .overlay-panel-head {
-  padding: 16px 18px 10px;
+  display: flex;
+  min-inline-size: 0;
   border-bottom: 1px solid color-mix(in oklab, var(--rq-border) 38%, transparent);
   background: linear-gradient(180deg, rgba(44, 61, 50, 0.35), transparent);
 }
@@ -989,7 +990,35 @@
   letter-spacing: 0.03em;
 }
 .overlay-panel-head h2 {
+  padding: 16px 18px 10px;
   margin-bottom: 6px;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+/* The text sets the row height. The illustration can shrink to zero without
+   moving a word or changing the available scroll area, even after decoding. */
+.rq-headpiece {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, #000 min(40px, 40%));
+}
+.rq-headpiece img {
+  position: absolute;
+  inset: 0 0 auto auto;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  image-rendering: pixelated;
+}
+@container (width < 86px) {
+  .rq-headpiece img { display: none; }
+}
+@media (forced-colors: active) {
+  .rq-headpiece { display: none; }
 }
 .overlay-panel-body > .sheet-sub:first-child {
   margin-top: 0;
@@ -3010,10 +3039,8 @@ button:disabled {
     top: 38px;
     max-height: calc(100% - 44px);
   }
-  .overlay-panel-head {
-    padding: 6px 14px 4px;
-  }
   .overlay-panel-head h2 {
+    padding: 6px 14px 4px;
     margin: 0;
   }
   .overlay-panel-body {
@@ -3197,6 +3224,16 @@ button:disabled {
       }
     }
   }
+  /* These three rooms scroll horizontally. Both pieces share the terrain's
+     snapped offset. Fixed rooms keep their own centered trim. */
+  .game-root[data-surround="eaves"]:is([data-world-map="elderhall_cellar"],
+    [data-world-map="warden_hall"], [data-world-map="ashvale_manor"]) .viewport {
+    &::before, &::after {
+      inset-inline: 0 auto;
+      width: var(--facade-width, 100%);
+      transform: translateX(var(--facade-pan, 0%));
+    }
+  }
   /* Continue the local trees into the unused bands, clear of the path. */
   .game-root[data-surround="depths"] { --boughs: url("/game/surround/karst.webp"); }
   .game-root[data-surround]:is([data-world-map="ashenbarrow"], [data-world-map="cairn_vault"]) {
@@ -3259,6 +3296,41 @@ button:disabled {
   .game-root[data-surround] .stage::before { content: none; }
 }
 
+/* Let the illustration and the selected entry carry the strongest contrast.
+   Quiet rules keep neighboring lines together in the pack and the shop. */
+.overlay-panel[data-page] .overlay-panel-head {
+  background: linear-gradient(104deg, #233a2e, #101f19 78%);
+  border-block-end-color: var(--rq-border);
+}
+.overlay-panel:is([data-page="shop"], [data-page="pack"]) .menu-list {
+  gap: 0;
+  border-top: 1px solid var(--rq-border-soft);
+}
+.overlay-panel:is([data-page="shop"], [data-page="pack"]) .menu-list button {
+  border-radius: 0;
+  border-block-start-color: transparent;
+  border-inline-end-color: transparent;
+}
+.overlay-panel:is([data-page="shop"], [data-page="pack"]) .menu-list button:not(.unaffordable, .active) {
+  border-inline-start-color: transparent;
+  background: linear-gradient(90deg, #26342b66, transparent);
+}
+.overlay-panel[data-page] .menu-list button:focus-visible {
+  outline: 2px solid #ffe5a5;
+  outline-offset: -2px;
+}
+.overlay-panel[data-page] .menu-list button:hover:not(:disabled, .active) {
+  border-block-end-color: var(--rq-accent);
+}
+.overlay-panel[data-page] .menu-list em,
+.overlay-panel[data-page] .shop-row-desc,
+.overlay-panel[data-page] .shop-row-note {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+}
+.overlay-panel[data-page] .shop-row-desc { line-height: 1.4; }
+
 /* Painted insets occupy the same line as their accessible label. */
 .rq-icon, .rq-product {
   display: inline-block;
@@ -3295,8 +3367,72 @@ button:disabled {
 .shop-list:has(.rq-icon) button.affordable em { color: #b7dea2; }
 .shop-list:has(.rq-icon) button.unaffordable { background: linear-gradient(160deg,#392723,#211e1d); }
 .shop-list:has(.rq-icon) button.unaffordable em { color: #ffb89e; }
-.shop-list:has(.rq-icon) button.unaffordable.active { outline: 1px solid var(--rq-accent); outline-offset: -3px; }
+.shop-list:has(.rq-icon) button.unaffordable.active { outline: 2px solid var(--rq-accent); outline-offset: -2px; }
 .shop-list:has(.rq-icon) .shop-row-note { color: #ffcb93; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Let the sheet use the full stage in narrow shops. Keep a single
+     scroll region and the DOM order of tabs, stock and confirmation. */
+  .game-root.is-ui-modal .viewport:has(> .overlay-panel:is([data-page="shop"], [data-page="party"], [data-page="pack"])) {
+    position: static;
+  }
+  .game-root.is-ui-modal .overlay-panel:is([data-page="shop"], [data-page="party"], [data-page="pack"]) {
+    width: min(820px, calc(100% - 16px));
+  }
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) .overlay-panel-foot {
+    padding-block: 5px;
+  }
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) .overlay-panel-foot button,
+  .overlay-panel[data-page="party"] .companion-management-nav button {
+    padding-block: 4px;
+    padding-inline: .45rem;
+    min-block-size: 44px;
+  }
+  .overlay-panel[data-page="shop"] .shop-tabs button,
+  .overlay-panel[data-page="shop"] .shop-buy-btn,
+  .overlay-panel[data-page="shop"] .shop-row {
+    padding-block: 5px;
+  }
+  .overlay-panel[data-page="shop"] .shop-row-main { flex-basis: min(100%, 8rem); }
+  .overlay-panel[data-page="shop"] .shop-tabs { gap: 5px; margin-block-end: 6px; }
+  .overlay-panel[data-page="party"] .companion-management-nav,
+  .overlay-panel[data-page="party"] .menu-activity { margin-block-end: 6px; }
+  .overlay-panel[data-page="shop"] .shop-buy-btn { block-size: max-content; overflow-wrap: anywhere; }
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) .sheet-sub { line-height: 1.25; }
+  .overlay-panel[data-page="party"] .menu-activity { padding: 4px 6px; }
+  .overlay-panel[data-page="party"] .companion-management-nav { gap: 4px; }
+  .overlay-panel[data-page="party"] .companion-management-nav button { padding-inline: 6px; }
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) button:not(.shop-row, .rq-party-row),
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) h2 { line-height: 1.18; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 550px) {
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) .overlay-panel-body {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, .77fr);
+    grid-auto-rows: max-content;
+    column-gap: 10px;
+    align-content: start;
+  }
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) .overlay-panel-body > * {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+  .overlay-panel[data-page="party"] .overlay-panel-body {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+  .overlay-panel[data-page="party"] .menu-activity { overflow-wrap: anywhere; }
+  .overlay-panel[data-page="shop"] .overlay-panel-body > .sheet-sub:first-child,
+  .overlay-panel[data-page="party"] .overlay-panel-body > nav:has(+ p.menu-activity) {
+    grid-column: 1;
+    align-self: center;
+    margin-block: 0 6px;
+  }
+  .overlay-panel[data-page="shop"] .overlay-panel-body > .shop-tabs,
+  .overlay-panel[data-page="party"] .overlay-panel-body > nav + p.menu-activity {
+    grid-column: 2;
+    align-self: center;
+  }
+}
 .rq-chronicle-title-select:has(.rq-icon) {
   background: linear-gradient(115deg, #433822, #26372d 58%, #1b2721);
   box-shadow: inset 0 0 0 1px #826745, inset 0 0 0 4px #141d1766;

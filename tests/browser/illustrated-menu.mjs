@@ -12,7 +12,7 @@ const staticRoot = resolve(root);
 assert.equal(elderhallArtifactDigest(staticRoot), digest);
 const presets = {
   portrait: [390,844,1], landscape: [844,390,1], desktop: [1280,800,1],
-  narrow: [320,568,2], wide: [844,390,2],
+  narrow: [320,568,2], wide: [844,390,2], small: [568,320,2],
 };
 const fallback = process.env.SCENE_ART_MODE === "fallback";
 const samples = [];
@@ -45,30 +45,64 @@ async function visit(browser, url, view) {
   const button = name => page.getByRole("button",{name,exact:true});
   const act = target => touch ? target.tap() : target.click();
   const shot = async id => {
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      await Promise.allSettled([...document.querySelectorAll('[role="dialog"] img')].map(i => i.decode()));
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    // A lazy portrait far below the fold may never start to load. Require
+    // every picture actually in view to load before capturing the page.
+    await page.waitForFunction(() => {
+      const boundary = document.querySelector(".overlay-panel-body")?.getBoundingClientRect();
+      return boundary && document.fonts.status === "loaded"
+        && [...document.querySelectorAll('[role="dialog"] img')].every(i => {
+          if (i.loading === "lazy") {
+            const box = i.getBoundingClientRect();
+            if (!box.height || box.bottom <= boundary.top || box.top >= boundary.bottom) return true;
+          }
+          return i.complete && i.naturalWidth > 0;
+        });
     });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const proof = await page.evaluate(() => {
       const q = selector => [...document.querySelectorAll(selector)];
       const scroller = document.querySelector(".overlay-panel-body")?.getBoundingClientRect();
+      const illustration = document.querySelector(".rq-headpiece img");
+      const slot = illustration?.parentElement.getBoundingClientRect();
+      const heading = document.querySelector("#overlay-panel-title")?.getBoundingClientRect();
+      const visible = !!illustration?.getClientRects().length;
+      const buttons = q('.overlay-panel-foot button, .menu-list button, .shop-tabs button, .shop-buy-btn, .companion-management-nav button');
       const first = document.querySelector(".lantern-primary button, .reliq-btn")?.getBoundingClientRect();
+      const visibleInBody = selector => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return !!(box && scroller && box.top >= scroller.top - 1 && box.bottom <= scroller.bottom + 1);
+      };
       const icons = q('[role="dialog"] img.rq-icon, [role="dialog"] img.rq-product');
       return {
+        shop: visibleInBody(".shop-tabs") && visibleInBody(".shop-row"),
+        party: visibleInBody(".companion-management-nav") && visibleInBody(".rq-party-row"),
         firstVisible: !!(first && scroller && first.y >= scroller.y - 1 && first.bottom <= scroller.bottom + 1),
         title: document.querySelector("#overlay-panel-title")?.innerText,
+        page: document.querySelector(".overlay-panel")?.dataset.page,
+        art: illustration && [illustration.naturalWidth, illustration.naturalHeight, illustration.alt],
+        visible,
+        overlap: !!(slot && visible && heading && heading.right > slot.left + 1),
+        small: buttons.filter(b => b.clientWidth && (b.getBoundingClientRect().width < 44
+          || b.getBoundingClientRect().height < 44)).map(b => b.innerText),
         icons: icons.filter(i => i.naturalWidth && i.getAttribute("alt") === "").length,
         portraits: q('[role="dialog"] img').map(i => i.naturalWidth),
         extra: q('.overlay-panel, .overlay-panel-body').map(i => i.scrollWidth - i.clientWidth),
-        bad: q('[role="dialog"] button').filter(b => b.clientWidth && b.scrollWidth > b.clientWidth + 1)
+        bad: q('[role="dialog"] button').filter(b => b.clientWidth && (b.scrollWidth > b.clientWidth + 1
+          || b.scrollHeight > b.clientHeight + 1))
           .map(b => b.innerText),
       };
     });
+    const pageId = {journal:"chronicle",index:"reliquary",folio:"reliquary",detail:"shop",sell:"shop"}[id] ?? id;
+    assert.equal(proof.page, pageId);
+    assert.deepEqual(proof.art, fallback ? null : [240,60,""], id + " art");
+    if (!fallback && scale === 1) assert.ok(proof.visible, id + " illustration");
+    assert.equal(proof.overlap, false, id + " heading collision");
+    assert.deepEqual(proof.small, [], id + " action size");
     sample.views.push({id,...proof});
     await page.screenshot({ path: join(output,view+"-"+id+".png") });
     if (proof.bad.length || proof.extra.some(w => w > 1)) errors.push(id+" overflow "+JSON.stringify(proof));
     if (["lantern","index"].includes(id) && !proof.firstVisible) errors.push(id + " first action below fold");
+    if (width > height && ["shop","party"].includes(id) && !proof[id]) errors.push(id + " initial controls clipped");
     if (["pack","lantern","shop","journal"].includes(id)) assert.equal(proof.icons > 0, !fallback, id);
   };
   try {
@@ -83,7 +117,7 @@ async function visit(browser, url, view) {
     await button("Menu").waitFor();
     if (!fallback) await page.waitForFunction(list => list.every(k =>
       performance.getEntriesByName("reliquary:image-decode:pose_" + k).length),
-      ["goods","shopgoods","marks","cameos","likeness_dawn","folio_dawn"]);
+      ["goods","shopgoods","marks","headpieces","cameos","likeness_dawn","folio_dawn"]);
     await act(button("Menu"));
     await shot("lantern");
     for (const [menu,id] of [["Pack","pack"],["Party","party"],["Chronicle","journal"],["Reliquary","index"]]) {

@@ -1,4 +1,5 @@
 import { currentStats, SPECIES } from "../content";
+import { LOCATION_DESCRIPTIONS } from "../maps/location-descriptions.ts";
 import { ROOT_MENU, type ReliquaryGame } from "../engine";
 import { objectiveHint, objectivePreview } from "../systems/objective.ts";
 import type { Snapshot } from "../types";
@@ -68,6 +69,7 @@ export function LanternMenu({ game, snap }: { game: ReliquaryGame; snap: Snapsho
   return (
     <OverlayPanel
       wide
+      page="lantern"
       title="Lantern"
       titleArt={<ItemPicture id="lantern"><LanternIcon /></ItemPicture>}
       className="lantern-menu"
@@ -107,6 +109,9 @@ export function LanternMenu({ game, snap }: { game: ReliquaryGame; snap: Snapsho
         {ROOT_MENU.slice(primaryDestinations.length, -1).map((destination) =>
           destination === "Close" ? null : renderDestination(destination))}
       </ul>
+      {LOCATION_DESCRIPTIONS[game.mapId] ? (
+        <p className="lantern-place-note">{LOCATION_DESCRIPTIONS[game.mapId]}</p>
+      ) : null}
     </OverlayPanel>
   );
 }

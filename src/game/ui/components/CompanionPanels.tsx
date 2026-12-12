@@ -374,6 +374,7 @@ export function CompanionManagementPanel({ game, snap, storageView, onStorageVie
   return (
     <OverlayPanel
       key={inStorage ? "storage" : "party"}
+      page="party"
       wide
       title={inStorage ? "Creature storage" : "Party"}
       subtitle={inStorage ? undefined : `Lead walks first in battle. Training costs ${PRACTICE_COST} cr and grants ${PRACTICE_LORE} EXP.`}

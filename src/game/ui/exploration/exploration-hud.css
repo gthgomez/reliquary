@@ -99,7 +99,8 @@
 
 .location-arrival {
   position: absolute;
-  inset-block-start: max(0.75rem, calc(var(--ui-safe-top-px, 0) * 1px + 0.35rem));
+  container: arrival / inline-size;
+  inset-block-start: 0;
   inset-inline: 0;
   display: grid;
   justify-items: center;
@@ -108,6 +109,7 @@
 }
 
 .location-arrival-banner {
+  margin-block-start: max(0.75rem, calc(var(--ui-safe-top-px, 0) * 1px + 0.35rem));
   display: grid;
   gap: 0.2rem;
   max-inline-size: min(30rem, calc(100% - 2 * (44px + 1rem)));
@@ -132,6 +134,30 @@
   font-size: clamp(0.875rem, 0.8rem + 0.5vmin, 1.05rem);
   font-weight: 600;
   line-height: 1.25;
+}
+
+/* On a narrow canvas at large text sizes give only the place name
+   side gutters for the Lantern. Set the lore across the whole next row. */
+@container arrival (inline-size < 17rem) {
+  .location-arrival-banner {
+    margin-block-start: calc(var(--ui-safe-top-px, 0) * 1px + 3px);
+    inline-size: 100%;
+    max-inline-size: 100%;
+    gap: 2px;
+    justify-items: center;
+  }
+  .location-arrival-name {
+    max-inline-size: calc(100% - 123px);
+    min-block-size: 58px;
+    align-content: center;
+    font-size: 1rem;
+    line-height: 1.03;
+  }
+  .location-arrival-description {
+    max-inline-size: calc(100% - 14px);
+    font-size: 0.875rem;
+    line-height: 1.08;
+  }
 }
 
 @keyframes location-arrival-life {

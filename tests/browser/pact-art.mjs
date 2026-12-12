@@ -226,7 +226,34 @@ async function route(browser, url, species) {
       assert.ok(sample.meeting.gap >= -1, "Pact panel covers the meeting");
       assert.ok(sample.meeting.body >= 44, "Pact copy lost its reading area");
     }
-    await finishStarterPact(page,{species,onNamePrompt:() => shot("naming"),onDialogue:large ? inspectText : undefined});
+    const naming = async () => {
+      if (!baseline) {
+        const panel = page.locator(".name-prompt");
+        sample.naming = await panel.evaluate(form => {
+          const card = form.getBoundingClientRect();
+          const scene = document.querySelector(".game-canvas").getBoundingClientRect();
+          const input = form.querySelector("input").getBoundingClientRect();
+          const actions = [...form.querySelectorAll("button")].map(button => {
+            const rect = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            return rect.width >= 44 && rect.height >= 44 && button.scrollWidth <= button.clientWidth + 1
+              && rect.top >= card.top && rect.bottom <= card.bottom && button.contains(hit);
+          });
+          return {
+            gap: Math.max(card.left - scene.right, card.top - scene.bottom), actions,
+            inside: card.left >= 0 && card.right <= innerWidth + 1 && card.top >= -1 && card.bottom <= innerHeight + 1,
+            input: input.top >= card.top - 1 && input.bottom <= card.bottom + 1,
+            overflow: form.scrollWidth - form.clientWidth,
+          };
+        });
+        const { gap, actions, inside, input, overflow } = sample.naming;
+        assert.ok(inside && actions.length === 2 && actions.every(Boolean) && overflow <= 1, JSON.stringify(sample.naming));
+        assert.ok(input, "The name field is visible on opening");
+        if (!large || width > height) assert.ok(gap >= -1, "The name panel covers the meeting");
+      }
+      await shot("naming");
+    };
+    await finishStarterPact(page,{species,onNamePrompt:naming,onDialogue:large ? inspectText : undefined});
     if (large) {
       assert.ok(sample.meeting.gap >= -1);
       for (const line of sample.large) {

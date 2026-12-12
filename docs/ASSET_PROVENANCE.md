@@ -449,7 +449,9 @@ reference sheets, prompts or source declarations belong in the runtime.
   [art-digests.json](../assets/living-world/art-digests.json) binds each
   set to its map snapshot, reviewed geometry annotations and scene pack.
 * `public/game/poses` holds registered walking, expression, creature,
-  encounter and inventory drawings. The
+  encounter and inventory drawings. The eighteenth sheet holds six
+  original chapter scenes for Lantern, Party, Pack, Chronicle, the species
+  index and the shop. They share the same authoring and export path. The
   [pose ledger](../assets/living-world/pose-digests.json) preserves the
   originating package digest and its **PREVIEW_ONLY** disposition.
   The underlying license evidence is declared and unverified.

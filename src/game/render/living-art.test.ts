@@ -13,7 +13,7 @@ import { drawings } from "./scene-art.generated.ts";
 import { studies } from "./pose-art.generated.ts";
 import { familyKeys, lookFor, poseAt } from "./pose-art.ts";
 import { landscapeKeys, stageRect } from "./landscape.ts";
-import { drawingKeys, elderhallLookAhead, groveCameraX, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneNight, surroundFor } from "./scene-art.ts";
+import { alignRoomExterior, drawingKeys, elderhallLookAhead, groveCameraX, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneNight, surroundFor } from "./scene-art.ts";
 import { nightWashAlpha } from "../world/world-time.ts";
 
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -175,6 +175,15 @@ test("every creature, supply and speaker has the appropriate display scale and r
   }
   for (const id of ["emberkit","mirewhelp","briarling"]) assert.equal(studies.grovekin!.clips[id]?.length,3);
   for (const id of Object.keys(ITEMS)) for (const group of ["goods","shopgoods"]) assert.ok(studies[group]!.clips[id]);
+  const pages = studies.headpieces!;
+  assert.deepEqual(pages.cell, [240, 60]);
+  const headings = ["lantern", "pack", "chronicle", "shop", "reliquary", "party"];
+  assert.deepEqual(Object.keys(pages.clips).sort(), [...headings].sort());
+  const starts = headings.map((key) => {
+    assert.equal(pages.clips[key]!.length, 1);
+    return pages.clips[key]![0]!.slice(0, 2).join(",");
+  });
+  assert.equal(new Set(starts).size, headings.length);
   for (const map of Object.values(MAPS)) for (const npc of map.npcs) {
     if (npc.sprite === "bramble") continue;
     const clip = studies.township!.clips[lookFor(npc.id)];
@@ -225,10 +234,47 @@ test("the view includes all three companions from entry through the ring, with c
   }
 });
 
+test("the exterior stair follows all three scrolling interiors, including at sub-tile positions", () => {
+  const vars = new Map<string, string>();
+  let writes = 0;
+  const style = {
+    getPropertyValue(name: string) { return vars.get(name) ?? ""; },
+    setProperty(name: string, value: string) { vars.set(name, value); ++writes; },
+  };
+  const canvas = { parentElement: { style }, width: 320 } as unknown as HTMLCanvasElement;
+  for (const id of ["elderhall_cellar","warden_hall","ashvale_manor"]) {
+    const map = MAPS[id]!;
+    const exits = map.warps.filter(w => w.y === map.ground.length - 1).map(w => w.x + .5);
+    if (id === "ashvale_manor") {
+      const grate = map.objects.find(o => o.id === "manor_entry")!;
+      exits.push(grate.x + grate.w / 2);
+    }
+    assert.ok(exits.length);
+    const center = exits.reduce((a,b) => a+b) * 32 / exits.length;
+    const width = map.ground[0]!.length * 32;
+    for (const view of [320,384,416]) {
+      canvas.width = view;
+      for (let cam = 0; cam <= width - view; ++cam) {
+        alignRoomExterior(canvas, id, cam, 32);
+        const strip = parseFloat(vars.get("--facade-width")!) * view / 100;
+        const left = parseFloat(vars.get("--facade-pan")!) * strip / 100;
+        assert.ok(Math.abs(left + strip / 2 - (center - cam)) < .001);
+        assert.ok(left <= .001 && left + strip >= view - .001);
+        const prior = writes;
+        alignRoomExterior(canvas, id, cam, 32);
+        assert.equal(writes, prior);
+      }
+    }
+  }
+  const before = writes;
+  alignRoomExterior(canvas,"grove",72,32);
+  assert.equal(writes, before);
+});
+
 test("the coat stays visible behind a roof or a root with feet still concealed", () => {
   const actor = { y: 220, height: 40 };
-  assert.equal(overhangRevealBottom(360, actor), 254);
-  assert.equal(overhangRevealBottom(360, actor, true), 252);
+  assert.equal(overhangRevealBottom(360, actor), 249);
+  assert.equal(overhangRevealBottom(360, actor, true), 248);
   for (const [id, map, keys] of [
     ["elderhall", drawings.elderhall, ["h_shop", "h_home", "h_guild", "h_inn"]],
     ["thornkeep", drawings.thornkeep, ["k_inn", "k_hall", "k_shop"]],
@@ -239,5 +285,5 @@ test("the coat stays visible behind a roof or a root with feet still concealed",
   }
   assert.equal(overhangRevealBottom(230, actor), 230);
   assert.equal(overhangRevealBottom(200, actor), 200);
-  assert.equal(overhangRevealBottom(40, { y: -10, height: 40 }), 24);
+  assert.equal(overhangRevealBottom(40, { y: -10, height: 40 }), 19);
 });

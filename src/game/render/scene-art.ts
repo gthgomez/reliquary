@@ -1,5 +1,5 @@
 import { drawings } from "./scene-art.generated.ts";
-import { paintActorBehindPost, paintPropWithLocalFade, shouldFadePropForPlayer, type resolvePlayerDrawFootprint } from "./world-actors.ts";
+import { paintPropWithLocalFade, shouldFadePropForPlayer, type resolvePlayerDrawFootprint } from "./world-actors.ts";
 
 type Pair = readonly [number, number];
 type Strip = readonly [number, number, number, number];
@@ -91,24 +91,26 @@ export function readyDrawing(id: string, images: Record<string, HTMLImageElement
 }
 
 export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, placement: Placed,
-  cameraX = 0, cameraY = 0, actor?: Foot, image?: CanvasImageSource): void {
+  cameraX = 0, cameraY = 0, actor?: Foot): void {
   const { source, visual } = placement;
   const dx = visual.x - cameraX, dy = visual.y - cameraY;
   if (actor && shouldFadePropForPlayer({ ...visual, baseline: Infinity }, actor)) {
     const destination = { ...visual, x: dx, y: dy };
     const player = { ...actor, x: actor.x - cameraX, y: actor.y - cameraY };
-    // Expose the coat as well as the head, keeping the boots behind the
-    // solid foreground so the player never appears to stand on the roof.
+    // Let the ground show through beside the head. Redrawing Rowan on
+    // top made the actor appear to walk on the tiles. Ease into the gap
+    // over the first half-width, before the face reaches the painted edge.
     const limit = overhangRevealBottom(dy + visual.height, player, placement.roof);
-    paintPropWithLocalFade(ctx, sheet, destination, player, placement.roof ? .56 : .34, limit, source);
-    if (image) paintActorBehindPost(ctx, image, sheet, destination, player, limit, source, placement.roof ? "roof" : "canopy");
+    const inset = Math.min(player.x + player.width - dx, dx + visual.width - player.x);
+    const strength = Math.min(1, inset / (player.width * .5));
+    paintPropWithLocalFade(ctx, sheet, destination, player, 1 - .99 * strength, limit, source, "painting");
   } else {
     ctx.drawImage(sheet, source.x, source.y, source.width, source.height, dx, dy, visual.width, visual.height);
   }
 }
 
 export function overhangRevealBottom(bottom: number, player: Pick<Foot, "y" | "height">, roof = false) {
-  return Math.min(bottom, Math.round(player.y + player.height * (roof ? .8 : .85)));
+  return Math.min(bottom, Math.round(player.y + player.height * (roof ? .69 : .73)));
 }
 
 /** Keep the oak and sign together on short screens. Keep camera travel
@@ -285,6 +287,24 @@ export function shadeDistance(ctx: CanvasRenderingContext2D, actor: Foot, camera
     ctx.fillRect(0, 0, width, height);
   }
   ctx.restore();
+}
+
+/** The foreground steps are centered in each painting. Extend the band
+ * symmetrically about the real exit, then translate it by the same snapped
+ * pixels as the terrain. In the cellar the exit is half a tile off center. */
+export function alignRoomExterior(canvas: HTMLCanvasElement, mapId: string, cameraX: number, tile: number): void {
+  const span = mapId === "warden_hall" ? 14
+    : mapId === "elderhall_cellar" || mapId === "ashvale_manor" ? 15 : 0;
+  if (!span) return;
+  const style = canvas.parentElement?.style;
+  if (!style || !canvas.width) return;
+  const strip = span * tile;
+  const width = (strip / canvas.width) * 100 + "%";
+  const pan = (-cameraX / strip) * 100 + "%";
+  // Reading the inline values avoids a layout measurement. A stationary
+  // camera makes no writes, including during idle animations.
+  if (style.getPropertyValue("--facade-width") !== width) style.setProperty("--facade-width", width);
+  if (style.getPropertyValue("--facade-pan") !== pan) style.setProperty("--facade-pan", pan);
 }
 
 const setting = {

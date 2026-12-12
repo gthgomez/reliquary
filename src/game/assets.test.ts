@@ -32,7 +32,7 @@ test("the Grove can load live art without making it a condition of entry", () =>
   const optional = (id: string, cast: string[], backdrops: string[], fallback: string[]) => {
     const map = MAPS[id]!;
     const expected = isElderhallCandidateBuild()
-      ? [`art_${id}`, `art_${id}-layers`, "pose_rowan", ...cast, "pose_cameos", ...backdrops, "pose_goods", "pose_marks", ...fallback]
+      ? [`art_${id}`, `art_${id}-layers`, "pose_rowan", ...cast, ...backdrops, "pose_goods", "pose_marks", "pose_headpieces", ...fallback]
       : fallback;
     assert.deepEqual(sceneOptionalArtKeys(map), expected, id);
     const required = new Set(sceneAssetKeys(map, {}));

@@ -6,9 +6,8 @@
 
 .lantern-menu .rq-lantern-summary {
   padding: 0.65rem;
-  border: 1px solid var(--rq-border-soft);
-  border-radius: 7px;
-  background: var(--rq-panel-strong);
+  border-block-end: 1px solid var(--rq-border-soft);
+  background: linear-gradient(100deg, #2c3829a1, transparent 70%);
 }
 
 .lantern-menu .lantern-objective {
@@ -44,6 +43,17 @@
   font-size: 0.8rem;
 }
 
+.lantern-place-note {
+  margin: 0;
+  padding: 0.3rem 0.65rem 0.65rem;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-style: italic;
+  text-align: center;
+  color: var(--rq-muted);
+  overflow-wrap: anywhere;
+}
+
 .lantern-menu .rq-lantern-lead { min-inline-size: 0; }
 .lantern-menu .rq-lantern-lead > div { overflow-wrap: anywhere; }
 .lantern-menu .rq-lantern-lead .rq-portrait { inline-size: 36px; block-size: 36px; }
@@ -76,8 +86,9 @@
 
 .lantern-menu .lantern-primary button {
   min-block-size: 60px;
-  border-color: var(--rq-border);
-  background: var(--rq-panel-soft);
+  border-color: var(--rq-border-soft);
+  border-radius: 3px;
+  background: linear-gradient(125deg, #304538, var(--rq-panel-strong));
 }
 
 .lantern-menu .menu-list button.active {
@@ -103,13 +114,14 @@
 }
 
 .lantern-primary .lantern-destination-mark {
-  border-radius: 6px;
-  background: #191f19;
-  box-shadow: inset 0 0 0 1px #866e463f;
+  background: radial-gradient(ellipse, #8d6f3a77, transparent 70%);
 }
 
 .lantern-menu .lantern-support button {
   min-block-size: 44px;
+  border-radius: 0;
+  border-inline-color: transparent;
+  border-block-start-color: transparent;
   background: var(--rq-panel-strong);
 }
 

@@ -55,9 +55,25 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   The Grove and Wildwood midnight walks also sample the light under a
   moving figure. The Grove also checks how much night shade stays on
   Briarling. Keep those pixel checks separate from a timing baseline.
+  Use `SCENE_ART_LARGE=1` for 320 × 568 and 568 × 320 arrivals at 200%
+  text. Try `wildwood-north`, `elderhall-north`, `briar_road-north`,
+  `ashenbarrow-north` and `home-north`. Compare the actual drawn player
+  with each line and check the Lantern and touch targets. A room title
+  can occupy its illustrated roof above the inset play surface. A short
+  view can place Rowan between the two lines. If movement leaves room
+  for the name alone, the full description remains in the announcement
+  and at the foot of the Lantern. The title never moves the camera.
+  In the cellar, Warden’s Hall and Ashvale Manor, compare the exterior
+  threshold with the floor as the camera pans. Use `warden_hall-side`
+  and `ashvale_manor-side` to include horizontal movement.
 * The encounter route prepares party and encounter conditions. Walk or
   use a landmark, then play the turn. The illustration route checks both
-  normal and enlarged text. These are separate from a new-game journey.
+  normal and enlarged text. Look for six illustrated chapter headings,
+  including the field guide, shop and party. Spare space beside the title
+  determines whether the picture appears. At 200% text on a short screen
+  check the shop tabs, the first product and the Sell quote. The fallback
+  route keeps the labels and controls without the new portraits, products
+  and chapter pictures. These are separate from a new-game journey.
   Use `SCENE_ART_IMMEDIATE=1` on the encounter route to move as soon as
   the world opens. The test records any missing plates or poses at the
   command and again after the turn. Use `SCENE_ART_LARGE=1` on the pact
@@ -137,7 +153,10 @@ behind the roof tiles and the roots. Bramble keeps the approved still,
 gesture sheet and registration.
 On tall screens, village roofs, battlements and cellar shelves extend
 into the margins. Open the same rooms in portrait and landscape. Check
-the doorway, threshold, first step and return with the clock unchanged.
+the doorway, threshold, first step and return at the same time of day.
+Use the portrait `elderhall_cellar`, `warden_hall-side` and
+`ashvale_manor-side` walks to compare the exterior step to the in-game
+exit before and after a sideways step.
 
 The light on the oak, water, metal, cloth and masonry follows the same
 map anchors at every camera position. Eight open-air scenes have a

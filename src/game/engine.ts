@@ -26,7 +26,7 @@ import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
-import { elderhallLookAhead, groveCameraX, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
+import { alignRoomExterior, elderhallLookAhead, groveCameraX, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
@@ -129,6 +129,7 @@ import {
 import { buildRecoveryExport, commitFinalizedCheckpoint, continueCheckpointSessionOnly, prepareFinalizedCheckpoint, type FinalizedCheckpoint } from "./systems/save-checkpoint.ts";
 import {
   describeMorphology,
+  discoveryKnowledgeLevel,
   morphologyVisualScale,
   recordSpeciesBind,
   recordSpeciesDefeat,
@@ -324,6 +325,7 @@ export class ReliquaryGame {
 	private merchantId = "elderhall:calder";
 	private blockedStep: string | null = null;
 	private locationArrival?: LocationArrival;
+	private positionArrival?: (head: number, feet: number) => void;
 	private locationArrivalSequence = 0;
 	private initialLocation?: string;
 	private pendingLocationDiscoveries: LocationArrival[] = [];
@@ -465,6 +467,13 @@ export class ReliquaryGame {
 		this.listeners.add(fn);
 		return () => this.listeners.delete(fn);
 	};
+	/** The name and lore can move around Rowan. They never enter the camera inset. */
+	trackArrival(position: (head: number, feet: number) => void): () => void {
+		this.positionArrival = position;
+		return () => {
+			if (this.positionArrival === position) this.positionArrival = undefined;
+		};
+	}
 	getSnapshot = (): Snapshot => this.snap;
 	private emit(): void {
 		if (!this.canMoveInWorld()) this.releaseMovement();
@@ -605,6 +614,9 @@ export class ReliquaryGame {
 		};
 	}
 	imageSource(key: string): string | undefined {
+		if (isElderhallCandidateBuild() && key.startsWith("headpiece_")) {
+			return poseUrl(poseFrame(this.images, "headpieces", key.slice(10)));
+		}
 		if (isElderhallCandidateBuild() && key.startsWith("icon_")) {
 			const id = key.slice(5);
 			return poseUrl(poseFrame(this.images, "goods", id) ?? poseFrame(this.images, "marks", id));
@@ -684,10 +696,14 @@ export class ReliquaryGame {
 			return [...sceneAssetKeys(neighbor, this.flags), ...sceneOptionalArtKeys(neighbor)];
 		}))];
 		const npcDetails = sceneNpcDetailKeys(map, this.flags, this.reducedMotion);
-		// Index pictures are replaceable. An unavailable illustration must
-		// never hold up a transition, a save, or entry to a fight.
 		if (isElderhallCandidateBuild()) {
-			npcDetails.push("pose_likeness_dawn", "pose_likeness_dusk", "pose_folio_dawn", "pose_folio_dusk");
+			// The field guide is empty in a new cottage. Only warm volumes
+			// with something to show, including partners in older saves.
+			const known = Object.keys(SPECIES).filter(id =>
+				discoveryKnowledgeLevel(id, this.seen, this.caught, this.records, SPECIES[id]) !== "undiscovered");
+			for (const group of [this.party, this.box]) for (const beast of group) known.push(beast.speciesId);
+			for (const object of map.objects) if (SPECIES[object.sprite]) known.push(object.sprite);
+			npcDetails.push(...familyKeys("likeness", known), ...familyKeys("folio", known));
 			if (map.id === "grove") encounters.push("pose_battle_kindreds");
 		}
 		const signature = JSON.stringify([map.id, nearby, encounters, keys, npcDetails, optional]);
@@ -884,6 +900,11 @@ export class ReliquaryGame {
 		const phoneColumns = gatePair ? 11 : VIEW_W_PORT;
 		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? phoneColumns : outdoorColumns);
 		let vh = framedRoom?.ground.length ?? battleSize?.viewH ?? (portrait ? VIEW_H_PORT : rows);
+		// The desktop pact has a narrower column beside the conversation.
+		// Extend it to both tree lines while keeping the exploration width.
+		if (wide && gatePair && this.mapId === "grove" && (this.dialog || this.namePrompt)) {
+			vh = this.map().ground.length;
+		}
 		// Dialogue stays on the exploration view. Snapping back to the short
 		// canvas made the playfield jump inward whenever a sign or conversation opened.
 		// The Lantern covers this same painting. Reverting to 16 rows there
@@ -4515,6 +4536,7 @@ export class ReliquaryGame {
 		// rounding against both player travel and the camera's own direction.
 		const worldPanY = this.worldCamRelief.contentPanY;
 		const renderCamX = snapWorldCameraForPlayer(this.px, camX, this.worldCameraSnap.x);
+		if (canvas && elderhallCandidate) alignRoomExterior(canvas, m.id, renderCamX, TILE);
 		let renderCamY = snapWorldCameraForPlayer(this.py, camY - worldPanY, this.worldCameraSnap.y);
 		if (cameraReport) {
 			// A newly expanded HUD takes priority over the motion limiter.
@@ -4770,7 +4792,7 @@ export class ReliquaryGame {
 					}
 					if (img) {
 						if (replacement) {
-							paintPlaced(ctx, img, replacement, renderCamX, renderCamY, faded ? playerFoot : undefined, playerImage);
+							paintPlaced(ctx, img, replacement, renderCamX, renderCamY, faded ? playerFoot : undefined);
 							// The scout and the king are actors bound to solid scenery slots.
 							if (mark && o.id.endsWith("_npc")) {
 								figures.push(surface => paintPlaced(surface, img, replacement, renderCamX, renderCamY));
@@ -4843,6 +4865,7 @@ export class ReliquaryGame {
 			id: "player",
 			draw: () => {
 				const screenPlayer = resolvePlayerScreenFootprint(this.px, this.py, TILE, renderCamX, renderCamY);
+				this.positionArrival?.(screenPlayer.y / this.ch(), screenPlayer.baseline / this.ch());
 				const dx = screenPlayer.x;
 				const dw = screenPlayer.width;
 				const dh = screenPlayer.height;
@@ -4900,7 +4923,7 @@ export class ReliquaryGame {
 			}
 		}
 		if (drawing && sheet) {
-			for (const layer of drawing.front) paintPlaced(ctx, sheet, layer, renderCamX, renderCamY, playerFoot, playerImage);
+			for (const layer of drawing.front) paintPlaced(ctx, sheet, layer, renderCamX, renderCamY, playerFoot);
 		}
 		if (nightAlpha > 0) {
 			if (drawing) shadeDistance(ctx, playerFoot, renderCamX, renderCamY, nightAlpha, figures);

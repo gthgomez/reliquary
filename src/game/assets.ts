@@ -168,7 +168,7 @@ export function sceneOptionalArtKeys(map: MapDef): string[] {
   const ground = sceneGroundArt(map.id);
   const keys = sceneEntranceArtKeys(map);
   if (isElderhallCandidateBuild()) {
-    keys.push("pose_cameos", ...landscapeKeys(map.id, map.battleBg), "pose_goods", "pose_marks");
+    keys.push(...landscapeKeys(map.id, map.battleBg), "pose_goods", "pose_marks", "pose_headpieces");
     if (map.id === "shop_in" || map.id === "keep_shop") keys.push("pose_shopgoods");
   }
   if (ground) keys.push(ground.key);
@@ -178,6 +178,9 @@ export function sceneOptionalArtKeys(map: MapDef): string[] {
 
 export function sceneNpcDetailKeys(map: MapDef, flags: Record<string, boolean>, reducedMotion: boolean): string[] {
   const keys = new Set<string>();
+  // The ending can be owed on reload even in a room without residents.
+  const illustrated = isElderhallCandidateBuild();
+  if (illustrated && flags.ending && !flags.ending_seen) keys.add("pose_cameos");
   for (const npc of map.npcs) {
     if (!isNpcPresent(npc, flags)) continue;
     if (NPC_ANIMATIONS[npc.sprite]) {
@@ -189,7 +192,7 @@ export function sceneNpcDetailKeys(map: MapDef, flags: Record<string, boolean>, 
       const dialogue = getBrambleDialogue(npc.talk, flags);
       keys.add(`portrait_${bramblePortraitKey(dialogue.expression)}`);
       if (dialogue.offer) keys.add(`portrait_${bramblePortraitKey(dialogue.offer.expression)}`);
-    }
+    } else if (illustrated) keys.add("pose_cameos");
   }
   return [...keys];
 }

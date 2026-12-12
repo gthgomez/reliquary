@@ -22,6 +22,33 @@ export function formatUiSafeTopPx(measuredBottomFromViewportTop: number): string
   return `${Math.max(0, Math.ceil(measuredBottomFromViewportTop + UI_SAFE_TOP_GAP_PX))}`;
 }
 
+/** Use one stationary position below the top row while the name could
+ * hide Rowan. Return to the normal position once the entire figure clears
+ * the text. Work in CSS pixels and leave room for the text shadow. */
+export function arrivalClearance(head: number, feet: number, top: number, height: number, available: number): number {
+  const gap = 6;
+  if (head >= top + height + gap || feet + gap <= top) return 0;
+  const lower = height + Math.round(feet - head) + 2 * gap + 1;
+  return Math.ceil(Math.max(0, Math.min(lower, available - top - height - gap)));
+}
+
+/** At large text sizes Rowan may have to stand between the two lines.
+ * Keep each at a fixed edge while moving. If only the place name fits,
+ * the lore remains in the live announcement and the scrollable Lantern. */
+export function placeArrival(head: number, feet: number, top: number, height: number,
+  heading: number, description: number, available: number): { shift: number; separate: number | null } {
+  const gap = 6;
+  const shift = arrivalClearance(head, feet, top, height, available);
+  const end = top + shift + height;
+  if (end <= available && (end + gap <= head || top + shift >= feet + gap)) {
+    return { shift, separate: 0 };
+  }
+  if (top + heading + gap <= head && available - description - gap >= feet + gap) {
+    return { shift: 0, separate: available - gap - top - height };
+  }
+  return { shift: arrivalClearance(head, feet, top, heading, available), separate: null };
+}
+
 /** Publish the exploration HUD and status stack's bottom edge. */
 export function observeUiSafeTop(viewport: HTMLElement, stack: HTMLElement): () => void {
   const apply = () => {

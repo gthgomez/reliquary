@@ -34,10 +34,16 @@ const scenes = {
   meridian_well: [7, 9, "North"], reedcrypt_reservoir: [7, 10, "North"], thornkeep: [10, 14, "North"],
   warden_hall: [7, 10, "North"], westroad: [3, 7, "North"], westroad_heart: [6, 8, "North"],
   briar_camp: [5, 8, "East"],
+  "warden_hall-side": [7, 10, "West"], "ashvale_manor-side": [7, 7, "East"],
   "grove-oak": [11, 3, "East"], "grove-sign": [7, 9, "East"],
   "elderhall-night": [10, 9, "North", 1310], "crownpool-grate": [5, 15, "North"],
   "elderhall-market": [17, 6, "East"], "elderhall-lamps": [17, 6, "East", 1310],
   "elderhall-post": [10, 6, "East"], "crownpool-echo": [13, 7, "East"],
+  "home-north": [5, 1, "West"], "guild_in-north": [6, 1, "East"],
+  "inn_in-north": [6, 1, "West"], "keep_inn-north": [6, 1, "West"],
+  "shop_in-north": [5, 1, "South"], "keep_shop-north": [5, 1, "South"],
+  "wildwood-north": [7, 1, "East"], "elderhall-north": [11, 1, "South"],
+  "briar_road-north": [10, 1, "South"], "ashenbarrow-north": [9, 2, "West"],
   "grove-dusk": [8, 8, "North", 1079], "grove-dawn": [8, 8, "North", 359],
 };
 // Keep the route unchanged for the night comparisons.
@@ -45,13 +51,16 @@ for (const map of Object.keys(drawings)) {
   if (surroundFor(map) !== "canopy") continue;
   scenes[map + "-midnight"] = [...scenes[map].slice(0, 3), 1350];
 }
-const views = [
+const large = process.env.SCENE_ART_LARGE === "1";
+const views = large ? [
+  ["portrait", 320, 568, true], ["landscape", 568, 320, true],
+] : [
   ["portrait", 390, 844, true], ["landscape", 844, 390, true], ["desktop", 1280, 800, false],
 ];
 const mode = process.env.SCENE_ART_MODE ?? "candidate";
 const clip = process.env.SCENE_ART_VIDEO === "1";
 const reduced = process.env.SCENE_ART_REDUCED === "1";
-const report = { digest, mode, reduced, clip, samples: [], input: "keyboard or touch, prepared v12 save, fixed encounter roll" };
+const report = { digest, mode, reduced, large, clip, samples: [], input: "keyboard or touch, prepared v12 save, fixed encounter roll" };
 function fixture(id, x, y, worldMinutes, walk) {
   const wild = id === "grove";
   const lead = makeBeast("emberkit", 14, { nickname: "Kindling", random: () => .5 });
@@ -89,6 +98,12 @@ async function run(browser, url, preset, [view, width, height, touch]) {
   const activate = (target) => touch ? target.tap() : target.click();
   async function commit() {
     await activate(button(page, "Menu"));
+    if (large && sample.title && !sample.start) {
+      const line = page.locator(".lantern-place-note");
+      await line.scrollIntoViewIfNeeded();
+      assert.equal(await line.innerText(), sample.title.rows[1].text);
+      assert.ok(await line.evaluate(n => n.scrollWidth <= n.clientWidth));
+    }
     await activate(button(page, "Save"));
     await page.getByRole("dialog", { name: "Lantern", exact: true }).waitFor({ state: "hidden" });
     const { mapId, x, y, worldMinutes } = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
@@ -119,6 +134,24 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       await page.route("**/game/art/" + id + "-layers.webp*", r => { sample.aborts++; return r.abort(); });
     }
     const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
+    const checkTitle = mode === "candidate" && (large || preset.endsWith("-north"));
+    if (checkTitle) {
+      // Read the actual destination on the final canvas, independent of
+      // camera rounding, aspect ratio, and any HUD corrections.
+      await page.addInitScript(({ size, clips, cell }) => {
+        const draw = CanvasRenderingContext2D.prototype.drawImage;
+        const frames = Object.values(clips).flat();
+        const rowan = new WeakSet();
+        CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+          const out = this.canvas;
+          if (args.length === 8 && image.naturalWidth === size[0] && image.naturalHeight === size[1]
+              && out.width === cell[0] && out.height === cell[1]
+              && frames.some(([x, y]) => x === args[0] && y === args[1])) rowan.add(out);
+          if (out.classList.contains("game-canvas") && rowan.has(image)) window.lastPlayer = args.slice(-4);
+          return draw.call(this, image, ...args);
+        };
+      }, studies.rowan);
+    }
     if (checkLight) {
       const { sheet, layers } = drawings[id];
       const source = layers.find(layer => layer.effect === "vesper").source;
@@ -203,11 +236,53 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     }, { key: SAVE_KEY, save });
     const start = performance.now();
     await page.goto(url, { waitUntil: "load", timeout: 30000 });
+    if (large) await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
     await activate(button(page, "Continue"));
     await worldMap(page, id).waitFor();
     await button(page, "Menu").waitFor();
     sample.toWorld = Math.round(performance.now() - start);
     assert.equal(await page.evaluate(() => !!(window.__controlsTest || window.__reliquary?.startBattleWith)), false);
+    if (checkTitle) {
+      await page.waitForFunction(() => !!window.lastPlayer && !!document.querySelector(".location-arrival-banner"));
+      sample.title = await page.evaluate(async () => {
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const controls = [...document.querySelectorAll("button")].map(b => b.getBoundingClientRect())
+          .filter(b => b.width && b.height);
+        const canvas = document.querySelector(".game-canvas");
+        const world = canvas.getBoundingClientRect();
+        const [, y, , h] = window.lastPlayer;
+        const stage = canvas.closest(".viewport").getBoundingClientRect();
+        const scale = getComputedStyle(canvas).objectFit === "contain"
+          ? Math.min(world.width / canvas.width, world.height / canvas.height) : world.height / canvas.height;
+        const origin = world.top + (world.height - scale * canvas.height) / 2;
+        const head = origin + y * scale;
+        const feet = origin + (y + h) * scale;
+        const rows = [".location-arrival-name", ".location-arrival-description"].map(selector => {
+          const node = document.querySelector(selector);
+          const b = node.getBoundingClientRect();
+          return {
+            text: node.innerText, size: parseFloat(getComputedStyle(node).fontSize),
+            visible: getComputedStyle(node).opacity !== "0",
+            top: b.top, bottom: b.bottom,
+            centered: Math.abs(b.left + b.width / 2 - world.left - world.width / 2) <= 1,
+            hit: controls.some(c => b.right > c.left && b.bottom > c.top && b.left < c.right && b.top < c.bottom),
+            // The six framed rooms also paint the roof and steps in
+            // the viewport above and below the inset floor canvas.
+            fits: b.top >= Math.max(0, stage.top) && b.bottom <= Math.min(innerHeight, stage.bottom)
+              && b.left >= Math.max(0, stage.left) && b.right <= Math.min(innerWidth, stage.right),
+          };
+        });
+        return { head, feet, rows };
+      });
+      await page.screenshot({ path: join(output, name + "-arrival.png") });
+      const { head, feet, rows } = sample.title;
+      assert.ok(rows[1].top >= rows[0].bottom);
+      for (const row of rows) {
+        assert.ok(row.visible && row.centered && row.fits && !row.hit
+          && (row.top >= feet + 4 || row.bottom <= head - 4), JSON.stringify(sample.title));
+        if (large) assert.ok(row.size >= 28);
+      }
+    }
     sample.start = await commit();
     assert.deepEqual(sample.start, [id, x, y, minute]);
     const layers = ["art_" + id];
@@ -246,6 +321,29 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       const expected = surroundFor(id) === "canopy" && isNight(at);
       assert.equal(await worldMap(page, id).getAttribute("data-night"), expected ? "true" : null, name);
     }
+    async function verifyExterior(tile) {
+      if (mode !== "candidate" || view !== "portrait"
+          || !["elderhall_cellar", "warden_hall", "ashvale_manor"].includes(id)) return;
+      // Check the two painted bands against the actual canvas, after CSS
+      // layout. The double door is centered between the two exit cells.
+      const opening = id === "warden_hall" ? 7 : 7.5;
+      const positions = await page.locator(".game-canvas").evaluate((c, [col,exit,width]) => {
+        const rect = c.getBoundingClientRect(), parent = c.parentElement;
+        const pan = Math.max(0, Math.min(width - c.width, (col + .5) * 32 - c.width / 2));
+        const threshold = rect.x + (exit * 32 - pan) * rect.width / c.width;
+        return ["::before", "::after"].map(side => {
+          const css = getComputedStyle(parent, side);
+          const left = parent.getBoundingClientRect().x + parent.clientLeft + parseFloat(css.left);
+          const center = left + parseFloat(css.width) / 2 + new DOMMatrix(css.transform).m41;
+          return { threshold, center };
+        });
+      }, [tile,opening,drawings[id].size[0]]);
+      (sample.exterior ??= []).push(positions);
+      for (const { threshold, center } of positions) {
+        assert.ok(Math.abs(center - threshold) < 1, name + " exterior off by " + (center - threshold));
+      }
+    }
+    await verifyExterior(x);
     await verifyNight(minute);
     sample.still = hash(await page.screenshot({ path: join(output, name + ".png") }));
     const [, dx, dy, back] = directions[walk];
@@ -268,6 +366,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     assert.deepEqual(sample.at, [id, x+dx, y+dy, minute+1]);
     await quiet();
     await verifyNight(minute+1);
+    await verifyExterior(x + dx);
     await page.screenshot({ path: join(output, name + "-step.png") });
     sample.reverse = await step(back);
     sample.end = await commit();
