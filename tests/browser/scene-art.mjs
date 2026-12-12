@@ -12,7 +12,7 @@ import { isNight } from "../../src/game/world/world-time.ts";
 import { surroundFor } from "../../src/game/render/scene-art.ts";
 import { studies } from "../../src/game/render/pose-art.generated.ts";
 import { drawings } from "../../src/game/render/scene-art.generated.ts";
-import { launchQaChrome, startStaticServer, worldMap } from "./helpers.mjs";
+import { launchQaChrome, startStaticServer, waitForPoseSheet, worldMap } from "./helpers.mjs";
 
 const [root, digest, output, ...presets] = process.argv.slice(2);
 assert.ok(root && /^[a-f0-9]{64}$/.test(digest) && output);
@@ -67,6 +67,7 @@ const rippleCases = {
 };
 
 const scenes = {
+  "elderhall-tallow": [18, 13, "West", 1280],
   "crownpool-spring": [9, 7, "West"], "crownpool-stones": [7, 7, "West"],
   "mirefen-reed": [8, 7, "East"], "mirefen-pier": [11, 7, "West"],
   "westroad-brook": [11, 5, "East"], "reedcrypt_reservoir-canal": [6, 8, "North"],
@@ -176,7 +177,12 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     else await page.keyboard.press(directions[dir][0], { delay: 70 });
     return cadence;
   }
+  const delayedFace = mode === "candidate" && preset === "elderhall-tallow" ? Promise.withResolvers() : null;
   try {
+    if (delayedFace) await page.route("**/game/poses/cameos.webp*", async route => {
+      await delayedFace.promise;
+      await route.continue();
+    });
     if (mode === "fallback") {
       sample.aborts = 0;
       await page.route("**/game/art/" + id + "-layers.webp*", r => { sample.aborts++; return r.abort(); });
@@ -448,6 +454,41 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     await verifyExterior(x);
     await verifyNight(minute);
     sample.still = hash(await page.screenshot({ path: join(output, name + ".png") }));
+    if (delayedFace) {
+      // The lamplighter has no older portrait. Start reading without him.
+      const content = page.locator('.dialog-scene[data-npc-id="tallow"] .dialog-content');
+      const face = page.locator(".dialog-portrait img");
+      const advance = page.locator(".dialog-next");
+      const position = () => content.evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x, y, width, height, el.scrollTop];
+      });
+      await page.keyboard.press("KeyW", { delay: 75 });
+      await page.keyboard.press("KeyZ");
+      await content.waitFor();
+      await content.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await page.waitForTimeout(350);
+      sample.reading = await position();
+      if (large && view === "landscape") assert.ok(sample.reading[4] > 0);
+      assert.equal(await face.count(), 0);
+      delayedFace.resolve();
+      await waitForPoseSheet(page);
+      await page.waitForTimeout(350);
+      assert.deepEqual(await position(), sample.reading, "Late face moved the reader");
+      await activate(advance);
+      assert.equal(await face.count(), 0);
+      await activate(advance);
+      await content.waitFor({ state: "detached" });
+      await page.keyboard.press("KeyZ");
+      await face.waitFor();
+      await face.evaluate(img => img.decode());
+      assert.deepEqual(await face.evaluate(img => [img.naturalWidth, img.naturalHeight]), studies.cameos.cell);
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: join(output, name + "-talk.png") });
+      await activate(advance);
+      await activate(advance);
+      await content.waitFor({ state: "detached" });
+    }
     const [, dx, dy, back] = directions[walk];
     if (checkLight) await page.evaluate(() => { window.checkingStride = true; });
     sample.forward = await step(walk);
@@ -497,6 +538,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     errors.push(String(e.stack || e));
     await page.screenshot({ path: join(output, name + "-error.png") }).catch(() => {});
   } finally {
+    delayedFace?.resolve();
     await context.close();
     if (video) {
       await video.saveAs(join(output, name + ".webm"));

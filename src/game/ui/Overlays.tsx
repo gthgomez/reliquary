@@ -563,10 +563,15 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
           {ids.length === 0 ? <li className="empty">No usable items.</li> : null}
         </ul>
         {stones.length > 0 ? (
-          <p className="sheet-sub">
-            Binding stones:{" "}
-            {stones.map((id, i) => <span key={id}>{i > 0 ? " · " : ""}<ItemPicture id={id} />{ITEMS[id]?.name} ×{snap.inventory[id]}</span>)}
-          </p>
+          <section className="pack-stones">
+            <h3>Binding stones</h3>
+            <ul>
+              {stones.map(id => <li key={id}>
+                <span><ItemPicture id={id} />{ITEMS[id]?.name}</span>
+                <span>×{snap.inventory[id]}</span>
+              </li>)}
+            </ul>
+          </section>
         ) : null}
       </OverlayPanel>
     );

@@ -100,6 +100,24 @@ async function visit(browser, url, view) {
     assert.deepEqual(proof.small, [], id + " action size");
     sample.views.push({id,...proof});
     await page.screenshot({ path: join(output,view+"-"+id+".png") });
+    if (id === "pack") {
+      const stones = page.getByRole("heading", { name: "Binding stones", exact: true });
+      await stones.scrollIntoViewIfNeeded();
+      const rows = page.locator(".pack-stones li");
+      const ids = Object.keys(save.inventory).filter(key => ITEMS[key]?.kind === "sigil");
+      assert.equal(await rows.count(), ids.length);
+      for (const [i,key] of ids.entries()) {
+        const row = rows.nth(i);
+        await row.scrollIntoViewIfNeeded();
+        const text = row.locator("span");
+        assert.equal(await text.first().innerText(), ITEMS[key].name);
+        assert.equal(await text.last().innerText(), "×" + save.inventory[key]);
+        const label = await text.first().boundingBox(), quantity = await text.last().boundingBox();
+        assert.ok(label.x + label.width <= quantity.x && label.y <= quantity.y
+          && quantity.y + quantity.height <= label.y + label.height + 1, "quantity must stay beside its stone");
+      }
+      await page.screenshot({ path: join(output,view+"-stones.png") });
+    }
     if (proof.bad.length || proof.extra.some(w => w > 1)) errors.push(id+" overflow "+JSON.stringify(proof));
     if (["lantern","index"].includes(id) && !proof.firstVisible) errors.push(id + " first action below fold");
     if (width > height && ["shop","party"].includes(id) && !proof[id]) errors.push(id + " initial controls clipped");

@@ -3331,6 +3331,32 @@ button:disabled {
 }
 .overlay-panel[data-page] .shop-row-desc { line-height: 1.4; }
 
+/* Counts keep their own column when the label spans multiple lines. */
+.overlay-panel[data-page="pack"] .menu-list button,
+.pack-stones li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(35%);
+  gap: .5rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.pack-stones h3 {
+  margin: 0 0 .2rem;
+  color: var(--rq-accent);
+  font: 1rem var(--font-display);
+}
+.pack-stones ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--rq-muted);
+  font: .9rem/1.45 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.pack-stones li { padding: .24rem 13px; }
+.pack-stones li + li { border-top: 1px solid var(--rq-border-soft); }
+.pack-stones li > :last-child { color: var(--rq-text); }
+
 /* Painted insets occupy the same line as their accessible label. */
 .rq-icon, .rq-product {
   display: inline-block;

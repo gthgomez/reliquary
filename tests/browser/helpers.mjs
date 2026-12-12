@@ -174,6 +174,13 @@ const portraits = [
 ];
 const starters = { emberkit: 0, mirewhelp: 3, briarling: 6 };
 
+// A conversation keeps the portrait chosen during its entrance. When the
+// purpose is to check specific pixels, open the conversation after decode.
+export async function waitForPoseSheet(page, sheet = "cameos") {
+  await page.waitForFunction(key =>
+    performance.getEntriesByName("reliquary:image-decode:pose_" + key).length, sheet, { timeout: 8000 });
+}
+
 export async function imageMatchesPose(locator, id) {
   const name = ({ maren2: "maren", cael_hall: "cael", sela_sanctuary: "sela" })[id] ?? id;
   const starter = Object.hasOwn(starters, name);
@@ -183,8 +190,7 @@ export async function imageMatchesPose(locator, id) {
   const source = readFileSync(join(staticDir, "game/poses/" + sheet + ".webp")).toString("base64");
   // Entry can complete before optional artwork. The initial still remains
   // playable, but a successful capture requires the intended full portrait.
-  await locator.page().waitForFunction(key =>
-    performance.getEntriesByName("reliquary:image-decode:pose_" + key).length, sheet, { timeout: 8000 });
+  await waitForPoseSheet(locator.page(), sheet);
   return locator.evaluate(async (image, {width, height, index, source}) => {
     const atlas = new Image();
     atlas.src = "data:image/webp;base64," + source;

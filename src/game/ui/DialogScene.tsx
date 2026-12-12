@@ -90,8 +90,11 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
   const [failedPortrait, setFailedPortrait] = useState<string | null>(null);
   const candidatePortrait = isElderhallCandidateBuild() && dialog.portraitKey
     ? portraitSource(dialog.portraitKey, true) : null;
+  // Tallow has no earlier portrait to fill a reserved slot. Keep the
+  // text-only layout through both pages if he arrives before the sheet.
+  const [lamplighter] = useState(() => dialog.npcId === "tallow" ? imageSource?.("cameo_tallow") : undefined);
   const portraitUrl = (dialog.portraitKey && imageSource?.(`portrait_${dialog.portraitKey}`)) ||
-    (dialog.npcId === "tallow" && imageSource?.("cameo_tallow")) || candidatePortrait || portrait?.src;
+    (dialog.npcId === "tallow" && lamplighter) || candidatePortrait || portrait?.src;
   const showPortrait = portraitUrl && portraitUrl !== failedPortrait;
   const duplicateNonCommittingClose = !dialog.commits
     && dialog.primaryLabel === "Close"
@@ -159,7 +162,7 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
 
   return (
     <div
-      className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && (candidatePortrait || portrait?.src?.endsWith(".png")) ? " dialog-scene-pixel" : ""}${starterInspection ? " dialog-scene-starter" : ""}${narration ? " dialog-scene-narration" : ""}`}
+      className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && (candidatePortrait || lamplighter || portrait?.src?.endsWith(".png")) ? " dialog-scene-pixel" : ""}${starterInspection ? " dialog-scene-starter" : ""}${narration ? " dialog-scene-narration" : ""}`}
       data-npc-id={dialog.npcId ?? undefined}
       role="dialog"
       aria-label={dialog.speaker || "Story"}

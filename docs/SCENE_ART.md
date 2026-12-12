@@ -55,6 +55,10 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   The Grove and Wildwood midnight walks also sample the light under a
   moving figure. The Grove also checks how much night shade stays on
   Briarling. Keep those pixel checks separate from a timing baseline.
+* Use `elderhall-tallow` to read the lamplighter's story while the portrait
+  sheet is held back. At 200% text in short landscape, scroll down before
+  it arrives. Keep the reader's place through the first page, stay in the
+  same layout for the second and check the portrait at the next meeting.
 * Walk the banks with `crownpool-spring`, `crownpool-stones`,
   `mirefen-reed`, `mirefen-pier`, `westroad-brook`,
   `reedcrypt_reservoir-canal` and `briar_road-seep`. Compare the same

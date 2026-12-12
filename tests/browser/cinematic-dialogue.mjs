@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { imageMatchesPose, imageMatchesResource, measureTargetVisibility, openOfflineSettings, startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
+import { imageMatchesPose, imageMatchesResource, measureTargetVisibility, openOfflineSettings, startStaticServer, withBrowser, waitForGameBoot, waitForPoseSheet } from "./helpers.mjs";
 
 const captures = process.env.RELIQUARY_DIALOGUE_CAPTURES;
 if (captures) mkdirSync(captures, { recursive: true });
@@ -289,7 +289,7 @@ try {
           } finally {
             sheet.resolve();
           }
-          await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:pose_cameos").length);
+          await waitForPoseSheet(page);
         }
         assert.equal(await page.locator(".hud").evaluate((el) => el.inert), true, "hidden portrait-dialogue HUD is inert");
         if (v.reduced)

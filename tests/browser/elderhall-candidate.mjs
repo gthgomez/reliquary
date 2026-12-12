@@ -14,7 +14,7 @@ import { MAPS } from "../../src/game/maps.ts";
 import { ELDERHALL_PORTRAIT_URLS, portraitSource, resolveNpcPortrait } from "../../src/game/portraits.ts";
 import { isOccupied } from "../../src/game/world/movement.ts";
 import { faceDirection } from "../../scripts/natural-journey-controls.mjs";
-import { imageMatchesPose, imageMatchesResource, launchQaChrome, startStaticServer, waitForGameBoot } from "./helpers.mjs";
+import { imageMatchesPose, imageMatchesResource, launchQaChrome, startStaticServer, waitForGameBoot, waitForPoseSheet } from "./helpers.mjs";
 import { verifyElderhallMobileControls } from "./elderhall-mobile-controls.mjs";
 
 export const VIEWPORTS = [
@@ -195,6 +195,7 @@ async function captureDialogue(page, viewport, npcId, fallback = false) {
   await page.evaluate(({ mapId, x, y }) => window.__controlsTest.warp(mapId, x, y),
     { mapId: map.id, x: npc.x + approach.dx, y: npc.y + approach.dy });
   await faceDirection(page, approach.key, approach.yaw);
+  if (!fallback) await waitForPoseSheet(page);
   await page.keyboard.press("KeyZ");
   const vendor = npc.talk === "shopkeep";
   const dialog = page.getByRole("dialog", { name: vendor ? map.name : npc.name, exact: true });

@@ -277,6 +277,10 @@
   letter-spacing: 0.035em;
   color: var(--color-ink);
 }
+.dialog-scene[data-npc-id="tallow"] .dialog-name {
+  text-transform: none;
+  letter-spacing: normal;
+}
 .dialog-panel .dialog-text {
   font-size: 1.05rem;
   line-height: 1.5;
@@ -419,6 +423,7 @@
   .game-root.classic-touch .dialog-role {
     display: none;
   }
+  .dialog-scene-npc[data-npc-id="tallow"],
   .dialog-scene-npc[data-npc-id^="bramble_"] {
     grid-template-columns: minmax(0, 30fr) minmax(0, 70fr);
     gap: 8px;
