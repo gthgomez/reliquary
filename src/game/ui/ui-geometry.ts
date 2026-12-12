@@ -38,11 +38,17 @@ export function arrivalClearance(head: number, feet: number, top: number, height
  * The Classic HUD can fill the upper half at 200% text. When even the
  * heading cannot fit, keep the live status and existing labels in the HUD. */
 export function placeArrival(head: number, feet: number, top: number, height: number,
-  heading: number, description: number, available: number, namedInHud = false,
+  heading: number, description: number, available: number, namedInHud = false, clearCenter = false,
 ): { shift: number | null; separate: number | null } {
   const gap = 6;
   const fits = (offset: number, size: number) => top + offset + size <= available
     && (top + offset + size + gap <= head || top + offset >= feet + gap);
+  // When the center is occupied, put the story at the lower edge
+  // while both lines still fit. Keep Rowan clear as the player moves.
+  if (clearCenter && available - description - gap >= Math.max(top, feet + gap)
+      && (namedInHud || top + heading + gap <= head)) {
+    return { shift: namedInHud ? null : 0, separate: available - gap - top - height };
+  }
   // Classic and Compact already show the name. Use the space below
   // the HUD for the story instead of showing a second heading.
   if (namedInHud) {

@@ -101,6 +101,18 @@ test("a tall tracked HUD leaves room for Rowan before a duplicate title", () => 
   }
 });
 
+test("frame the three pact stones with the arrival lines while both edges are clear", () => {
+  for (const named of [false, true]) {
+    const top = named ? 79 : 3;
+    const place = (feet: number, clear = true) => placeArrival(
+      feet - 37, feet, top, 120, 58, 60, 320, named, clear);
+    for (const feet of [204, 233.33, 248]) {
+      assert.deepEqual(place(feet), { shift: named ? null : 0, separate: 194 - top });
+    }
+    for (const feet of [248.25, 276, 320]) assert.deepEqual(place(feet), place(feet, false));
+  }
+});
+
 test("give a spare row to the description if the HUD already includes the location", () => {
   for (const top of [78, 111, 131, 160, 185]) {
     for (let head = 0; head <= 227; head += 0.25) {

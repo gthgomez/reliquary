@@ -2010,6 +2010,54 @@
     --fit-wide-world: 1;
     padding-inline: 116px 100px;
   }
+  /* Keep the three stones visible as Rowan arrives. Use the margins
+     above and below the painting for the title and story. The canvas
+     keeps its measured size and position between the thumb rails. */
+  .game-root[data-surround][data-world-map="grove"].has-explore-touch:not(.classic-touch, .is-dialog, .is-ui-modal) .viewport {
+    --arrival-clear-center: 1;
+    display: grid;
+    align-items: center;
+    height: 100%;
+    & .game-canvas { height: min(100%, var(--scene-height)); }
+    & .location-arrival-banner { max-inline-size: calc(100% - 14px); }
+  }
+  /* The right thumb has a 100px rail. Centre the 44px Lantern in
+     it, clear of the field and above the contextual action. Account
+     for the top stack's 0.4rem inset without shifting the title. */
+  .game-root[data-surround].has-explore-touch:not(.classic-touch, .is-interior) .hud-menu {
+    position: relative;
+    inset-inline-start: calc(72px + 0.4rem);
+  }
+  /* At enlarged text sizes, a second row covers the northern pact
+     stone. The 116px left rail can hold Objective above the D-pad.
+     Give the full middle span to the place, crowns and health. */
+  @container (max-width: max(360px, 13.75em)) {
+    .game-root[data-surround].has-explore-touch:not(.classic-touch, .is-interior) .hud-row:has(.hud-location) {
+      & .hud-menu {
+        position: absolute;
+        inset-inline: auto calc(-72px - 0.4rem);
+      }
+      & .hud-chip {
+        flex-wrap: nowrap;
+        max-inline-size: calc(100% + 0.8rem);
+        margin-inline: -0.4rem;
+        padding: 3px 6px;
+        margin-block-start: -0.18rem;
+      }
+      & .hud-location { flex: 0 1 auto; }
+      & .hud-stats { margin-inline-start: auto; flex: none; }
+      & .hud-objective-slot {
+        position: absolute;
+        inset-inline-start: calc(-106px - 0.4rem);
+        inset-block-start: 0;
+        inline-size: 98px;
+      }
+      & .hud-objective-btn {
+        background: #262419f5;
+        color: var(--color-cream);
+      }
+    }
+  }
   .game-root.has-explore-touch:not(.classic-touch) .touch {
     padding-inline: 8px;
   }

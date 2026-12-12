@@ -31,7 +31,7 @@ export function LocationArrivalBanner({ game, arrival, durationMs, mapId }: {
     // including the camera correction and fractional movement between tiles.
     let top = 0, height = 0, heading = 0, description = 0, available = 0;
     const place = viewport.querySelector<HTMLElement>(".hud-place");
-    let origin = 0, painted = 0, namedInHud = false;
+    let origin = 0, painted = 0, namedInHud = false, clearCenter = false;
     const measure = () => {
       top = label.offsetTop + banner.offsetTop;
       height = banner.offsetHeight;
@@ -43,7 +43,9 @@ export function LocationArrivalBanner({ game, arrival, durationMs, mapId }: {
       // Framed rooms have a shorter painting centered inside the stage.
       // Only the canvas, including its contain fit, carries the player.
       const rect = canvas.getBoundingClientRect();
-      painted = getComputedStyle(canvas).objectFit === "contain" && canvas.width
+      const style = getComputedStyle(canvas);
+      clearCenter = style.getPropertyValue("--arrival-clear-center").trim() === "1";
+      painted = style.objectFit === "contain" && canvas.width
         ? Math.min(rect.height, rect.width * canvas.height / canvas.width) : rect.height;
       origin = rect.top - viewport.getBoundingClientRect().top + (rect.height - painted) / 2;
     };
@@ -60,7 +62,7 @@ export function LocationArrivalBanner({ game, arrival, durationMs, mapId }: {
     let previous: number | null | undefined, extra: number | null | undefined;
     const stop = game.trackArrival((head, feet) => {
       const { shift, separate } = placeArrival(origin + head * painted, origin + feet * painted,
-        top, height, heading, description, available, namedInHud);
+        top, height, heading, description, available, namedInHud, clearCenter);
       if (previous !== shift) {
         name.style.opacity = shift === null ? "0" : "";
         label.style.translate = shift ? `0 ${shift}px` : "";

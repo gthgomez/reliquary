@@ -80,7 +80,7 @@ const scenes = {
   hollowmere_underway: [6, 9, "North"], keep_inn: [6, 8, "West"], keep_shop: [5, 7, "West"],
   meridian_well: [7, 9, "North"], reedcrypt_reservoir: [7, 10, "North"], thornkeep: [10, 14, "North"],
   warden_hall: [7, 10, "North"], westroad: [3, 7, "North"], westroad_heart: [6, 8, "North"],
-  briar_camp: [5, 8, "East"],
+  briar_camp: [5, 8, "East"], "briar_camp-west": [1, 8, "East"],
   "warden_hall-side": [7, 10, "West"], "ashvale_manor-side": [7, 7, "East"],
   "grove-oak": [11, 3, "East"], "grove-sign": [7, 9, "East"],
   "elderhall-night": [10, 9, "North", 1310], "crownpool-grate": [5, 15, "North"],
@@ -197,23 +197,34 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       }
     }
     const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
-    const checkTitle = mode === "candidate" && (large || preset.endsWith("-north"));
+    const pactView = mode === "candidate" && preset === "grove" && view === "landscape";
+    const checkTitle = mode === "candidate" && (large || pactView || preset.endsWith("-north"));
     if (checkTitle) {
       // Read the actual destination on the final canvas, independent of
       // camera rounding, aspect ratio, and any HUD corrections.
-      await page.addInitScript(({ size, clips, cell }) => {
+      await page.addInitScript(({ size, clips, cell, kin }) => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         const frames = Object.values(clips).flat();
-        const rowan = new WeakSet();
+        const rowan = new WeakSet(), companions = new WeakMap();
+        window.lastCompanions = {};
         CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
           const out = this.canvas;
           if (args.length === 8 && image.naturalWidth === size[0] && image.naturalHeight === size[1]
               && out.width === cell[0] && out.height === cell[1]
               && frames.some(([x, y]) => x === args[0] && y === args[1])) rowan.add(out);
-          if (out.classList.contains("game-canvas") && rowan.has(image)) window.lastPlayer = args.slice(-4);
+          if (kin && args.length === 8 && image.naturalWidth === kin.size[0] && image.naturalHeight === kin.size[1]
+              && out.width === kin.cell[0] && out.height === kin.cell[1]) {
+            for (const species of ["emberkit", "briarling", "mirewhelp"]) {
+              if (kin.clips[species].some(([x, y]) => x === args[0] && y === args[1])) companions.set(out, species);
+            }
+          }
+          if (out.classList.contains("game-canvas")) {
+            if (rowan.has(image)) window.lastPlayer = args.slice(-4);
+            if (companions.has(image)) window.lastCompanions[companions.get(image)] = [args.at(-3), args.at(-1)];
+          }
           return draw.call(this, image, ...args);
         };
-      }, studies.rowan);
+      }, { ...studies.rowan, kin: pactView ? studies.grovekin : null });
     }
     if (checkLight) {
       const { sheet, layers } = drawings[id];
@@ -310,6 +321,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     assert.equal(await page.evaluate(() => !!(window.__controlsTest || window.__reliquary?.startBattleWith)), false);
     if (checkTitle) {
       await page.waitForFunction(() => !!window.lastPlayer && !!document.querySelector(".location-arrival-banner"));
+      if (pactView) await page.waitForFunction(() => Object.keys(window.lastCompanions).length === 3);
       const measure = () => page.evaluate(async () => {
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
         const controls = [...document.querySelectorAll("button, .hud-chip")].map(b => b.getBoundingClientRect())
@@ -329,6 +341,10 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           return {
             text: node.innerText, size: parseFloat(getComputedStyle(node).fontSize),
             visible: getComputedStyle(node).opacity !== "0",
+            covered: Object.keys(window.lastCompanions).filter(key => {
+              const [top, height] = window.lastCompanions[key];
+              return b.bottom > origin + top * scale && b.top < origin + (top + height) * scale;
+            }),
             top: b.top, bottom: b.bottom,
             centered: Math.abs(b.left + b.width / 2 - world.left - world.width / 2) <= 1,
             hit: controls.some(c => b.right > c.left && b.bottom > c.top && b.left < c.right && b.top < c.bottom),
@@ -357,9 +373,11 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         } else {
           assert.ok(rows.every(row => row.visible));
         }
+        if (pactView) assert.ok(rows[1].visible, "Read the story on arrival at the three stones");
         if (rows.every(row => row.visible)) assert.ok(rows[1].top >= rows[0].bottom);
         for (const row of rows) {
           if (!row.visible) continue;
+          assert.deepEqual(row.covered, [], "Arrival covers the pact " + JSON.stringify(row));
           assert.ok(row.centered && row.fits && !row.hit
             && (row.top >= feet + 4 || row.bottom <= head - 4), JSON.stringify({ head, feet, row }));
           if (large) assert.ok(row.size >= 28);
@@ -454,6 +472,59 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     await verifyExterior(x);
     await verifyNight(minute);
     sample.still = hash(await page.screenshot({ path: join(output, name + ".png") }));
+    if (mode === "candidate" && view === "landscape") {
+      // The rail must hold the real, focusable control, including its
+      // four edges. Canvas bounds alone miss an obscured roof or actor.
+      const menu = button(page, "Menu");
+      sample.rail = await menu.evaluate(el => {
+        const root = el.closest(".game-root[data-surround].has-explore-touch:not(.is-interior,.classic-touch)");
+        if (!root) return null;
+        const field = root.querySelector(".game-canvas").getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        const x = box.left + box.width / 2, y = box.top + box.height / 2;
+        const hit = [[x,y], [x-21,y], [x+21,y], [x,y-21], [x,y+21]]
+          .every(([a,b]) => el.contains(document.elementFromPoint(a,b)));
+        const free = [...root.querySelectorAll(".a-btn-context, .dpad")].every(b => {
+          const rect = b.getBoundingClientRect();
+          return !rect.width || box.left >= rect.right || box.bottom + 4 <= rect.top;
+        });
+        return { hit, free, width: box.width, height: box.height, gap: box.left - field.right,
+          end: innerWidth - box.right, top: box.top };
+      });
+      if (preset === "briar_camp-west") assert.ok(sample.rail, "No right rail on the west approach");
+      if (sample.rail) {
+        const { hit, free, width, height, gap, end, top } = sample.rail;
+        assert.ok(hit && free && width >= 44 && height >= 44 && gap >= 4 && end >= 4 && top >= 4,
+          JSON.stringify(sample.rail));
+        if (preset === "briar_camp-west") {
+          await menu.focus();
+          await page.keyboard.press("Enter");
+          const panel = page.getByRole("dialog", { name: "Lantern", exact: true });
+          await panel.waitFor();
+          await activate(button(page, "Close"));
+          await panel.waitFor({ state: "hidden" });
+          await page.waitForFunction(() => document.activeElement?.classList.contains("hud-menu"));
+        }
+      }
+    }
+    if (tracked && pactView) {
+      const gaps = await page.evaluate(() => {
+        const canvas = document.querySelector(".game-canvas");
+        const field = canvas.getBoundingClientRect();
+        const chip = document.querySelector(".hud-chip").getBoundingClientRect();
+        return Object.fromEntries(Object.entries(window.lastCompanions).map(([key, [top]]) =>
+          [key, field.top + top * field.height / canvas.height - chip.bottom]));
+      });
+      sample.companionClearance = gaps;
+      assert.ok(Object.values(gaps).every(gap => gap >= 0), "The HUD hides a companion " + JSON.stringify(gaps));
+      const objective = page.locator(".hud-objective-btn");
+      await activate(objective);
+      const panel = page.getByRole("dialog", { name: "Lantern", exact: true });
+      await panel.waitFor();
+      await activate(button(page, "Close"));
+      await panel.waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.activeElement?.classList.contains("hud-objective-btn"));
+    }
     if (delayedFace) {
       // The lamplighter has no older portrait. Start reading without him.
       const content = page.locator('.dialog-scene[data-npc-id="tallow"] .dialog-content');
