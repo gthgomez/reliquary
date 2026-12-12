@@ -289,6 +289,10 @@ async function checkWideSilhouettes() {
           return drawImage.call(this, image, ...args);
         };
       }, frames);
+      // Hold the save confirmation while the actual encounter sprites
+      // decode. On an uncached disk this can exceed the toast's lifetime.
+      const timedNotice = width > 320;
+      if (timedNotice) await page.clock.install();
       await page.goto(baseUrl);
       await waitForGameBoot(page);
       await page.evaluate((save) => localStorage.setItem("reliquary.save.v3", JSON.stringify(save)), SAVE);
@@ -298,8 +302,9 @@ async function checkWideSilhouettes() {
       }
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await dismissIntro(page);
-      if (width > 320) {
+      if (timedNotice) {
         await page.getByRole("button", { name: "Menu", exact: true }).click();
+        await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
         await page.getByRole("button", { name: "Save", exact: true }).click();
       }
       if (textScale === 2) {
@@ -318,15 +323,27 @@ async function checkWideSilhouettes() {
       }, { pair, level, writeFailure });
       const painted = expected => window.wideBattleSprites.size === 2 &&
         [...window.wideBattleSprites.values()].every(sprite => sprite.illustrated === expected);
-      await page.waitForFunction(painted, candidate && !fallback);
+      async function waitForPair() {
+        const expected = candidate && !fallback;
+        if (!timedNotice) return page.waitForFunction(painted, expected);
+        // Requests, decoding and real elapsed time continue. Advance one
+        // game frame at a time while waiting for both verified draws.
+        const limit = performance.now() + 30_000;
+        do {
+          await page.clock.runFor(16);
+          if (await page.evaluate(painted, expected)) return;
+          await page.waitForTimeout(250);
+        } while (performance.now() < limit);
+        assert.fail(viewport + ": no matching pair of creature images");
+      }
+      await waitForPair();
       // Fonts and the ResizeObserver can both move the cards. Require a
       // fresh pair of actual battle draws after those changes settle.
-      await page.evaluate(async () => {
-        await document.fonts.ready;
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        window.wideBattleSprites.clear();
-      });
-      await page.waitForFunction(painted, candidate && !fallback);
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      if (timedNotice) await page.clock.runFor(48);
+      else await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.evaluate(() => window.wideBattleSprites.clear());
+      await waitForPair();
       const geometry = await page.evaluate(([lead, opponent]) => {
         const rect = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
         return {
@@ -383,7 +400,7 @@ async function checkWideSilhouettes() {
         assert.equal(values.length, 2);
         for (const value of values) assert.match(value, /^\d{3}\/\d{3}$/, viewport);
       }
-      if (width > 320 || writeFailure) {
+      if (timedNotice || writeFailure) {
         assert.ok(toast, `${viewport}: show the save notice`);
         assert.ok(!rectsOverlap(toast, playerCard) && !rectsOverlap(toast, foeCard),
           `${viewport}: toast does not cover status cards`);
@@ -391,6 +408,12 @@ async function checkWideSilhouettes() {
           `${viewport}: toast does not cover silhouettes`);
         assert.equal(toastRole, writeFailure ? "alert" : "status", `${viewport}: announce save outcome`);
         if (writeFailure) assert.match(await page.locator(".battle-toast").innerText(), /Save failed/);
+      }
+      if (timedNotice) {
+        const notice = page.locator(".battle-toast");
+        assert.equal(await notice.innerText(), "The lantern is written.");
+        await page.clock.resume();
+        if (width === 568 && level > 5 && !fallback) await notice.waitFor({ state: "hidden", timeout: 8_000 });
       }
       if (textScale === 2) {
         assert.deepEqual(geometry.clippedStats, [], `${viewport}: HP, MP and EXP values fit in their cards`);

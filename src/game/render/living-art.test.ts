@@ -138,8 +138,10 @@ test("the pact is replaced exactly once after both images decode, with all twelv
   assert.equal(groveLookAhead(448,32),64);
   assert.equal(groveLookAhead(144,32),0);
   assert.equal(groveLookAhead(336,32,512),96);
-  const top = 8.5 * 32 - 168 - groveLookAhead(336,32,512);
-  assert.ok(top < 20 && top + 336 >= 320, "see the owl and the base of the post from the starting tile");
+  for (const height of [332, 336]) {
+    const top = 8.5 * 32 - height / 2 - groveLookAhead(height, 32, 512);
+    assert.ok(top < 20 && top + height >= 320, "see the owl and the base of the post from the starting tile");
+  }
   assert.throws(() => registerDrawing("grove",{...plan,layers:[...plan.layers,plan.layers.find(l => l.object === "g8")!]}));
   delete images[ground!];
   assert.equal(ready(),undefined);
@@ -150,7 +152,7 @@ test("both wide cameras retain the gate ridge, the square and the approach to th
   const gate = town.objects.get("north_gate_candidate")!.visual;
   const well = town.objects.get("well")!.visual;
   assert.equal(elderhallLookAhead(352,576,32), 0);
-  for (const [width,height] of [[512,336], [384,288]] as const) {
+  for (const [width,height] of [[512,332], [512,336], [384,288]] as const) {
     const top = 9.5 * 32 - height / 2 - elderhallLookAhead(width,height,32);
     assert.ok(top <= gate.y - 8);
     assert.ok(top + height >= well.baseline + 16);

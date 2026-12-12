@@ -79,9 +79,10 @@ if (isElderhallCandidateBuild()) {
     for (const mapId of ["grove", "elderhall"]) {
       Object.assign(game, { canvas, mode: "world", mapId, tx: 8, ty: 8 });
       const start = game.currentSave();
-      for (const [width,height] of [[608,390], [1280,800]] as const) {
+      for (const [width,height] of [[608,390], [628,390], [1280,800]] as const) {
         game.layout(width, height, false, false, true);
-        assert.deepEqual([canvas.width,canvas.height], [512,336], mapId);
+        assert.deepEqual([canvas.width,canvas.height], [512,332], mapId);
+        assert.ok(game.cssW >= 600 && game.cssH === height, "fill the wide frame between the touch rails");
         assert.ok(game.cssW <= width && game.cssH <= height);
       }
       game.layout(390, 708, true);

@@ -875,7 +875,9 @@ export class ReliquaryGame {
 		const gatePair = this.mode === "world" && isElderhallCandidateBuild() &&
 			(this.mapId === "grove" || this.mapId === "elderhall");
 		const wide = wideWorld && this.mode === "world" && stageH > 0 && !portrait;
-		const rows = wide && gatePair && stageW >= stageH * 1.45 ? 10.5 : VIEW_H;
+		// Ten rows plus 12 pixels retain the branch above the owl. The
+		// 512 × 332 view fills 601 px across at 390 px tall, clear of both rails.
+		const rows = wide && gatePair && stageW >= stageH * 1.45 ? 10 + 12 / TILE : VIEW_H;
 		const outdoorColumns = wide
 			? Math.max(VIEW_W, Math.min(18, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * rows)))
 			: VIEW_W;

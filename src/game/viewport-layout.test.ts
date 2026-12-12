@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ReliquaryGame, TILE, VIEW_H_PORT, VIEW_W_PORT } from "./engine.ts";
 import { adjustCamYForHudInset } from "./render/world-camera-safe.ts";
+import { isElderhallCandidateBuild } from "./build-flags.ts";
+
+// The painted village and grove share eleven columns. Revision 2 keeps
+// its original ten-column phone camera and padding around small maps.
+const painted = isElderhallCandidateBuild();
+const gateWidth = painted ? 352 : 320;
+const villageFrame = painted ? [352, 576, 390, 638] : [320, 576, 390, 702];
 
 function gameWithCanvas() {
   const game = new ReliquaryGame();
@@ -15,12 +22,12 @@ test("portrait exploration uses phone width and respects the reserved control st
   const { game, canvas } = gameWithCanvas();
   // The caller has already removed the control strip and safe-area padding.
   game.layout(390, 708, true);
-  assert.deepEqual([canvas.width, canvas.height, game.cssW, game.cssH], [320, 576, 390, 702]);
+  assert.deepEqual([canvas.width, canvas.height, game.cssW, game.cssH], villageFrame);
   assert.equal(game.viewH, 18, "Elderhall must not expose area below the 18-tile map");
 
   game.layout(390, 548, true);
-  assert.equal(canvas.width, 320);
-  assert.equal(canvas.height, 449);
+  assert.equal(canvas.width, gateWidth);
+  assert.equal(canvas.height, painted ? 494 : 449);
   assert.equal(game.cssW, 390);
   assert.ok(game.cssH <= 548 && game.cssH >= 546);
   assert.ok(Math.abs(game.cssW / canvas.width - game.cssH / canvas.height) < 0.004, "art is uniformly scaled");
@@ -38,9 +45,11 @@ test("short maps, large maps, resizes and save state retain safe bounds", () => 
 
   game.mapId = "home"; // 9 tiles high: do not make its existing empty area larger.
   game.layout(390, 708, true);
-  assert.deepEqual([canvas.width, canvas.height, game.cssW, game.cssH], [320, 512, 390, 624]);
+  assert.deepEqual([canvas.width, canvas.height, game.cssW, game.cssH],
+    painted ? [320, 288, 390, 351] : [320, 512, 390, 624]);
   game.layout(390, 548, true);
-  assert.equal(canvas.height, 449, "short phones still use the available width in interiors");
+  assert.equal(canvas.height, painted ? 288 : 449, "the painted interior stops at its last row");
+  assert.equal(game.cssW, 390, "short phones still use the available width in interiors");
 
   game.mapId = "briar_road"; // A taller map may use more of a very tall screen, with a cap.
   game.layout(390, 1100, true);
@@ -71,21 +80,18 @@ test("the tall portrait Grove ends at the map edge at the Elderhall tile scale",
   assert.equal(canvas.width, worldWidth);
   assert.equal(game.cssW, cssWidth);
   assert.equal(canvas.height, 14 * TILE);
-  assert.equal(game.cssH, 546);
+  assert.equal(game.cssH, painted ? 496 : 546);
 
   game.dialog = { speaker: "", pages: [""], index: 0, npcId: null, portraitKey: null };
   game.layout(390, 756, true);
-  assert.equal(game.cssH, 546, "a dialogue can use available shell space while the world frame holds still");
+  assert.equal(game.cssH, painted ? 496 : 546, "a dialogue can use available shell space while the world frame holds still");
 });
 
 test("exploration, menu and dialogue keep their camera sizes; battles get a fitted stage", () => {
   const { game, canvas } = gameWithCanvas();
-  const expectLegacy = (label: string) => {
-    game.layout(390, 708, true);
-    assert.deepEqual([canvas.width, canvas.height], [VIEW_W_PORT * TILE, VIEW_H_PORT * TILE], label);
-  };
   game.mode = "title";
-  expectLegacy("title");
+  game.layout(390, 708, true);
+  assert.deepEqual([canvas.width, canvas.height], [VIEW_W_PORT * TILE, VIEW_H_PORT * TILE], "title");
   // Battles own an integer grid fitted to the phone stage so status cards, two
   // creatures and the 2x3 command grid all fit above the dock.
   game.mode = "battle";
@@ -94,19 +100,20 @@ test("exploration, menu and dialogue keep their camera sizes; battles get a fitt
   assert.ok(game.cssW <= 390 && game.cssH <= 708, "battle portrait fills the phone without overflow");
   game.mode = "world";
   game.menu = "root";
-  expectLegacy("menu");
+  game.layout(390, 708, true);
+  assert.deepEqual([canvas.width, canvas.height], [gateWidth, VIEW_H_PORT * TILE], "menu");
   game.menu = null;
   game.dialog = { speaker: "", pages: [""], index: 0, npcId: null, portraitKey: null };
   game.layout(390, 708, true);
   assert.deepEqual(
     [canvas.width, canvas.height, game.cssW, game.cssH],
-    [320, 576, 390, 702],
+    villageFrame,
     "dialogue keeps the exploration view",
   );
   game.dialog = null;
   // Landscape can leave a tall content box after side-control padding; it must not use adaptive portrait mode.
   game.layout(304, 320, false);
-  assert.deepEqual([canvas.width, canvas.height, game.cssW, game.cssH], [320, 512, 200, 320]);
+  assert.deepEqual([canvas.width, canvas.height, game.cssW, game.cssH], painted ? [352, 512, 220, 320] : [320, 512, 200, 320]);
   game.layout(844, 390, false);
   assert.deepEqual([canvas.width, canvas.height], [384, 288]);
 });

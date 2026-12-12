@@ -10,6 +10,7 @@ import { makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY } from "../../src/game/save.ts";
 import { isNight } from "../../src/game/world/world-time.ts";
 import { surroundFor } from "../../src/game/render/scene-art.ts";
+import { studies } from "../../src/game/render/pose-art.generated.ts";
 import { drawings } from "../../src/game/render/scene-art.generated.ts";
 import { launchQaChrome, startStaticServer, worldMap } from "./helpers.mjs";
 
@@ -119,29 +120,47 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     }
     const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
     if (checkLight) {
-      await page.addInitScript(() => {
-        // Sample one actual silhouette crossing the pale steps or the fork.
-        // Never read back the live canvas during the measured movement.
+      const { sheet, layers } = drawings[id];
+      const source = layers.find(layer => layer.effect === "vesper").source;
+      const { size, clips, cell } = studies.rowan;
+      // A non-idle crop can only be shown during movement. Check the
+      // scenery layer, the exact Rowan crop and the final visible draw in
+      // that order, excluding the grade and stationary companion masks.
+      const strides = Object.values(clips).flatMap(clip => clip.slice(1));
+      await page.addInitScript(({ sheet, source, size, strides, cell }) => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
-        const passes = new WeakMap();
+        const walker = new WeakMap(), passes = new WeakMap();
         CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
-          if (this.canvas.classList.contains("game-canvas") && passes.has(image)) {
-            window.maskedLight = Math.max(window.maskedLight ?? 0, passes.get(image));
+          const out = this.canvas;
+          if (args.length === 8 && image.naturalWidth === size[0] && image.naturalHeight === size[1]
+              && out.width === cell[0] && out.height === cell[1]
+              && strides.some(([x, y]) => x === args[0] && y === args[1])) {
+            walker.set(out, args.slice(0, 2));
           }
-          if (window.maskedLight > 0 || this.globalCompositeOperation !== "destination-out" || args.length < 4) {
+          if (!window.checkingStride) return draw.call(this, image, ...args);
+          if (image.naturalWidth === sheet[0] && image.naturalHeight === sheet[1]
+              && source.every((value, index) => value === args[index])) {
+            passes.set(out, { pixels: 0 });
+          }
+          if (out.classList.contains("game-canvas") && passes.has(image)) {
+            const pass = passes.get(image);
+            if (pass.pixels > (window.maskedLight?.pixels ?? 0)) window.maskedLight = pass;
+            passes.delete(image);
+          }
+          if (this.globalCompositeOperation !== "destination-out" || !passes.has(out) || !walker.has(image)) {
             return draw.call(this, image, ...args);
           }
           const [x, y, w, h] = args.slice(-4);
           const before = this.getImageData(x, y, w, h).data;
           draw.call(this, image, ...args);
           const after = this.getImageData(x, y, w, h).data;
-          let protectedPixels = 0;
+          let pixels = 0;
           for (let i = 3; i < before.length; i += 4) {
-            if (before[i] > 24 && after[i] === 0) protectedPixels++;
+            if (before[i] > 24 && after[i] === 0) pixels++;
           }
-          if (protectedPixels) passes.set(this.canvas, (passes.get(this.canvas) ?? 0) + protectedPixels);
+          passes.set(out, { pixels, stride: walker.get(image) });
         };
-      });
+      }, { sheet, source, size, strides, cell });
     }
     await page.addInitScript(({ key, save }) => {
       if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(save));
@@ -201,13 +220,19 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       assert.equal(await worldMap(page, id).getAttribute("data-night"), expected ? "true" : null, name);
     }
     await verifyNight(minute);
-    if (checkLight) {
-      sample.shielded = await page.evaluate(() => window.maskedLight ?? 0);
-      assert.ok(sample.shielded >= 32, name + ": scenery light must clear the crossing actor");
-    }
     sample.still = hash(await page.screenshot({ path: join(output, name + ".png") }));
     const [, dx, dy, back] = directions[walk];
+    if (checkLight) await page.evaluate(() => { window.checkingStride = true; });
     sample.forward = await step(walk);
+    if (checkLight) {
+      const mask = await page.evaluate(() => {
+        window.checkingStride = false;
+        return window.maskedLight;
+      });
+      sample.shielded = mask?.pixels ?? 0;
+      sample.stride = mask?.stride;
+      assert.ok(sample.shielded >= 32, name + ": scenery light must clear Rowan mid-stride, got " + sample.shielded);
+    }
     sample.at = await commit();
     assert.deepEqual(sample.at, [id, x+dx, y+dy, minute+1]);
     await quiet();
