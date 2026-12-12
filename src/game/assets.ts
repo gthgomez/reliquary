@@ -1,6 +1,7 @@
 import { elderhallNightEncounters } from "./world/world-time.ts";
 import { landscapeKeys, registerLandscapes } from "./render/landscape.ts";
 import { familyKeys, registerPoseImages } from "./render/pose-art.ts";
+import { hasShoreRipples } from "./render/shore-ripples.ts";
 import { drawingKeys, registerSceneImages } from "./render/scene-art.ts";
 import { SPECIES } from "./content.ts";
 import { MAPS, GROUND_TILE } from "./maps.ts";
@@ -170,6 +171,7 @@ export function sceneOptionalArtKeys(map: MapDef): string[] {
   if (isElderhallCandidateBuild()) {
     keys.push(...landscapeKeys(map.id, map.battleBg), "pose_goods", "pose_marks", "pose_headpieces");
     if (map.id === "shop_in" || map.id === "keep_shop") keys.push("pose_shopgoods");
+    if (hasShoreRipples(map.id)) keys.push("pose_ripples");
   }
   if (ground) keys.push(ground.key);
   if (map.id === "grove") keys.push("prop_grove-live-oak");

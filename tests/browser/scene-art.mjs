@@ -24,7 +24,53 @@ const directions = {
   North: ["KeyW", 0, -1, "South"], East: ["KeyD", 1, 0, "West"],
   South: ["KeyS", 0, 1, "North"], West: ["KeyA", -1, 0, "East"],
 };
+// The game decodes object URLs. Recognize the actual crop, follow it to
+// the player-facing canvas and subtract the terrain draw's camera offset.
+function observeRipples({ water, floor, actor }) {
+  const draw = CanvasRenderingContext2D.prototype.drawImage;
+  const crops = new WeakMap(), traveler = new WeakSet();
+  window.rings = [];
+  let offset, pending;
+  CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+    const out = this.canvas;
+    if (args.length === 8 && image.naturalWidth === water.size[0] && image.naturalHeight === water.size[1]
+        && out.width === water.cell[0] && out.height === water.cell[1]) {
+      for (const [name, frames] of Object.entries(water.clips)) {
+        const index = frames.findIndex(([left, top]) => args[0] === left && args[1] === top);
+        if (index >= 0) crops.set(out, { name, index });
+      }
+    }
+    if (args.length === 8 && image.naturalWidth === actor.size[0] && image.naturalHeight === actor.size[1]
+        && out.width === actor.cell[0] && out.height === actor.cell[1]) traveler.add(out);
+    if (out.classList.contains("game-canvas")) {
+      if (args.length === 8 && image instanceof HTMLCanvasElement && image.width === floor[0]
+          && image.height === floor[1]) {
+        offset = [args[4] - args[0], args[5] - args[1]];
+        pending = null;
+      }
+      if (crops.has(image)) {
+        const at = offset ? [args[0] - offset[0], args[1] - offset[1]] : [];
+        pending = { ...crops.get(image), at, ms: Math.round(performance.now()), under: false };
+        window.rings.push(pending);
+      }
+      if (pending && traveler.has(image)) pending.under = true;
+    }
+    return draw.call(this, image, ...args);
+  };
+}
+
+const rippleCases = {
+  "crownpool-spring": ["spring", 8, 6], "crownpool-stones": ["stones", 6, 6],
+  "mirefen-reed": ["reed", 9, 6], "mirefen-pier": ["pier", 10, 8],
+  "westroad-brook": ["brook", 12, 4], "reedcrypt_reservoir-canal": ["canal", 5, 7],
+  "briar_road-seep": ["seep", 8, 19], "briar_road-sleep": null,
+};
+
 const scenes = {
+  "crownpool-spring": [9, 7, "West"], "crownpool-stones": [7, 7, "West"],
+  "mirefen-reed": [8, 7, "East"], "mirefen-pier": [11, 7, "West"],
+  "westroad-brook": [11, 5, "East"], "reedcrypt_reservoir-canal": [6, 8, "North"],
+  "briar_road-seep": [10, 19, "West"], "briar_road-sleep": [10, 19, "West", 1310],
   grove: [8, 8, "North"], elderhall: [10, 9, "North"], crownpool: [12, 8, "West"],
   briar_road: [12, 10, "East"], wildwood: [10, 9, "North"], mirefen: [10, 7, "East", 1150],
   autumn_sanctuary: [9, 9, "North"], ashvale_manor: [7, 7, "North"], reedcrypt_intake: [7, 6, "North"],
@@ -134,6 +180,15 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     if (mode === "fallback") {
       sample.aborts = 0;
       await page.route("**/game/art/" + id + "-layers.webp*", r => { sample.aborts++; return r.abort(); });
+    }
+    const ripple = mode === "candidate" && Object.hasOwn(rippleCases, preset);
+    const miss = ripple && process.env.SCENE_ART_DRY === "1";
+    if (ripple) {
+      await page.addInitScript(observeRipples, { water: studies.ripples, floor: drawings[id].size, actor: studies.rowan });
+      if (miss) {
+        sample.aborts = 0;
+        await page.route("**/game/poses/ripples.webp*", r => { sample.aborts++; return r.abort(); });
+      }
     }
     const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
     const checkTitle = mode === "candidate" && (large || preset.endsWith("-north"));
@@ -308,6 +363,11 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       await page.screenshot({ path: join(output, name + "-arrival.png") });
       check(sample.title);
       if (tracked) {
+        const preview = await page.locator(".hud-objective-preview").textContent();
+        assert.ok(preview?.trim(), "Directions must be present at enlarged text sizes");
+        const accessibleName = "Objective: " + preview + ". Open full directions in Lantern";
+        assert.equal(await button(page, accessibleName).count(), 1);
+        sample.objectiveName = accessibleName;
         // Move before a manual save interrupts the title. The two extra
         // steps must return to this cell and advance the clock normally.
         sample.movingTitle = [];
@@ -338,7 +398,10 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         return { firstFrameMs: Math.round(first), paintingMs: Math.max(...keys.map(at)), playerMs: at("pose_rowan") };
       }, layers);
     }
+    if (ripple && !miss) await page.waitForFunction(() =>
+      performance.getEntriesByName("reliquary:image-decode:pose_ripples").length);
     await quiet();
+    if (ripple) assert.deepEqual(await page.evaluate(() => window.rings), [], "Arriving must not trigger water");
     if (mode === "fallback") assert.ok(sample.aborts > 0);
     sample.frame = await page.locator(".game-canvas").evaluate(canvas =>
       [canvas.width, canvas.height, document.documentElement.scrollWidth - innerWidth]);
@@ -388,6 +451,26 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     const [, dx, dy, back] = directions[walk];
     if (checkLight) await page.evaluate(() => { window.checkingStride = true; });
     sample.forward = await step(walk);
+    if (ripple) {
+      const landing = !reduced && !miss && rippleCases[preset];
+      if (landing) {
+        await page.waitForFunction(() => window.rings.length > 0);
+        await page.waitForFunction(() => performance.now() - window.rings[0].ms > 1200);
+      } else await page.waitForTimeout(650);
+      const taken = await page.evaluate(() => window.rings);
+      sample.waves = taken;
+      if (miss) assert.ok(sample.aborts > 0, "Optional sheet request was never intercepted");
+      if (landing) {
+        const [label, wx, wy] = landing;
+        const frames = studies.ripples.clips[label];
+        const duration = frames.reduce((sum, [, , ms]) => sum + ms, 0);
+        assert.ok(taken.every(f => f.name === label && f.under && f.at[0] === wx * 32 && f.at[1] === wy * 32),
+          "Wave must follow the painted bank and pass under Rowan");
+        assert.ok(new Set(taken.map(f => f.index)).size >= 4 && taken[0].index === 0, "Missing ripple motion");
+        assert.ok(taken.every((f, i) => !i || f.index >= taken[i-1].index), "A ring repeated");
+        assert.ok(taken.at(-1).ms - taken[0].ms < duration + 100, "Wave outlived its authored clip");
+      } else assert.deepEqual(taken, [], "Keep still water");
+    }
     if (checkLight) {
       const mask = await page.evaluate(() => {
         window.checkingStride = false;

@@ -1,5 +1,5 @@
 {
-  "catalog": "a4029a34e9da1d258c3f631e4447616323acf35b85e847f51d7f9d70e7ced7ee",
+  "catalog": "8ec720806e7cf7fcc073d7f0d7574d0dabd9b285636b275d2a6a5fc5f9c6e539",
   "files": {
     "battle_air": {
       "bytes": 754804,
@@ -163,6 +163,17 @@
       "size": [
         160,
         120
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "ripples": {
+      "bytes": 3736,
+      "package": "3e74b4a00ec9993720beaf8e29a6a9c1c4472dfb19bd24c0197a8ec161e40861",
+      "rgba": "f6e344b3c85939a5de2003a3fff1ff68bf2910f5c2b85858e3dd115505149b83",
+      "sha256": "8ead963f60bee2c1a25d827d424dacc67c32e33b011051d58b69ead668ca6db2",
+      "size": [
+        320,
+        224
       ],
       "status": "PREVIEW_ONLY"
     },

@@ -55,7 +55,15 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   The Grove and Wildwood midnight walks also sample the light under a
   moving figure. The Grove also checks how much night shade stays on
   Briarling. Keep those pixel checks separate from a timing baseline.
-  Use `SCENE_ART_LARGE=1` for 320 × 568 and 568 × 320 arrivals at 200%
+* Walk the banks with `crownpool-spring`, `crownpool-stones`,
+  `mirefen-reed`, `mirefen-pier`, `westroad-brook`,
+  `reedcrypt_reservoir-canal` and `briar_road-seep`. Compare the same
+  step after dark in `briar_road-sleep`. Each wet patch has a separate
+  mask. Inspect the wave as it meets the stones and timbers. It should
+  begin on a completed step, expand under the actors and vanish. Test
+  still water with `SCENE_ART_REDUCED=1` or `SCENE_ART_DRY=1`. The
+  latter interrupts the optional animation sheet only.
+* Use `SCENE_ART_LARGE=1` for 320 × 568 and 568 × 320 arrivals at 200%
   text. Try `wildwood-north`, `elderhall-north`, `briar_road-north`,
   `ashenbarrow-north` and `home-north`. Compare the actual drawn player
   with each line and check the Lantern and touch targets. A room title
@@ -67,7 +75,8 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   fits, the announcement stays accessible and the Lantern retains both.
   The title never moves the camera. Set `SCENE_ART_TRACKED=classic` or
   `SCENE_ART_TRACKED=compact` with `SCENE_ART_LARGE=1` to check the map
-  label and the Objective button, then walk both ways during the title.
+  label and the Objective button, including the full accessible name.
+  Walk both ways during the title.
   Include `reedcrypt_reservoir`, `westroad` and `home-north`.
   In the cellar, Warden’s Hall and Ashvale Manor, compare the exterior
   threshold with the floor as the camera pans. Use `warden_hall-side`

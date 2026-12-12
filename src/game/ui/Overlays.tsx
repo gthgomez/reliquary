@@ -1,4 +1,4 @@
-import { ItemPicture } from "./components/Illustration.tsx";
+import { ItemPicture, SpeakerPicture } from "./components/Illustration.tsx";
 import { useKeyboardInteractionHint } from "./interaction-input";
 import type { WorldInteraction } from "../types";
 import type { MouseEvent, PointerEvent, RefObject } from "react";
@@ -647,6 +647,7 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const elderhallVendor = game.mapId === "shop_in";
   const namedVendor = elderhallVendor || game.mapId === "keep_shop";
   const vendor = elderhallVendor ? "Calder" : "Chandler";
+  const speaker = elderhallVendor ? "shopkeep" : "chandler";
   const list =
     snap.shopMode === "buy"
       ? snap.shopStock
@@ -667,9 +668,9 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     >
       <div className="shop-tabs">
         {isElderhallCandidateBuild() && !portraitFailed ? (
-          <img className="shop-portrait" src={game.imageSource(elderhallVendor ? "portrait_shopkeep" : "portrait_chandler") ??
-            portraitSource(elderhallVendor ? "shopkeep" : "chandler", true)} alt=""
-            width={40} height={52} onError={() => setPortraitFailed(true)} />
+          <SpeakerPicture shop key={speaker} speaker={speaker}
+            fallback={game.imageSource("portrait_" + speaker) ?? portraitSource(speaker, true)}
+            onFailure={() => setPortraitFailed(true)} />
         ) : null}
         <button
           type="button"

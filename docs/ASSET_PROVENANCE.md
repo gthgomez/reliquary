@@ -444,14 +444,19 @@ reference sheets, prompts or source declarations belong in the runtime.
   same original art process. The second oak master supplies the long
   branch and owlet. Original fern and stonecrop cuts interrupt the root
   line. The spring, sedge, field journal, stove, brass balance and
-  copper still use the same process. AGES light masks follow the glass,
+  copper still use the same process. Later studies supplied the beech
+  canopy and approach stones, the boarded wayhouse and gate, shed plates
+  and roots in Ashenbarrow and the cart cloth and damp stones on Briar
+  Road. AGES light masks follow the glass,
   exposed stone, water and fire in the daylight paintings. The receipt in
   [art-digests.json](../assets/living-world/art-digests.json) binds each
   set to its map snapshot, reviewed geometry annotations and scene pack.
 * `public/game/poses` holds registered walking, expression, creature,
   encounter and inventory drawings. The eighteenth sheet holds six
   original chapter scenes for Lantern, Party, Pack, Chronicle, the species
-  index and the shop. They share the same authoring and export path. The
+  index and the shop. The nineteenth holds seven ten-frame wave sequences.
+  AGES paints the crests and their shadows from original shoreline masks,
+  palettes and seed values, then registers them to the matching cells. The
   [pose ledger](../assets/living-world/pose-digests.json) preserves the
   originating package digest and its **PREVIEW_ONLY** disposition.
   The underlying license evidence is declared and unverified.

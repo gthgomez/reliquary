@@ -27,6 +27,7 @@ import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, par
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
 import { alignRoomExterior, elderhallLookAhead, groveCameraX, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
+import { ShoreRipples } from "./render/shore-ripples.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
@@ -430,10 +431,12 @@ export class ReliquaryGame {
 	private battleLayoutCanvasKey: string | null = null;
 	private battleIdlePhase = 0;
 	battlePreview: BattlePreview | null = null;
+	private readonly ripples = new ShoreRipples();
 	private reducedMotion = false;
 	private motionPreference?: MediaQueryList;
 	private onMotionPreference = (event: MediaQueryListEvent): void => {
 		this.reducedMotion = event.matches;
+		if (this.reducedMotion) this.ripples.clear();
 		this.prepareNearby();
 	};
 	private npcGesture: { npcId: string; clip: string; startedAt: number; endsAt: number } | null = null;
@@ -630,8 +633,8 @@ export class ReliquaryGame {
 		if (isElderhallCandidateBuild() && key.startsWith("sprite_")) {
 			return creatureUrl(this.images, key.slice(7), true) ?? this.art?.source(key);
 		}
-		if (key.startsWith("portrait_") && isElderhallCandidateBuild()) {
-			return portraitLook(this.images, key) ?? this.art?.source(key);
+		if (key.startsWith("cameo_") && isElderhallCandidateBuild()) {
+			return portraitLook(this.images, key.slice(6));
 		}
 		return this.art?.source(key);
 	}
@@ -860,6 +863,7 @@ export class ReliquaryGame {
 		this.releaseMovement();
 		this.injected = null;
 		this.lastTs = 0;
+		this.ripples.clear();
 		this.animWait = 0;
 		this.animFn = null;
 		this.canvas = null;
@@ -1151,6 +1155,7 @@ export class ReliquaryGame {
 		this.toastT = 0;
 		this.releaseMovement();
 		this.injected = null;
+		this.ripples.clear();
 		this.mapId = "home";
 		this.tx = MAPS.home!.spawn.x;
 		this.ty = MAPS.home!.spawn.y;
@@ -1234,6 +1239,7 @@ export class ReliquaryGame {
 	private applySave(s: GameSave, primary: string | null | undefined): void {
 		this.npcGesture = null;
 		this.playerName = s.playerName;
+		this.ripples.clear();
 		this.mapId = s.mapId;
 		this.tx = s.x;
 		this.ty = s.y;
@@ -1679,6 +1685,7 @@ export class ReliquaryGame {
 	private afterStep(): void {
 		const previousHour = Math.floor(this.worldMinutes / 60);
 		this.worldMinutes = advanceWorldMinutes(this.worldMinutes, FIELD_STEP_MINUTES);
+		if (!this.reducedMotion && this.images.pose_ripples) this.ripples.step(this.map(), this.tx, this.ty, this.lastTs);
 		this.recordChronicle({ type: "movement", committed: true, amount: 1 });
 		if (Math.floor(this.worldMinutes / 60) !== previousHour) this.emit();
 		const here = this.map().warps.find((w) => w.x === this.tx && w.y === this.ty);
@@ -1734,6 +1741,7 @@ export class ReliquaryGame {
 		this.autoEnterLatch = true;
 		this.npcGesture = null;
 		this.resetWorldCameraRelief();
+		this.ripples.clear();
 		this.mapId = to;
 		this.blockedStep = null;
 		this.tx = x;
@@ -4706,7 +4714,10 @@ export class ReliquaryGame {
 		if (drawing && floorEdge < this.ch()) ctx.clearRect(0, floorEdge, this.cw(), this.ch() - floorEdge);
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
-		if (drawing && !this.reducedMotion) paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
+		if (drawing && !this.reducedMotion) {
+			paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
+			this.ripples.paint(ctx, this.images, m, renderCamX, renderCamY, this.lastTs);
+		} else this.ripples.clear();
 		const nightAlpha = sceneNight(m.id, nightWashAlpha(this.worldMinutes), !!drawing);
 		type Stamp = (surface: CanvasRenderingContext2D) => void;
 		const figures: Stamp[] = [];

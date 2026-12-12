@@ -1,4 +1,4 @@
-import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 
 type Lookup = (key: string) => string | undefined;
 const IllustrationContext = createContext<Lookup | undefined>(undefined);
@@ -18,6 +18,30 @@ export function ChapterPicture({ page }: { page: Headpiece }) {
   return <span className="rq-headpiece" aria-hidden="true">
     <img alt="" draggable={false} src={src} width={240} height={60} />
   </span>;
+}
+
+/** Keep a single face for the whole exchange. Allow the optional sheet
+ * one dialogue entrance (240ms) to arrive. Text, actions and the reserved
+ * space are immediately available, even if that request stalls. */
+export function SpeakerPicture({ speaker, fallback, shop, onFailure }: {
+  speaker: string;
+  fallback: string;
+  shop?: boolean;
+  onFailure: () => void;
+}) {
+  const lookup = useContext(IllustrationContext);
+  const study = lookup?.("cameo_" + speaker);
+  const [pinned, pin] = useState<string>();
+  const source = pinned ?? study ?? (!lookup || speaker.startsWith("bramble-") ? fallback : undefined);
+  useLayoutEffect(() => {
+    if (source) return;
+    const timer = window.setTimeout(() => pin(fallback), 240);
+    return () => window.clearTimeout(timer);
+  }, [source, fallback]);
+  if (!source) return shop ? <span aria-hidden="true" style={{ width: 40, height: 52 }} /> : null;
+  return <img className={shop ? "shop-portrait" : undefined} alt="" draggable={false} src={source}
+    width={shop ? 40 : undefined} height={shop ? 52 : undefined}
+    onError={() => source === fallback ? onFailure() : pin(fallback)} />;
 }
 
 /** Use a whole figure for a silhouette or a detailed record. In small crests,

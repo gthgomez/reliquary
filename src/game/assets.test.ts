@@ -29,17 +29,17 @@ test("every required asset path exists on disk in both inventories", () => {
 test("the Grove can load live art without making it a condition of entry", () => {
   const grove = new Set(sceneAssetKeys(MAPS.grove!, {}));
   const groveOptional = new Set(sceneOptionalArtKeys(MAPS.grove!));
-  const optional = (id: string, cast: string[], backdrops: string[], fallback: string[]) => {
+  const optional = (id: string, cast: string[], backdrops: string[], fallback: string[], effects: string[] = []) => {
     const map = MAPS[id]!;
     const expected = isElderhallCandidateBuild()
-      ? [`art_${id}`, `art_${id}-layers`, "pose_rowan", ...cast, ...backdrops, "pose_goods", "pose_marks", "pose_headpieces", ...fallback]
+      ? [`art_${id}`, `art_${id}-layers`, "pose_rowan", ...cast, ...backdrops, "pose_goods", "pose_marks", "pose_headpieces", ...effects, ...fallback]
       : fallback;
     assert.deepEqual(sceneOptionalArtKeys(map), expected, id);
     const required = new Set(sceneAssetKeys(map, {}));
     for (const key of expected) assert.ok(!required.has(key), `${id} must still open without ${key}`);
   };
   optional("elderhall", ["pose_township"], ["plate_elderhall"], ["elderhall_live_ground"]);
-  optional("crownpool", [], ["plate_crownpool"], ["crownpool_live_ground"]);
+  optional("crownpool", [], ["plate_crownpool"], ["crownpool_live_ground"], ["pose_ripples"]);
   optional("home", [], [], []);
   optional("grove", ["pose_grovekin"], [], ["grove_live_ground", "prop_grove-live-oak"]);
   assert.ok(sceneAssetKeys(MAPS.crownpool!, {}).includes("prop_living-wilds-crownpool"));

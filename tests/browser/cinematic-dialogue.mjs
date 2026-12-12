@@ -40,6 +40,11 @@ const isEmberkit = locator => candidateElderhall ? imageMatchesPose(locator,"emb
   : imageMatchesResource(locator,"/game/sprites/emberkit.png");
 
 async function settle(page) {
+  // The portrait slot exists as soon as dialogue opens. Wait for the
+  // chosen face before decoding it and measuring its visible bounds.
+  if (await page.locator(".dialog-portrait").count()) {
+    await page.locator(".dialog-portrait img").waitFor({ state: "visible" });
+  }
   await page.evaluate(async () => {
     await Promise.all(
       [...document.querySelectorAll(".dialog-portrait img")].map((img) => img.decode()),
@@ -226,6 +231,14 @@ try {
         page.on("console", (e) => {
           if (e.type() === "error") errors.push(e.text());
         });
+        // Open Maren's first conversation before the optional portrait
+        // arrives. Release it mid-sentence, then visit her again at the guild.
+        const slowPortrait = candidateElderhall && v.width === 360 && !v.classic;
+        const sheet = Promise.withResolvers();
+        if (slowPortrait) await page.route("**/game/poses/cameos.webp*", async route => {
+          await sheet.promise;
+          await route.continue();
+        });
         if (v.classic)
           await page.addInitScript(() => localStorage.setItem("reliquary-classic-touch", "1"));
         await page.goto(baseUrl, { waitUntil: "networkidle" });
@@ -268,6 +281,16 @@ try {
         const maren = await checkLayout(page, `${prefix}-maren`, true);
         assert.equal(maren.portraitKey, "elder-maren");
         assert.equal(maren.nameContent, "Elder Maren");
+        const marenFace = page.locator(".dialog-portrait img");
+        const earlierArt = "/game/elderhall/portraits/maren.png";
+        if (slowPortrait) {
+          try {
+            assert.ok(await imageMatchesResource(marenFace, earlierArt), "speech opens with the local portrait");
+          } finally {
+            sheet.resolve();
+          }
+          await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:pose_cameos").length);
+        }
         assert.equal(await page.locator(".hud").evaluate((el) => el.inert), true, "hidden portrait-dialogue HUD is inert");
         if (v.reduced)
           assert.equal(
@@ -317,6 +340,9 @@ try {
           "reverse tab reaches Back when it is available");
         await page.keyboard.press("Tab");
         const marenSecond = await checkLayout(page, `${prefix}-maren-page2`, true);
+        if (slowPortrait) {
+          assert.ok(await imageMatchesResource(marenFace, earlierArt), "keep one face through both pages");
+        }
         if (v.mobile && v.height > v.width) {
           for (const part of ["panel", "portrait", "next"]) {
             for (const metric of ["left", "top", "width", "height"]) {
@@ -577,6 +603,10 @@ try {
             !v.mobile && ["guard", "patch"].includes(key),
           );
           assert.equal(m.portraitKey, key);
+          if (slowPortrait && map === "guild_in") {
+            assert.ok(await imageMatchesPose(page.locator(".dialog-portrait img"), "maren2"),
+              "use the new portrait in the next conversation");
+          }
           assert.equal(m.nameContent, name);
           if (key === "keep-innkeep") {
             await page.locator(".dialog-next").evaluate((button) => {

@@ -25,9 +25,9 @@ for (const [key, spec] of Object.entries(PORTRAITS) as [PortraitKey, { npcIds: r
   const lead = spec.npcIds[0];
   if (!lead) continue;
   for (const id of spec.npcIds) cast.set(id, lead);
-  portraits.set("portrait_" + key, lead);
+  portraits.set(key, lead);
 }
-portraits.set("portrait_tallow", "tallow");
+portraits.set("tallow", "tallow");
 
 export function lookFor(id: string): string {
   return cast.get(id) ?? id;

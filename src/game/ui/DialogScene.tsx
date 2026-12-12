@@ -3,6 +3,7 @@ import type { DialogView } from "../types.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { PORTRAITS, portraitSource } from "../portraits.ts";
 import { SPECIES } from "../content.ts";
+import { SpeakerPicture } from "./components/Illustration.tsx";
 import { ElementCrests } from "./components/ReliquaryPrimitives";
 import "./dialogue.css";
 
@@ -90,7 +91,7 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
   const candidatePortrait = isElderhallCandidateBuild() && dialog.portraitKey
     ? portraitSource(dialog.portraitKey, true) : null;
   const portraitUrl = (dialog.portraitKey && imageSource?.(`portrait_${dialog.portraitKey}`)) ||
-    (dialog.npcId === "tallow" && imageSource?.("portrait_tallow")) || candidatePortrait || portrait?.src;
+    (dialog.npcId === "tallow" && imageSource?.("cameo_tallow")) || candidatePortrait || portrait?.src;
   const showPortrait = portraitUrl && portraitUrl !== failedPortrait;
   const duplicateNonCommittingClose = !dialog.commits
     && dialog.primaryLabel === "Close"
@@ -165,7 +166,8 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
     >
       {showPortrait ? (
         <div className="dialog-portrait" aria-hidden="true">
-          <img src={portraitUrl} alt="" draggable={false} onError={() => setFailedPortrait(portraitUrl)} />
+          <SpeakerPicture key={dialog.portraitKey ?? dialog.npcId} speaker={dialog.portraitKey ?? "tallow"}
+            fallback={portraitUrl} onFailure={() => setFailedPortrait(portraitUrl)} />
         </div>
       ) : null}
       <div className={`dialog${showPortrait ? " dialog-panel" : ""}`} data-portrait={dialog.portraitKey ?? "none"}>
