@@ -2025,7 +2025,10 @@
     align-items: center;
     height: 100%;
     & .game-canvas { height: min(100%, var(--scene-height)); }
-    & .location-arrival-banner { max-inline-size: calc(100% - 14px); }
+    & .location-arrival-banner {
+      max-inline-size: calc(100% - 14px);
+      margin-block-start: 0;
+    }
     /* Below the thumb controls the lower line can extend into the
        rails, keeping even the enlarged text off the gate and cast. */
     @container arrival (inline-size < 17rem) {
@@ -2036,9 +2039,23 @@
         justify-self: unsafe center;
       }
     }
-    /* The Lantern is on its own rail here. At the north gate let
-       the name fit above the traveler and the story below the posts. */
-    & .location-arrival-name { max-inline-size: 100%; min-block-size: 0; }
+    /* The Lantern has its own rail. Give the name the full width
+       and one em of height so it can sit between Rowan and the roof
+       when there is no border above the painting. */
+    & .location-arrival-name {
+      max-inline-size: 100%;
+      min-block-size: 0;
+      font-size: clamp(1rem, 6.5vmin, 2.25rem);
+      line-height: 1;
+    }
+    /* On very wide phones the road fills the height. Keep the full
+       letters but trim the leading around this single word. At 320px
+       tall the gate starts 101px down, with Rowan just above it. */
+    @media (min-aspect-ratio: 2/1) {
+      & .location-arrival-banner[data-location="elderhall"] .location-arrival-name {
+        line-height: clamp(.76em, 7.6vmin, 1em);
+      }
+    }
     & .app-status-backed:not([data-notice-kind="save"]) {
       max-width: min(26rem, calc(100% - 12px));
       padding: min(6px, .35rem) min(9px, .55rem);

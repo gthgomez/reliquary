@@ -105,6 +105,10 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   `SCENE_ART_TRACKED=compact` with `SCENE_ART_LARGE=1` to check the map
   label and the Objective button, including the full accessible name.
   Walk both ways during the title.
+  With enlarged text, set `SCENE_ART_LANDSCAPE=718x320` to run
+  just that size. Repeat at `740x360`, `812x375` and `844x390`.
+  On `elderhall-north`, check the letters between Rowan and the
+  crest where the painting fills the whole screen height.
   On the return step, save through the Lantern. The confirmation can
   use an empty band above the illustration or sit along the lower edge.
   Read it beside the actual character and touch controls. In Elderhall,

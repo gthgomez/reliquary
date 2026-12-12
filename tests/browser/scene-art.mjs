@@ -150,7 +150,13 @@ for (const map of Object.keys(drawings)) {
   scenes[map + "-midnight"] = [...scenes[map].slice(0, 3), 1350];
 }
 const large = process.env.SCENE_ART_LARGE === "1";
-const views = large ? [
+// A short phone leaves a band above and below the field. Enlarge
+// the text on a full-height painting too, where that space is gone.
+const frame = process.env.SCENE_ART_LANDSCAPE;
+if (frame) assert.match(frame, /^\d{3,4}x\d{3,4}$/);
+const views = frame ? [
+  ["landscape", ...frame.split("x").map(Number), true],
+] : large ? [
   ["portrait", 320, 568, true], ["landscape", 568, 320, true],
 ] : [
   ["portrait", 390, 844, true], ["landscape", 844, 390, true], ["desktop", 1280, 800, false],
