@@ -8,6 +8,8 @@ import { createHash } from "node:crypto";
 import { elderhallArtifactDigest } from "../../scripts/elderhall-release.mjs";
 import { makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY } from "../../src/game/save.ts";
+import { isNight } from "../../src/game/world/world-time.ts";
+import { surroundFor } from "../../src/game/render/scene-art.ts";
 import { drawings } from "../../src/game/render/scene-art.generated.ts";
 import { launchQaChrome, startStaticServer, worldMap } from "./helpers.mjs";
 
@@ -35,7 +37,13 @@ const scenes = {
   "elderhall-night": [10, 9, "North", 1310], "crownpool-grate": [5, 15, "North"],
   "elderhall-market": [17, 6, "East"], "elderhall-lamps": [17, 6, "East", 1310],
   "elderhall-post": [10, 6, "East"], "crownpool-echo": [13, 7, "East"],
+  "grove-dusk": [8, 8, "North", 1079], "grove-dawn": [8, 8, "North", 359],
 };
+// Keep the route unchanged for the night comparisons.
+for (const map of Object.keys(drawings)) {
+  if (surroundFor(map) !== "canopy") continue;
+  scenes[map + "-midnight"] = [...scenes[map].slice(0, 3), 1350];
+}
 const views = [
   ["portrait", 390, 844, true], ["landscape", 844, 390, true], ["desktop", 1280, 800, false],
 ];
@@ -109,6 +117,32 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       sample.aborts = 0;
       await page.route("**/game/art/" + id + "-layers.webp*", r => { sample.aborts++; return r.abort(); });
     }
+    const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
+    if (checkLight) {
+      await page.addInitScript(() => {
+        // Sample one actual silhouette crossing the pale steps or the fork.
+        // Never read back the live canvas during the measured movement.
+        const draw = CanvasRenderingContext2D.prototype.drawImage;
+        const passes = new WeakMap();
+        CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+          if (this.canvas.classList.contains("game-canvas") && passes.has(image)) {
+            window.maskedLight = Math.max(window.maskedLight ?? 0, passes.get(image));
+          }
+          if (window.maskedLight > 0 || this.globalCompositeOperation !== "destination-out" || args.length < 4) {
+            return draw.call(this, image, ...args);
+          }
+          const [x, y, w, h] = args.slice(-4);
+          const before = this.getImageData(x, y, w, h).data;
+          draw.call(this, image, ...args);
+          const after = this.getImageData(x, y, w, h).data;
+          let protectedPixels = 0;
+          for (let i = 3; i < before.length; i += 4) {
+            if (before[i] > 24 && after[i] === 0) protectedPixels++;
+          }
+          if (protectedPixels) passes.set(this.canvas, (passes.get(this.canvas) ?? 0) + protectedPixels);
+        };
+      });
+    }
     await page.addInitScript(({ key, save }) => {
       if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(save));
       Math.random = () => .99;
@@ -161,12 +195,23 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       assert.ok(sample.frame[1] <= drawings[id].size[1], "portrait extends beyond painted map");
       assert.ok(sample.border.bottom[3] > 0, "empty band below painted map");
     }
+    async function verifyNight(at) {
+      if (mode !== "candidate") return;
+      const expected = surroundFor(id) === "canopy" && isNight(at);
+      assert.equal(await worldMap(page, id).getAttribute("data-night"), expected ? "true" : null, name);
+    }
+    await verifyNight(minute);
+    if (checkLight) {
+      sample.shielded = await page.evaluate(() => window.maskedLight ?? 0);
+      assert.ok(sample.shielded >= 32, name + ": scenery light must clear the crossing actor");
+    }
     sample.still = hash(await page.screenshot({ path: join(output, name + ".png") }));
     const [, dx, dy, back] = directions[walk];
     sample.forward = await step(walk);
     sample.at = await commit();
     assert.deepEqual(sample.at, [id, x+dx, y+dy, minute+1]);
     await quiet();
+    await verifyNight(minute+1);
     await page.screenshot({ path: join(output, name + "-step.png") });
     sample.reverse = await step(back);
     sample.end = await commit();

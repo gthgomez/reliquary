@@ -152,6 +152,7 @@
   gap: 7px;
   font-size: clamp(0.72rem, 0.95vw, 0.92rem);
 }
+.battle-exp-percent { display: none; }
 .battle-bar-exp {
   height: 7px;
 }
@@ -1315,6 +1316,18 @@
   }
 }
 
+/* Reserve enough room for both elements and a late-game health total,
+   including platforms with wide default digits. The card and meter
+   retain the exact experience values in their accessible names and values. */
+@media (orientation: portrait) {
+  @container battle-hud (max-width: 12em) {
+    .battle-status-name { font-size: .7rem; }
+    .battle-stat-numbers, .battle-affinity { font-family: Arial, "Liberation Sans", sans-serif; }
+    .battle-status-exp .battle-exp-count { display: none; }
+    .battle-status-exp .battle-exp-percent { display: inline; }
+  }
+}
+
 /* The smallest phones still need room for three command rows and the log. */
 @media (orientation: portrait) and (max-height: 620px) {
   .battle-controls {
@@ -1579,8 +1592,19 @@
       grid-template-columns: auto auto;
       font-size: .62rem;
     }
-    .battle-status-exp .battle-bar { display: none; }
-    .battle-status-rows { flex-wrap: wrap; }
+    .battle-status-rows .battle-bar, .battle-status-exp .battle-bar {
+      display: block;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
+    .battle-stat-numbers, .battle-affinity { font-family: Arial, "Liberation Sans", sans-serif; }
+    .battle-status-elements, .battle-status-exp, .battle-stat-row { line-height: 1; }
+    .battle-status-rows { flex-wrap: wrap; row-gap: 0; }
+    .battle-status-exp .battle-exp-count { display: none; }
+    .battle-status-exp .battle-exp-percent { display: inline; }
+    .battle-status-elements:has(.battle-affinity + .battle-affinity) .battle-owner-short { display: none; }
     .battle-status-chip {
       padding: 0 2px;
       letter-spacing: normal;

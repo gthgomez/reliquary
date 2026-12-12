@@ -26,7 +26,7 @@ import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
-import { groveCameraX, groveLookAhead, paintPlaced, paintWaterLight, readyDrawing, sceneLight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
+import { elderhallLookAhead, groveCameraX, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
@@ -151,7 +151,7 @@ import {
 import {
   advanceWorldMinutes, INITIAL_WORLD_MINUTES, isNight, nightWashAlpha, restUntil, worldClockLabel,
 } from "./world/world-time.ts";
-import { BRIAR_MAP_ID, BRIAR_SURVEY, BRIAR_SITES, briarObservation, briarSite, briarSurvey, settleBriarSurvey, startBriarSurvey, withBriarHabitats } from "./world/briar-habitats.ts";
+import { BRIAR_SURVEY, BRIAR_SITES, briarObservation, briarSite, briarSurvey, settleBriarSurvey, startBriarSurvey, withBriarHabitats } from "./world/briar-habitats.ts";
 import { withMirefenLanterns } from "./world/mirefen-lanterns.ts";
 import { elderhallNightEncounterAt, HOLLOWMERE_LANTERN_ID, HOLLOWMERE_LANTERN_OBJECT_ID, inspectHollowmereLantern, withElderhallRevisited } from "./world/elderhall-revisited.ts";
 import { drawHollowmereBuildingLights, drawHollowmereLantern, drawHollowmereNightMotes, drawTallowHandLantern, paintHollowmereNightWash } from "./render/elderhall-revisited-art.ts";
@@ -869,17 +869,19 @@ export class ReliquaryGame {
 		// Keep the service room and its exit in frame while a shop is open.
 		// The cottage's full-room composition uses the responsive shell flag.
 		const framedRoom = room && (this.mapId !== "home" || frameCottage) ? room : null;
-		// Short landscape can fit more world columns without sacrificing the nine
-		// visible rows or placing the touch controls over the map.
-		const outdoorColumns = wideWorld && this.mode === "world" && stageH > 0 && !portrait
-			? Math.max(VIEW_W, Math.min(18, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * VIEW_H)))
+		// Frame both sides of the gate at one scale. Eleven phone columns
+		// include the outer companions. With space beside the controls,
+		// retain the high bough and the foot of the sign in the same view.
+		const gatePair = this.mode === "world" && isElderhallCandidateBuild() &&
+			(this.mapId === "grove" || this.mapId === "elderhall");
+		const wide = wideWorld && this.mode === "world" && stageH > 0 && !portrait;
+		const rows = wide && gatePair && stageW >= stageH * 1.45 ? 10.5 : VIEW_H;
+		const outdoorColumns = wide
+			? Math.max(VIEW_W, Math.min(18, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * rows)))
 			: VIEW_W;
-		// Eleven tiles frame both outer companions from the east approach.
-		// Keep that scale through the gate, in both directions.
-		const phoneColumns = this.mode === "world" && isElderhallCandidateBuild() &&
-			(this.mapId === "grove" || this.mapId === "elderhall") ? 11 : VIEW_W_PORT;
+		const phoneColumns = gatePair ? 11 : VIEW_W_PORT;
 		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? phoneColumns : outdoorColumns);
-		let vh = framedRoom?.ground.length ?? battleSize?.viewH ?? (portrait ? VIEW_H_PORT : VIEW_H);
+		let vh = framedRoom?.ground.length ?? battleSize?.viewH ?? (portrait ? VIEW_H_PORT : rows);
 		// Dialogue stays on the exploration view. Snapping back to the short
 		// canvas made the playfield jump inward whenever a sign or conversation opened.
 		// The Lantern covers this same painting. Reverting to 16 rows there
@@ -4469,7 +4471,8 @@ export class ReliquaryGame {
 		const gathering = elderhallCandidate && m.id === "grove";
 		const camX = gathering ? groveCameraX(this.px, this.cw(), mw * TILE, TILE)
 			: Math.max(0, Math.min(this.px - (this.viewW / 2 - 0.5) * TILE, Math.max(0, mw * TILE - this.cw())));
-		const lookAhead = gathering ? groveLookAhead(this.ch(), TILE) : 0;
+		const lookAhead = gathering ? groveLookAhead(this.ch(), TILE, this.cw())
+			: elderhallCandidate && m.id === "elderhall" ? elderhallLookAhead(this.cw(), this.ch(), TILE) : 0;
 		let camY = Math.max(0, Math.min(this.py - (this.viewH / 2 - 0.5) * TILE - lookAhead, Math.max(0, mh * TILE - this.ch())));
 		const canvas = this.canvas;
 		const playerHeadCanvasY = this.py + TILE - TILE * PLAYER_HEIGHT_TILES - camY;
@@ -4680,10 +4683,11 @@ export class ReliquaryGame {
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
 		if (drawing && !this.reducedMotion) paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
-		const ambientNight = nightWashAlpha(this.worldMinutes);
-		const nightAlpha = drawing && m.id === "mirefen" ? ambientNight * .88
-			: m.id === BRIAR_MAP_ID ? ambientNight * 0.65
-			: m.id === "elderhall" || m.id === "meridian_well" ? ambientNight : 0;
+		const nightAlpha = sceneNight(m.id, nightWashAlpha(this.worldMinutes), !!drawing);
+		type Stamp = (surface: CanvasRenderingContext2D) => void;
+		const figures: Stamp[] = [];
+		const mark = drawing && (nightAlpha > 0 || drawing.lights.length > 0);
+		let traveler: Stamp | undefined;
 		const list: { y: number; priority: number; id: string; draw: () => void }[] = [];
 		const playerFoot = resolvePlayerDrawFootprint(this.px, this.py, TILE);
 		const contactLight = nightAlpha === 0 && surroundFor(m.id) === "canopy" ? "sun" : "diffuse";
@@ -4756,13 +4760,19 @@ export class ReliquaryGame {
 						const beast = fieldCreature(this.images, art.sprite, o.id.startsWith("st_"), this.lastTs, this.reducedMotion);
 						if (beast) {
 							paintWorldActorShadow(ctx, dx, dy + dh - 1, dw, contactLight);
-							ctx.drawImage(beast, Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
+							const frame = [Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh)] as const;
+							ctx.drawImage(beast, ...frame);
+							if (mark) figures.push(surface => surface.drawImage(beast, ...frame));
 							return;
 						}
 					}
 					if (img) {
 						if (replacement) {
 							paintPlaced(ctx, img, replacement, renderCamX, renderCamY, faded ? playerFoot : undefined, playerImage);
+							// The scout and the king are actors bound to solid scenery slots.
+							if (mark && o.id.endsWith("_npc")) {
+								figures.push(surface => paintPlaced(surface, img, replacement, renderCamX, renderCamY));
+							}
 							return;
 						}
 						paintWorldPropShadow(ctx, art.sprite, dx, dy, dw, dh);
@@ -4774,6 +4784,7 @@ export class ReliquaryGame {
 								treeCanopy ? "elderhall-tree" : undefined);
 						} else {
 							ctx.drawImage(img, dx, dy, dw, dh);
+							if (mark && SPECIES[art.sprite]) figures.push(surface => surface.drawImage(img, dx, dy, dw, dh));
 						}
 					} else if (o.id === "north_gate_candidate") paintCandidateGateFallback(ctx, o, renderCamX, renderCamY, TILE);
 					else if (o.id === "green_bench_candidate") paintCandidateBenchFallback(ctx, o, renderCamX, renderCamY, TILE);
@@ -4810,11 +4821,16 @@ export class ReliquaryGame {
 						const frame = sample ?? npcAnimationFrame(profile, clip, this.lastTs, this.reducedMotion);
 						if (frame || !img) {
 							const cell = frame?.frame ?? profile.stillFrame;
-							ctx.drawImage(atlas, (cell % profile.columns) * w, Math.floor(cell / profile.columns) * h, w, h, dx, dy, w, h);
+							const crop = [(cell % profile.columns) * w, Math.floor(cell / profile.columns) * h, w, h] as const;
+							ctx.drawImage(atlas, ...crop, dx, dy, w, h);
+							if (mark) figures.push(surface => surface.drawImage(atlas, ...crop, dx, dy, w, h));
 							return;
 						}
 					}
-					if (img) ctx.drawImage(img, dx, dy, w, h);
+					if (img) {
+						ctx.drawImage(img, dx, dy, w, h);
+						if (mark) figures.push(surface => surface.drawImage(img, dx, dy, w, h));
+					}
 					if (n.id === "tallow") drawTallowHandLantern(ctx, dx, dy, w, h, this.worldMinutes);
 				},
 			});
@@ -4832,9 +4848,11 @@ export class ReliquaryGame {
 				if (playerImage) {
 					paintWorldActorShadow(ctx, dx, dy + dh - (walk ? 1 : 4), dw, walk ? contactLight : undefined);
 					ctx.drawImage(playerImage, dx, dy, dw, dh);
+					if (mark) traveler = surface => surface.drawImage(playerImage, dx, dy, dw, dh);
 				} else {
 					ctx.fillStyle = "#c4a574";
 					ctx.fillRect(dx + 8, dy + 8, 16, 20);
+					if (mark) traveler = surface => surface.clearRect(dx + 8, dy + 8, 16, 20);
 				}
 			}
 		});
@@ -4871,7 +4889,7 @@ export class ReliquaryGame {
 		for (const sprite of list) {
 			if (sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID && !drawing?.objects.has(sprite.id)) continue;
 			sprite.draw();
-			const building = nightAlpha > 0 && !(drawing?.lights.length && drawing.objects.has(sprite.id)) && m.objects.find((object) => object.id === sprite.id && object.id.startsWith("h_"));
+			const building = nightAlpha > 0 && m.id === "elderhall" && !(drawing?.lights.length && drawing.objects.has(sprite.id)) && m.objects.find((object) => object.id === sprite.id && object.id.startsWith("h_"));
 			if (building) {
 				const art = elderhallCandidateObject(m.id, building, elderhallCandidate);
 				const layout = drawing?.objects.get(building.id)?.visual ?? resolveWorldPropLayout(this.images[`prop_${art.sprite}`] ? art : building, TILE);
@@ -4883,20 +4901,14 @@ export class ReliquaryGame {
 			for (const layer of drawing.front) paintPlaced(ctx, sheet, layer, renderCamX, renderCamY, playerFoot, playerImage);
 		}
 		if (nightAlpha > 0) {
-			if (drawing) shadeDistance(ctx, playerFoot, renderCamX, renderCamY, nightAlpha, this.cw(), this.ch());
+			if (drawing) shadeDistance(ctx, playerFoot, renderCamX, renderCamY, nightAlpha, figures);
 			paintHollowmereNightWash(ctx, this.cw(), this.ch(), drawing ? nightAlpha * .44 : nightAlpha);
-			for (const light of villageLights) light();
-			if (m.id !== BRIAR_MAP_ID && m.id !== "mirefen") drawHollowmereNightMotes(ctx, renderCamX, renderCamY, TILE, this.worldMinutes);
+			for (const illuminate of villageLights) illuminate();
+			if (m.id === "elderhall" || m.id === "meridian_well") drawHollowmereNightMotes(ctx, renderCamX, renderCamY, TILE, this.worldMinutes);
 		}
-		if (drawing && sheet) {
-			for (const layer of drawing.lights) {
-				const amount = sceneLight(m.id, layer.effect, this.flags, nightAlpha);
-				if (!amount) continue;
-				ctx.save();
-				ctx.globalAlpha *= amount;
-				paintPlaced(ctx, sheet, layer, renderCamX, renderCamY);
-				ctx.restore();
-			}
+		if (drawing && sheet && drawing.lights.length) {
+			if (traveler) figures.push(traveler);
+			paintSceneLights(ctx, m.id, drawing, sheet, this.flags, nightAlpha, renderCamX, renderCamY, figures);
 		}
 		if (!drawing?.objects.has(HOLLOWMERE_LANTERN_OBJECT_ID)) {
 			list.find((sprite) => sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID)?.draw();

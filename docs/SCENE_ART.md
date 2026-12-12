@@ -46,7 +46,11 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   Inspect the clip as well. Use a single named view to record touch video.
   Pass map IDs to focus a run. Extra
   views include `grove-oak`, `grove-sign`, `elderhall-market`,
-  `elderhall-lamps`, `crownpool-echo` and `crownpool-grate`.
+  `elderhall-lamps`, `crownpool-echo` and `crownpool-grate`. Add
+  `-midnight` to any outdoor map ID for a deep-night walk. Use
+  `grove-dusk` and `grove-dawn` to cross each threshold with one step.
+  The Grove and Wildwood midnight walks also sample the light under a
+  moving figure. Keep their pixel checks separate from a timing baseline.
 * The encounter route prepares party and encounter conditions. Walk or
   use a landmark, then play the turn. The illustration route checks both
   normal and enlarged text. These are separate from a new-game journey.
@@ -131,14 +135,26 @@ On tall screens, village roofs, battlements and cellar shelves extend
 into the margins. Open the same rooms in portrait and landscape. Check
 the doorway, threshold, first step and return with the clock unchanged.
 
+The light on the oak, water, metal, cloth and masonry follows the same
+map anchors at every camera position. Eight open-air scenes have a
+`vesper` layer. The village and marsh keep their own lamps. The clock
+selects the intensity, while quest flags control the separate story
+lights. In the first composition test, the pale path at the Wildwood
+fork covered most of the traveler. A single reusable viewport surface now
+holds the visible light. The painter cuts out the alpha of each actual
+actor frame before applying that light over the night colors. Check the
+middle companion on the stones, both camp guards and the fork in motion.
+
 The browser regression suite measures both the illustrated battle frames
 and fallback stills. It follows a source crop into its offscreen canvas
 and samples opaque bounds after fonts and the status cards settle. A clear
 but almost invisible sprite fails the check. Inspect the two short-screen
 examples again at 200% text with the save notice and the skill list open.
 The late encounter includes both affinities on each card and three-digit
-health and mana. At 320 × 568 the test also forces a storage error. The
-warning must stay above both silhouettes while the commands remain usable.
+health and mana. At 200% on the smallest screens, a percentage takes
+the place of a four-digit experience fraction. The meter and card keep
+the exact values. At 320 × 568 the test also forces a storage error.
+The warning must stay above both silhouettes while the commands remain usable.
 
 ## Recovery and release
 

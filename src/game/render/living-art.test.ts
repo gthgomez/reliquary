@@ -13,7 +13,8 @@ import { drawings } from "./scene-art.generated.ts";
 import { studies } from "./pose-art.generated.ts";
 import { familyKeys, lookFor, poseAt } from "./pose-art.ts";
 import { landscapeKeys, stageRect } from "./landscape.ts";
-import { drawingKeys, groveCameraX, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight } from "./scene-art.ts";
+import { drawingKeys, elderhallLookAhead, groveCameraX, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneNight, surroundFor } from "./scene-art.ts";
+import { nightWashAlpha } from "../world/world-time.ts";
 
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const read = (name: string) => JSON.parse(readFileSync("assets/living-world/" + name + "-digests.json", "utf8"));
@@ -93,6 +94,30 @@ test("all maps have correctly sized paintings and each cut is contained in its a
   }
 });
 
+test("only outdoor scenes and the observatory respond to the existing clock", () => {
+  const day = nightWashAlpha(540), evening = nightWashAlpha(1080), midnight = nightWashAlpha(0);
+  const existing = new Set(["briar_road", "elderhall", "meridian_well"]);
+  for (const [map, art] of Object.entries(drawings)) {
+    assert.equal(sceneNight(map, day, true), 0, map);
+    assert.equal(sceneNight(map, midnight, false) > 0, existing.has(map), map);
+    const lit = sceneNight(map, midnight, true);
+    const outside = surroundFor(map) === "canopy";
+    assert.equal(lit > 0, outside || map === "meridian_well", map);
+    const lights = art.layers.filter(l => l.kind === "lighting" && sceneLight(map, l.effect, {}, lit) > 0);
+    assert.equal(lights.length, outside ? 1 : 0, map);
+    if (outside) {
+      const effect = lights[0]!.effect;
+      const dusk = sceneLight(map, effect, {}, sceneNight(map, evening, true));
+      assert.equal(sceneLight(map, effect, {}, 0), 0, map);
+      assert.ok(dusk > 0 && dusk < sceneLight(map, effect, {}, lit), map);
+    }
+    assert.equal(sceneLight(map, "unknown", {}, lit), 0);
+  }
+  assert.equal(sceneLight("home", "vesper", {}, midnight), 0);
+  assert.equal(sceneLight("autumn_sanctuary", "awaken", {}, midnight), 0);
+  assert.equal(sceneLight("autumn_sanctuary", "awaken", { sela_pledged: true }, day), 1);
+});
+
 test("the pact is replaced exactly once after both images decode, with all twelve tree bases", () => {
   const plan = drawings.grove!;
   const [ground,atlas] = drawingKeys("grove");
@@ -112,9 +137,24 @@ test("the pact is replaced exactly once after both images decode, with all twelv
   assert.equal(art.objects.get("g8")?.visual.baseline,160);
   assert.equal(groveLookAhead(448,32),64);
   assert.equal(groveLookAhead(144,32),0);
+  assert.equal(groveLookAhead(336,32,512),96);
+  const top = 8.5 * 32 - 168 - groveLookAhead(336,32,512);
+  assert.ok(top < 20 && top + 336 >= 320, "see the owl and the base of the post from the starting tile");
   assert.throws(() => registerDrawing("grove",{...plan,layers:[...plan.layers,plan.layers.find(l => l.object === "g8")!]}));
   delete images[ground!];
   assert.equal(ready(),undefined);
+});
+
+test("both wide cameras retain the gate ridge, the square and the approach to the well", () => {
+  const town = registerDrawing("elderhall", drawings.elderhall!);
+  const gate = town.objects.get("north_gate_candidate")!.visual;
+  const well = town.objects.get("well")!.visual;
+  assert.equal(elderhallLookAhead(352,576,32), 0);
+  for (const [width,height] of [[512,336], [384,288]] as const) {
+    const top = 9.5 * 32 - height / 2 - elderhallLookAhead(width,height,32);
+    assert.ok(top <= gate.y - 8);
+    assert.ok(top + height >= well.baseline + 16);
+  }
 });
 
 test("every creature, supply and speaker has the appropriate display scale and registered poses", () => {

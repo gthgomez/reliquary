@@ -50,6 +50,7 @@ export function BattleStatusCard({ side, beast, stats, showExperience = side ===
   const status = beast.status ? STATUS_NAMES[beast.status] : null;
   const low = stats.hp > 0 && beast.hp / stats.hp <= 0.25;
   const nextExp = expToNext(beast.level);
+  const percent = Math.max(0, Math.min(100, (beast.exp / Math.max(1, nextExp)) * 100));
   const ownership = side === "player" ? "Your companion" : sanctuary ? "Sanctuary guardian" : trainerName ? `${trainerName}’s companion` : "Wild enemy";
   const shortOwnership = side === "player" ? "Ally" : sanctuary ? "Guardian" : trainerName ? "Foe" : "Wild";
   const label = [
@@ -96,9 +97,12 @@ export function BattleStatusCard({ side, beast, stats, showExperience = side ===
           <div className="battle-status-exp" aria-label={`EXP ${beast.exp} of ${nextExp} to next level`}>
             <span className="battle-stat-label">EXP</span>
             <div className="battle-bar battle-bar-exp" role="meter" aria-valuemin={0} aria-valuemax={nextExp} aria-valuenow={Math.min(nextExp, beast.exp)} aria-label="Experience">
-              <span className="battle-bar-fill" style={{ width: `${Math.max(0, Math.min(100, (beast.exp / Math.max(1, nextExp)) * 100))}%` }} aria-hidden />
+              <span className="battle-bar-fill" style={{ width: `${percent}%` }} aria-hidden />
             </div>
-            <span className="battle-stat-numbers">{beast.exp}<span className="battle-stat-divider" aria-hidden>/</span>{nextExp}</span>
+            <span className="battle-stat-numbers">
+              <span className="battle-exp-count">{beast.exp}<span className="battle-stat-divider" aria-hidden>/</span>{nextExp}</span>
+              <span className="battle-exp-percent" aria-hidden>{Math.floor(percent)}%</span>
+            </span>
           </div>
         ) : null}
         {intent ? <span className="battle-status-chip battle-intent">Preparing {intent}</span> : null}

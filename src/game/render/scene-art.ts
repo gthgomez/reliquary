@@ -115,8 +115,16 @@ export function overhangRevealBottom(bottom: number, player: Pick<Foot, "y" | "h
 
 /** Keep the oak and sign together on short screens. Keep camera travel
  * one-for-one and independent of asynchronous asset arrival or pact status. */
-export function groveLookAhead(height: number, tile: number): number {
+export function groveLookAhead(height: number, tile: number, width = 0): number {
+  if (width > height && height > 9 * tile) return Math.min(3 * tile, height / 2 - 2.25 * tile);
   return Math.max(0, Math.min(2 * tile, height / 2 - 2.5 * tile));
+}
+
+/** At the square a centered nine-row view cuts the roof off the north
+ * gate. Leave two tiles below the player and follow at walking speed. */
+export function elderhallLookAhead(width: number, height: number, tile: number): number {
+  if (width <= height) return 0;
+  return Math.max(0, Math.min(height / 2 - 2.25 * tile, 6.75 * tile - height / 2));
 }
 
 /** The approach begins two tiles from the east edge. Let the player travel
@@ -164,10 +172,26 @@ export function paintWaterLight(ctx: CanvasRenderingContext2D, rows: readonly st
   ctx.restore();
 }
 
+// The road, Elderhall and the well already respond to the world clock
+// without the optional art. Leave the other fallback scenes as drawn.
+const vesperStrength = new Map([
+  ["grove", .86], ["crownpool", .94], ["wildwood", .83], ["briar_camp", .76],
+  ["thornkeep", .95], ["westroad", .86], ["autumn_sanctuary", .83],
+  ["briar_road", .65],
+]);
+
+export function sceneNight(map: string, ambient: number, painted: boolean): number {
+  if (map === "elderhall" || map === "meridian_well") return ambient;
+  if (!painted && map !== "briar_road") return 0;
+  if (map === "mirefen") return ambient * .88;
+  return ambient * (vesperStrength.get(map) ?? 0);
+}
+
 /** The catalog names light passes. Only the game can bind them to story state.
  * Reading a layer must never advance a switch or satisfy a gate. */
 export function sceneLight(map: string, effect: string | undefined,
   flags: Readonly<Record<string, boolean>>, night: number): number {
+  if (effect === "vesper" && vesperStrength.has(map)) return Math.min(1, night * 2.5);
   switch (`${map}/${effect}`) {
     case "elderhall/hearthlight":
     case "mirefen/lamp": return Math.min(1, night * 2.5);
@@ -183,21 +207,83 @@ export function sceneLight(map: string, effect: string | undefined,
   }
 }
 
-/** Preserve the local values of the traveler's cloak, hair and ground contact.
- * Wash the distant scenery more heavily than the party. */
+type Stamp = (ctx: CanvasRenderingContext2D) => void;
+const lightBuffers = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
+
+/** Reuse one viewport for both the night grade and the local highlights.
+ * Painting the silhouettes into these layers keeps the original depth order
+ * intact. Repainting characters over the lights would put boots on roofs. */
+function lightSurface(target: HTMLCanvasElement) {
+  let light = lightBuffers.get(target);
+  if (!light) {
+    const canvas = document.createElement("canvas");
+    light = canvas.getContext("2d") ?? undefined;
+    if (!light) return;
+    lightBuffers.set(target, light);
+  }
+  const buffer = light.canvas;
+  if (buffer.width !== target.width) buffer.width = target.width;
+  if (buffer.height !== target.height) buffer.height = target.height;
+  light.globalCompositeOperation = "source-over";
+  light.globalAlpha = 1;
+  light.imageSmoothingEnabled = false;
+  light.clearRect(0, 0, buffer.width, buffer.height);
+  return light;
+}
+
+function protectActors(surface: CanvasRenderingContext2D, figures: readonly Stamp[], strength: number) {
+  surface.globalCompositeOperation = "destination-out";
+  surface.globalAlpha = strength;
+  for (const stamp of figures) stamp(surface);
+}
+
+/** The light is painted for stationary surfaces. Otherwise the highlights
+ * on a road or standing stone can replace a face as it crosses the beam. */
+export function paintSceneLights(ctx: CanvasRenderingContext2D, map: string,
+  plan: Prepared, sheet: HTMLImageElement, flags: Readonly<Record<string, boolean>>,
+  night: number, cameraX: number, cameraY: number, figures: readonly Stamp[]): void {
+  let light: CanvasRenderingContext2D | undefined;
+  for (const layer of plan.lights) {
+    const amount = sceneLight(map, layer.effect, flags, night);
+    if (!amount) continue;
+    const { x, y, width, height } = layer.visual;
+    if (x + width <= cameraX || y + height <= cameraY ||
+        x >= cameraX + ctx.canvas.width || y >= cameraY + ctx.canvas.height) continue;
+    light ??= lightSurface(ctx.canvas);
+    if (!light) return;
+    light.globalAlpha = amount;
+    paintPlaced(light, sheet, layer, cameraX, cameraY);
+  }
+  if (light) {
+    protectActors(light, figures, 1);
+    ctx.drawImage(light.canvas, 0, 0);
+  }
+}
+
+/** The traveler's lantern illuminates the nearest ground. Retain enough
+ * of the other characters' own colors to read them in the distant shade. */
 export function shadeDistance(ctx: CanvasRenderingContext2D, actor: Foot, cameraX: number,
-  cameraY: number, night: number, width: number, height: number): void {
+  cameraY: number, night: number, others: readonly Stamp[]): void {
+  const { width, height } = ctx.canvas;
+  const surface = others.length ? lightSurface(ctx.canvas) : undefined;
   const x = actor.x - cameraX + actor.width / 2;
   const y = actor.y - cameraY + actor.height * .58;
-  const shade = ctx.createRadialGradient(x, y, 14, x, y, 92);
+  const shade = (surface ?? ctx).createRadialGradient(x, y, 14, x, y, 92);
   shade.addColorStop(0, "rgb(218,203,196)");
   shade.addColorStop(.44, "rgb(107,123,178)");
   shade.addColorStop(1, "rgb(60,89,169)");
   ctx.save();
   ctx.globalCompositeOperation = "multiply";
   ctx.globalAlpha *= Math.min(.92, night * 2.2);
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, width, height);
+  if (surface) {
+    surface.fillStyle = shade;
+    surface.fillRect(0, 0, width, height);
+    protectActors(surface, others, .57);
+    ctx.drawImage(surface.canvas, 0, 0);
+  } else {
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.restore();
 }
 

@@ -441,7 +441,10 @@ reference sheets, prompts or source declarations belong in the runtime.
 * `public/game/art` contains a floor and a transparent layer sheet for
   each of 26 resolved maps. The gate fixtures, valve, parapets, damaged
   stair treads, standing lamps, stock, hearth and foliage come from the
-  same original art process. The receipt in
+  same original art process. The second oak master supplies the long
+  branch and owlet. Original fern and stonecrop cuts interrupt the root
+  line. AGES light masks follow the glass, exposed stone, water and
+  fire in the corresponding daylight paintings. The receipt in
   [art-digests.json](../assets/living-world/art-digests.json) binds each
   set to its map snapshot, reviewed geometry annotations and scene pack.
 * `public/game/poses` holds registered walking, expression, creature,

@@ -201,7 +201,7 @@ async function checkWideSilhouettes() {
   }
   // Keep the early encounter and also exercise three-digit HP and MP,
   // with the EXP row still present. The tight portrait includes a write error.
-  const levels = [...sizes.map(size => [...size, 5]), [568, 320, 2, 39], [320, 568, 2, 39]];
+  const levels = [...sizes.map(size => [...size, 5]), [390, 844, 1, 39], [568, 320, 2, 39], [320, 568, 2, 39]];
   const cases = candidate ? [...levels, ...levels.map(size => [...size, true])] : levels;
   for (const [width, height, textScale, level, fallback] of cases) {
     await withBrowser(async (page) => {
@@ -265,7 +265,11 @@ async function checkWideSilhouettes() {
                   bottom = Math.max(bottom, y + 1);
                 }
               }
-              bounds = [left / canvas.width, top / canvas.height, right / canvas.width, bottom / canvas.height];
+              // The transform below also handles mirrored poses. Never let
+              // it turn reversed extrema from a blank crop into a full box.
+              bounds = right <= left || bottom <= top
+                ? [0, 0, 0, 0]
+                : [left / canvas.width, top / canvas.height, right / canvas.width, bottom / canvas.height];
               alphaBounds.set(image, bounds);
             }
             const [x, y, w, h] = args;
@@ -310,7 +314,7 @@ async function checkWideSilhouettes() {
             return write.call(this, key, value);
           };
         }
-        window.__reliquary.startBattleWith(pair[0], pair[1], [level, level]);
+        window.__reliquary.startBattleWith(pair[0], pair[1], [level, level], level > 5 ? 9000 : 0);
       }, { pair, level, writeFailure });
       const painted = expected => window.wideBattleSprites.size === 2 &&
         [...window.wideBattleSprites.values()].every(sprite => sprite.illustrated === expected);
@@ -336,7 +340,9 @@ async function checkWideSilhouettes() {
           toast: document.querySelector(".toast")?.getBoundingClientRect().toJSON(),
           toastRole: document.querySelector(".toast")?.getAttribute("role"),
           clippedStats: [...document.querySelectorAll(".battle-stat-numbers")].flatMap((value) => {
-            const text = value.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(value);
+            const text = range.getBoundingClientRect();
             const card = value.closest(".battle-status-card").getBoundingClientRect();
             return text.left < card.left || text.right > card.right || text.bottom > card.bottom
               ? [value.textContent] : [];
@@ -364,6 +370,13 @@ async function checkWideSilhouettes() {
       assert.ok(Math.min(player.top, foe.top) > cards.bottom, `${viewport}: sprites clear the status cards ${JSON.stringify({ player, foe, cards })}`);
       assert.ok(Math.max(player.bottom, foe.bottom) < controls.top, `${viewport}: sprites clear commands`);
       if (level > 5) {
+        assert.match(await page.locator(".battler.me").getAttribute("aria-label"), /EXP 9000 of 9575/);
+        const experience = page.locator(".me .battle-status-exp");
+        assert.equal(await experience.locator(".battle-stat-numbers").innerText(),
+          textScale === 2 ? "93%" : "9000/9575", `${viewport}: show experience progress`);
+        const meter = experience.getByRole("meter");
+        assert.equal(await meter.getAttribute("aria-valuenow"), "9000");
+        assert.equal(await meter.getAttribute("aria-valuemax"), "9575");
         assert.deepEqual(geometry.affinities, ["Fire", "Wind", "Celestial", "Void"],
           `${viewport}: both affinities fit on each card`);
         const values = await page.locator(".me .battle-stat-row .battle-stat-numbers").allTextContents();
@@ -380,7 +393,7 @@ async function checkWideSilhouettes() {
         if (writeFailure) assert.match(await page.locator(".battle-toast").innerText(), /Save failed/);
       }
       if (textScale === 2) {
-        assert.deepEqual(geometry.clippedStats, [], `${viewport}: HP and MP values fit in their cards`);
+        assert.deepEqual(geometry.clippedStats, [], `${viewport}: HP, MP and EXP values fit in their cards`);
         assert.deepEqual(geometry.clippedCommands, [], `${viewport}: action labels are fully visible`);
         if (width > 320 && level === 5) await checkEnlargedSkillMenu(page, viewport);
       }

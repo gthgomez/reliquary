@@ -23,6 +23,7 @@ import { setMuted } from "./audio.ts";
 import { SceneArtProgress } from "./ui/SceneArtProgress.tsx";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { surroundFor } from "./render/scene-art.ts";
+import { isNight } from "./world/world-time.ts";
 import { isInteriorRoom } from "./render/room-visual.ts";
 import { acquireSaveSession } from "./save-session.ts";
 import { attachEconomyProbes } from "reliquary-economy-probes";
@@ -395,12 +396,15 @@ export function GameApp() {
     return observeUiSafeTop(viewport, stack);
   }, [reserveHudSpace]);
 
+  const surround = isElderhallCandidateBuild() && (snap.mode === "world" || snap.mode === "shop")
+    ? surroundFor(mapId) : undefined;
   return (
     <div
       className={`game-root${showTouch ? " has-touch" : ""}${showExplorationTouch ? " has-explore-touch" : ""}${showDialogTouch ? " has-dialog-touch" : ""}${classicTouch ? " classic-touch" : ""}${cottage ? " is-cottage" : ""}${interior ? " is-interior" : ""}${uiModal ? " is-ui-modal" : ""}${snap.dialog ? " is-dialog" : ""}${snap.dialog?.portraitKey ? " is-dialog-portrait" : ""}${snap.mode === "battle" ? " is-battle" : ""}${battleSubmenuRootClass(snap.battle?.phase)}`}
       data-world-map={snap.mode === "world" ? mapId : undefined}
       data-clear-edge={snap.clearEdge}
-      data-surround={isElderhallCandidateBuild() && (snap.mode === "world" || snap.mode === "shop") ? surroundFor(mapId) : undefined}
+      data-surround={surround}
+      data-night={surround === "canopy" && isNight(snap.worldMinutes) ? true : undefined}
     >
       <IllustrationProvider lookup={isElderhallCandidateBuild() ? key => g.imageSource(key) : undefined}>
       <div className="stage" ref={stageRef}>

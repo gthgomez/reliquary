@@ -1,5 +1,5 @@
 {
-  "catalog": "50ec853bf78113dfb5646c2fe1ede6ea90f5077a0ddbd2dc29f98046e40dbebe",
+  "catalog": "65d12b54f0b0a39341950e20e8ccdacd36a2667c5b7b1d02e787bd9733e82f51",
   "scenes": {
     "ashenbarrow": {
       "files": {
@@ -65,19 +65,19 @@
           ]
         },
         "autumn_sanctuary-layers": {
-          "bytes": 202242,
-          "rgba": "c412a5f52154b9b5a105ff2175796763bfa14fdc477913749f1970e182c657b4",
-          "sha256": "4648a8ddd05a714c363c9ee607e0146f08d56ab1e9f527224fcc5647018b7383",
+          "bytes": 275754,
+          "rgba": "c03ef7cd24c3582cda8f1e59a8618c78027be864ca13945fd0735d0b962cec44",
+          "sha256": "ea87d9fed78a8d801098987284d1302391ad2f4e37a35b4a60b31f793afea9a9",
           "size": [
             640,
-            862
+            1289
           ]
         }
       },
       "geometry": "dc4c5ea650f2956d9b68913ce81e242e67f3d35eaf10e605d16a05f09759b0d1",
-      "layout": "796215454bab9d6e97eeea7fc042b592d2d9e0901368fc6be8db3239ef019709",
-      "pack": "18e29cdf52f723515c0d3d7fbe8b80eb628a1c5c59093866d2a420666b64aba7",
-      "review": "f9a3fe9a9ba5e51993dc414e088c3eed657542f0ba62f0de3f722e536e5628b4"
+      "layout": "f689ab7731f657e684436a266bace0bf19815d60b9e5e7f676d62ae278e88697",
+      "pack": "bd27f656f684278d54996bc5cc4ccd50db1c73b25633804f380373f674a95cde",
+      "review": "060c2e25e8b9d3ee4efc9bedbd7bd144e5b7b9c4646a2e87bbdb068371014e3d"
     },
     "briar_camp": {
       "files": {
@@ -91,19 +91,19 @@
           ]
         },
         "briar_camp-layers": {
-          "bytes": 15706,
-          "rgba": "3e855ec040d88a36342218ec471372cbdea0e2c2e3da9726f1b724c5a3c8fb9a",
-          "sha256": "a0cbdf89f9d263bb1d1fcf7f257341832410c3d9c7ca856f9b5769b7c691b6a9",
+          "bytes": 67568,
+          "rgba": "47f7447a4880a5f90a034187d6e7f1e9b19e40ae75b250827611a1ebc1b2763b",
+          "sha256": "20a6ffe4f79bda667339d0d9e2f9a2c7973730fc9713fae4ad04c071d8351a81",
           "size": [
-            229,
-            128
+            313,
+            368
           ]
         }
       },
       "geometry": "6d1c828acb2aa19fbd5bb153d03de2578279257367630cb71861a7fc651e51f2",
-      "layout": "e272f14d262ec6d0d65d188b6be6db11b87f8d5400298e8a7010a5ecbd9494a7",
-      "pack": "8f519d3d028155b23fbe823a7fd24a949bef2993ba4967dccf71d4adad9f51d0",
-      "review": "f57245bb46f1af766bb03a4a60871dc1b06f925014e3f47dd7de9d1e895ae0d0"
+      "layout": "b3416a5ffb0f03d8120ab49d3bbdbcb82cbf6ed9aeb19d094c5866cf66d1481c",
+      "pack": "0aaa9e16387d96baea6bf84e6947cf2e2ab7fddf90c4d5d4cfe470288776f34d",
+      "review": "32054f3930f85d2f0cfbc4c2bd53608cd3f2a8721e9a3e12f4efd29aed8de6c7"
     },
     "briar_road": {
       "files": {
@@ -117,19 +117,19 @@
           ]
         },
         "briar_road-layers": {
-          "bytes": 378836,
-          "rgba": "531b439b53def1e35816d1797cb34fe5186a99783ea10227034b45868226fde5",
-          "sha256": "7b616d9b63bd175d5fc099fe58e12ce4f2202e34937e95d7ec47da63ff378399",
+          "bytes": 453892,
+          "rgba": "d2a79d35fc385a6bda3aa3ad18f0d3f5bcf633ca945c3c85c475682b6126e01c",
+          "sha256": "e1d00576905b90f2916dd05986d57e5ff61d4d8f50fdfe5720ed1746c49356b7",
           "size": [
-            486,
-            820
+            495,
+            1513
           ]
         }
       },
       "geometry": "c44d5a7410ec81cce29cc096fa7e7a46ba8554de0e3815740b4661dc90d145a6",
-      "layout": "1531be8dc1dc41ddab9eaa2366bc516a3cdfd4d5c1e6977dd3a8a115d123d598",
-      "pack": "741d6777bafd02da40f43f75ffe62850fa5a295241237b43f0dadb3f9aaa4b0b",
-      "review": "12957edcc3c9d3334a2a1eeb810297777736fa2e2c30d05d8cf93788d386ca17"
+      "layout": "0784c95b2d991a7505441a97514ab0f1660d3fbe0f0fc1d64ff249e269cdd912",
+      "pack": "bbf6d860b9f25d134760c20286be82c10acdbd2fbcf0161de230f29b0b5f1a62",
+      "review": "4a9d8c78e5a426b49721769e41d1c736282c8a76441599954d1a12fc54184645"
     },
     "cairn_vault": {
       "files": {
@@ -169,19 +169,19 @@
           ]
         },
         "crownpool-layers": {
-          "bytes": 8882,
-          "rgba": "28f36db1b57460ae73244374910d51b6c5e3e18e23252b2c80764553b7963e22",
-          "sha256": "a2c7d3f73f5b26ceb2bcbceec35a5489cfceeb60d967cf7d4dd529aff1bdfd1f",
+          "bytes": 62410,
+          "rgba": "16152e64053ece0f2dcf6d0d0988e6a9c6b8dcab96f41d0dc42e2712a2963e91",
+          "sha256": "ff2979b45e0faa681f4090e3502f8b39cd530f4428d8c96967ef34063c9901a9",
           "size": [
-            164,
-            84
+            465,
+            614
           ]
         }
       },
       "geometry": "d65b43c19fe11c7d1fb9b2e195c6855572f76465a46b4355332f4bf7731de137",
-      "layout": "acf4648f528333da027cda8971c6c298569d6ecf53b9e9a9a8304a559f865276",
-      "pack": "438dfb84e6930f6069606e69494e049a0e748610aa95bf72c4a76a279745018b",
-      "review": "048b2a34c21ed38702324dbfd45d1391bba0a48e11e662b907d3e542cacbc37e"
+      "layout": "f229125cd7a2b2592239b910d193c9e08b0e6a73c76d945b49c7670d7879b5bd",
+      "pack": "a771bdb4edddfa6a7552b668d5b2de13e0836210d6463a2b8ad76f28b9644ade",
+      "review": "7cc32bfb7d7780d0f815aebd1eba3ad4ae30396173bed2da469d24a5cbdfa923"
     },
     "elderhall": {
       "files": {
@@ -238,28 +238,28 @@
     "grove": {
       "files": {
         "grove": {
-          "bytes": 342696,
-          "rgba": "0224c082cf41185f666f03fde013455c217043e30a40be7f61b53f27b537ef8d",
-          "sha256": "284b301bfab5251dab937aaf28767fb698c5620cf820c35b4ac5ff313ad57351",
+          "bytes": 399996,
+          "rgba": "eedd635f7044cf55b616478ecc58e63488986770d5e59aeab6da49fa1bf8fb18",
+          "sha256": "2357adab97670d05f1a0abb08e5c6944bff6755d6d1a808d4da6528b488f025a",
           "size": [
             512,
             448
           ]
         },
         "grove-layers": {
-          "bytes": 321764,
-          "rgba": "7c1017454025ded922171fa6c4d219a51defc19afafab247e4d23130fa5e1ba2",
-          "sha256": "2a62dfe8c004c44f92168b59b85f9223c72d1de5a84d021c9b7d44cc8b37bf87",
+          "bytes": 381852,
+          "rgba": "0babf1b71c3235e132ce7efc473bb6f17f268114daab552235440e3f325bdf54",
+          "sha256": "eec7d9cac1f237eb55fd7624f748e0041cb3b6b73d873b7f34a6860be824076f",
           "size": [
-            440,
-            740
+            506,
+            1037
           ]
         }
       },
       "geometry": "ba78f62482248ea6354459cbac4c83f7fcc3fb24bbc9ad259b50e042af25c0d5",
-      "layout": "7a9acb6728f7e3e43e3e277694c0e755c9dfe7e687e879da84521b4a03133996",
-      "pack": "a42e024576787a899eaae6371f84f5228955e0bb404dfc34ec5b07e4865e5c58",
-      "review": "7d3855bface46fb9af69b131ec54fbfba682dacce6d7612b638b81dde9a26786"
+      "layout": "aec3a9b7c921abeaac66f51dcbe7543df146866214ac618d1cb3919cf33a7d16",
+      "pack": "fe11dd7618da9d15e60f3e41a5b03f1630092b212045b9108b80a3c20ad72f75",
+      "review": "fdfdff270ccc7bc3779d926c7c1f63f552aa5f7cd2c413add5ba23eb4e0d3c19"
     },
     "guild_in": {
       "files": {
@@ -559,19 +559,19 @@
           ]
         },
         "thornkeep-layers": {
-          "bytes": 398844,
-          "rgba": "cb9d19924ed9fa0fd33877814f58ed6aeaf584e1c8f527ca2c13fd14a95e0dba",
-          "sha256": "355abf7bc159766d344e563e4fe0cf69dea7288ba3d9fd5c216f5b34b91d03c0",
+          "bytes": 478514,
+          "rgba": "e31037087f544a6389bed602e0230f83364e6638cb13ca5d80c4f1915d9d872c",
+          "sha256": "efc02fcef123c50b4d786ada206502efabd8d5b1b3586d101d0aeacc2fad9766",
           "size": [
-            475,
-            888
+            533,
+            1227
           ]
         }
       },
       "geometry": "a4ea11596df60f68e2e93b9e5d12c1b65d242124072b6c1eb5bc9fcf00dfa62f",
-      "layout": "b03720e65f2a5293015d878dd47ea304258ad2af6149d124c2c7c8340ebeb5ab",
-      "pack": "f9dbe0787006ffedd67c294391b174acacbe741342abc28817d3bd47183a0fb7",
-      "review": "5a4d88a455e5071f52ba49c1409c963ca9e7e3fd6d49fc54074134c346a7ba8d"
+      "layout": "961eb7304c4bbaa2c76a86b3e81085ace739ea247d4f8e8a58e1cd0abeb4dd06",
+      "pack": "407d311b2e5d607c2de25beef405fa7c0acfd050a35b4c7ef1db1624489a7746",
+      "review": "7410ceb7c928c55ec56fe44536cce32c0c3194d7580ce0237540b528b191ad2d"
     },
     "warden_hall": {
       "files": {
@@ -611,19 +611,19 @@
           ]
         },
         "westroad-layers": {
-          "bytes": 37964,
-          "rgba": "86c54c7fed10d1d28420b67a93c033e8e268e9e951208e42c6e40433eaa78876",
-          "sha256": "8ee0585a81ed48244ed3ac52eccc0cd78201719b0022edbf137a5e27b0444dc0",
+          "bytes": 101756,
+          "rgba": "d621b5bffff39aaf6e94ab8479b3ecd163f65d7331364eee2d2086108784bef9",
+          "sha256": "3be870a3bbaf4f92cae9311797cbbd5ba83dbb9f9d16c6e845a05f4221cce3eb",
           "size": [
-            475,
-            151
+            512,
+            378
           ]
         }
       },
       "geometry": "949b3c7304189d7bfafca5ca8dcca1e0a16feeab900a487350c7e3f67f0a49fa",
-      "layout": "69e6187298ea4cbfcc3f36380ae721adc8b0147616b642d58fa1110282e9857f",
-      "pack": "77adedf31c1d3a78507d25d853b35825ba02fa5bf0237131b6727f0019369631",
-      "review": "8d77d2ab175f4995e4e456acdbeaf12262be9831483c8e8a2c679e73d1f22ce8"
+      "layout": "6b411c19e5fe7b3e3e0715a7cf628fc6276745051cff606ee96d77da48b2aa1b",
+      "pack": "6a265b79c56fc04fcbf7a88a1ad758c91c601b7efe318063a5d26e747bc5162a",
+      "review": "ae4c76c574371f7aff0b70fac9feb9d0faabbac99296a8539b55f59b38740d14"
     },
     "westroad_heart": {
       "files": {
@@ -663,19 +663,19 @@
           ]
         },
         "wildwood-layers": {
-          "bytes": 607018,
-          "rgba": "361b350caef5ba6f7eeaa8c83e7a1a0db9d0eec0f527a9b0f5007b9f6d92bc61",
-          "sha256": "87b9d162db439ce31704801d991f1e89a2da108f8fc3e15d7fa234cda1946a90",
+          "bytes": 674652,
+          "rgba": "1b386144e9c2a0bd6d8b0d0f8a78488b99a2ce33ecd11725ca51282780a5e13f",
+          "sha256": "106f1896a21df6a14ac0c210616d4d16a372bbb2d3f5c2d6f96ca3e0239fdbdd",
           "size": [
             502,
-            1251
+            1818
           ]
         }
       },
       "geometry": "dbfb5fbd39c651fd10357a59324c3d6e248765745147efee41da7b234c12da75",
-      "layout": "14f4beb7a582fe1c4f77d9205198dce4e575f5119b910bc5e6f33021b332947b",
-      "pack": "4cb7e80f05d6a28e1b67b67b043229f4cb39064fa84c0aba46ef8879b000539c",
-      "review": "caf8bf4f0da865afbe5a4dfdb077cc41a2b7b724260b23061103accfc7ca0a35"
+      "layout": "f50a45dbab60f0e808902d95992d0c9b318eaba21e57e633be0e530c80612bf2",
+      "pack": "d04a52eb125a01b743fdce5867666c7614251d6212eedfdbd7480ccaa184a61e",
+      "review": "298c59e46bceecf60c303479f3821a8fb447bc517b3bd4e8860bb4154de5cdba"
     }
   }
 }

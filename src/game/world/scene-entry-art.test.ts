@@ -73,6 +73,25 @@ for (const entry of ["Continue", "warp", "import"] as const) {
 }
 
 if (isElderhallCandidateBuild()) {
+  test("widen the view at both ends of the gate without changing the save or the short layout", () => {
+    const game = new ReliquaryGame();
+    const canvas = { width: 0, height: 0, getContext: () => null };
+    for (const mapId of ["grove", "elderhall"]) {
+      Object.assign(game, { canvas, mode: "world", mapId, tx: 8, ty: 8 });
+      const start = game.currentSave();
+      for (const [width,height] of [[608,390], [1280,800]] as const) {
+        game.layout(width, height, false, false, true);
+        assert.deepEqual([canvas.width,canvas.height], [512,336], mapId);
+        assert.ok(game.cssW <= width && game.cssH <= height);
+      }
+      game.layout(390, 708, true);
+      assert.equal(canvas.width, 352);
+      game.layout(384, 320, false, false, true);
+      assert.deepEqual([canvas.width,canvas.height], [384,288]);
+      assert.deepEqual(game.currentSave(), start);
+    }
+  });
+
   test("changing the planned entry leaves the title illustration's retry active", async t => {
     const game = new ReliquaryGame();
     let finish!: () => void;
