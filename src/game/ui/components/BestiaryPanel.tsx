@@ -209,7 +209,7 @@ export function BestiaryPanel({
               onClick={() => previousSpecies && handleSelect(previousSpecies.id)}
               aria-label={previousSpecies ? `Previous entry: ${previousSpecies.name}` : "No previous entry"}
             >
-              ← Previous
+              ←<span className="rq-page-label"> Previous</span>
             </button>
             {activeIndex >= 0 ? <span>Entry {activeIndex + 1} of {visibleEntries.length}</span> : null}
             <button
@@ -219,7 +219,7 @@ export function BestiaryPanel({
               onClick={() => nextSpecies && handleSelect(nextSpecies.id)}
               aria-label={nextSpecies ? `Next entry: ${nextSpecies.name}` : "No next entry"}
             >
-              Next →
+              <span className="rq-page-label">Next </span>→
             </button>
           </div>
         </div>

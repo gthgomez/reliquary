@@ -3253,7 +3253,7 @@ button:disabled {
     --boughs: url("/game/surround/maple.webp");
   }
   .game-root:is([data-surround="canopy"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .viewport {
-    --overhang: min(5vw, 23px);
+    --overhang: min(6vw, 24px);
     & .game-canvas { box-shadow: 0 0 36px 5px #03050af2; }
     &::before, &::after {
       content: "";
@@ -3262,26 +3262,23 @@ button:disabled {
       inset-inline: 0;
       height: min(22.56vw, 128px);
       image-rendering: pixelated;
+      /* A second plane of distant leaves or rock bridges the strip of
+         shadow between the moving ground and the stationary boughs. */
       --from-edge: to bottom;
+      --shade: color-mix(in srgb, var(--scene-ink) 53%, transparent);
+      mask-image: linear-gradient(var(--from-edge), transparent 2%,
+        #000 36% calc(100% - var(--overhang) * .8), transparent);
       background:
-        var(--boughs) center top / 100% 200% no-repeat,
-        linear-gradient(var(--from-edge), transparent 12%, var(--scene-ink) calc(100% - var(--overhang)), transparent);
+        var(--boughs) center top / 100% 188% no-repeat,
+        linear-gradient(var(--from-edge), transparent 16%, var(--shade) calc(100% - var(--overhang)), transparent),
+        var(--scene-edge) 32% top / 115% auto no-repeat;
     }
-    &::before {
-      bottom: calc(100% - var(--overhang));
-      mask-image: linear-gradient(transparent, #000 37%);
-    }
+    &::before { bottom: calc(100% - var(--overhang)); }
     &::after {
       top: calc(100% - var(--overhang));
       --from-edge: to top;
-      background-position: center bottom;
-      mask-image: linear-gradient(#000 60%, transparent);
+      background-position: center bottom, center bottom, 32% bottom;
     }
-  }
-  /* Leave extra space on the scrolling maps for the edge of the camera. */
-  .game-root[data-surround]:is([data-world-map="wildwood"], [data-world-map="briar_road"],
-    [data-world-map="mirefen"], [data-world-map="crownpool"], [data-world-map="elderhall"]) .viewport {
-    --overhang: min(3vw, 13px);
   }
   .game-root[data-surround="depths"] .viewport::after { --overhang: min(4vw, 16px); }
   .game-root[data-clear-edge="north"] .viewport::before,

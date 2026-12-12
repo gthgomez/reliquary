@@ -54,6 +54,10 @@ async function route(browser, url, species) {
       const text = panel.querySelector(".dialog-content");
       const copy = panel.querySelector(".dialog-text");
       const line = parseFloat(getComputedStyle(copy).lineHeight);
+      const page = panel.querySelector(".dialog-starter-heading") ? "inspect"
+        : panel.querySelector(".dialog-pact-heading") ? "reflect" : null;
+      const lines = text.getBoundingClientRect().height / line;
+      const footer = panel.querySelector(".dialog-actions").getBoundingClientRect().top;
       const actions = [...panel.querySelectorAll("button")].map(button => {
         const b = button.getBoundingClientRect();
         const visible = b.top >= rect.top-1 && b.bottom <= Math.min(innerHeight,rect.bottom)+1
@@ -73,7 +77,7 @@ async function route(browser, url, species) {
       const after = cue();
       text.scrollTop = 0;
       await paint();
-      return {actions,bottom,line,long,before,after,body:text.clientHeight,width:text.clientWidth,overflow:text.scrollWidth-text.clientWidth};
+      return {page,lines,footer,actions,bottom,line,long,before,after,body:text.clientHeight,width:text.clientWidth,overflow:text.scrollWidth-text.clientWidth};
     });
     (sample.large ??= []).push(result);
     await shot("large-" + sample.large.length);
@@ -261,6 +265,17 @@ async function route(browser, url, species) {
         assert.ok(line.actions.every(a => a.visible),JSON.stringify(line));
         assert.equal(line.before, line.long, "an overflowing page has a visible scroll cue");
         assert.equal(line.after, false, "the cue clears after the final line");
+      }
+      if (!baseline) {
+        for (const [part,count] of [["inspect",3],["reflect",2]]) {
+          const pages = sample.large.filter(p => p.page === part);
+          assert.equal(pages.length,count,part);
+          for (const page of pages) {
+            assert.ok(page.lines >= 1.99 && Math.abs(Math.round(page.lines)-page.lines) < .01,
+              "Read at least two full lines on opening " + JSON.stringify(page));
+            assert.ok(Math.abs(page.footer-pages[0].footer) < 1, "Steady footer on " + part);
+          }
+        }
       }
       await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
     }

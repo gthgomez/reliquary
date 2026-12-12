@@ -523,6 +523,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   if (snap.packTarget) {
     return (
       <OverlayPanel
+        key="itemTarget"
         title={`Use ${ITEMS[snap.packTarget.item]?.name ?? snap.packTarget.item}`}
         subtitle="Choose a companion. Nothing is spent until you pick one."
         onClose={() => game.cancel()}

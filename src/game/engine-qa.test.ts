@@ -946,13 +946,23 @@ test("canceling a pack choice returns to the same item without spending it", asy
     hurt.hp -= 5;
     also.hp -= 5;
     game.party = [hurt, also];
-    game.inventory.tonic = 1;
-    game.menuIndex = game.usableItems().indexOf("tonic");
+    game.inventory = { tonic: 1, greater_tonic: 1 };
+    game.menuIndex = game.usableItems().indexOf("greater_tonic");
+    assert.equal(game.menuIndex, 1);
     game.menuConfirm();
     assert.equal(game.menu, "itemTarget");
     game.cancel();
     assert.equal(game.menu, "items");
-    assert.equal(game.inventory.tonic, 1);
+    assert.equal(game.packTarget, null);
+    assert.equal(game.usableItems()[game.menuIndex], "greater_tonic");
+    assert.deepEqual(game.inventory, { tonic: 1, greater_tonic: 1 });
+    game.menuConfirm();
+    assert.equal(game.menu, "itemTarget");
+    game.menuConfirm();
+    assert.equal(game.menu, "items");
+    assert.equal(game.packTarget, null);
+    assert.equal(game.usableItems()[game.menuIndex], "tonic");
+    assert.equal(game.inventory.greater_tonic, 0);
   });
 });
 
@@ -1089,7 +1099,7 @@ test("terrain is reused between frames and rebuilt when the map changes", async 
         terrainDraws++;
       },
       fillRect() {}, ellipse() {}, fill() {},
-      translate() {}, rotate() { vergeRotations++; },
+      translate() {}, scale() {}, setLineDash() {}, stroke() {}, rotate() { vergeRotations++; },
       save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, closePath() {}, rect() {}, clip() {},
     };
     const canvas = { getContext: () => ground, width: 0, height: 0 };
@@ -1171,7 +1181,9 @@ test("HUD pan preserves the terrain transform and extends only the map edge", as
         getBoundingClientRect: () => ({ top: 0, height: game.ch() }) } as unknown as HTMLCanvasElement;
       const player = {} as HTMLImageElement;
       game.images = { player_down0: player };
-      game.mapId = "elderhall"; game.mode = "world"; game.px = 11 * TILE;
+      // The village's wide-screen look-ahead can clear the HUD without
+      // panning. Use a centered camera to exercise both residual-pan paths.
+      game.mapId = "wildwood"; game.mode = "world"; game.px = 11 * TILE;
       for (const [index, py] of [64, (game.viewH / 2 - 0.5) * TILE + 146].entries()) {
         (game as unknown as { resetWorldCameraRelief(): void }).resetWorldCameraRelief();
         draws.length = 0; game.py = py;

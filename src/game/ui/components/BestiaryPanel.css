@@ -398,3 +398,55 @@
   .creature-codex .rq-filter-bar summary { padding: .22rem .42rem; }
   .creature-codex .reliq-cell { min-block-size: 4rem; }
 }
+
+/* Show the animal and its name together on opening the field guide. */
+@container collection (width < 18em) {
+  .creature-codex .rq-entry-nav .rq-page-label { display: none; }
+  .creature-codex .rq-entry-nav { gap: 5px; }
+  .creature-codex .rq-entry-nav button { padding-inline: 5px; }
+  .creature-codex .overlay-panel-body:has(.rq-entry-nav) + .overlay-panel-foot {
+    padding-inline: 8px;
+  }
+  .creature-codex .overlay-panel-body:has(.rq-entry-nav) + .overlay-panel-foot .btn-ghost {
+    padding: 5px 9px;
+    font: .9rem/1.15 var(--font-sans);
+    min-block-size: 44px;
+  }
+}
+
+@media (max-width: 470px), (max-height: 500px) {
+  .creature-codex:has(.rq-entry-nav) .overlay-panel-head h2 {
+    line-height: 1.16;
+    margin-block: 0;
+    padding-block: 6px;
+  }
+  .creature-codex:has(.rq-entry-nav) .overlay-panel-foot {
+    padding-block: 5px;
+  }
+  .creature-codex:has(.rq-entry-nav) .overlay-panel-foot .btn-ghost,
+  .creature-codex .rq-entry-nav button {
+    min-block-size: 44px;
+    padding-block: 3px;
+    line-height: 1.15;
+  }
+  .creature-codex .rq-entry-toolbar { margin-block-end: 6px; }
+  .creature-codex .rq-entry-nav {
+    inline-size: 100%;
+    justify-content: space-between;
+    font-variant-numeric: tabular-nums;
+  }
+  .creature-codex :is(.rq-bestiary-entry, .rq-entry-hero) { padding: 6px; }
+  .creature-codex .rq-entry-hero { gap: 10px; align-items: start; }
+  .creature-codex .rq-entry-title {
+    order: -1;
+    font-size: 1.25rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .creature-codex .rq-entry-meta { flex-basis: 186px; }
+  .creature-codex .rq-entry-hero > .rq-portrait {
+    inline-size: clamp(84px, 28dvh, 130px);
+    block-size: clamp(84px, 28dvh, 130px);
+  }
+}

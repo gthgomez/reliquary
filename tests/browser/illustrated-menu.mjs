@@ -67,14 +67,17 @@ async function visit(browser, url, view) {
       const slot = illustration?.parentElement.getBoundingClientRect();
       const heading = document.querySelector("#overlay-panel-title")?.getBoundingClientRect();
       const visible = !!illustration?.getClientRects().length;
-      const buttons = q('.overlay-panel-foot button, .menu-list button, .shop-tabs button, .shop-buy-btn, .companion-management-nav button');
+      const buttons = q('.overlay-panel-foot button, .menu-list button, .shop-tabs button, .shop-buy-btn, .companion-management-nav button, .rq-entry-nav button');
       const first = document.querySelector(".lantern-primary button, .reliq-btn")?.getBoundingClientRect();
       const visibleInBody = selector => {
         const box = document.querySelector(selector)?.getBoundingClientRect();
-        return !!(box && scroller && box.top >= scroller.top - 1 && box.bottom <= scroller.bottom + 1);
+        return !!(box?.width && box.height && scroller && box.top >= scroller.top - 1
+          && box.bottom <= scroller.bottom + 1 && box.left >= scroller.left - 1 && box.right <= scroller.right + 1);
       };
       const icons = q('[role="dialog"] img.rq-icon, [role="dialog"] img.rq-product');
       return {
+        folio: visibleInBody(".rq-entry-nav") && visibleInBody(".rq-entry-hero > .rq-portrait")
+          && visibleInBody("[data-reliquary-entry-title]"),
         shop: visibleInBody(".shop-tabs") && visibleInBody(".shop-row"),
         party: visibleInBody(".companion-management-nav") && visibleInBody(".rq-party-row"),
         firstVisible: !!(first && scroller && first.y >= scroller.y - 1 && first.bottom <= scroller.bottom + 1),
@@ -99,6 +102,7 @@ async function visit(browser, url, view) {
     if (!fallback && scale === 1) assert.ok(proof.visible, id + " illustration");
     assert.equal(proof.overlap, false, id + " heading collision");
     assert.deepEqual(proof.small, [], id + " action size");
+    if (id === "folio") assert.ok(proof.folio, "Entry opens on the name, portrait and page controls");
     sample.views.push({id,...proof});
     await page.screenshot({ path: join(output,view+"-"+id+".png") });
     if (id === "pack") {
@@ -142,7 +146,7 @@ async function visit(browser, url, view) {
 
       // Two injured companions open a second screen. Holding confirm over
       // its Back button must neither treat the first target nor close Pack.
-      const tonic = page.getByRole("button", { name: /Field Tonic/ });
+      const tonic = page.getByRole("button", { name: /Greater Tonic/ });
       await act(tonic);
       const targets = page.locator(".target-list button");
       await targets.first().waitFor();
@@ -155,6 +159,8 @@ async function visit(browser, url, view) {
       await page.keyboard.down("KeyZ");
       await page.keyboard.up("KeyZ");
       assert.equal(await tonic.locator("em").innerText(), "×3", "Back cannot spend a tonic");
+      await page.waitForFunction(() => document.activeElement?.matches('.menu-list button.active'));
+      assert.ok(await tonic.evaluate(el => el === document.activeElement), "Back restores the chosen tonic");
     }
     if (proof.bad.length || proof.extra.some(w => w > 1)) errors.push(id+" overflow "+JSON.stringify(proof));
     if (["lantern","index"].includes(id) && !proof.firstVisible) errors.push(id + " first action below fold");
@@ -181,13 +187,11 @@ async function visit(browser, url, view) {
       await page.locator(".lantern-menu").waitFor({ state: "hidden" });
       await shot(id);
       if (menu === "Reliquary") {
-        const entry = page.getByRole("button", { name: /Emberkit/ }).first();
-        if (await entry.isVisible()) {
-          await act(entry);
-          await page.locator(".rq-entry-hero").waitFor();
-          await shot("folio");
-          await page.keyboard.press("Escape");
-        }
+        const entry = button("Open Emberkit field entry");
+        await act(entry);
+        await page.locator(".rq-entry-hero").waitFor();
+        await shot("folio");
+        await page.keyboard.press("Escape");
       }
       for (let i=0;i<3 && !await button("Pack").isVisible();i++) {
         await page.keyboard.press("Escape");

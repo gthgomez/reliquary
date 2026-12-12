@@ -2005,9 +2005,10 @@ export class ReliquaryGame {
 				this.emit();
 				return;
 			} else if (this.menu === "itemTarget") {
-				this.menu = "items";
-				const item = this.packTarget?.item;
-				this.menuIndex = item ? Math.max(0, this.usableItems().indexOf(item)) : 0;
+				this.returnToPack();
+				sfxPlay.cancel();
+				this.emit();
+				return;
 			} else if (origin === "storage") {
 				this.menu = "party";
 			} else {
@@ -4470,14 +4471,18 @@ export class ReliquaryGame {
 			const item = this.packTarget?.item;
 			const uid = this.packTarget?.uids[this.menuIndex];
 			const beast = this.party.find((member) => member.uid === uid);
-			this.packTarget = null;
-			this.menu = "items";
-			this.menuIndex = item ? Math.max(0, this.usableItems().indexOf(item)) : 0;
 			if (item && beast) this.useItem(item, beast, false);
+			this.returnToPack();
 			this.persist();
 			this.emit();
 			return;
 		}
+	}
+	private returnToPack(): void {
+		const item = this.packTarget?.item;
+		this.packTarget = null;
+		this.menu = "items";
+		this.menuIndex = item ? Math.max(0, this.usableItems().indexOf(item)) : 0;
 	}
 	private draw(dt: number): void {
 		const canvas = this.canvas;

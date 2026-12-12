@@ -101,7 +101,8 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
     && dialog.secondaryLabel === "Close";
   const secondaryLabel = duplicateNonCommittingClose ? null : dialog.secondaryLabel;
   const starterSpecies = dialog.speciesId && dialog.commits ? SPECIES[dialog.speciesId] : undefined;
-  const starterInspection = Boolean(starterSpecies);
+  const pactReflection = isElderhallCandidateBuild() && showPortrait && dialog.npcId === "rowan" && dialog.speciesId;
+  const separateHeading = starterSpecies || pactReflection;
   const narration = !dialog.speaker && !dialog.commits && !dialog.speciesId;
   const speciesArt = dialog.speciesId
     ? <img className="dialog-species" src={imageSource?.(`sprite_${dialog.speciesId}`) ?? `/game/sprites/${dialog.speciesId}.png`} alt="" draggable={false} />
@@ -162,7 +163,7 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
 
   return (
     <div
-      className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && (candidatePortrait || lamplighter || portrait?.src?.endsWith(".png")) ? " dialog-scene-pixel" : ""}${starterInspection ? " dialog-scene-starter" : ""}${narration ? " dialog-scene-narration" : ""}`}
+      className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && (candidatePortrait || lamplighter || portrait?.src?.endsWith(".png")) ? " dialog-scene-pixel" : ""}${starterSpecies ? " dialog-scene-starter" : ""}${narration ? " dialog-scene-narration" : ""}`}
       data-npc-id={dialog.npcId ?? undefined}
       role="dialog"
       aria-label={dialog.speaker || "Story"}
@@ -179,6 +180,8 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
             {speciesArt}
             <div>{nameplate}<ElementCrests elements={starterSpecies.elements} /></div>
           </div>
+        ) : pactReflection ? (
+          <div className="dialog-pact-heading">{speciesArt}{nameplate}</div>
         ) : null}
         <div
           className="dialog-content"
@@ -188,9 +191,9 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
             if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) event.stopPropagation();
           }}
         >
-          {starterInspection ? null : speciesArt}
+          {separateHeading ? null : speciesArt}
           <div className="dialog-copy">
-            {starterInspection ? null : nameplate}
+            {separateHeading ? null : nameplate}
             <p className="dialog-text" id={textId} aria-live="polite" aria-atomic="true">{dialog.text}</p>
           </div>
         </div>
