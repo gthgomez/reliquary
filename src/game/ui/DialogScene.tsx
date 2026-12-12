@@ -89,7 +89,8 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
   const [failedPortrait, setFailedPortrait] = useState<string | null>(null);
   const candidatePortrait = isElderhallCandidateBuild() && dialog.portraitKey
     ? portraitSource(dialog.portraitKey, true) : null;
-  const portraitUrl = (dialog.portraitKey && imageSource?.(`portrait_${dialog.portraitKey}`)) || candidatePortrait || portrait?.src;
+  const portraitUrl = (dialog.portraitKey && imageSource?.(`portrait_${dialog.portraitKey}`)) ||
+    (dialog.npcId === "tallow" && imageSource?.("portrait_tallow")) || candidatePortrait || portrait?.src;
   const showPortrait = portraitUrl && portraitUrl !== failedPortrait;
   const duplicateNonCommittingClose = !dialog.commits
     && dialog.primaryLabel === "Close"

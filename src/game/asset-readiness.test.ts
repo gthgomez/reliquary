@@ -71,3 +71,28 @@ test("late completions from cancelled loads cannot satisfy a later request", asy
     scheduler.dispose();
   }
 });
+
+test("unloading a distant optional study releases every alias and leaves critical art ready", async () => {
+  const entries = art("study", "required", "cover");
+  entries.push({ ...entries[0]!, key: "alias" });
+  const requested: string[] = [];
+  const scheduler = new AssetScheduler(entries, () => {}, async ({key}) => {
+    requested.push(key);
+    return decoded;
+  });
+  try {
+    await scheduler.prepare(["cover"], AssetPriority.Startup);
+    await scheduler.prepare(["study", "required"], AssetPriority.Encounter);
+    await scheduler.prepare(["required"], AssetPriority.Scene);
+    assert.deepEqual(scheduler.releaseOptional(["cover", "study", "required"]), []);
+    assert.equal(scheduler.image("alias"), decoded.image);
+    assert.deepEqual(scheduler.releaseOptional(["study", "alias"]), ["study", "alias"]);
+    assert.equal(scheduler.image("study"), undefined);
+    assert.equal(scheduler.source("alias"), undefined);
+    assert.ok(scheduler.isReady(["required", "cover"]));
+    assert.equal(await scheduler.prepare(["alias", "study"], AssetPriority.Prefetch), true);
+    assert.deepEqual(requested, ["cover", "study", "required", "alias"]);
+  } finally {
+    scheduler.dispose();
+  }
+});

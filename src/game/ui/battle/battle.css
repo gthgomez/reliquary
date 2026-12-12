@@ -1420,3 +1420,76 @@
   margin-inline-end: 0.28em;
   vertical-align: -0.11em;
 }
+
+/* A short, wide phone has a side-by-side footer. Spend its unused rows on the
+   playing field. At larger text sizes retain the full command and status areas. */
+@media (orientation: landscape) and (max-height: 390px) and (min-height: 320px) {
+  @container battle-hud (min-width: 43em) {
+    .battle-controls:not([data-battle-phase="win"], [data-battle-phase="lose"]) {
+      top: clamp(52%, calc(100% - 8.5rem), 62%);
+    }
+    .battle-status-zone { top: 1.8%; }
+    .battle-status-rows {
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .battle-stat-row {
+      grid-template-columns: auto minmax(12px, 1fr) auto;
+      gap: 3px;
+    }
+    .battle-stat-row .battle-stat-icon { display: none; }
+    .battle-status-exp { font-size: .68rem; }
+  }
+}
+
+/* Keep the shape of the commands recognizable across the Lantern and battle.
+   Leave room for the label before spending space on the painted mark. */
+.battle-hud .battle-action-icon .rq-icon {
+  width: clamp(24px, 4.4vmin, 40px);
+  height: clamp(24px, 4.4vmin, 40px);
+  margin: 0;
+}
+.battle-hud .cmd .rq-icon { width: 20px; height: 20px; }
+.battle-action:has(.rq-icon) {
+  box-shadow: inset 0 0 0 1px #182118, inset 0 2px 0 #d3c79040, inset 0 -3px 0 #120e0c47;
+  text-shadow: 0 1px 1px #181411;
+}
+.battle-action.is-selected:has(.rq-icon) {
+  background-image: radial-gradient(circle at 10% 90%, #a47237, transparent 55%), linear-gradient(#684422, #42291b);
+  box-shadow: inset 0 0 0 1px #301e11, inset 0 0 0 2px #ffc66d59, inset 0 4px 0 #301e1160;
+}
+@container battle-hud (min-width: 21em) {
+  .battle-action:has(.rq-icon) {
+    gap: .65rem;
+    padding-inline: .85rem .45rem;
+  }
+}
+@media (orientation: portrait) and (min-height: 680px) and (max-width: 560px) {
+  @container battle-hud (min-width: 20em) {
+    .battle-hud .battle-action-icon .rq-icon { width: 34px; height: 34px; }
+    .battle-action:has(.rq-icon) { font-size: .9rem; }
+  }
+}
+@container battle-hud (max-width: 18em) {
+  .battle-hud .cmd .rq-icon { display: none; }
+}
+
+/* Reserve a readable command dock and let the painted arena use the
+   remaining height. At enlarged text sizes the original dock keeps priority. */
+@media (orientation: portrait) and (min-height: 680px) and (max-width: 560px) {
+  @container (min-width: 19em) {
+    .battle-controls {
+      --portrait-dock-start: clamp(60%, calc(100% - 16.75rem), 72%);
+    }
+    .battle-controls[data-battle-phase="command"] .battle-action {
+      padding-inline: .68rem;
+      gap: .55rem;
+      font-size: .94rem;
+    }
+    .battle-controls[data-battle-phase="command"] .battle-action-icon svg {
+      width: 1.42rem;
+      height: 1.42rem;
+    }
+    .battle-controls[data-battle-phase="command"] .battle-footer-message { font-size: .81rem; }
+  }
+}

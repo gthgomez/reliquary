@@ -17,6 +17,7 @@ import {
   selectChronicleTitle,
   type ChronicleState,
 } from "../../systems/chronicle";
+import { ItemPicture } from "./Illustration";
 import { ElementCrests } from "./ReliquaryPrimitives";
 import { BRAMBLE_MEMORIES } from "../../world/bramble";
 import "./chronicle.css";
@@ -50,7 +51,7 @@ export function ChroniclePanel({ state, onStateChange }: {
   return (
     <div className="rq-chronicle">
       <label className="rq-chronicle-title-select">
-        <span>Displayed title</span>
+        <span><ItemPicture id={state.displayTitle === "Wanderer" ? "compass" : "crown"} />Displayed title</span>
         <select value={state.displayTitle} onChange={(event) => onStateChange(selectChronicleTitle(state, event.target.value))}>
           {getAvailableChronicleTitles(state).map((title) => <option key={title}>{title}</option>)}
         </select>

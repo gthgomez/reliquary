@@ -1,0 +1,192 @@
+{
+  "catalog": "7f64669e473b061dc560e9f57ff9a92b05de9a921e92c45c1a2d9df6ab675340",
+  "files": {
+    "battle_air": {
+      "bytes": 754804,
+      "package": "b38812443b3574b8ffad4ec2250dc91b3ddb3f4877f5298da409d0733faa6348",
+      "rgba": "25469e6aded3cc7c685ec780a38a2d8ec4679ae87669d5e4ae84818588e5be37",
+      "sha256": "ace439c2451e4a97320b1f0d4c3799da5779054b64ed11c017e628b6e4742809",
+      "size": [
+        704,
+        1368
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "battle_earth": {
+      "bytes": 334644,
+      "package": "c1142e594f1dad28f156e06e7b1fcdccb0690fef009c45ee104cdbe0f37814a5",
+      "rgba": "01b2e5350d775c666f0fb028531ff63753c2b158a1d1ade1c939f8adc63b68d8",
+      "sha256": "6000ca3ea6e8b0a52a4838946fee37c272d311ce9dabee884249ae2000e09347",
+      "size": [
+        704,
+        1368
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "battle_kindreds": {
+      "bytes": 788582,
+      "package": "34663e2fb752470c712618d7b869a2a31bc1d1a6da41174d174c459e1c72f3ea",
+      "rgba": "949aadc0bb5a815f1a1c94c36f13184b12b77146e0df8670543148f323286a01",
+      "sha256": "59c9729976ed8b376f645b313ac98083cb59f56f2bfb47fec77c6abe8d28ef0b",
+      "size": [
+        704,
+        1368
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "battle_vows": {
+      "bytes": 697334,
+      "package": "1c2a36d2abcd1cf44646ef1dd8273e5bc287fcc09d9023a618744e2ea9d1f50f",
+      "rgba": "cb9bc8ac730f74e64074ad1542a6a57a9e42835f4fc3b8d68a0adf23065a6e37",
+      "sha256": "1255aa017877cc7f848768403fe7c384d2cba8aa0ff8a65ad2d49849c8e08aef",
+      "size": [
+        704,
+        1064
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "cameos": {
+      "bytes": 274476,
+      "package": "b0c2ad4a58cbbf1d4f869cfa086a51fe4a2d38fd8692c4f22fe4debbd51a876f",
+      "rgba": "fb2196979dbee7afdae4d8a51385aed76370dda5e4184d11ab9b9ac7028d858a",
+      "sha256": "0ea86fe2f7600566014696d6abdd7e6bdd5f25cee99ab1ef80220c9cffb50877",
+      "size": [
+        560,
+        354
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "field_dawn": {
+      "bytes": 22898,
+      "package": "31b278cbf9bbeada0699e3dff3c3867fca6e06e25742d466d5f777880bee6221",
+      "rgba": "a83b8bd53f59d3891d2cb9a9a7a66be3eda3543f0d41522021fc99656c7ef30d",
+      "sha256": "a6193802260ca4caacc3aa570c37f20f9b0ca2d1fc7e152a48f70e8916dc3378",
+      "size": [
+        192,
+        192
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "field_dusk": {
+      "bytes": 21856,
+      "package": "d778ddfa6a77ae265d69a76c809f9414ca32aed64aef649ecbc05e880183e990",
+      "rgba": "7f7ab13510e73e5f2a8f370dcdee3e9807c94aac39497e5c61b9bf82530bbf2c",
+      "sha256": "d72c13501e886a40ea6a286254b906472ac1b2c1883dc77a924edc8d96d7bdae",
+      "size": [
+        192,
+        192
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "folio_dawn": {
+      "bytes": 552066,
+      "package": "8fb463c258b68141406c4166bfdca1245414e7b0bfa5edc0b27541834637ada9",
+      "rgba": "b9b4f2dee0cf291b2e8c4fb816c56c6778a353adc301ef50a2a2ef97f5be224e",
+      "sha256": "8ebf76c35cd6623f939225c35f957e8b4c059d093c67f7e2a66a58d16fc3f302",
+      "size": [
+        900,
+        720
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "folio_dusk": {
+      "bytes": 535770,
+      "package": "49412398875442a2a6badc441d8892d29830e5a2e90cc1d1ef0e9f1d9d549c74",
+      "rgba": "d8bd2d1fbb3e297e146c2a55b9b96ebbc5d7877dd1b5bb87555fa3f6e43b01ee",
+      "sha256": "1cd6234646b4bb2a0d559f36bf9eacf4905ac1472521b9ebb8254bf4d15c4193",
+      "size": [
+        900,
+        720
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "goods": {
+      "bytes": 7972,
+      "package": "426cafdb9cd5c47f2ecfae07c5c2206a4227a0798b29ae5f640d25ccd697ab25",
+      "rgba": "9abaa704770919a20b55dbd80679864c3e7f568b02feaf2cd484266e469d5c73",
+      "sha256": "64ed2c0977ea5508e7b6687c4216ee457164be36c04f2e0996cf4f9086bcaf04",
+      "size": [
+        128,
+        96
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "grovekin": {
+      "bytes": 4704,
+      "package": "ae30dc63d49340bbd5cf2ed57bcb31449757c49d809a0e7f8872f17d1977f72b",
+      "rgba": "981dbc531793ae32cad9756a01408fe296dd54290ff9104d001e21c5f49fa101",
+      "sha256": "e91039513b626027d9710d3667f638bbe295ab52a07bc6ae32d7992000cb3669",
+      "size": [
+        96,
+        96
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "likeness_dawn": {
+      "bytes": 236604,
+      "package": "2a229111a7df47e2f9f59cc40a455fc05da671a04e6968ec9f26ab0ed22f2f49",
+      "rgba": "eae15f87e8a0f3401d5ab1e210e1225d851e643c53af079172468cea8b4efd4b",
+      "sha256": "428a4914f93cee9ecf81c9cb8773e010a140156dd5d9475cd938fea0bb1e8cb9",
+      "size": [
+        576,
+        288
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "likeness_dusk": {
+      "bytes": 206460,
+      "package": "d85ab0c416b992fda277e31d9423a8db446ae2eb8e3e19d351abf8e5b2f3a583",
+      "rgba": "077e3e8a0639f595d56fdddaeeb213e173bf7753661dc185a74e5476f5aae7fe",
+      "sha256": "fa15c13a146a7fee23c0717de233472f490e622ee720122527826cc354f2257d",
+      "size": [
+        576,
+        288
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "marks": {
+      "bytes": 14846,
+      "package": "e54750ecf541d9e8a25f3828577bcc1e2adf8cf34b7bf06ee3384acb767cb7f3",
+      "rgba": "2fa052e9a51ba41ce4702249e3327e3c48d8b4c64b73a63951a368c55ff27dbe",
+      "sha256": "6bdf482e13ed9226b5d9ada8f597e65735bbb8bd49f5d4d5fd879f937d135a59",
+      "size": [
+        160,
+        120
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "rowan": {
+      "bytes": 8016,
+      "package": "57434c0ab273561362c0578df9afddc41b9e2e464453497615dd25f065b829bd",
+      "rgba": "1b2cbcc06efa005ecf354e4037129e27929d6886696059137595d9d2e14a63a3",
+      "sha256": "72e935918805fdcfbb56987d1df01535530230dae33b0b26ceec5de53a7ffb4c",
+      "size": [
+        108,
+        160
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "shopgoods": {
+      "bytes": 29554,
+      "package": "b52b6815f6411e93ea32e26275861b96096d981b428cf154040c61c41f3ea8de",
+      "rgba": "0d17329d29b316a366a586b196269725eff108e071b91336e67a0f104b2d4378",
+      "sha256": "6c25b8b8a0f26378194be0bdcd8db425bd9e616d476e9ec844bf0fc106558d61",
+      "size": [
+        256,
+        192
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "township": {
+      "bytes": 18376,
+      "package": "86c57b434ef00a68ea24098c8e9f012fc09275897f3523e18edb9c28b718d54c",
+      "rgba": "4aeb358662bbd8dea8d18cfc78318de44eda398325706ed03af2dd33cd64fdf8",
+      "sha256": "2a2e5da9950b6ce6f49f28fd8048da290ab1e4fe22132a7ed25ac6e55ac8b5ae",
+      "size": [
+        224,
+        160
+      ],
+      "status": "PREVIEW_ONLY"
+    }
+  }
+}

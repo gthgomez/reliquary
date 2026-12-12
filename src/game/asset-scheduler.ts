@@ -165,6 +165,25 @@ export class AssetScheduler {
     }
   }
 
+  /** Release decoded optional surfaces, never startup or required art. A URL
+   * stays alive until all aliases are eligible. Ongoing requests follow the
+   * normal cancellation rules in retainSpeculation. */
+  releaseOptional(keys: readonly string[]): string[] {
+    if (!keys.length) return [];
+    const requested = new Set(keys);
+    const urls = new Set(keys.map(key => this.entry(key).url));
+    for (const {key, url} of this.entries.values()) if (!requested.has(key)) urls.delete(url);
+    const released = new Set<string>();
+    for (const url of urls) {
+      const record = this.records.get(url);
+      if (!record?.result || record.priority >= AssetPriority.Scene) continue;
+      if ("source" in record.result) URL.revokeObjectURL(record.result.source);
+      this.records.delete(url);
+      released.add(url);
+    }
+    return keys.filter(key => released.has(this.entry(key).url));
+  }
+
   cancel(keys: readonly string[]): void {
     for (const key of keys) {
       const url = this.entry(key).url;

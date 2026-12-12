@@ -1379,6 +1379,9 @@
 .shop-tabs button {
   flex: 1;
   min-height: 44px;
+  min-width: 0;
+  padding-inline: min(2vw, .75rem);
+  overflow-wrap: anywhere;
   background: linear-gradient(180deg, #25332b, #19241e);
   color: var(--rq-text);
   border: 1px solid var(--rq-border-soft);
@@ -3035,3 +3038,139 @@ button:disabled {
     padding: 0.55rem 0.7rem;
   }
 }
+
+/* The painted edge is behind the viewport and never intercepts controls.
+   Preserve the canvas size, camera and touch dock even when artwork is late. */
+.game-root[data-surround="canopy"] {
+  --scene-edge: url("/game/surround/canopy.webp");
+  --scene-ink: #071419;
+}
+.game-root[data-surround="eaves"] {
+  --scene-edge: url("/game/surround/eaves.webp");
+  --scene-ink: #100d16;
+}
+.game-root[data-surround="depths"] {
+  --scene-edge: url("/game/surround/depths.webp");
+  --scene-ink: #080a19;
+}
+.game-root[data-surround] .stage {
+  background: var(--scene-ink);
+}
+.game-root[data-surround] .stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+  background: linear-gradient(90deg, #03040aa8, transparent 25% 75%, #03040aa8),
+    var(--scene-edge) center center / cover no-repeat;
+  opacity: .53;
+}
+.game-root[data-surround] .game-canvas {
+  background: transparent;
+  box-shadow: 0 0 0 1px #b6793d77, 0 0 0 3px #110e14, 0 0 36px 5px #03050af2;
+}
+@media (orientation: portrait) {
+  .game-root[data-surround]:not(.is-interior, .is-dialog, .is-ui-modal) .stage {
+    align-items: center;
+  }
+  .game-root[data-surround] .stage::before {
+    background: linear-gradient(0deg, #04050bae, transparent 29% 76%, #04050b47),
+      var(--scene-edge) 32% top / auto 37% no-repeat,
+      var(--scene-edge) 70% bottom / auto 48% no-repeat;
+    opacity: .74;
+  }
+  .game-root[data-surround="eaves"] .stage::before {
+    background: linear-gradient(0deg, #04050bbd, transparent 32% 77%, #04050b2b),
+      var(--scene-edge) center 19% / max(100%, 66vh) auto no-repeat,
+      var(--scene-edge) center 78% / max(100%, 66vh) auto no-repeat,
+      url("/game/surround/canopy.webp") left top / auto 34% no-repeat,
+      url("/game/surround/canopy.webp") right bottom / auto 38% no-repeat;
+  }
+}
+/* Continue the local trees into a tall screen's unused bands. The middle
+   path stays open and the branches have no pointer or layout behavior. */
+@media (orientation: portrait) and (forced-colors: none) {
+  .game-root[data-surround][data-world-map="grove"] { --boughs: url("/game/surround/oak.webp"); }
+  .game-root[data-surround][data-world-map="westroad"] {
+    --boughs: url("/game/surround/maple.webp");
+    --scene-ink: #150e14;
+  }
+  .game-root[data-surround][data-world-map="westroad"] .stage::before {
+    filter: sepia(.85) saturate(2) hue-rotate(328deg);
+  }
+  .game-root[data-surround]:is([data-world-map="grove"], [data-world-map="westroad"]):not(.is-dialog, .is-ui-modal) .viewport {
+    --overhang: min(5vw, 23px);
+    & .game-canvas { box-shadow: 0 0 36px 5px #03050af2; }
+    &::before, &::after {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset-inline: 0;
+      height: min(22.56vw, 128px);
+      image-rendering: pixelated;
+      --from-edge: to bottom;
+      background:
+        var(--boughs) center top / 100% 200% no-repeat,
+        linear-gradient(var(--from-edge), transparent 12%, var(--scene-ink) calc(100% - var(--overhang)), transparent);
+    }
+    &::before {
+      bottom: calc(100% - var(--overhang));
+      mask-image: linear-gradient(transparent, #000 37%);
+    }
+    &::after {
+      top: calc(100% - var(--overhang));
+      --from-edge: to top;
+      background-position: center bottom;
+      mask-image: linear-gradient(#000 60%, transparent);
+    }
+  }
+  .game-root[data-clear-edge="north"] .viewport::before,
+  .game-root[data-clear-edge="south"] .viewport::after { --overhang: 0px; }
+}
+@media (forced-colors: active) {
+  .game-root[data-surround] .stage::before { content: none; }
+}
+
+/* Painted insets occupy the same line as their accessible label. */
+.rq-icon, .rq-product {
+  display: inline-block;
+  object-fit: contain;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: .38em;
+  image-rendering: pixelated;
+  vertical-align: middle;
+  flex: none;
+  pointer-events: none;
+}
+.rq-product {
+  width: 52px;
+  height: 52px;
+  margin-inline-end: .625rem;
+}
+.rq-reward-loot .rq-icon { width: 18px; height: 18px; }
+.lantern-destination-mark .rq-icon { width: 28px; height: 28px; margin: 0; }
+.lantern-support .rq-icon { width: 22px; height: 22px; }
+.lantern-menu h2 .rq-icon { width: 32px; height: 32px; }
+.shop-detail:has(.rq-product) {
+  display: flex;
+  align-items: center;
+  padding: .45rem;
+  background: var(--rq-panel-strong);
+  border-inline-start: 2px solid var(--rq-border);
+}
+.shop-tabs .shop-portrait { object-fit: contain; }
+.shop-list:has(.rq-icon) .shop-row-main { flex-basis: min(100%, 10rem); }
+.shop-list:has(.rq-icon) .shop-row-price { max-width: 100%; align-self: center; }
+.shop-list:has(.rq-icon) button.affordable em { color: #b7dea2; }
+.shop-list:has(.rq-icon) button.unaffordable { background: linear-gradient(160deg,#392723,#211e1d); }
+.shop-list:has(.rq-icon) button.unaffordable em { color: #ffb89e; }
+.shop-list:has(.rq-icon) button.unaffordable.active { outline: 1px solid var(--rq-accent); outline-offset: -3px; }
+.shop-list:has(.rq-icon) .shop-row-note { color: #ffcb93; }
+.rq-chronicle-title-select:has(.rq-icon) {
+  background: linear-gradient(115deg, #433822, #26372d 58%, #1b2721);
+  box-shadow: inset 0 0 0 1px #826745, inset 0 0 0 4px #141d1766;
+  padding: .65rem .8rem;
+}
+.rq-chronicle-title-select .rq-icon { width: 32px; height: 32px; }

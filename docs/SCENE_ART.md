@@ -1,0 +1,117 @@
+# Reviewing Hollowmere in play
+
+This branch carries a visual study for world revision 5. It keeps the game
+in charge of collisions, map changes, encounters, timing and saves. No AGES
+installation, private file, generator or network service is needed to run
+the game. The approved production artifact is still pinned separately.
+
+## Play the study
+
+Use Node 24 with the lockfile and a local Chromium channel supported by
+`tests/browser/helpers.mjs`. Run each command from the game root and check
+its result before continuing.
+
+```sh
+npm ci
+node scripts/build-web.mjs --candidate
+node scripts/assert-production-web-shell.mjs
+npm run verify:web:runtime
+```
+
+The local build prints a SHA-256. Preserve this candidate before running
+other build tests. Serve `.vercel/output/static` on a dedicated loopback
+origin. Use a separate browser profile for each comparison. A service
+worker from another build at that origin can change the observation.
+
+For automated review, supply that digest in place of SHA and a **new**
+directory outside this checkout in place of each output. Set
+`VITE_ELDERHALL_CANDIDATE=1` in the test process for its Node-side map
+and inventory readers. The scripts refuse a mismatched static build.
+
+```sh
+node --experimental-strip-types tests/browser/pact-art.mjs .vercel/output/static SHA OUT-pact
+node --experimental-strip-types tests/browser/scene-art.mjs .vercel/output/static SHA OUT-maps
+node --experimental-strip-types tests/browser/creature-art.mjs .vercel/output/static SHA OUT-battles
+node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/output/static SHA OUT-menu
+```
+
+* The pact route starts three fresh games with ordinary keyboard or touch
+  input. It approaches each starter, uses all three return lanes across
+  the runs and checks the offline cache by decoding the selected images.
+* The scene route starts from prepared saves and holds the encounter roll
+  fixed. It steps in both directions, verifies the saved coordinates and
+  records animation frame intervals. Pass map IDs to focus a run. Extra
+  views include `grove-oak`, `grove-sign`, `elderhall-market`,
+  `elderhall-lamps`, `crownpool-echo` and `crownpool-grate`.
+* The encounter route prepares party and encounter conditions. Walk or
+  use a landmark, then play the turn. The illustration route checks both
+  normal and enlarged text. These are separate from a new-game journey.
+* Set `SCENE_ART_VIEW` to `portrait`, `landscape` or `desktop` for maps
+  and encounters. Use `SCENE_ART_REDUCED=1` for their reduced-motion runs
+  and `SCENE_ART_VIDEO=1` for journey clips. Set `SCENE_ART_MODE=fallback`
+  to interrupt the artwork requests in scene, encounter or menu tests.
+  Use `baseline` with the preceding build for scene comparisons.
+
+Compare the same camera, time and save. Watch the hero under the oak,
+between the inn and shop, and through each doorway. Look for a single
+visible base per tree, a walkable path at every exit, light that belongs
+to the architecture, planted feet, and a readable first command and menu
+entry. Inspect the clip at play speed and take a still during overlap.
+Retain a weaker result as evidence. A green test cannot judge the art.
+
+## How the layers reach the game
+
+The offline workflow uses the AGES art study, scene pack and pose study
+modules with the pinned Python dependencies from that checkout. Put AGES
+on `PYTHONPATH` for these tools only. Work outside all published folders.
+
+Export resolved maps from the game. The current studies use minute 540
+and four story flags, except the pre-pact Grove, which uses no flags.
+
+```sh
+node --experimental-strip-types scripts/export-ages-geometry.mjs --all --out CURRENT --world-revision 5 --minute 540 --flag starter --flag boss_slime --flag westroad_watch_first_win --flag sela_pledged
+node --experimental-strip-types scripts/export-ages-geometry.mjs --map grove --out CURRENT --world-revision 5 --minute 540
+```
+
+Keep the reviewed snapshots in `geometry/` beside a private scene
+selection. Each JSON array element names an `id`, relative `root` with
+`review.json` and `pack/`, and the selected `geometry`, `review` and
+`pack` digests. The optional `replace` object maps a layer name to a
+decoration ID or a dictionary of IDs and exact counts. For the Grove the
+`pact` underlay claims `grove-ritual`. Annotate what the painting
+actually shows before export. Review the paths, masks, anchors, overlaps
+and lighting against play captures.
+
+The private pose selection names each sheet's `id`, `root`, relative
+quarantine manifest `candidate` and selected `package` digest. Its
+`runtime/` directory must match the export plan, including declared
+source scope and status. Each named animation has a common bottom-center
+registration and integral durations. The four combat poses share one
+extent so a crouch cannot grow to the height of a standing pose.
+
+```sh
+python scripts/import-scene-art.py SCENES.json CURRENT OUT-scenes
+python scripts/import-pose-art.py POSES.json OUT-poses
+python scripts/check-art-handoff.py SCENES.json CURRENT POSES.json
+```
+
+Both importers create new directories. Review their result before updating
+`public/game/art`, `public/game/poses`, the two generated TypeScript
+catalogs in `src/game/render` and the corresponding ledgers in
+`assets/living-world`. Only the WebP sheets, coordinates and public
+digests belong here. Keep the raw study, selection, permissions, source
+files and reference materials separate. Background plates have a marked
+contact line in `landscape.ts`. The decorative foliage uses a separate
+ledger and cannot receive input. The living art tests check inventory,
+container structure, placements, coverage and timing.
+
+## Recovery and release
+
+A missing floor or overlay restores the whole earlier terrain, decoration
+and object path together. Missing poses and plates fall back independently.
+The feature adds no save fields. For rollback use the prior complete build
+on its own origin and compare an exported save without overwriting it.
+Never mix a new catalog with an older service worker. Follow the
+[release record](ELDERHALL_CANDIDATE.md) for any production change.
+Study export, browser qualification and source declarations do not grant
+publication permission. See [provenance](ASSET_PROVENANCE.md).

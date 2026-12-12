@@ -1,0 +1,142 @@
+/** Walk real buttons on a hash-pinned static build with a known shop save. */
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { resolve, join } from "node:path";
+import { elderhallArtifactDigest } from "../../scripts/elderhall-release.mjs";
+import { makeBeast, ITEMS } from "../../src/game/content.ts";
+import { SAVE_KEY } from "../../src/game/save.ts";
+import { launchQaChrome, startStaticServer, worldMap } from "./helpers.mjs";
+
+const [root, digest, output, ...selection] = process.argv.slice(2);
+const staticRoot = resolve(root);
+assert.equal(elderhallArtifactDigest(staticRoot), digest);
+const presets = {
+  portrait: [390,844,1], landscape: [844,390,1], desktop: [1280,800,1],
+  narrow: [320,568,2], wide: [844,390,2],
+};
+const fallback = process.env.SCENE_ART_MODE === "fallback";
+const samples = [];
+
+async function visit(browser, url, view) {
+  const [width,height,scale] = presets[view];
+  const touch = view !== "desktop";
+  const context = await browser.newContext({
+    viewport: { width, height }, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1,
+    serviceWorkers: "block", reducedMotion: scale === 2 ? "reduce" : "no-preference",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  const sample = { view, errors, views: [], aborts: 0 };
+  samples.push(sample);
+  const mapId = ["landscape","wide"].includes(view) ? "keep_shop" : "shop_in";
+  const party = ["emberkit","mirewhelp","briarling","gravepup"].map((id,i) => ({
+    ...makeBeast(id, 8+i, { random: () => .5 }), uid: "tome-" + i,
+  }));
+  const seen = Object.fromEntries(party.map(p => [p.speciesId,true]));
+  const save = {
+    version: 12, worldRevision: 5, playerName: "Rowan", mapId, x: 4, y: 5, dir: 3,
+    worldMinutes: 540, gold: 52, playTime: 0,
+    inventory: Object.fromEntries(Object.keys(ITEMS).map(k => [k, 3])),
+    party, box: [], flags: { starter: true, trial: true }, seen, caught: seen, journeySeed: 8,
+  };
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("response", r => { if (r.status() >= 400) errors.push(r.status() + " " + new URL(r.url()).pathname); });
+  const button = name => page.getByRole("button",{name,exact:true});
+  const act = target => touch ? target.tap() : target.click();
+  const shot = async id => {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.allSettled([...document.querySelectorAll('[role="dialog"] img')].map(i => i.decode()));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+    const proof = await page.evaluate(() => {
+      const q = selector => [...document.querySelectorAll(selector)];
+      const scroller = document.querySelector(".overlay-panel-body")?.getBoundingClientRect();
+      const first = document.querySelector(".lantern-primary button, .reliq-btn")?.getBoundingClientRect();
+      const icons = q('[role="dialog"] img.rq-icon, [role="dialog"] img.rq-product');
+      return {
+        firstVisible: !!(first && scroller && first.y >= scroller.y - 1 && first.bottom <= scroller.bottom + 1),
+        title: document.querySelector("#overlay-panel-title")?.innerText,
+        icons: icons.filter(i => i.naturalWidth && i.getAttribute("alt") === "").length,
+        portraits: q('[role="dialog"] img').map(i => i.naturalWidth),
+        extra: q('.overlay-panel, .overlay-panel-body').map(i => i.scrollWidth - i.clientWidth),
+        bad: q('[role="dialog"] button').filter(b => b.clientWidth && b.scrollWidth > b.clientWidth + 1)
+          .map(b => b.innerText),
+      };
+    });
+    sample.views.push({id,...proof});
+    await page.screenshot({ path: join(output,view+"-"+id+".png") });
+    if (proof.bad.length || proof.extra.some(w => w > 1)) errors.push(id+" overflow "+JSON.stringify(proof));
+    if (["lantern","index"].includes(id) && !proof.firstVisible) errors.push(id + " first action below fold");
+    if (["pack","lantern","shop","journal"].includes(id)) assert.equal(proof.icons > 0, !fallback, id);
+  };
+  try {
+    if (fallback) await page.route("**/game/poses/*", r => { sample.aborts++; return r.abort(); });
+    await page.addInitScript(({ key, save }) => {
+      localStorage.setItem(key,JSON.stringify(save));
+    }, { key: SAVE_KEY, save });
+    await page.goto(url);
+    if (scale === 2) await page.evaluate(() => document.documentElement.style.setProperty("font-size","200%","important"));
+    await act(button("Continue"));
+    await worldMap(page, mapId).waitFor();
+    await button("Menu").waitFor();
+    if (!fallback) await page.waitForFunction(list => list.every(k =>
+      performance.getEntriesByName("reliquary:image-decode:pose_" + k).length),
+      ["goods","shopgoods","marks","cameos","likeness_dawn","folio_dawn"]);
+    await act(button("Menu"));
+    await shot("lantern");
+    for (const [menu,id] of [["Pack","pack"],["Party","party"],["Chronicle","journal"],["Reliquary","index"]]) {
+      await act(button(menu));
+      await page.locator(".lantern-menu").waitFor({ state: "hidden" });
+      await shot(id);
+      if (menu === "Reliquary") {
+        const entry = page.getByRole("button", { name: /Emberkit/ }).first();
+        if (await entry.isVisible()) {
+          await act(entry);
+          await page.locator(".rq-entry-hero").waitFor();
+          await shot("folio");
+          await page.keyboard.press("Escape");
+        }
+      }
+      for (let i=0;i<3 && !await button("Pack").isVisible();i++) {
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(130);
+      }
+    }
+    await act(button("Close"));
+    await button("Menu").waitFor();
+    await page.keyboard.press("KeyZ");
+    await button("Buy").waitFor();
+    await shot("shop");
+    await act(button("Sell"));
+    await shot("sell");
+    await act(page.locator(".shop-row").last());
+    const detail = page.locator(".shop-detail");
+    await detail.scrollIntoViewIfNeeded();
+    await shot("detail");
+    await act(button("Leave"));
+    await button("Menu").waitFor();
+    if (fallback) assert.ok(sample.aborts > 0);
+  } catch (err) {
+    errors.push(String(err.stack || err));
+    await page.screenshot({ path: join(output,view+"-error.png") }).catch(() => {});
+  } finally {
+    await context.close();
+  }
+  console.log(view, errors.length ? errors[0] : "PASS", sample.views.map(v => v.id).join(","));
+  await writeFile(join(output,"results.json"), JSON.stringify({ digest,fallback,samples },null,2));
+}
+
+await mkdir(output);
+const { server, baseUrl } = await startStaticServer(0,{getRoot: () => staticRoot});
+let browser;
+try {
+  browser = await launchQaChrome();
+  for (const view of selection.length ? selection : Object.keys(presets)) await visit(browser, baseUrl, view);
+  assert.ok(samples.length && samples.every(s => !s.errors.length), "Check results.json");
+  assert.equal(elderhallArtifactDigest(staticRoot), digest);
+} finally {
+  await browser?.close();
+  server.close();
+}

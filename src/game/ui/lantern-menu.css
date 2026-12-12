@@ -232,3 +232,25 @@
   border-color: var(--rq-accent);
   color: var(--rq-accent);
 }
+
+/* The first destination should be visible on opening, even at large text.
+   Keep recovery alerts first and leave the journey summary in the same scroll. */
+.lantern-menu {
+  container: lantern / inline-size;
+}
+@container lantern (width < 20em) {
+  .lantern-menu .overlay-panel-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .lantern-menu .overlay-panel-body > * { flex: none; }
+  .lantern-menu .rq-lantern-summary { order: 1; }
+}
+@media (max-height: 500px) {
+  .lantern-menu .overlay-panel-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .lantern-menu .overlay-panel-body > * { flex: none; }
+  .lantern-menu .rq-lantern-summary { order: 1; }
+}

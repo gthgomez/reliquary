@@ -1,0 +1,230 @@
+/** Three separate new games. Real input only, no probes, injected saves or random overrides.
+ * node --experimental-strip-types tests/browser/pact-art.mjs <static> <sha256> <evidence> [species...]
+ */
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { resolve, join } from "node:path";
+import { elderhallArtifactDigest } from "../../scripts/elderhall-release.mjs";
+import { finishStarterPact } from "../../scripts/finish-starter-pact.mjs";
+import { pathFor } from "../../scripts/natural-journey-path.mjs";
+import { MAPS } from "../../src/game/maps.ts";
+import { SAVE_KEY } from "../../src/game/save.ts";
+import { collectGameAssets, isElderhallCandidateBuild } from "../../src/game/assets.ts";
+import { launchQaChrome, startStaticServer, waitForGameBoot, worldMap } from "./helpers.mjs";
+
+const [root, digest, output, ...selected] = process.argv.slice(2);
+assert.ok(root && output && /^[a-f0-9]{64}$/.test(digest));
+assert.equal(isElderhallCandidateBuild(),true, "Select the same world revision as the build");
+const staticRoot = resolve(root);
+assert.equal(elderhallArtifactDigest(staticRoot),digest);
+const starters = {
+  Emberkit: [390,844,4,7,6],
+  Mirewhelp: [844,390,8,6,7],
+  Briarling: [1280,800,11,7,8],
+};
+const baseline = process.env.SCENE_ART_MODE === "baseline";
+const video = process.env.SCENE_ART_VIDEO === "1";
+const samples = [];
+const art = collectGameAssets().map(a => a.url).filter(s => /^\/game\/(art|landscapes|poses|surround)\//.test(s));
+const drawChecks = baseline ? [] : art;
+const movement = { KeyW: "North", KeyS: "South", KeyA: "West", KeyD: "East" };
+
+async function route(browser, url, species) {
+  const [width,height,x,y,exit] = starters[species];
+  const touch = width < 1000;
+  const viewport = {width,height};
+  const context = await browser.newContext({
+    viewport, isMobile:touch, hasTouch:touch, deviceScaleFactor:1, serviceWorkers:"allow",
+    ...(video ? {recordVideo:{dir:output,size:viewport}} : {}),
+  });
+  const page = await context.newPage();
+  const clip = page.video();
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  const sample = {species,viewport,steps:[],checkpoints:[],errors};
+  samples.push(sample);
+  const button = name => page.getByRole("button",{name,exact:true});
+  const act = target => touch ? target.tap() : target.click();
+  const shot = id => page.screenshot({path:join(output,species + "-" + id + ".png")});
+  const ready = async id => {
+    await worldMap(page,id).waitFor();
+    await button("Menu").waitFor();
+  };
+  const checkpoint = async name => {
+    await act(button("Menu"));
+    await act(button("Save"));
+    await button("Menu").waitFor();
+    const data = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
+    const {mapId,dir,x,y,worldMinutes,version,worldRevision,party,gold,inventory,flags} = data;
+    const state = {mapId,dir,x,y,worldMinutes,version,worldRevision,
+      party: party.map(({uid,hp,mp,speciesId,nickname}) => ({uid,hp,mp,speciesId,nickname})),gold,inventory,flags};
+    sample.checkpoints.push({name,state});
+    return state;
+  };
+  const step = async key => {
+    if (touch) await act(button(movement[key]));
+    // A held key keeps moving after an instant warp. A tap queues one step.
+    else await page.keyboard.press(key);
+    sample.steps.push(key);
+    await page.waitForTimeout(224);
+  };
+  const walk = async (start,x,y,to) => {
+    const path = pathFor(MAPS[start.mapId],start,{x,y},start.flags);
+    for (const move of path) await step(move.key);
+    if (to) await ready(to);
+    const point = await checkpoint(to || start.mapId);
+    if (to) assert.equal(point.mapId,to);
+    else assert.deepEqual([point.mapId,point.x,point.y],[start.mapId,x,y]);
+    return point;
+  };
+  const finish = async () => {
+    const next = page.locator(".dialog-next");
+    await next.waitFor();
+    for (let n=0; n<15 && await next.isVisible(); n++) await act(next);
+    await next.waitFor({state:"hidden"});
+    await button("Menu").waitFor();
+  };
+  const verifyOffline = async saved => {
+    await context.setOffline(true);
+    await page.reload({ waitUntil:"domcontentloaded",timeout:30000 });
+    await waitForGameBoot(page);
+    await act(button("Continue"));
+    await ready(saved.mapId);
+    assert.deepEqual(await checkpoint("offline-"+saved.mapId),saved);
+    await page.waitForTimeout(520);
+    await shot("offline-"+saved.mapId);
+  };
+  try {
+    await page.goto(url,{waitUntil:"domcontentloaded"});
+    await waitForGameBoot(page);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key),SAVE_KEY),null);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register("/sw.js");
+      await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_,reject) => setTimeout(() => reject(new Error("No offline worker")),80000)),
+      ]);
+    });
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller,null,{timeout:60000});
+    await act(button("Start"));
+    await finish();
+    await ready("home");
+    assert.equal(await page.evaluate(() => Boolean(window.__controlsTest || window.__reliquary?.startBattleWith)),false);
+    const home = await checkpoint("start");
+    assert.deepEqual([home.version,home.worldRevision,home.party.length],[12,5,0]);
+    if (species === "Mirewhelp") await verifyOffline(home);
+    let position = await walk(home,5,8,"elderhall");
+    if (species === "Briarling") {
+      position = await walk(position,13,11);
+      await step("KeyW");
+      await page.keyboard.press("KeyZ");
+      await page.locator(".dialog-next").waitFor();
+      await shot("elder");
+      await finish();
+    }
+    position = await walk(position,0,10,"grove");
+    await page.waitForTimeout(550);
+    await shot("grove");
+    position = await walk(position,9,10);
+    await step("KeyW");
+    await page.keyboard.press("KeyZ");
+    await page.getByText(/Choose with care/).first().waitFor();
+    await shot("sign");
+    await finish();
+    position = await walk(position,x,y);
+    await step("KeyW");
+    await page.keyboard.press("KeyZ");
+    await page.locator(".dialog-next").waitFor();
+    await shot("choice");
+    sample.meeting = await page.evaluate(() => {
+      const scene = document.querySelector(".game-canvas").getBoundingClientRect();
+      const panel = document.querySelector(".dialog-scene .dialog").getBoundingClientRect();
+      const text = document.querySelector(".dialog-content");
+      const gap = Math.max(panel.left-scene.right,panel.top-scene.bottom);
+      return { gap, canvas: [scene.width,scene.height], body: text.clientHeight, copy: text.scrollHeight };
+    });
+    if (!baseline) {
+      assert.ok(sample.meeting.gap >= -1, "Pact panel covers the meeting");
+      assert.ok(sample.meeting.body >= 44, "Pact copy lost its reading area");
+    }
+    await finishStarterPact(page,{species,onNamePrompt:() => shot("naming")});
+    await ready("grove");
+    position = await checkpoint("pact");
+    assert.deepEqual(position.party.map(b => b.speciesId),[species.toLowerCase()]);
+    assert.ok(position.flags.starter && position.party[0].hp > 0);
+    await shot("pact");
+    const village = await walk(position,15,exit,"elderhall");
+    assert.deepEqual([village.x,village.y],[1,10]);
+    await verifyOffline(village);
+    const back = await walk(village,0,9,"grove");
+    await page.waitForTimeout(500);
+    await shot("return");
+    assert.deepEqual(back.party,village.party);
+    let resume = await walk(back,15,exit,"elderhall");
+    assert.deepEqual(resume.party,village.party);
+    if (species === "Briarling") {
+      for (const [building,streetX,streetY,exitX,exitY] of [
+        ["guild_in",5,9,6,10],["shop_in",17,9,5,8],["inn_in",16,5,6,9],
+      ]) {
+        await walk(resume,streetX,streetY);
+        await page.waitForTimeout(600);
+        await shot("outside-"+building);
+        await step("KeyW");
+        await ready(building);
+        const inside = await checkpoint(building);
+        assert.equal(inside.mapId,building);
+        await page.waitForTimeout(440);
+        await shot("inside-"+building);
+        resume = await walk(inside,exitX,exitY,"elderhall");
+        assert.deepEqual([resume.x,resume.y],[streetX,streetY]);
+        assert.deepEqual(resume.party,village.party);
+      }
+    }
+    if (!baseline) {
+      await page.waitForFunction(list => list.every(key =>
+        performance.getEntriesByName("reliquary:image-decode:"+key).length),
+        ["art_elderhall","art_elderhall-layers","art_grove","art_grove-layers","pose_rowan"]);
+    }
+    sample.cached = await page.evaluate(async paths => {
+      const set = new Set();
+      for (const key of await caches.keys()) {
+        for (const request of await (await caches.open(key)).keys()) set.add(new URL(request.url).pathname);
+      }
+      let count = 0;
+      for (const path of paths) {
+        if (!set.has(path)) throw new Error("Missing cache record " + path);
+        const response = await fetch(path);
+        if (!response.ok) throw new Error("Offline response failed for " + path);
+        const image = await createImageBitmap(await response.blob());
+        if (image.width && image.height) count++;
+        image.close();
+      }
+      return count;
+    },drawChecks);
+    assert.equal(sample.cached,drawChecks.length);
+  } catch (error) {
+    errors.push(String(error.stack || error));
+    await shot("error").catch(() => {});
+  } finally {
+    await context.close();
+    if (clip) {
+      await clip.saveAs(join(output,species+".webm"));
+      await clip.delete();
+    }
+  }
+  console.log(species,errors.length ? errors[0] : "PASS",sample.steps.length,sample.cached);
+  await writeFile(join(output,"results.json"),JSON.stringify({digest,browser:browser.version(),baseline,samples},null,2));
+}
+
+await mkdir(output);
+const { server, baseUrl } = await startStaticServer(0,{getRoot:() => staticRoot});
+let browser;
+try {
+  browser = await launchQaChrome();
+  for (const species of selected.length ? selected : Object.keys(starters)) await route(browser,baseUrl,species);
+  assert.ok(samples.length && samples.every(s => !s.errors.length),"Check results.json");
+  assert.equal(elderhallArtifactDigest(staticRoot),digest);
+} finally {
+  await browser?.close();
+  server.close();
+}

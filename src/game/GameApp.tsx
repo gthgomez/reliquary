@@ -9,6 +9,7 @@ import {
   TouchPad,
   VictoryScreen,
 } from "./ui/Overlays";
+import { IllustrationProvider } from "./ui/components/Illustration.tsx";
 import { BattleRewardPanel } from "./ui/progression/BattleRewardPanel.tsx";
 import { EvolutionModal } from "./ui/components/EvolutionModal.tsx";
 import { BattleHud } from "./ui/battle/BattleHud.tsx";
@@ -21,6 +22,7 @@ import type { ReliquaryHandle, Snapshot } from "./types.ts";
 import { setMuted } from "./audio.ts";
 import { SceneArtProgress } from "./ui/SceneArtProgress.tsx";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
+import { surroundFor } from "./render/scene-art.ts";
 import { isInteriorRoom } from "./render/room-visual.ts";
 import { acquireSaveSession } from "./save-session.ts";
 import { attachEconomyProbes } from "reliquary-economy-probes";
@@ -397,7 +399,10 @@ export function GameApp() {
     <div
       className={`game-root${showTouch ? " has-touch" : ""}${showExplorationTouch ? " has-explore-touch" : ""}${showDialogTouch ? " has-dialog-touch" : ""}${classicTouch ? " classic-touch" : ""}${cottage ? " is-cottage" : ""}${interior ? " is-interior" : ""}${uiModal ? " is-ui-modal" : ""}${snap.dialog ? " is-dialog" : ""}${snap.dialog?.portraitKey ? " is-dialog-portrait" : ""}${snap.mode === "battle" ? " is-battle" : ""}${battleSubmenuRootClass(snap.battle?.phase)}`}
       data-world-map={snap.mode === "world" ? mapId : undefined}
+      data-clear-edge={snap.mode !== "world" ? undefined : g.ty <= 1 ? "north" : g.ty >= snap.viewH - 2 ? "south" : undefined}
+      data-surround={isElderhallCandidateBuild() && (snap.mode === "world" || snap.mode === "shop") ? surroundFor(mapId) : undefined}
     >
+      <IllustrationProvider lookup={isElderhallCandidateBuild() ? key => g.imageSource(key) : undefined}>
       <div className="stage" ref={stageRef}>
         <div
           className="viewport"
@@ -528,6 +533,7 @@ export function GameApp() {
           }}
         />
       </div>
+      </IllustrationProvider>
       {agesPreviewEnabled && AgesPreviewPanel ? (
         <Suspense fallback={null}>
           <AgesPreviewPanel game={g} inBattle={snap.mode === "battle"} />

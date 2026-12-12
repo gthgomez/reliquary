@@ -427,3 +427,36 @@ Run `python scripts/draw-ashvale-moths.py --check` to verify the runtime PNGs.
 | --- | --- |
 | `sootmantle.png` | `2c3d85281f5582434d0eeec9266a7e9c69c6943e3b872312a6c748e718905f0e` |
 | `bellmantle.png` | `6fc29d5b47685c75b584ef8de8ff7c43ede9cc41733fc4fdf4c2338fb0272613` |
+
+## Hollowmere scene and pose study
+
+The December 2026 study combines original text-directed image generation
+with authored pixel work and deterministic AGES brushes for composition,
+surfaces, illumination, silhouette cleanup, registration and export.
+The project brief supplied the places, characters and gameplay constraints.
+The reference collection informed visual decisions by inspection. No
+reference pixels, extracted game sprites from other titles, private
+reference sheets, prompts or source declarations belong in the runtime.
+
+* `public/game/art` contains a floor and a transparent layer sheet for
+  each of 26 resolved maps. The receipt in
+  [art-digests.json](../assets/living-world/art-digests.json) binds each
+  set to its map snapshot, reviewed geometry annotations and scene pack.
+* `public/game/poses` holds registered walking, expression, creature,
+  encounter and inventory drawings. The
+  [pose ledger](../assets/living-world/pose-digests.json) preserves the
+  originating package digest and its **PREVIEW_ONLY** disposition.
+  The underlying license evidence is declared and unverified.
+* `public/game/landscapes` has 15 painted battle settings. The floor
+  contact and crop are selected in `src/game/render/landscape.ts`.
+  [Plate receipts](../assets/living-world/landscapes-digests.json) record
+  dimensions, file hashes and decoded RGBA hashes.
+* `public/game/surround` contains the tree, cave and room extensions and
+  two sets of foreground foliage. The [surround ledger](../assets/living-world/surround-digests.json)
+  records those files separately.
+
+This is a review candidate. Project use and integration were requested by
+the owner. Retain the private master, recipe, source records, permissions
+and comparisons to evaluate that declaration. A successful export or
+visual review alone does not establish commercial rights or release
+approval. See [the in-game review workflow](SCENE_ART.md).

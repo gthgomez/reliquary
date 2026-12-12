@@ -1,3 +1,4 @@
+import { ItemPicture } from "./components/Illustration.tsx";
 import { useKeyboardInteractionHint } from "./interaction-input";
 import type { WorldInteraction } from "../types";
 import type { MouseEvent, PointerEvent, RefObject } from "react";
@@ -553,7 +554,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
                 className={i === snap.menuIndex ? "active" : ""}
                 onClick={() => game.chooseMenu(i)}
               >
-                {ITEMS[id]?.name ?? id}
+                <span><ItemPicture id={id} />{ITEMS[id]?.name ?? id}</span>
                 <em>×{snap.inventory[id]}</em>
               </button>
             </li>
@@ -563,7 +564,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
         {stones.length > 0 ? (
           <p className="sheet-sub">
             Binding stones:{" "}
-            {stones.map((id) => `${ITEMS[id]?.name} ×${snap.inventory[id]}`).join(" · ")}
+            {stones.map((id, i) => <span key={id}>{i > 0 ? " · " : ""}<ItemPicture id={id} />{ITEMS[id]?.name} ×{snap.inventory[id]}</span>)}
           </p>
         ) : null}
       </OverlayPanel>
@@ -700,7 +701,7 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                 onClick={() => game.previewShopRow(i)}
               >
                 <span className="shop-row-main">
-                  <span className="shop-row-name">{it.name}</span>
+                  <span className="shop-row-name"><ItemPicture id={id} />{it.name}</span>
                   <span className="shop-row-desc">{it.desc}</span>
                 </span>
                 <span className="shop-row-price">
@@ -740,6 +741,7 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
       <MenuActivityStatus game={game} snap={snap} />
       {selected ? (
         <p className="sheet-sub shop-detail" aria-live="polite">
+          <ItemPicture id={selected.id} detail />
           {selected.desc}
           {snap.shopMode === "buy" && !canAffordBuy
             ? ` — ${quote?.price} cr required (short ${(quote?.price ?? 0) - snap.gold}).`

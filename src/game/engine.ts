@@ -24,6 +24,9 @@ import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
 import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted, playBattleActionCue, stopBattleVoices } from "./audio.ts";
 import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
+import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
+import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
+import { groveCameraX, groveLookAhead, paintPlaced, paintWaterLight, readyDrawing, sceneLight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
@@ -601,6 +604,22 @@ export class ReliquaryGame {
 		};
 	}
 	imageSource(key: string): string | undefined {
+		if (isElderhallCandidateBuild() && key.startsWith("icon_")) {
+			const id = key.slice(5);
+			return poseUrl(poseFrame(this.images, "goods", id) ?? poseFrame(this.images, "marks", id));
+		}
+		if (isElderhallCandidateBuild() && key.startsWith("product_")) {
+			return poseUrl(poseFrame(this.images, "shopgoods", key.slice(8)));
+		}
+		if (isElderhallCandidateBuild() && key.startsWith("likeness_")) {
+			return creatureUrl(this.images, key.slice(9), false);
+		}
+		if (isElderhallCandidateBuild() && key.startsWith("sprite_")) {
+			return creatureUrl(this.images, key.slice(7), true) ?? this.art?.source(key);
+		}
+		if (key.startsWith("portrait_") && isElderhallCandidateBuild()) {
+			return portraitLook(this.images, key) ?? this.art?.source(key);
+		}
 		return this.art?.source(key);
 	}
 	async recoverTitleArtwork(): Promise<string | undefined> {
@@ -648,17 +667,32 @@ export class ReliquaryGame {
 			return;
 		}
 		const nearby = adjacentScenes(map, this.flags, this.tx, this.ty).slice(0, 2);
-		const encounters = encounterAssetKeys(map, this.flags, this.party);
+		const encounters = encounterAssetKeys(map, this.flags, this.party, this.worldMinutes);
 		const optional = sceneOptionalArtKeys(map);
 		const keys = [...new Set(nearby.flatMap((id) => {
 			const neighbor = this.map(id);
 			return [...sceneAssetKeys(neighbor, this.flags), ...sceneOptionalArtKeys(neighbor)];
 		}))];
 		const npcDetails = sceneNpcDetailKeys(map, this.flags, this.reducedMotion);
+		// Index pictures are replaceable. An unavailable illustration must
+		// never hold up a transition, a save, or entry to a fight.
+		if (isElderhallCandidateBuild()) {
+			npcDetails.push("pose_likeness_dawn", "pose_likeness_dusk", "pose_folio_dawn", "pose_folio_dusk");
+			if (map.id === "grove") encounters.push("pose_battle_kindreds");
+		}
 		const signature = JSON.stringify([map.id, nearby, encounters, keys, npcDetails, optional]);
 		if (signature === this.lastPrefetch) return;
 		this.lastPrefetch = signature;
-		this.art.retainSpeculation([...encounters, ...keys, ...npcDetails, ...optional]);
+		const workingSet = [...encounters, ...keys, ...npcDetails, ...optional];
+		this.art.retainSpeculation(workingSet);
+		if (isElderhallCandidateBuild()) {
+			// The current scene and its two closest exits are warm. Discard
+			// distant paintings from memory, leaving the offline cache intact.
+			const keep = new Set(workingSet);
+			const distant = Object.keys(this.images).filter(key =>
+				(key.startsWith("art_") || key.startsWith("plate_")) && !keep.has(key));
+			for (const key of this.art.releaseOptional(distant)) delete this.images[key];
+		}
 		void this.art.prepare(optional, AssetPriority.Encounter);
 		void this.art.prepare(npcDetails, AssetPriority.Prefetch);
 		void this.art.prepare(encounters, AssetPriority.Encounter);
@@ -721,6 +755,7 @@ export class ReliquaryGame {
 			if (token !== this.bootToken || !this.art) return;
 			if (phase === "ready") {
 				for (const key of aliases.get(url) ?? []) this.images[key] = this.art.image(key)!;
+				if ((this.menu || this.dialog || this.mode === "shop") && url.startsWith("/game/poses/")) this.emit();
 			}
 			const keys = (this.transition ?? this.titleArt)?.keys;
 			if (keys && phase !== "loading" && this.art.diagnostics(keys).some((asset) => asset.url === url)) this.emit();
@@ -824,17 +859,23 @@ export class ReliquaryGame {
 		const outdoorColumns = wideWorld && this.mode === "world" && stageH > 0 && !portrait
 			? Math.max(VIEW_W, Math.min(18, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * VIEW_H)))
 			: VIEW_W;
-		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? VIEW_W_PORT : outdoorColumns);
+		// Eleven tiles frame both outer companions and the east approach.
+		const phoneColumns = this.mode === "world" && isElderhallCandidateBuild() && this.mapId === "grove"
+			? 11 : VIEW_W_PORT;
+		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? phoneColumns : outdoorColumns);
 		let vh = framedRoom?.ground.length ?? battleSize?.viewH ?? (portrait ? VIEW_H_PORT : VIEW_H);
 		// Dialogue stays on the exploration view. Snapping back to the short
 		// canvas made the playfield jump inward whenever a sign or conversation opened.
 		if (!framedRoom && portrait && devicePortrait && this.mode === "world" && !this.menu) {
 			const map = this.map();
 			if ((map.ground[0]?.length ?? 0) >= VIEW_W_PORT) {
-				// Frame the Grove at the edge of its authored clearing.
-				const minMapHeight = map.id === "grove" ? 0 : VIEW_H_PORT;
+				// Stop the canvas at the edge of a short painting. Let the stage
+				// surround occupy the rest without stretching the terrain or controls.
+				const framed = isElderhallCandidateBuild();
+				const minMapHeight = framed || map.id === "grove" ? 0 : VIEW_H_PORT;
 				const maxHeight = Math.min(20, Math.max(minMapHeight, map.ground.length)) * TILE;
-				const height = Math.max(12 * TILE, Math.min(maxHeight, Math.floor(stageH / stageW * vw * TILE)));
+				const height = Math.max(framed ? Math.min(maxHeight, 12 * TILE) : 12 * TILE,
+					Math.min(maxHeight, Math.floor(stageH / stageW * vw * TILE)));
 				vh = height / TILE;
 			}
 		}
@@ -2976,7 +3017,13 @@ export class ReliquaryGame {
 	}
 	private prepareBattle(bg: BattleBg, opponents: readonly { speciesId: string; level: number }[], enter: () => void): boolean {
 		const keys = battleAssetKeys(this.map(), bg, [...opponents.map(({ speciesId }) => speciesId), ...this.party.map(({ speciesId }) => speciesId)]);
-		return this.enterWhenReady(keys, "encounter", enter);
+		return this.enterWhenReady(keys, "encounter", () => {
+			if (isElderhallCandidateBuild() && this.art) {
+				const ids = [...opponents, ...this.party].map(beast => beast.speciesId);
+				void this.art.prepare([...landscapeKeys(this.mapId, bg), ...familyKeys("battle", ids)], AssetPriority.Encounter);
+			}
+			enter();
+		});
 	}
 	private startWildFrom(speciesId: string, level: number, random = this.random): void {
 		this.prepareBattle(this.map().battleBg, [{ speciesId, level }], () => this.beginWild(makeBeast(speciesId, level, { random })));
@@ -4393,8 +4440,11 @@ export class ReliquaryGame {
 		const elderhallCandidate = isElderhallCandidateBuild();
 		const mw = m.ground[0]?.length ?? 0;
 		const mh = m.ground.length;
-		const camX = Math.max(0, Math.min(this.px - (this.viewW / 2 - 0.5) * TILE, Math.max(0, mw * TILE - this.cw())));
-		let camY = Math.max(0, Math.min(this.py - (this.viewH / 2 - 0.5) * TILE, Math.max(0, mh * TILE - this.ch())));
+		const gathering = elderhallCandidate && m.id === "grove";
+		const camX = gathering ? groveCameraX(this.px, this.cw(), mw * TILE, TILE)
+			: Math.max(0, Math.min(this.px - (this.viewW / 2 - 0.5) * TILE, Math.max(0, mw * TILE - this.cw())));
+		const lookAhead = gathering ? groveLookAhead(this.ch(), TILE) : 0;
+		let camY = Math.max(0, Math.min(this.py - (this.viewH / 2 - 0.5) * TILE - lookAhead, Math.max(0, mh * TILE - this.ch())));
 		const canvas = this.canvas;
 		const playerHeadCanvasY = this.py + TILE - TILE * PLAYER_HEIGHT_TILES - camY;
 		let cameraReport: Parameters<typeof reportWorldCameraGeometry>[2] | null = null;
@@ -4447,7 +4497,9 @@ export class ReliquaryGame {
 				effectivePlayerHeadCanvasY: playerHeadCanvasYForCamera(this.px, this.py, TILE, renderCamX, renderCamY) });
 		}
 		const groundArt = sceneGroundArt(m.id);
-		const painting = groundArt ? this.images[groundArt.key] : undefined;
+		const drawing = elderhallCandidate ? readyDrawing(m.id, this.images, mw * TILE, mh * TILE) : undefined;
+		const sheet = drawing?.atlas ? this.images[drawing.atlas] : undefined;
+		const painting = drawing ? this.images[drawing.floor] : groundArt ? this.images[groundArt.key] : undefined;
 		if (this.terrain?.map !== m || this.terrain.painting !== painting) {
 			const canvas = document.createElement("canvas");
 			canvas.width = mw * TILE;
@@ -4472,7 +4524,10 @@ export class ReliquaryGame {
 			const validPainting = painting !== undefined && (paintingScale === 1 || paintingScale === 2) &&
 				painting.naturalHeight === canvas.height * paintingScale;
 			if (validPainting) {
-				finishFloor = () => ground.drawImage(painting, 0, 0, canvas.width, canvas.height);
+				finishFloor = () => {
+					ground.drawImage(painting, 0, 0, canvas.width, canvas.height);
+					if (drawing && sheet) for (const layer of drawing.under) paintPlaced(ground, sheet, layer);
+				};
 			} else if (elderhallCandidate && (m.id === "elderhall" || m.id === "grove") && candidateDirtAtlas && candidateGrassAtlas) {
 				finishFloor = () => paintCandidateTerrainJunctions(ground, m, TILE, candidateDirtAtlas);
 			} else if (groveDirt) {
@@ -4580,7 +4635,7 @@ export class ReliquaryGame {
 					}
 				},
 				drawDecoration: (sprite, dx, dy, w, h) => {
-					if (validPainting && sprite === groundArt?.replacesDecoration) return;
+					if (validPainting && (drawing ? drawing.replaces.has(sprite) : sprite === groundArt?.replacesDecoration)) return;
 					const img = this.images[`prop_${sprite}`];
 					if (img) ground.drawImage(img, dx, dy, w * TILE, h * TILE);
 				},
@@ -4594,19 +4649,25 @@ export class ReliquaryGame {
 		if (edgeFill > 0 && mh > 0) ctx.drawImage(this.terrain.canvas, renderCamX, 0, this.cw(), 1, 0, 0, this.cw(), edgeFill);
 		const visibleTop = Math.max(0, renderCamY);
 		const visibleBottom = Math.min(mh * TILE, renderCamY + this.ch());
+		const floorEdge = visibleBottom - renderCamY;
+		if (drawing && floorEdge < this.ch()) ctx.clearRect(0, floorEdge, this.cw(), this.ch() - floorEdge);
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
+		if (drawing && !this.reducedMotion) paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
 		const ambientNight = nightWashAlpha(this.worldMinutes);
-		const nightAlpha = m.id === BRIAR_MAP_ID ? ambientNight * 0.65
+		const nightAlpha = drawing && m.id === "mirefen" ? ambientNight * .88
+			: m.id === BRIAR_MAP_ID ? ambientNight * 0.65
 			: m.id === "elderhall" || m.id === "meridian_well" ? ambientNight : 0;
 		const list: { y: number; priority: number; id: string; draw: () => void }[] = [];
 		const playerFoot = resolvePlayerDrawFootprint(this.px, this.py, TILE);
+		const contactLight = nightAlpha === 0 && surroundFor(m.id) === "canopy" ? "sun" : "diffuse";
 		const playerFrame = this.moving ? this.walkFrame : 0;
-		const playerImage = this.images[`player_${DIRS[this.dir].name}${playerFrame}`] || this.images.player_down0;
+		const walk = drawing && poseFrame(this.images, "rowan", DIRS[this.dir].name, playerFrame);
+		const playerImage = walk || this.images[`player_${DIRS[this.dir].name}${playerFrame}`] || this.images.player_down0;
 		// Completed props (opened chests, defeated bosses) share one predicate
 		// with collision and interaction: they must not keep looking actionable.
 		for (const o of visibleObjects(m.objects, this.flags)) {
-			if (o.id === HOLLOWMERE_LANTERN_OBJECT_ID) {
+			if (o.id === HOLLOWMERE_LANTERN_OBJECT_ID && !drawing?.objects.has(o.id)) {
 				const x = (o.x + 0.5) * TILE;
 				const y = (o.y + o.h) * TILE;
 				if (x + TILE < renderCamX || x - TILE > renderCamX + this.cw() ||
@@ -4619,23 +4680,25 @@ export class ReliquaryGame {
 				});
 				continue;
 			}
-			const candidateObject = m.id === "grove" && o.id === "g8" ? {
+			const replacement = sceneObject(m.id, drawing, o);
+			const candidateObject = !drawing && m.id === "grove" && o.id === "g8" ? {
 				...o, sprite: "grove-live-oak",
 				visual: { width: 2.25, height: 2.4375, anchorX: 0.5, anchorY: 142 / 156, groundX: o.w / 2, groundY: o.h },
 			} : elderhallCandidateObject(m.id, o, elderhallCandidate);
 			const art = candidateObject !== o && this.images[`prop_${candidateObject.sprite}`] ? candidateObject : o;
-			const visual = resolveWorldPropLayout(art, TILE);
+			const visual = replacement?.visual ?? resolveWorldPropLayout(art, TILE);
 			const bounds = worldPropCullBounds(o, visual, TILE);
 			if (bounds.left >= renderCamX + this.cw() || bounds.right <= renderCamX || bounds.top >= visibleBottom || bounds.bottom <= visibleTop) continue;
-			const img = this.images[`prop_${art.sprite}`] || this.images[`sprite_${art.sprite}`] || this.images[`npc_${art.sprite}`];
+			const img = replacement ? sheet : this.images[`prop_${art.sprite}`] || this.images[`sprite_${art.sprite}`] || this.images[`npc_${art.sprite}`];
 			if (o.id === "north_gate_candidate" && img) {
 				for (const part of elderhallGateRenderRegions(visual)) {
 					const rect = { x: visual.x + visual.width * part.left, y: visual.y,
 						width: visual.width * (part.right - part.left), height: visual.height, baseline: part.baseline };
 					const faded = shouldFadePropForPlayer({ ...rect, height: rect.height * part.revealBottom }, playerFoot);
 					list.push({ y: part.baseline, priority: 0, id: `${o.id}:${part.kind}`, draw: () => {
-						const source = { x: img.naturalWidth * part.left, y: 0,
-							width: img.naturalWidth * (part.right - part.left), height: img.naturalHeight };
+						const region = replacement?.source ?? { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight };
+						const source = { x: region.x + region.width * part.left, y: region.y,
+							width: region.width * (part.right - part.left), height: region.height };
 						const dest = { x: rect.x - renderCamX, y: rect.y - renderCamY, width: rect.width, height: rect.height };
 						const playerRect = { x: playerFoot.x - renderCamX, y: playerFoot.y - renderCamY, width: playerFoot.width, height: playerFoot.height };
 						if (faded && part.kind === "overhang") paintPropWithLocalFade(ctx, img, dest,
@@ -4650,7 +4713,9 @@ export class ReliquaryGame {
 					}
 				continue;
 			}
-			const overhang = worldPropOverhang(art.sprite === "grove-live-oak" ? o.sprite : art.sprite, visual);
+			const legacyOverhang = worldPropOverhang(art.sprite === "grove-live-oak" ? o.sprite : art.sprite, visual);
+			const overhang = replacement && (legacyOverhang || visual.height > TILE)
+				? { ...visual, height: Math.max(0, visual.baseline - visual.y - TILE / 2) } : legacyOverhang;
 			const faded = overhang !== null && shouldFadePropForPlayer(overhang, playerFoot);
 			list.push({
 				y: visual.baseline,
@@ -4661,7 +4726,19 @@ export class ReliquaryGame {
 					const dy = visual.y - renderCamY;
 					const dw = visual.width;
 					const dh = visual.height;
+					if (drawing && !replacement && SPECIES[art.sprite]) {
+						const beast = fieldCreature(this.images, art.sprite, o.id.startsWith("st_"), this.lastTs, this.reducedMotion);
+						if (beast) {
+							paintWorldActorShadow(ctx, dx, dy + dh - 1, dw, contactLight);
+							ctx.drawImage(beast, Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
+							return;
+						}
+					}
 					if (img) {
+						if (replacement) {
+							paintPlaced(ctx, img, replacement, renderCamX, renderCamY, faded ? playerFoot : undefined, playerImage);
+							return;
+						}
 						paintWorldPropShadow(ctx, art.sprite, dx, dy, dw, dh);
 						if (faded && overhang) {
 							const treeCanopy = art.sprite === "elderhall-tree-reference";
@@ -4692,10 +4769,12 @@ export class ReliquaryGame {
 					const { w, h } = bounds;
 					const dx = bounds.x - renderCamX;
 					const dy = bounds.y - renderCamY;
-					const img = this.images[`npc_${n.sprite}`];
+					const identity = drawing && !profile && townPose(this.images, n.id, this.lastTs, this.reducedMotion);
+					const img = identity || this.images[`npc_${n.sprite}`];
 					const atlas = profile && this.images[`npc_atlas_${n.sprite}`];
 					if (!img && !atlas) return;
-					paintWorldActorShadow(ctx, n.x * TILE - renderCamX, footY - renderCamY - 4, TILE);
+					paintWorldActorShadow(ctx, n.x * TILE - renderCamX, footY - renderCamY - (identity ? 1 : 4),
+						TILE, identity ? contactLight : undefined);
 					if (atlas && profile) {
 						const dialog = this.dialog?.npcId === n.id ? this.dialog.animation : undefined;
 						const gesture = this.npcGesture?.npcId === n.id && this.lastTs < this.npcGesture.endsAt ? this.npcGesture : null;
@@ -4725,7 +4804,7 @@ export class ReliquaryGame {
 				const dh = screenPlayer.height;
 				const dy = screenPlayer.y;
 				if (playerImage) {
-					paintWorldActorShadow(ctx, dx, dy + dh - 4, dw);
+					paintWorldActorShadow(ctx, dx, dy + dh - (walk ? 1 : 4), dw, walk ? contactLight : undefined);
 					ctx.drawImage(playerImage, dx, dy, dw, dh);
 				} else {
 					ctx.fillStyle = "#c4a574";
@@ -4734,7 +4813,7 @@ export class ReliquaryGame {
 			}
 		});
 		for (const deco of m.decorations ?? []) {
-			if (deco.layer !== "canopy") continue;
+			if (deco.layer !== "canopy" || drawing?.replaces.has(deco.sprite)) continue;
 			const baseline = (deco.y + deco.h) * TILE;
 			const width = deco.w * TILE;
 			const height = deco.h * TILE;
@@ -4764,22 +4843,38 @@ export class ReliquaryGame {
 		list.sort(compareWorldDepth);
 		const villageLights: (() => void)[] = [];
 		for (const sprite of list) {
-			if (sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID) continue;
+			if (sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID && !drawing?.objects.has(sprite.id)) continue;
 			sprite.draw();
-			const building = nightAlpha > 0 && m.objects.find((object) => object.id === sprite.id && object.id.startsWith("h_"));
+			const building = nightAlpha > 0 && !(drawing?.lights.length && drawing.objects.has(sprite.id)) && m.objects.find((object) => object.id === sprite.id && object.id.startsWith("h_"));
 			if (building) {
 				const art = elderhallCandidateObject(m.id, building, elderhallCandidate);
-				const layout = resolveWorldPropLayout(this.images[`prop_${art.sprite}`] ? art : building, TILE);
+				const layout = drawing?.objects.get(building.id)?.visual ?? resolveWorldPropLayout(this.images[`prop_${art.sprite}`] ? art : building, TILE);
 				villageLights.push(() => drawHollowmereBuildingLights(ctx, building.id, layout.x - renderCamX,
 					layout.y - renderCamY, layout.width, layout.height, this.worldMinutes));
 			}
 		}
-		if (nightAlpha > 0) {
-			paintHollowmereNightWash(ctx, this.cw(), this.ch(), nightAlpha);
-			for (const light of villageLights) light();
-			if (m.id !== BRIAR_MAP_ID) drawHollowmereNightMotes(ctx, renderCamX, renderCamY, TILE, this.worldMinutes);
+		if (drawing && sheet) {
+			for (const layer of drawing.front) paintPlaced(ctx, sheet, layer, renderCamX, renderCamY, playerFoot, playerImage);
 		}
-		list.find((sprite) => sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID)?.draw();
+		if (nightAlpha > 0) {
+			if (drawing) shadeDistance(ctx, playerFoot, renderCamX, renderCamY, nightAlpha, this.cw(), this.ch());
+			paintHollowmereNightWash(ctx, this.cw(), this.ch(), drawing ? nightAlpha * .44 : nightAlpha);
+			for (const light of villageLights) light();
+			if (m.id !== BRIAR_MAP_ID && m.id !== "mirefen") drawHollowmereNightMotes(ctx, renderCamX, renderCamY, TILE, this.worldMinutes);
+		}
+		if (drawing && sheet) {
+			for (const layer of drawing.lights) {
+				const amount = sceneLight(m.id, layer.effect, this.flags, nightAlpha);
+				if (!amount) continue;
+				ctx.save();
+				ctx.globalAlpha *= amount;
+				paintPlaced(ctx, sheet, layer, renderCamX, renderCamY);
+				ctx.restore();
+			}
+		}
+		if (!drawing?.objects.has(HOLLOWMERE_LANTERN_OBJECT_ID)) {
+			list.find((sprite) => sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID)?.draw();
+		}
 	}
 	setBattleHudBounds(statusBottom: number | null, commandTop: number | null): void {
 		this.battleStatusBottomRatio = statusBottom;
@@ -4807,8 +4902,10 @@ export class ReliquaryGame {
 		const geometryBase = computeBattleStageGeometry(cw, ch, layout, b.phase);
 		const road = this.mapId === "briar_road" ? this.images.bg_briar_road : undefined;
 		const bg = road || this.images[`bg_${b.bg}`] || this.images.bg_grass;
-		paintBattleBackdrop(ctx, cw, ch, layout, b.bg, bg ?? null, road ? "roadside" : "scenic");
-		if (this.mapId === "meridian_well") paintHollowmereNightWash(ctx, cw, ch, nightWashAlpha(this.worldMinutes));
+		if (!isElderhallCandidateBuild() || !paintLandscape(ctx, this.images, this.mapId, b.bg, cw, ch, layout.groundY)) {
+			paintBattleBackdrop(ctx, cw, ch, layout, b.bg, bg ?? null, road ? "roadside" : "scenic");
+			if (this.mapId === "meridian_well") paintHollowmereNightWash(ctx, cw, ch, nightWashAlpha(this.worldMinutes));
+		}
 		const anchors = { player: layout.player, foe: { cx: layout.foe.cx, cy: layout.foe.cy } };
 		const motion = b.animCue
 			? sampleBattleAnim(b.animCue, b.animElapsedMs, geometryBase.animCorridor, anchors, {
@@ -4831,14 +4928,20 @@ export class ReliquaryGame {
 		reportBattleStageGeometry(cw, ch, geometry);
 		const preview = this.battlePreview;
 		preview?.beginFrame(b, this.reducedMotion);
+		const battlePose = b.animCue ? actionPose(b.animCue.skillId, b.animElapsedMs) : undefined;
+		const frameFor = (id: string, side: BattleAnimSide) => isElderhallCandidateBuild() && !preview
+			? battleCreature(this.images, id, this.battleIdlePhase * 1000 + (side === "player" ? 370 : 0),
+				attacker === side ? battlePose : undefined, this.reducedMotion)
+			: undefined;
 		const foe = b.foes[b.foeIndex]!;
 		const foeFainting = !!foe && foe.hp <= 0 && preview?.faintVisible("foe", foe.speciesId);
 		const foeOpacity = foe ? this.battleSpriteOpacity(foe, "foe") : 0;
 		if (foe && (foeOpacity > 0 || foeFainting)) {
-			const img = this.images[`sprite_${foe.speciesId}`];
+			const cel = frameFor(foe.speciesId, "foe");
+			const img = cel?.source ?? this.images[`sprite_${foe.speciesId}`];
 			const catchShake = b.phase === "catch" ? Math.sin(b.shake * 8) * 6 : 0;
 			const paint = preview?.sprite("foe", foe.speciesId);
-			const bounds = measureSpriteAlphaBounds(img) ?? undefined;
+			const bounds = cel?.bounds ?? measureSpriteAlphaBounds(img) ?? undefined;
 			if (img || paint) {
 				ctx.save();
 				if (!foeFainting) ctx.globalAlpha *= foeOpacity;
@@ -4859,9 +4962,10 @@ export class ReliquaryGame {
 		const playerOpacity = me ? this.battleSpriteOpacity(me, "player") : 0;
 		const playerFainting = me && me.hp <= 0 && preview?.faintVisible("player", me.speciesId);
 		if (me && (playerOpacity > 0 || playerFainting)) {
-			const img = this.images[`sprite_${me.speciesId}`];
+			const cel = frameFor(me.speciesId, "player");
+			const img = cel?.source ?? this.images[`sprite_${me.speciesId}`];
 			const paint = preview?.sprite("player", me.speciesId);
-			const bounds = measureSpriteAlphaBounds(img) ?? undefined;
+			const bounds = cel?.bounds ?? measureSpriteAlphaBounds(img) ?? undefined;
 			if (img || paint) {
 				ctx.save();
 				if (!playerFainting) ctx.globalAlpha *= playerOpacity;

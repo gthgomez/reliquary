@@ -1,0 +1,47 @@
+[
+  {
+    "file": "/game/surround/canopy.webp",
+    "size": [
+      720,
+      164
+    ],
+    "sha256": "3c2465a056c221477d86ef4bd118714a10ded2011a3036f0a3235eca88fd826d",
+    "rgba": "91e118bdf67111b93549349ef144496c69e877b5578d55c05ef8dce9500b10e1"
+  },
+  {
+    "file": "/game/surround/depths.webp",
+    "size": [
+      720,
+      164
+    ],
+    "sha256": "bade7b582ef76e27839e8f32aaa5f504c7a4a25d76d38b5dc7fbcc625d22475b",
+    "rgba": "17cf1a558c1aa36ab07d298001de3408438a1c66d563a947c3c3ae8d406b6bb5"
+  },
+  {
+    "file": "/game/surround/eaves.webp",
+    "size": [
+      720,
+      164
+    ],
+    "sha256": "5ea8de64e22fdad72321c433bfe3c6d596f379b3beacdfeb76b5af5bbda1b52a",
+    "rgba": "152d8964acb10985db4a7317b7d9716de6d171a173a9b39975b1f02eaee9e9f6"
+  },
+  {
+    "file": "/game/surround/maple.webp",
+    "size": [
+      390,
+      176
+    ],
+    "sha256": "fac17c3ada82b953049e3dfd8e1c879fdb2c1297b0f8aa77af66245b741ea099",
+    "rgba": "68897254265ee3dc3109eaedc1dceed7c2698ceb56c04d8e52e0c302e6cc43b1"
+  },
+  {
+    "file": "/game/surround/oak.webp",
+    "size": [
+      390,
+      176
+    ],
+    "sha256": "7a38816fcce605cd6ced2a53de8bc7277f7c0cfa258113bc927dfd6e90f3288e",
+    "rgba": "482815f0f80950021ce049d3ad8eb61caeca66f07db2a7a9f0fc56140c9cd219"
+  }
+]

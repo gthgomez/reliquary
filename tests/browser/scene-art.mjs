@@ -1,0 +1,187 @@
+/** Render matched, real-input journeys against an immutable static game build.
+ * node --experimental-strip-types tests/browser/scene-art.mjs <static> <sha256> <evidence> [presets...]
+ */
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { resolve, join } from "node:path";
+import { createHash } from "node:crypto";
+import { elderhallArtifactDigest } from "../../scripts/elderhall-release.mjs";
+import { makeBeast } from "../../src/game/content.ts";
+import { SAVE_KEY } from "../../src/game/save.ts";
+import { drawings } from "../../src/game/render/scene-art.generated.ts";
+import { launchQaChrome, startStaticServer, worldMap } from "./helpers.mjs";
+
+const [root, digest, output, ...presets] = process.argv.slice(2);
+assert.ok(root && /^[a-f0-9]{64}$/.test(digest) && output);
+const hash = (data) => createHash("sha256").update(data).digest("hex");
+const staticRoot = resolve(root);
+assert.equal(elderhallArtifactDigest(staticRoot), digest);
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const directions = {
+  North: ["KeyW", 0, -1, "South"], East: ["KeyD", 1, 0, "West"],
+  South: ["KeyS", 0, 1, "North"], West: ["KeyA", -1, 0, "East"],
+};
+const scenes = {
+  grove: [8, 8, "North"], elderhall: [10, 9, "North"], crownpool: [12, 8, "West"],
+  briar_road: [12, 10, "East"], wildwood: [10, 9, "North"], mirefen: [10, 7, "East", 1150],
+  autumn_sanctuary: [9, 9, "North"], ashvale_manor: [7, 7, "North"], reedcrypt_intake: [7, 6, "North"],
+  home: [5, 7, "West"], inn_in: [6, 8, "West"], shop_in: [5, 7, "West"], guild_in: [6, 9, "West"],
+  elderhall_cellar: [7, 9, "West"], ashenbarrow: [9, 14, "North"], cairn_vault: [7, 9, "North"],
+  hollowmere_underway: [6, 9, "North"], keep_inn: [6, 8, "West"], keep_shop: [5, 7, "West"],
+  meridian_well: [7, 9, "North"], reedcrypt_reservoir: [7, 10, "North"], thornkeep: [10, 14, "North"],
+  warden_hall: [7, 10, "North"], westroad: [3, 7, "North"], westroad_heart: [6, 8, "North"],
+  briar_camp: [5, 8, "East"],
+  "grove-oak": [11, 3, "East"], "grove-sign": [7, 9, "East"],
+  "elderhall-night": [10, 9, "North", 1310], "crownpool-grate": [5, 15, "North"],
+  "elderhall-market": [17, 6, "East"], "elderhall-lamps": [17, 6, "East", 1310],
+  "elderhall-post": [10, 6, "East"], "crownpool-echo": [13, 7, "East"],
+};
+const views = [
+  ["portrait", 390, 844, true], ["landscape", 844, 390, true], ["desktop", 1280, 800, false],
+];
+const mode = process.env.SCENE_ART_MODE ?? "candidate";
+const clip = process.env.SCENE_ART_VIDEO === "1";
+const reduced = process.env.SCENE_ART_REDUCED === "1";
+const report = { digest, mode, reduced, clip, samples: [], input: "keyboard or touch, prepared v12 save, fixed encounter roll" };
+function fixture(id, x, y, worldMinutes, walk) {
+  const wild = id === "grove";
+  const lead = makeBeast("emberkit", 14, { nickname: "Kindling", random: () => .5 });
+  lead.uid = "art-qualification-kindling";
+  return {
+    version: 12, worldRevision: 5, playerName: "Rowan", mapId: id, x, y,
+    dir: walk === "East" ? 2 : walk === "West" ? 1 : 3, worldMinutes,
+    gold: 217, playTime: 0, inventory: { tonic: 3, common_sigil: 4 },
+    party: wild ? [] : [lead], box: [],
+    flags: wild ? {} : { starter: true, boss_slime: true, westroad_watch_first_win: true, sela_pledged: true },
+    seen: wild ? {} : { emberkit: true }, caught: wild ? {} : { emberkit: true }, journeySeed: 1,
+  };
+}
+
+async function run(browser, url, preset, [view, width, height, touch]) {
+  const id = preset.split("-")[0];
+  const [x, y, walk, minute = 540] = scenes[preset];
+  const save = fixture(id, x, y, minute, walk);
+  if (preset === "crownpool-echo") save.flags.defeated_slime_king = true;
+  const name = preset + "-" + view;
+  const errors = [];
+  const sample = { name, width, height, id, errors, fixture: hash(JSON.stringify(save)) };
+  report.samples.push(sample);
+  const viewport = { width, height };
+  const context = await browser.newContext({
+    viewport, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1, serviceWorkers: "block",
+    reducedMotion: reduced ? "reduce" : "no-preference",
+    ...(clip && !touch ? { recordVideo: { dir: output, size: viewport } } : {}),
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  const video = page.video();
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("response", r => { if (r.status() >= 400) errors.push(r.status() + " " + new URL(r.url()).pathname); });
+  const activate = (target) => touch ? target.tap() : target.click();
+  async function commit() {
+    await activate(button(page, "Menu"));
+    await activate(button(page, "Save"));
+    await page.getByRole("dialog", { name: "Lantern", exact: true }).waitFor({ state: "hidden" });
+    const { mapId, x, y, worldMinutes } = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
+    return [mapId, x, y, worldMinutes];
+  }
+  async function quiet() {
+    await page.waitForFunction(() => ![...document.querySelectorAll(".location-arrival-banner, .toast, .app-status")]
+      .some(node => node.getClientRects().length && getComputedStyle(node).visibility !== "hidden"));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  }
+  async function step(dir) {
+    const cadence = page.evaluate(() => new Promise(resolve => {
+      const times = [];
+      const tick = now => {
+        times.push(now);
+        if (times.length === 37) resolve(times.slice(1).map((v, i) => +(v - times[i]).toFixed(2)));
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }));
+    if (touch) await button(page, dir).tap();
+    else await page.keyboard.press(directions[dir][0], { delay: 70 });
+    return cadence;
+  }
+  try {
+    if (mode === "fallback") {
+      sample.aborts = 0;
+      await page.route("**/game/art/" + id + "-layers.webp*", r => { sample.aborts++; return r.abort(); });
+    }
+    await page.addInitScript(({ key, save }) => {
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(save));
+      Math.random = () => .99;
+    }, { key: SAVE_KEY, save });
+    const start = performance.now();
+    await page.goto(url, { waitUntil: "load", timeout: 30000 });
+    await activate(button(page, "Continue"));
+    await worldMap(page, id).waitFor();
+    await button(page, "Menu").waitFor();
+    sample.toWorld = Math.round(performance.now() - start);
+    assert.equal(await page.evaluate(() => !!(window.__controlsTest || window.__reliquary?.startBattleWith)), false);
+    sample.start = await commit();
+    assert.deepEqual(sample.start, [id, x, y, minute]);
+    const layers = ["art_" + id];
+    if (drawings[id]?.sheet) layers.push("art_" + id + "-layers");
+    if (mode === "candidate") {
+      await page.waitForFunction(keys => keys.every(key =>
+        performance.getEntriesByName("reliquary:image-decode:" + key).length), layers);
+    }
+    await quiet();
+    if (mode === "fallback") assert.ok(sample.aborts > 0);
+    sample.frame = await page.locator(".game-canvas").evaluate(canvas =>
+      [canvas.width, canvas.height, document.documentElement.scrollWidth - innerWidth]);
+    assert.ok(sample.frame[2] <= 0);
+    sample.border = await page.locator(".game-canvas").evaluate(c => {
+      const ctx = c.getContext("2d");
+      const bottom = [...ctx.getImageData(1, c.height-1, 1, 1).data];
+      const rect = c.getBoundingClientRect();
+      return { bottom, css: getComputedStyle(c).backgroundColor, viewport: getComputedStyle(c.parentElement).backgroundColor,
+        stack: document.elementsFromPoint(22, rect.bottom - 10).map(e => [e.className, getComputedStyle(e).backgroundColor]),
+        position: [rect.top, rect.bottom] };
+    });
+    if (mode === "candidate" && view === "portrait") {
+      assert.ok(sample.frame[1] <= drawings[id].size[1], "portrait extends beyond painted map");
+      assert.ok(sample.border.bottom[3] > 0, "empty band below painted map");
+    }
+    sample.still = hash(await page.screenshot({ path: join(output, name + ".png") }));
+    const [, dx, dy, back] = directions[walk];
+    sample.forward = await step(walk);
+    sample.at = await commit();
+    assert.deepEqual(sample.at, [id, x+dx, y+dy, minute+1]);
+    await quiet();
+    await page.screenshot({ path: join(output, name + "-step.png") });
+    sample.reverse = await step(back);
+    sample.end = await commit();
+    assert.deepEqual(sample.end, [id, x, y, minute+2]);
+  } catch (e) {
+    errors.push(String(e.stack || e));
+    await page.screenshot({ path: join(output, name + "-error.png") }).catch(() => {});
+  } finally {
+    await context.close();
+    if (video) {
+      await video.saveAs(join(output, name + ".webm"));
+      await video.delete();
+    }
+  }
+  console.log(name, errors.length ? errors[0] : "PASS");
+  await writeFile(join(output, "results.json"), JSON.stringify(report, null, 2));
+}
+
+await mkdir(output);
+const { server, baseUrl } = await startStaticServer(0, { getRoot: () => staticRoot });
+let browser;
+try {
+  browser = await launchQaChrome();
+  report.browser = browser.version();
+  for (const v of views) {
+    if (process.env.SCENE_ART_VIEW && v[0] !== process.env.SCENE_ART_VIEW) continue;
+    for (const preset of presets.length ? presets : Object.keys(drawings)) await run(browser, baseUrl, preset, v);
+  }
+  assert.ok(report.samples.length && report.samples.every(sample => !sample.errors.length), "Check results.json");
+  assert.equal(elderhallArtifactDigest(staticRoot), digest);
+} finally {
+  await browser?.close();
+  server.close();
+}

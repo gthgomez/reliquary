@@ -347,3 +347,55 @@
   }
   .creature-codex .rq-lineage-arrow { padding-inline-start: 0.6rem; }
 }
+
+/* A compact index still exposes search, each discovery state, and the first
+   record. Counts remain in the scroll region. Reading and tab order of the
+   interactive elements are unchanged. */
+.creature-codex { container: collection / inline-size; }
+
+@container collection (width < 17em) {
+  .creature-codex .overlay-panel-body:has(.rq-filter-bar) {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .creature-codex .overlay-panel-body > * { flex: none; }
+  .creature-codex .overlay-panel-body > div:has(> .rq-bestiary-progress) { order: 1; }
+  .creature-codex .rq-filter-bar,
+  .creature-codex .rq-filter-pills { gap: 4px; }
+  .creature-codex .rq-filter-bar summary,
+  .creature-codex .rq-filter-pills > button,
+  .creature-codex input[type="search"] {
+    padding: 3px 6px;
+    line-height: 1.15;
+  }
+  .creature-codex .rq-filter-bar summary { font-size: .82rem; }
+  .creature-codex .reliq-cell { min-block-size: 4rem; }
+  .creature-codex .overlay-panel-head { padding: 7px 14px; }
+  .creature-codex .overlay-panel-head h2 { margin-block: 0; }
+  .creature-codex .overlay-panel-foot { padding-block: 6px; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Let a menu use safe stage width outside the short map underneath it. */
+  .game-root.is-ui-modal .viewport:has(> :is(.creature-codex, .lantern-menu)) { position: static; }
+  .game-root.is-ui-modal .overlay-panel:is(.creature-codex, .lantern-menu) {
+    width: min(820px, calc(100% - 16px));
+  }
+  .creature-codex .overlay-panel-body:has(.rq-filter-bar) {
+    display: grid;
+    grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+    grid-template-rows: auto auto;
+    align-items: start;
+    align-content: start;
+    gap: 8px;
+  }
+  .creature-codex .rq-filter-bar { grid-area: 1 / 1; gap: 5px; }
+  .creature-codex .overlay-panel-body > div:has(> .rq-bestiary-progress) { grid-area: 2 / 1; }
+  .creature-codex .reliq-grid { grid-area: 1 / 2 / span 2; }
+  .creature-codex .rq-filter-controls { grid-template-columns: minmax(0,1fr); }
+  .creature-codex .rq-filter-pills { gap: 4px; }
+  .creature-codex .rq-filter-pills > button { padding: 3px 5px; }
+  .creature-codex .rq-filter-bar summary { padding: .22rem .42rem; }
+  .creature-codex .reliq-cell { min-block-size: 4rem; }
+}

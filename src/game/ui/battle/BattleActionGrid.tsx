@@ -1,4 +1,5 @@
 import type { BattleCommand } from "../../world/encounters.ts";
+import { ItemPicture } from "../components/Illustration.tsx";
 import { BattleCommandIcon } from "./BattleIcons.tsx";
 import type { BattleCommandSlot } from "./battle-commands.ts";
 
@@ -46,7 +47,9 @@ export function BattleActionGrid({
             }}
           >
             <span className="battle-action-icon" aria-hidden>
-              <BattleCommandIcon command={slot.id} size={30} />
+              <ItemPicture id={slot.id === "Item" ? "satchel" : slot.id.toLowerCase()}>
+                <BattleCommandIcon command={slot.id} size={30} />
+              </ItemPicture>
             </span>
             <span className="battle-action-label">{slot.label}</span>
             {!slot.available ? <span className="battle-action-lock" aria-hidden /> : null}

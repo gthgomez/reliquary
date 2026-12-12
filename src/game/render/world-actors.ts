@@ -44,8 +44,25 @@ export function paintWorldActorShadow(
   footX: number,
   footY: number,
   width: number,
+  light?: "sun" | "diffuse",
 ): void {
   if (typeof ctx.beginPath !== "function" || typeof ctx.ellipse !== "function") return;
+  if (light) {
+    // The new cels are planted on the bottom edge, without the old clear
+    // boot margin. A soft penumbra carries the light from upper left.
+    const sun = light === "sun";
+    const mid = footX + width * .5;
+    ctx.fillStyle = "rgba(26,18,43,.18)";
+    ctx.beginPath();
+    ctx.ellipse(mid + (sun ? width * .22 : 0), footY + 1, width * (sun ? .62 : .52),
+      width * .17, sun ? .25 : 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(19,14,30,.42)";
+    ctx.beginPath();
+    ctx.ellipse(mid, footY, width * .36, Math.max(2, width * .095), 0, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
   ctx.fillStyle = "rgba(0,0,0,0.28)";
   ctx.beginPath();
   ctx.ellipse(footX + width * 0.5, footY, width * 0.38, Math.max(3, width * 0.08), 0, 0, Math.PI * 2);
@@ -124,6 +141,7 @@ const gateActorContours = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 export function paintActorBehindPost(
   ctx: CanvasRenderingContext2D, image: CanvasImageSource, postImage: CanvasImageSource,
   post: DrawRect, player: DrawRect, revealBottom: number, source: DrawRect,
+  treatment: "post" | "canopy" = "post",
 ): void {
   let buffer = fadeBuffers.get(ctx.canvas);
   if (!buffer) { buffer = ctx.canvas.ownerDocument.createElement("canvas"); fadeBuffers.set(ctx.canvas, buffer); }
@@ -151,7 +169,9 @@ export function paintActorBehindPost(
   mask.clip();
   mask.drawImage(image, actor.x, actor.y, actor.width, actor.height);
   mask.globalCompositeOperation = "source-atop";
-  mask.fillStyle = `rgba(255, 244, 198, ${GATE_ACTOR_TINT_ALPHA})`;
+  // Broad eaves can cover the entire figure. Keep the hair, tunic and
+  // boot colors readable there while retaining the post's original cue.
+  mask.fillStyle = `rgba(255, 244, 198, ${treatment === "post" ? GATE_ACTOR_TINT_ALPHA : 0.07})`;
   mask.fillRect(0, 0, width, height);
   mask.globalCompositeOperation = "destination-in";
   mask.drawImage(postImage, source.x, source.y, source.width, source.height, 0, 0, width, height);
@@ -180,7 +200,7 @@ export function paintActorBehindPost(
   contourCtx.restore();
 
   ctx.save();
-  ctx.globalAlpha *= GATE_ACTOR_OVERLAY_ALPHA;
+  ctx.globalAlpha *= treatment === "post" ? GATE_ACTOR_OVERLAY_ALPHA : 0.94;
   ctx.drawImage(contour, post.x, post.y, post.width, post.height);
   ctx.drawImage(buffer, post.x, post.y, post.width, post.height);
   ctx.restore();

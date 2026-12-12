@@ -143,6 +143,7 @@ separate written agreement.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Content system](docs/CONTENT_SYSTEM.md)
 - [Asset provenance](docs/ASSET_PROVENANCE.md)
+- [Hollowmere scene, sprite and encounter review](docs/SCENE_ART.md)
 - [AGES creature and effect preview](docs/AGES_PREVIEW.md)
 - [Publication and removal status](docs/security/publication-status.md)
 - [Security and public-repository notes](docs/SECURITY.md)
