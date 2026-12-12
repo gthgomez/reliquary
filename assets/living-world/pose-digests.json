@@ -1,5 +1,5 @@
 {
-  "catalog": "9f2704b745111ef448caae047d42872536d97af164c9472134a39f8976366f47",
+  "catalog": "0632e64102180536c9276ee0e606601c86a2f4538b8624f55e43ab987e29aca3",
   "files": {
     "battle_air": {
       "bytes": 754804,
@@ -189,10 +189,10 @@
       "status": "PREVIEW_ONLY"
     },
     "seasons": {
-      "bytes": 35086,
-      "package": "7805851ad37a7174773c59ba1378536dc9c057bbfcb1d6085f516bd8a7443774",
-      "rgba": "eb508db51b014e984a5bac9d417889c79392534e6389880724cfc3e91f37181a",
-      "sha256": "080135d4bdf79844edb149c4bd43484e88ee263f5179215263e1579626a91d4c",
+      "bytes": 36150,
+      "package": "ba705ff527662beeb7f6bd6989df6c0997144a4b3e486804d6ed5f5de59157f3",
+      "rgba": "8ca55dc2e91f9cb2e9cd30359dc63a2e3e8423b5039e45a8985cffa90a4f3adc",
+      "sha256": "27c3e0cf676befce8b2693dcd4e45c754bf608c331b800262adf46be012896e8",
       "size": [
         704,
         1024

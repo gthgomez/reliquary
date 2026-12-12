@@ -30,6 +30,28 @@ function observeCells({ sheet, floor, actor }) {
   const draw = CanvasRenderingContext2D.prototype.drawImage;
   const crops = new WeakMap(), traveler = new WeakSet();
   window.paintedCells = [];
+  window.airWalk = [];
+  const inspected = new Set();
+  // Sample a single occurrence of each leaf cel at rest. Read the final
+  // canvas after lighting and overlap, only at opaque points of this stamp.
+  function sampleLeaves(ctx, image, x, y, mark) {
+    const key = [mark.name, mark.index, ...mark.at].join("/");
+    if (inspected.has(key)) return;
+    inspected.add(key);
+    const { width, height } = image;
+    const before = ctx.getImageData(x, y, width, height).data;
+    const ink = image.getContext("2d").getImageData(0, 0, width, height).data;
+    queueMicrotask(() => {
+      const final = ctx.getImageData(x, y, width, height).data;
+      let visible = 0;
+      for (let i = 0; i < ink.length; i += 4) {
+        if (ink[i+3] < 155) continue;
+        const delta = channel => Math.abs(final[i+channel] - before[i+channel]);
+        if (Math.max(delta(0), delta(1), delta(2)) >= 54) visible++;
+      }
+      mark.visible = visible;
+    });
+  }
   let offset, start = 0;
   CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
     const out = this.canvas;
@@ -50,9 +72,16 @@ function observeCells({ sheet, floor, actor }) {
       }
       if (crops.has(image)) {
         const at = offset ? [args[0] - offset[0], args[1] - offset[1]] : [];
-        window.paintedCells.push({ ...crops.get(image), at, ms: Math.round(performance.now()), under: false });
+        const mark = { ...crops.get(image), at, ms: Math.round(performance.now()), under: false };
+        window.paintedCells.push(mark);
+        if (window.samplingLeaves && ["coppice", "saffron"].includes(mark.name)) {
+          sampleLeaves(this, image, args[0], args[1], mark);
+        }
       }
       if (traveler.has(image)) {
+        if (window.followingStep && offset) {
+          window.airWalk.push({ x: args[0]-offset[0], y: args[1]-offset[1], offset, begin: start, end: window.paintedCells.length });
+        }
         for (; start < window.paintedCells.length; start++) window.paintedCells[start].under = true;
       }
     }
@@ -453,9 +482,16 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       // before the first movement. Missing and static sheets draw nothing.
       if (!reduced && !miss && mode === "candidate") {
         await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:pose_rowan").length);
-        await page.evaluate(() => { window.paintedCells.length = 0; });
+        await page.evaluate(() => {
+          window.paintedCells.length = 0;
+          window.samplingLeaves = true;
+        });
       }
       await page.waitForTimeout(2600);
+      await page.evaluate(() => {
+        window.samplingLeaves = false;
+        window.followingStep = true;
+      });
     }
     if (mode === "fallback") assert.ok(sample.aborts > 0);
     sample.frame = await page.locator(".game-canvas").evaluate(canvas =>
@@ -595,7 +631,31 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     sample.forward = await step(walk);
     if (air) {
       const sites = !miss && !reduced && mode === "candidate" ? passages[preset] : [];
-      const seen = await page.evaluate(() => window.paintedCells);
+      const { seen, travel } = await page.evaluate(() => ({
+        seen: window.paintedCells, travel: window.airWalk,
+      }));
+      // Offsets are in world pixels. The camera can stop at a map limit,
+      // so measure the actual stride, even when the terrain does not pan.
+      if (sites.length) {
+        const origin = travel[0];
+        assert.ok(origin, "No traveler in the motion study");
+        const steps = travel.filter(p => {
+          const progress = dx * (p.x - origin.x) + dy * (p.y - origin.y);
+          return progress > 0 && progress < 32;
+        });
+        assert.ok(steps.length, "No moving frame between tiles");
+        for (const p of steps) {
+          for (const [name, x, y] of sites) {
+            const [left, top] = p.offset;
+            if (x+left+64 <= 0 || y+top+64 <= 0 || x+left >= sample.frame[0] || y+top >= sample.frame[1]) continue;
+            const marks = seen.slice(p.begin, p.end);
+            assert.ok(marks.some(f => f.name === name && f.at[0] === x && f.at[1] === y && f.under),
+              "Lost or displaced " + [name, x, y] + " during travel");
+          }
+        }
+        sample.movingFrames = steps.length;
+        sample.cameraPositions = new Set(steps.map(p => p.offset.join())).size;
+      }
       if (miss) assert.ok(sample.aborts > 0, "No attempt to fetch the optional sheet");
       if (!sites.length) assert.deepEqual(seen, [], "Keep the scene still");
       sample.motion = sites.map(([label, x, y]) => {
@@ -604,7 +664,14 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         const looped = frames.some((f, i) => i && f.index < frames[i-1].index);
         assert.ok(indices.length >= 8 && looped, "Missing loop at " + [label, x, y]);
         assert.ok(frames.every(f => f.under), "The registered passage must pass behind Rowan");
-        return { label, x, y, indices, looped, draws: frames.length };
+        const study = { label, x, y, indices, looped, draws: frames.length };
+        if (label === "coppice" || label === "saffron") {
+          const samples = frames.filter(f => f.visible !== undefined);
+          study.visible = samples.map(f => f.visible);
+          assert.ok(samples.length >= 8 && study.visible.filter(n => n >= 14).length >= 6,
+            "Leaves lost in the painting " + [label, x, y] + " " + study.visible);
+        }
+        return study;
       });
     }
     if (ripple) {

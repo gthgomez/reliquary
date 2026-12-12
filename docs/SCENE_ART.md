@@ -77,6 +77,14 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   `briar_camp-fire` and `ashenbarrow-coals` at normal speed. Each
   drawing stays registered to its water, path, bough or source of heat
   as the camera moves. The player and nearby figures must remain clear.
+  Watch the chestnut leaves turn from a thin edge to a broad, veined
+  face in the Grove and the sanctuary. Check both scales of movement.
+  The browser test follows the ground and the moving traveler between
+  tiles. At rest it samples the finished canvas against the surface
+  before each leaf draw. At least six poses per site must change fourteen
+  pixels with source alpha ≥ 155 by 54 levels in a color channel. Inspect
+  the silhouette in motion too. The count alone cannot tell whether
+  the leaves look convincing.
   Try the same walks with reduced motion, with `SCENE_ART_DRY=1` to
   interrupt the atmosphere sheet and in fallback mode. The new
   marks should disappear in all three cases. The existing field clock
