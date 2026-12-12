@@ -8,6 +8,7 @@ import type { PwaStatus } from "../../../pwa/register.ts";
 import { companionHealthCondition, type CompanionHealthCondition } from "./companion-health.ts";
 
 const REVISIT_DELAY_MS = 10_000;
+const ARRIVAL_MS = 3_000;
 type HealthEpisode = { uid: string; nickname: string; condition: CompanionHealthCondition };
 type Notice = { remainingMs: number; started?: boolean } & (
   | { kind: "arrival" | "discovery"; arrival: LocationArrival }
@@ -112,12 +113,16 @@ function collectLocations(state: NoticeState, snap: Snapshot, eligible: boolean,
     const lastShown = state.arrivalsShown.get(arrival.mapId);
     const repeat = lastShown !== undefined && performance.now() - lastShown < REVISIT_DELAY_MS;
     if (arrival.mapId === mapId && (arrival.initial || (eligible && !repeat))) {
-      state.pending.push({ kind: "arrival", arrival, remainingMs: 3_000 });
+      // Returning while an earlier discovery is queued turns that receipt
+      // into this visit's title. Give it the usual reading time only once.
+      const pending = state.pending.find((notice) => notice.kind === "discovery" && notice.arrival.mapId === mapId);
+      if (pending) pending.remainingMs = Math.max(ARRIVAL_MS, pending.remainingMs);
+      else state.pending.push({ kind: "arrival", arrival, remainingMs: ARRIVAL_MS });
     }
   }
   for (const discovery of snap.locationDiscoveries) {
     if (discovery.sequence <= state.discoverySequence) continue;
-    const ordinary = state.pending.find((notice) => notice.kind === "arrival" && notice.arrival.sequence === discovery.sequence);
+    const ordinary = state.pending.find((notice) => notice.kind === "arrival" && notice.arrival.mapId === discovery.mapId);
     remove(state, ordinary);
     state.pending.push({ kind: "discovery", arrival: discovery, remainingMs: 4_200 });
     state.discoverySequence = discovery.sequence;
