@@ -13,10 +13,11 @@ export const UI_SAFE_TOP_GAP_PX = 4;
  *
  * Lifecycle (GameApp.tsx):
  * - Inline default `"0"` on mount.
- * - ResizeObserver on `.top-stack`, `.viewport`, and the visible popover writes updates.
- * - MutationObserver tracks the popover when it mounts or unmounts.
+ * - ResizeObserver on the stack and viewport, also the stage and button
+ *   when the Lantern is the only control at the top.
+ * - Transient field messages clear the actor independently.
  * - Property removed when stack height is 0.
- * - Recomputed when world HUD visibility, toast, modal, objective, or mode changes.
+ * - Recomputed when world HUD visibility, modal, objective, or mode changes.
  */
 export function formatUiSafeTopPx(measuredBottomFromViewportTop: number): string {
   return `${Math.max(0, Math.ceil(measuredBottomFromViewportTop + UI_SAFE_TOP_GAP_PX))}`;
@@ -66,6 +67,16 @@ export function placeArrival(head: number, feet: number, top: number, height: nu
       && (namedInHud || top + heading + gap <= head)) {
     return { shift: namedInHud ? null : 0, separate: available - gap - top - height };
   }
+  // At the northern edge the traveler can occupy the title line.
+  // Keep the story at the bottom and the name in the upper half,
+  // below the last position that can block the first line.
+  if (clearCenter && !namedInHud) {
+    const shift = Math.ceil(heading + (feet - head)) + 2 * gap;
+    if (top + shift >= feet + gap && top + shift + heading <= available / 2 - gap
+        && top + shift + heading + gap <= available - description - gap) {
+      return { shift, separate: available - gap - top - height - shift };
+    }
+  }
   // Classic and Compact already show the name. Use the space below
   // the HUD for the story instead of showing a second heading.
   if (namedInHud) {
@@ -83,11 +94,16 @@ export function placeArrival(head: number, feet: number, top: number, height: nu
   return { shift: fits(title, heading) ? title : null, separate: null };
 }
 
-/** Publish the exploration HUD and status stack's bottom edge. */
-export function observeUiSafeTop(viewport: HTMLElement, stack: HTMLElement): () => void {
+/** When the Lantern is the sole control, reserve its height only
+ * over the map. In short landscape it sits outside the painting. */
+export function observeUiSafeTop(viewport: HTMLElement, stack: HTMLElement, lantern?: HTMLElement | null): () => void {
   const apply = () => {
     const vr = viewport.getBoundingClientRect();
-    const sr = stack.getBoundingClientRect();
+    const sr = (lantern ?? stack).getBoundingClientRect();
+    if (lantern && (sr.left >= vr.right || sr.right <= vr.left)) {
+      viewport.style.setProperty(UI_SAFE_TOP_CSS_VAR, "0");
+      return;
+    }
     if (sr.height <= 0) {
       viewport.style.removeProperty(UI_SAFE_TOP_CSS_VAR);
       return;
@@ -97,6 +113,10 @@ export function observeUiSafeTop(viewport: HTMLElement, stack: HTMLElement): () 
   const resizeObserver = new ResizeObserver(apply);
   resizeObserver.observe(stack);
   resizeObserver.observe(viewport);
+  if (lantern) {
+    resizeObserver.observe(lantern);
+    if (viewport.parentElement) resizeObserver.observe(viewport.parentElement);
+  }
   apply();
   return () => resizeObserver.disconnect();
 }

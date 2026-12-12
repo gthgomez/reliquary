@@ -242,6 +242,7 @@ export function GameApp() {
   const showHudBar = playing && snap.mode !== "battle";
   const clearExploration = inPlayableWorld && !uiModal && !naming && !transition;
   const reserveHudSpace = clearExploration && (hudPreferences.mode !== "immersive" || hudPreferences.trackObjective && Boolean(snap.objective));
+  const loneLantern = clearExploration && !reserveHudSpace && isElderhallCandidateBuild();
   const showExplorationTouch = !transition && !naming && shouldShowExplorationTouch(snap, classicTouch);
   const showDialogTouch = !transition && !naming && !isElderhallCandidateBuild() && shouldShowDialogTouch(snap, classicTouch);
   const showTouch = showExplorationTouch || showDialogTouch;
@@ -391,12 +392,12 @@ export function GameApp() {
     if (!stage || !stack) return;
     const viewport = stage.querySelector<HTMLElement>(".viewport");
     if (!viewport) return;
-    if (!reserveHudSpace) {
+    if (!reserveHudSpace && !loneLantern) {
       viewport.style.setProperty(UI_SAFE_TOP_CSS_VAR, "0");
       return;
     }
-    return observeUiSafeTop(viewport, stack);
-  }, [reserveHudSpace]);
+    return observeUiSafeTop(viewport, stack, loneLantern ? menuButtonRef.current : null);
+  }, [reserveHudSpace, loneLantern]);
 
   const surround = isElderhallCandidateBuild() && (snap.mode === "world" || snap.mode === "shop")
     ? surroundFor(mapId) : undefined;

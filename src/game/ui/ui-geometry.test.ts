@@ -73,7 +73,7 @@ test("the safe top follows the HUD stack and clears when it closes", () => {
   let stackHeight = 90;
   let value = "";
   const viewport = {
-    getBoundingClientRect: () => ({ top: viewportTop }),
+    getBoundingClientRect: () => ({ top: viewportTop, left: 100, right: 452 }),
     style: { setProperty: (_key: string, next: string) => { value = next; }, removeProperty: () => { value = ""; } },
   };
   const stack = { getBoundingClientRect: () => ({ bottom: stackBottom, height: stackHeight }) };
@@ -99,6 +99,21 @@ test("the safe top follows the HUD stack and clears when it closes", () => {
     assert.equal(value, "");
     cleanup();
     assert.ok(disconnected);
+    let left = 388;
+    const lantern = {
+      getBoundingClientRect: () => ({ left, right: left + 44, top: 26, height: 44, bottom: 70 }),
+    };
+    const stop = observeUiSafeTop(viewport as unknown as HTMLElement, stack as unknown as HTMLElement,
+      lantern as unknown as HTMLElement);
+    assert.equal(value, "54");
+    assert.ok(observed.has(lantern));
+    left = 452; // outside the painting in the right thumb rail
+    resize!();
+    assert.equal(value, "0");
+    left = 448;
+    resize!();
+    assert.equal(value, "54");
+    stop();
   } finally {
     Object.assign(globalThis, { ResizeObserver: saved });
   }
@@ -133,6 +148,26 @@ test("frame the three pact stones with the arrival lines while both edges are cl
       assert.deepEqual(place(feet), { shift: named ? null : 0, separate: 194 - top });
     }
     for (const feet of [248.25, 276, 320]) assert.deepEqual(place(feet), place(feet, false));
+  }
+});
+
+test("frame the pact below a traveler on the north track without following every step", () => {
+  for (const [room, title, traveler, text, first] of [
+    [320, 33, 37, 61, 185], [407, 66, 37, 61, 212], [390, 30, 47, 19, 171],
+  ]) {
+    const top = 3, gap = 2, full = title + gap + text;
+    const fixed = new Set<number>();
+    for (let head = 0; head <= top + title + 6; head += .25) {
+      const feet = head + traveler;
+      const { shift, separate } = placeArrival(head, feet, top, full, title, text, room, false, true);
+      assert.ok(shift !== null && separate !== null);
+      const y = top + shift;
+      assert.ok(y + title < first);
+      assert.ok(y + title + 6 <= head || y >= feet + 6);
+      assert.equal(y + full + separate, room - 6);
+      fixed.add(y);
+    }
+    assert.equal(fixed.size, 2);
   }
 });
 

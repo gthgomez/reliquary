@@ -147,6 +147,12 @@
   pointer-events: none;
 }
 
+/* The title already has equal side gutters for the Lantern. Keep the
+   center line where it was while the camera protects the upper corner. */
+.viewport:has(.exploration-hud[data-hud-mode="immersive"]):not(:has(.hud-chip)) .location-arrival {
+  --ui-safe-top-px: 0;
+}
+
 .location-arrival-banner {
   margin-block-start: max(0.75rem, calc(var(--ui-safe-top-px, 0) * 1px + 0.35rem));
   display: grid;

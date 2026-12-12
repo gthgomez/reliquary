@@ -132,6 +132,7 @@ const scenes = {
   briar_camp: [5, 8, "East"], "briar_camp-west": [1, 8, "East"],
   "warden_hall-side": [7, 10, "West"], "ashvale_manor-side": [7, 7, "East"],
   "grove-oak": [11, 3, "East"], "grove-sign": [7, 9, "East"],
+  "grove-north": [13, 0, "West", 1210],
   "elderhall-night": [10, 9, "North", 1310], "crownpool-grate": [5, 15, "North"],
   "elderhall-market": [17, 6, "East"], "elderhall-lamps": [17, 6, "East", 1310],
   "elderhall-post": [10, 6, "East"], "crownpool-echo": [13, 7, "East"],
@@ -179,7 +180,7 @@ async function inspectNotice(saving) {
     .filter(b => b.width && b.height);
   const canvas = document.querySelector(".game-canvas");
   const world = canvas.getBoundingClientRect();
-  const [, y, , h] = window.lastPlayer;
+  const [x, y, w, h] = window.lastPlayer;
   const play = canvas.closest(".viewport").getBoundingClientRect();
   const stage = saving ? canvas.closest(".stage").getBoundingClientRect() : play;
   const scale = getComputedStyle(canvas).objectFit === "contain"
@@ -187,6 +188,9 @@ async function inspectNotice(saving) {
   const origin = world.top + (world.height - scale * canvas.height) / 2;
   const head = origin + y * scale;
   const feet = origin + (y + h) * scale;
+  const sx = getComputedStyle(canvas).objectFit === "contain" ? scale : world.width / canvas.width;
+  const left = world.left + (world.width - sx * canvas.width) / 2 + x * sx;
+  const occluded = controls.some(c => c.left < left + w * sx && c.right > left && c.top < feet && c.bottom > head);
   const selectors = saving ? ['[data-notice-kind="activity"]'] : [".location-arrival-name", ".location-arrival-description"];
   const rows = selectors.map(selector => {
     const node = document.querySelector(selector);
@@ -226,7 +230,7 @@ async function inspectNotice(saving) {
     top: origin + window.lastGate[0] * scale,
     bottom: origin + (window.lastGate[0] + window.lastGate[1]) * scale,
   };
-  return { head, feet, rows, named, directions, gate };
+  return { head, feet, rows, named, directions, gate, occluded };
 }
 
 async function run(browser, url, preset, [view, width, height, touch]) {
@@ -304,7 +308,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       }
     }
     const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
-    const pactView = mode === "candidate" && preset === "grove";
+    const pactView = mode === "candidate" && (preset === "grove" || preset === "grove-north");
     const checkTitle = mode === "candidate" && (large || pactView || preset.endsWith("-north"));
     if (checkTitle) {
       // Read the actual destination on the final canvas, independent of
@@ -438,9 +442,12 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     assert.equal(await page.evaluate(() => !!(window.__controlsTest || window.__reliquary?.startBattleWith)), false);
     if (checkTitle) {
       await page.waitForFunction(() => !!window.lastPlayer && !!document.querySelector(".location-arrival-banner"));
-      if (pactView) await page.waitForFunction(() => Object.keys(window.lastCompanions).length === 3);
+      if (preset === "grove") await page.waitForFunction(() => Object.keys(window.lastCompanions).length === 3);
+      // Emberkit may be off the western edge as the player reaches the Lantern.
+      if (preset === "grove-north") await page.waitForFunction(() => !!window.lastCompanions.briarling);
       const measure = () => page.evaluate(inspectNotice, false);
-      const check = ({ head, feet, rows, named, directions, gate }) => {
+      const check = ({ head, feet, rows, named, directions, gate, occluded }) => {
+        assert.equal(occluded, false, "Player under a control on arrival or while walking");
         if (tracked) {
           assert.ok(named && directions, "The location and tracked Objective control must remain legible");
           assert.ok(!rows[0].visible, "A HUD with the full name needs no second heading");
@@ -750,6 +757,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       sample.confirmation = await page.evaluate(inspectNotice, true);
       await page.screenshot({ path: join(output, name + "-save.png") });
       const { head, feet, rows: [note], gate } = sample.confirmation;
+      assert.equal(sample.confirmation.occluded, false, "Player under a control after saving");
       if (preset === "elderhall-north") {
         assert.ok(gate && (note.top >= gate.bottom || note.bottom <= gate.top),
           "Village gate " + JSON.stringify({ gate, note }));
