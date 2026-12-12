@@ -1,12 +1,12 @@
 {
-  "catalog": "c76d18b4403c7468aed2622dd35969f65ec64c492a3783dd7a206abcba2c9c53",
+  "catalog": "d7bc192f609d6ee734f29c3598ac2747ff601c7967a06dbd0ef2a9acffcf3293",
   "scenes": {
     "ashenbarrow": {
       "files": {
         "ashenbarrow": {
-          "bytes": 562008,
-          "rgba": "314ecfe69c994aa519095e6a485cd2eb6e56bb98cd21da319a93bcfb6e12c2b3",
-          "sha256": "0216fa1d0ebb473974cadd74feeb364f2be43b37adf59ea924bc2f2ea2df2515",
+          "bytes": 562386,
+          "rgba": "38de26ec82a5d6390f5caec150231298aac49951be344fdf61e23faa610993f9",
+          "sha256": "296501b62a04d10e49b7daa93c1a4f9d4223dd79c512b0afeaf7d2203a001058",
           "size": [
             576,
             576
@@ -24,8 +24,8 @@
       },
       "geometry": "c2d9dca60b6d18f834d368976f19530485154dfff752a6ab8405795dc1f086f6",
       "layout": "17fc940b9dabb69197768bd7da4af6cacc38470e31dc18197376cc94de7d5c0a",
-      "pack": "65a5e8f848fe5d6a0fe57190e2e6673d4f4e72e4f3e9af793dd630242324e305",
-      "review": "550802e38c4a2cf8ece884088c09c5476c0f220e8ad454100eb3220700dff613"
+      "pack": "82aaada3e2b6f7ad1a7ce87c935c2c225326a506f101ad60b5278bf96a846b72",
+      "review": "fc8f338722b93dc2ad8ba47daac9bddfd69a76b11f19b29079ee2d2eeab53d03"
     },
     "ashvale_manor": {
       "files": {
@@ -82,28 +82,28 @@
     "briar_camp": {
       "files": {
         "briar_camp": {
-          "bytes": 538018,
-          "rgba": "9ca98ea018225f9845a3b0eaf42c7a1c04a9c29bbd5698a64c8779e0ed6b3773",
-          "sha256": "d3a3c57749ab76c511bfc5e35be41ec493626ea5a1d7f53ea17eb9a67911287f",
+          "bytes": 547958,
+          "rgba": "21c3ea47941330161dee6c5948ec9f4a47706c1395aeb021261e6908892a357a",
+          "sha256": "fe03cb521bab0d06a0991fae80e5e95d86b1afea15d1d3edff1b6ec156337e69",
           "size": [
             576,
             512
           ]
         },
         "briar_camp-layers": {
-          "bytes": 67568,
-          "rgba": "47f7447a4880a5f90a034187d6e7f1e9b19e40ae75b250827611a1ebc1b2763b",
-          "sha256": "20a6ffe4f79bda667339d0d9e2f9a2c7973730fc9713fae4ad04c071d8351a81",
+          "bytes": 65692,
+          "rgba": "3891b40ebabbe0bf3d3a5ae57afa2c613f09bb6c0ec3e3a0aac4adc82b10d355",
+          "sha256": "752a0dbc0a1a10219dd66a2e0484ec468cf0428fad3bd0247bc5c27d05aa0e6f",
           "size": [
-            313,
-            368
+            329,
+            367
           ]
         }
       },
       "geometry": "6d1c828acb2aa19fbd5bb153d03de2578279257367630cb71861a7fc651e51f2",
-      "layout": "b3416a5ffb0f03d8120ab49d3bbdbcb82cbf6ed9aeb19d094c5866cf66d1481c",
-      "pack": "0aaa9e16387d96baea6bf84e6947cf2e2ab7fddf90c4d5d4cfe470288776f34d",
-      "review": "32054f3930f85d2f0cfbc4c2bd53608cd3f2a8721e9a3e12f4efd29aed8de6c7"
+      "layout": "ce6dc84b28f4c617a4d37557b97681e161f056752d80cc317858ce189ee49c91",
+      "pack": "d48f1c1c4521f726fb610d5c44005f78e69ae2185b8dd552736a2317261206cf",
+      "review": "3bdb8dd888091a442fabca2eafc7ef46737ab7a5fee65f2367b2494344c139eb"
     },
     "briar_road": {
       "files": {
@@ -498,9 +498,9 @@
     "reedcrypt_reservoir": {
       "files": {
         "reedcrypt_reservoir": {
-          "bytes": 332420,
-          "rgba": "8d6214f8eab21b5d6365251d873e81e55fc4cd6067a45b5ca8698ba987952ad8",
-          "sha256": "ef5a69070af5e2215aa44915b0fc96f24e86edfad9dcebe5c58ab5d112cb2cbf",
+          "bytes": 341826,
+          "rgba": "976726d15011316fd226b2e7639b9c5c5f7fa38585e2db7740215a55b8e8bba8",
+          "sha256": "a594bf0f1d47706cbaf47b378b09f2032b6eea601c5df16b9a0f8642b4e9f90b",
           "size": [
             480,
             416
@@ -518,8 +518,8 @@
       },
       "geometry": "3f743e1846d5687051b47d81ddf6ba564751e877796038a0d22bc45f1ea7a28b",
       "layout": "f0a2bb2e8f31147f04684ad7843ab618af570c4d7b13160c2f593afa49f92555",
-      "pack": "9fef67fcaecf622f13ad6b2b94ab28896dbd5d44536862d230fdfcb75ebfff47",
-      "review": "efbc1b3967790a749696232e2a6b9cad84dc66f0682cb66304742fcd1d930356"
+      "pack": "49d55d2d05a6e27e3c287b417ad89aa5bd0a6b651066b2a3615e6884c545ef10",
+      "review": "3b845edab4fc53397567a213fce8cd6e5fc15b063d1112efc68a7ebe9f7c22e1"
     },
     "shop_in": {
       "files": {

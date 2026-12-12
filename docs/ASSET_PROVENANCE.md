@@ -448,8 +448,11 @@ reference sheets, prompts or source declarations belong in the runtime.
   copper still use the same process. Later studies supplied the beech
   canopy and approach stones, the boarded wayhouse and gate, shed plates
   and roots in Ashenbarrow and the cart cloth and damp stones on Briar
-  Road. AGES light masks follow the glass,
-  exposed stone, water and fire in the daylight paintings. The receipt in
+  Road. Two further original ImageGen studies supplied the camp mats,
+  blanket and garland, three fossils, reeds, shells and fungus. These
+  cuts are set into the ground, with AGES light masks following glass,
+  stone, water and fire. The camp also has a revised pool of light for
+  dusk. The receipt in
   [art-digests.json](../assets/living-world/art-digests.json) binds each
   set to its map snapshot, reviewed geometry annotations and scene pack.
 * `public/game/poses` holds registered walking, expression, creature,

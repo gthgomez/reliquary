@@ -85,6 +85,13 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   In the cellar, Warden’s Hall and Ashvale Manor, compare the exterior
   threshold with the floor as the camera pans. Use `warden_hall-side`
   and `ashvale_manor-side` to include horizontal movement.
+* In Briar Camp, enter from the west. Trade with Patch on the woven
+  mat, walk past the cooking braid and check the tent by daylight and
+  after dark. In Ashenbarrow, cross the fish impression and follow the
+  east rock face past the spiral fossil. Confirm the stair, the grate and
+  the hearth are distinct. In Reedcrypt Reservoir, approach the inscription
+  and walk up the center. The pale shelf fungus belongs to the broken pipe.
+  The plants on the right still mark wet encounter ground.
 * The encounter route prepares party and encounter conditions. Walk or
   use a landmark, then play the turn. The illustration route checks both
   normal and enlarged text. Look for six illustrated chapter headings,

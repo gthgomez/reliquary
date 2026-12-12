@@ -133,7 +133,15 @@ async function visit(browser, url, view) {
         const text = row.locator("span");
         assert.equal(await text.first().innerText(), ITEMS[key].name);
         assert.equal(await text.last().innerText(), "×" + save.inventory[key]);
-        const label = await text.first().boundingBox(), quantity = await text.last().boundingBox();
+        // A native key scroll can still be settling. Read both halves
+        // of the same row in one layout, even if it moves next frame.
+        const [label, quantity] = await text.evaluateAll(parts =>
+          [parts[0], parts.at(-1)].map(part => {
+            const { x, y, width, height } = part.getBoundingClientRect();
+            return { x, y, width, height };
+          }));
+        assert.ok(label.width > 0 && label.height > 0 && quantity.width > 0 && quantity.height > 0,
+          "stone and quantity both have a visible box");
         assert.ok(label.x + label.width <= quantity.x && label.y <= quantity.y
           && quantity.y + quantity.height <= label.y + label.height + 1, "quantity must stay beside its stone");
       }
