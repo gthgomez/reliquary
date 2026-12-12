@@ -116,6 +116,14 @@ The offline workflow uses the AGES art study, scene pack and pose study
 modules with the pinned Python dependencies from that checkout. Put AGES
 on `PYTHONPATH` for these tools only. Work outside all published folders.
 
+After a pact, look for the small enamel mark on the chosen stone. Return
+offline, approach from the south, step onto the mark and walk east again.
+Check the two remaining animals, the sign and the party. Older saves with
+no recorded choice and saves with conflicting marks keep the stones bare.
+Repeat with reduced motion. Compare Briarling’s berry crown with its guide
+entry. In battle, watch the weight shift before Blighted Gravepup howls
+and the arc of the heated tail on Ashforged Ironnewt.
+
 Export resolved maps from the game. The current studies use minute 540
 and four story flags, except the pre-pact Grove, which uses no flags.
 

@@ -249,6 +249,32 @@ async function visit(browser, url, view) {
       await page.keyboard.press("Escape");
       await button("Pack").waitFor();
       sample.keyboardStones = true;
+
+      // One injured companion uses the last tonic directly, removing
+      // the focused button. A held Z must not consume the remaining bell.
+      const supplies = { ...inventory, quiet_bell: 1, greater_tonic: 1 };
+      await page.evaluate(({ key, record }) => localStorage.setItem(key, JSON.stringify(record)),
+        { key: SAVE_KEY, record: { ...save, party: party.slice(0, 3), inventory: supplies } });
+      await page.reload();
+      await page.evaluate(() => document.documentElement.style.setProperty("font-size","200%","important"));
+      await act(button("Continue"));
+      await worldMap(page, mapId).waitFor();
+      await act(button("Menu"));
+      await act(button("Pack"));
+      const last = page.getByRole("button", { name: /Greater Tonic/ });
+      await last.focus();
+      await page.keyboard.down("KeyZ");
+      await last.waitFor({ state: "detached" });
+      await page.keyboard.down("KeyZ");
+      await page.keyboard.up("KeyZ");
+      const bell = page.getByRole("button", { name: /Quiet Bell/ });
+      assert.ok(await bell.evaluate(el => el === document.activeElement && el.matches(".active")));
+      assert.equal(await bell.locator("em").innerText(), "×1");
+      await act(bell);
+      await bell.waitFor({ state: "detached" });
+      assert.ok(await button("Back").evaluate(el => el === document.activeElement));
+      assert.equal(await page.locator(".menu-list button").count(), 0);
+      sample.depleted = true;
     }
   } catch (err) {
     errors.push(String(err.stack || err));

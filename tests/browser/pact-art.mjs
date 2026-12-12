@@ -291,7 +291,21 @@ async function route(browser, url, species) {
     await page.waitForTimeout(500);
     await shot("return");
     assert.deepEqual(back.party,village.party);
-    let resume = await walk(back,15,exit,"elderhall");
+    let from = back;
+    if (!baseline) {
+      // The pact remains visible on returning offline. Walk directly over
+      // the vacated stone, then leave by the same exit with no extra reward.
+      const approach = await walk(back,x,y);
+      await page.waitForTimeout(420);
+      await shot("return-stone");
+      from = await walk(approach,x,y-1);
+      await shot("on-stone");
+      assert.deepEqual(from.party,position.party);
+      assert.deepEqual(from.inventory,position.inventory);
+      assert.deepEqual(from.flags,back.flags);
+      assert.equal(from.gold,position.gold);
+    }
+    let resume = await walk(from,15,exit,"elderhall");
     assert.deepEqual(resume.party,village.party);
     if (species === "Briarling") {
       for (const [building,streetX,streetY,exitX,exitY] of [

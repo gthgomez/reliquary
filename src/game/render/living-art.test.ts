@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { collectGameAssets, isElderhallCandidateBuild } from "../assets.ts";
 import { ITEMS, SPECIES } from "../content.ts";
 import { MAPS } from "../maps.ts";
+import { chosenStarter, isObjectSolidAt, starterPactFlag, visibleObjects } from "../world/object-state.ts";
 import { withElderhallRevisited } from "../world/elderhall-revisited.ts";
 import { withBriarHabitats } from "../world/briar-habitats.ts";
 import { withMirefenLanterns } from "../world/mirefen-lanterns.ts";
@@ -157,6 +158,32 @@ test("both wide cameras retain the gate ridge, the square and the approach to th
     assert.ok(top <= gate.y - 8);
     assert.ok(top + height >= well.baseline + 16);
   }
+});
+
+test("an enamel mark belongs only to the recorded first pact and leaves its stone walkable", () => {
+  const stones = MAPS.grove!.objects.filter(o => o.id.startsWith("st_"));
+  assert.equal(stones.length, 3);
+  const [a, b] = stones.map(s => starterPactFlag(s.sprite));
+  const ambiguous = { [a!]: true, [b!]: true, starter: true };
+  for (const flags of [{ starter: true }, ambiguous]) {
+    assert.equal(chosenStarter(flags), undefined);
+    assert.deepEqual(visibleObjects(stones, flags), []);
+  }
+  const pending = { [a!]: true };
+  assert.equal(chosenStarter(pending), undefined);
+  assert.deepEqual(visibleObjects(stones, pending), stones);
+  const seals = new Set<string>();
+  for (const stone of stones) {
+    const flags = Object.freeze({ starter: true, [starterPactFlag(stone.sprite)]: true });
+    const chosen = chosenStarter(flags);
+    assert.equal(chosen, stone.sprite);
+    const mark = studies.grovekin!.clips["inlay_" + chosen]!;
+    assert.equal(mark.length, 1);
+    seals.add(mark[0]!.slice(0, 2).join(","));
+    assert.deepEqual(visibleObjects(stones, flags), stones.filter(o => o !== stone));
+    for (const o of stones) assert.equal(isObjectSolidAt(o, flags, o.x, o.y), o !== stone);
+  }
+  assert.equal(seals.size, 3);
 });
 
 test("every creature, supply and speaker has the appropriate display scale and registered poses", () => {

@@ -937,6 +937,28 @@ test("a fainted non-lead beast can be woken from the pack by picking it", async 
   });
 });
 
+test("using the last field supply or a tonic directly keeps the pack selection in range", async () => {
+  await withGame((game) => {
+    game.mode = "world";
+    game.menu = "items";
+    const hurt = makeBeast("emberkit", 5);
+    const hp = hurt.hp;
+    hurt.hp -= 5;
+    game.party = [hurt];
+    game.inventory = { quiet_bell: 1, greater_tonic: 1 };
+    game.menuIndex = 1;
+    game.menuConfirm();
+    assert.equal(hurt.hp, hp);
+    assert.equal(game.menu, "items");
+    assert.equal(game.usableItems()[game.menuIndex], "quiet_bell");
+    assert.equal(game.inventory.quiet_bell, 1);
+    game.menuConfirm();
+    assert.equal(game.inventory.quiet_bell, 0);
+    assert.equal(game.menuIndex, 0);
+    assert.deepEqual(game.usableItems(), []);
+  });
+});
+
 test("canceling a pack choice returns to the same item without spending it", async () => {
   await withGame((game) => {
     game.mode = "world";

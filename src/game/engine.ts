@@ -39,7 +39,7 @@ import { brambleDepartureFlag, getBrambleDialogue, isBrambleDialogueId, type Bra
 import { NPC_ANIMATIONS } from "./world/npc-animation-registry.ts";
 import { npcAnimationBounds, npcAnimationFrame } from "./world/npc-animation.ts";
 import { isNpcPresent } from "./world/npc-presence.ts";
-import { starterPactFlag, visibleObjects } from "./world/object-state.ts";
+import { chosenStarter, starterPactFlag, visibleObjects } from "./world/object-state.ts";
 import {
 	CHEST_LOOT,
 	NPC_DIALOGS,
@@ -4445,6 +4445,7 @@ export class ReliquaryGame {
 					return;
 				}
 				this.useItem(id, this.party[0], false);
+				this.returnToPack(id);
 				this.persist();
 				this.emit();
 				return;
@@ -4457,6 +4458,7 @@ export class ReliquaryGame {
 			}
 			if (eligible.length === 1) {
 				this.useItem(id, eligible[0]!, false);
+				this.returnToPack(id);
 				this.persist();
 				this.emit();
 				return;
@@ -4478,8 +4480,7 @@ export class ReliquaryGame {
 			return;
 		}
 	}
-	private returnToPack(): void {
-		const item = this.packTarget?.item;
+	private returnToPack(item = this.packTarget?.item): void {
 		this.packTarget = null;
 		this.menu = "items";
 		this.menuIndex = item ? Math.max(0, this.usableItems().indexOf(item)) : 0;
@@ -4723,6 +4724,16 @@ export class ReliquaryGame {
 			paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
 			this.ripples.paint(ctx, this.images, m, renderCamX, renderCamY, this.lastTs);
 		} else this.ripples.clear();
+		if (drawing && gathering) {
+			// Paint the pact into the stone beneath all actors. The tile stays free.
+			const chosen = chosenStarter(this.flags);
+			const stone = chosen && m.objects.find(o => o.id.startsWith("st_") && o.sprite === chosen);
+			const seal = stone && poseFrame(this.images, "grovekin", "inlay_" + chosen);
+			if (stone && seal) {
+				const { x, baseline } = resolveWorldPropLayout(stone, TILE);
+				ctx.drawImage(seal, Math.round(x) - renderCamX, Math.round(baseline) - renderCamY - TILE);
+			}
+		}
 		const nightAlpha = sceneNight(m.id, nightWashAlpha(this.worldMinutes), !!drawing);
 		type Stamp = (surface: CanvasRenderingContext2D) => void;
 		const figures: Stamp[] = [];

@@ -430,9 +430,10 @@ Run `python scripts/draw-ashvale-moths.py --check` to verify the runtime PNGs.
 
 ## Hollowmere scene and pose study
 
-The December 2026 study combines original text-directed image generation
-with authored pixel work and deterministic AGES brushes for composition,
-surfaces, illumination, silhouette cleanup, registration and export.
+The December 2026 study combines original text-directed image generation,
+revisions of this campaign’s own drawings, authored pixel work and
+deterministic AGES brushes for composition, surfaces, illumination,
+silhouette cleanup, registration and export.
 The project brief supplied the places, characters and gameplay constraints.
 The reference collection informed visual decisions by inspection. No
 reference pixels, extracted game sprites from other titles, private
@@ -460,6 +461,12 @@ reference sheets, prompts or source declarations belong in the runtime.
   [pose ledger](../assets/living-world/pose-digests.json) preserves the
   originating package digest and its **PREVIEW_ONLY** disposition.
   The underlying license evidence is declared and unverified.
+  Two ImageGen revisions use earlier original project sheets as inputs.
+  The first reworks Briarling’s crown and gestures from the Grove study.
+  The second reworks Blighted Gravepup and Ashforged Ironnewt from the
+  earth battle study. The other actors keep their registered drawings.
+  Three new enamel marks use a separate written brief. The private records
+  trace the original inputs and the replacement rows to the two exports.
 * `public/game/landscapes` has 15 painted battle settings. The floor
   contact and crop are selected in `src/game/render/landscape.ts`.
   [Plate receipts](../assets/living-world/landscapes-digests.json) record

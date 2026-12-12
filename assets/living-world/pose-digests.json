@@ -1,5 +1,5 @@
 {
-  "catalog": "8ec720806e7cf7fcc073d7f0d7574d0dabd9b285636b275d2a6a5fc5f9c6e539",
+  "catalog": "b61e110a5c61b75e3100e1a70d247d58288314d40bd4381c362e509cdf24539a",
   "files": {
     "battle_air": {
       "bytes": 754804,
@@ -13,10 +13,10 @@
       "status": "PREVIEW_ONLY"
     },
     "battle_earth": {
-      "bytes": 334644,
-      "package": "c1142e594f1dad28f156e06e7b1fcdccb0690fef009c45ee104cdbe0f37814a5",
-      "rgba": "01b2e5350d775c666f0fb028531ff63753c2b158a1d1ade1c939f8adc63b68d8",
-      "sha256": "6000ca3ea6e8b0a52a4838946fee37c272d311ce9dabee884249ae2000e09347",
+      "bytes": 358442,
+      "package": "5c6abbc20895c6c9d444038488d442a8cf55247e020e7c9882472bf4b1354de0",
+      "rgba": "4bc36cbcfbdbe3da487e38af79c79ffd374963e2a3f06ab2a276ca97be662426",
+      "sha256": "e2c44c2dbbf6f90c33733bbab5f25a860794485c107d48ead9c91dcaa92a15f2",
       "size": [
         704,
         1368
@@ -112,13 +112,13 @@
       "status": "PREVIEW_ONLY"
     },
     "grovekin": {
-      "bytes": 4704,
-      "package": "ae30dc63d49340bbd5cf2ed57bcb31449757c49d809a0e7f8872f17d1977f72b",
-      "rgba": "981dbc531793ae32cad9756a01408fe296dd54290ff9104d001e21c5f49fa101",
-      "sha256": "e91039513b626027d9710d3667f638bbe295ab52a07bc6ae32d7992000cb3669",
+      "bytes": 6308,
+      "package": "ec362973ba00b04df906007ea366e965b0faf2897a47d34428c8db125000400c",
+      "rgba": "84da236f584aedecd2d6bbb5aeb6e4e6c7f6943a444af1daeb2ce54715bb4ca4",
+      "sha256": "2603f05adc51a1f328065090d798738025d0707dbd0915babd9c0e9bae21500d",
       "size": [
         96,
-        96
+        128
       ],
       "status": "PREVIEW_ONLY"
     },

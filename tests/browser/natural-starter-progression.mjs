@@ -249,6 +249,8 @@ try {
         "an interrupted discovery notice can resume without recording another discovery");
       assert.equal(beforeReload.party[0].speciesId, id);
       assert.ok(beforeReload.party[0].exp > 0);
+      const earned = beforeReload.party[0].exp - afterPact.party[0].exp;
+      assert.equal(expLine.trim(), `+${earned} EXP`, "the first reward matches the saved experience gain");
       assert.equal(beforeReload.inventory.tonic ?? 0, afterPact.inventory.tonic - tonics,
         "only the Field Tonics used in battle leave the pack");
       await page.reload();
@@ -257,7 +259,7 @@ try {
       assert.equal(afterReload.party[0].uid, beforeReload.party[0].uid);
       assert.equal(afterReload.party[0].speciesId, id);
       assert.equal(afterReload.party[0].exp, beforeReload.party[0].exp);
-      assert.equal(afterReload.inventory.tonic, beforeReload.inventory.tonic);
+      assert.deepEqual(afterReload.inventory, beforeReload.inventory, "the whole pack survives reload");
       await screenshot(page, id, "after-reload", shots);
       assert.deepEqual(errors, []);
       records.push({ id, foe, tonics, visibleExp: expLine, beforeReload: beforeReload.party[0], afterReload: afterReload.party[0], shots, browser: context.browser().version() });

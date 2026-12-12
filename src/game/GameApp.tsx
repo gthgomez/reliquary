@@ -291,6 +291,8 @@ export function GameApp() {
     applyLayoutRef.current?.();
   }, [snap.mode, snap.menu, dialogActive, naming, mapId]);
 
+  // A consumable's last use removes its button without changing the menu.
+  const packRows = snap.menu === "items" ? g.usableItems().length : 0;
   useLayoutEffect(() => {
     const returningFromImport = !dialogActive && importConfirmationOpened.current;
     if (returningFromImport) importConfirmationOpened.current = false;
@@ -381,7 +383,7 @@ export function GameApp() {
     restoringPassiveHudRef.current = false;
   // cardMenu?.uid: a nested sheet swaps panels without changing menu/mode,
   // and a transfer can move the focused companion into a different list.
-  }, [uiModal, snap.menu, snap.mode, snap.cardMenu?.uid, snap.party.length, snap.box.length, dialogActive, naming, g]);
+  }, [uiModal, snap.menu, snap.mode, snap.cardMenu?.uid, snap.party.length, snap.box.length, packRows, dialogActive, naming, g]);
 
   useLayoutEffect(() => {
     const stage = stageRef.current;
