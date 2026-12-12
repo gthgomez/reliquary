@@ -1,7 +1,7 @@
 import { ItemPicture, SpeakerPicture } from "./components/Illustration.tsx";
 import { useKeyboardInteractionHint } from "./interaction-input";
 import type { WorldInteraction } from "../types";
-import type { MouseEvent, PointerEvent, RefObject } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, PointerEvent, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   companionStatBreakdown,
@@ -300,6 +300,15 @@ function RenameCompanion({ game, uid, nickname }: { game: ReliquaryGame; uid: st
   );
 }
 
+// The selected item or target can differ from a tabbed-to Back button.
+// Give Z the same target as Enter and Space on both Pack panels.
+function confirmPackButton(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (event.code !== "KeyZ" || !(event.target instanceof HTMLButtonElement)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) event.target.click();
+}
+
 export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   game: ReliquaryGame;
   snap: Snapshot;
@@ -518,6 +527,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
         subtitle="Choose a companion. Nothing is spent until you pick one."
         onClose={() => game.cancel()}
         closeLabel="Back to the pack"
+        onKeyDown={confirmPackButton}
       >
         <ul className="menu-list target-list">
           {snap.packTarget.targets.map((target, i) => (
@@ -525,6 +535,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
               <button
                 type="button"
                 className={i === snap.menuIndex ? "active" : ""}
+                onFocus={() => { game.setMenuIndex(i); game.emitPublic(); }}
                 onClick={() => game.chooseMenu(i)}
               >
                 {target.nickname} <em>{target.hp}</em>
@@ -545,19 +556,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
       (id) => (snap.inventory[id] ?? 0) > 0 && ITEMS[id]?.kind === "sigil",
     );
     return (
-      <OverlayPanel
-        page="pack"
-        title="Pack"
-        onClose={() => game.cancel()}
-        onKeyDown={(event) => {
-          // Tab can leave an item selected while focus is on Back.
-          // Give Z the same target as Enter and Space.
-          if (event.code !== "KeyZ" || !(event.target instanceof HTMLButtonElement)) return;
-          event.preventDefault();
-          event.stopPropagation();
-          if (!event.repeat) event.target.click();
-        }}
-      >
+      <OverlayPanel page="pack" title="Pack" onClose={() => game.cancel()} onKeyDown={confirmPackButton}>
         <MenuActivityStatus game={game} snap={snap} />
         <ul className="menu-list">
           {ids.map((id, i) => (

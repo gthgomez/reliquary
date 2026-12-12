@@ -7,6 +7,7 @@ import { assertNoAgesPreviewAssets } from "./scripts/ages-production-assets.mjs"
 import { gameImageIntegrity } from "./scripts/game-image-integrity.mjs";
 import { validateElderhallPack } from "./scripts/elderhall-pack.mjs";
 import { elderhallVisualGeometry } from "./scripts/elderhall-release.mjs";
+import { PLAYER_FRAMES } from "./src/game/player-frames.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const browserTestBuild = process.env.VITE_RELIQUARY_BROWSER_TEST === "1";
@@ -60,6 +61,22 @@ export default defineConfig(({ command, mode }) => {
         ) },
       ],
     },
-    plugins: [tailwindcss(), viteReact()],
+    plugins: [
+      tailwindcss(),
+      viteReact(),
+      candidate && {
+        name: "reliquary-walking-frames",
+        apply: "build",
+        // Let the browser use idle bandwidth while the game script loads.
+        // The scheduler still verifies, decodes and retries every frame.
+        transformIndexHtml() {
+          return PLAYER_FRAMES.map(({ url }) => ({
+            tag: "link",
+            injectTo: "head" as const,
+            attrs: { rel: "preload", as: "fetch", href: url, crossorigin: "anonymous", fetchpriority: "low" },
+          }));
+        },
+      },
+    ],
   };
 });

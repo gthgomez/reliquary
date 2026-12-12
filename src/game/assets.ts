@@ -5,6 +5,7 @@ import { hasShoreRipples } from "./render/shore-ripples.ts";
 import { drawingKeys, registerSceneImages } from "./render/scene-art.ts";
 import { SPECIES } from "./content.ts";
 import { MAPS, GROUND_TILE } from "./maps.ts";
+import { PLAYER_FRAMES } from "./player-frames.ts";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "./elderhall-assets.ts";
 import { bramblePortraitKey, PORTRAITS, portraitSource, resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
@@ -34,9 +35,7 @@ export const BATTLE_BACKDROP_URL = {
   keep: "/game/bg/bg_keep.webp",
 } satisfies Record<BattleBg, string>;
 
-const PLAYER_FRAMES = ["down", "left", "right", "up"].flatMap((direction) =>
-  Array.from({ length: 4 }, (_, frame) => `player_${direction}${frame}`),
-);
+const PLAYER_KEYS = PLAYER_FRAMES.map(({ key }) => key);
 const NPC_SPRITES = new Set(Object.values(MAPS).flatMap((map) => map.npcs.map((npc) => npc.sprite)));
 const PROP_SPRITES = new Set(["tallgrass", ...Object.values(MAPS).flatMap((map) => [
   ...(map.decorations ?? []).map(({ sprite }) => sprite),
@@ -77,7 +76,7 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
     add(`tile_${tile}`, `/game/tiles/${tile}.png`);
     add(`tile_${tile}-2x2`, `/game/tiles/${tile}-2x2.png`);
   }
-  for (const key of PLAYER_FRAMES) add(key, `/game/sprites/player/${key.slice(7)}.png`);
+  for (const { key, url } of PLAYER_FRAMES) add(key, url);
   for (const id of Object.keys(SPECIES)) add(`sprite_${id}`, `/game/sprites/${id}.png`);
   for (const sprite of NPC_SPRITES) add(`npc_${sprite}`, `/game/sprites/npc/${sprite}.png`);
   for (const [sprite, animation] of Object.entries(NPC_ANIMATIONS)) add(`npc_atlas_${sprite}`, animation.atlasUrl);
@@ -136,7 +135,7 @@ function terrainKeys(map: MapDef): Set<string> {
 }
 
 export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, companions: readonly { speciesId: string }[] = []): string[] {
-  const keys = new Set([...terrainKeys(map), ...PLAYER_FRAMES]);
+  const keys = new Set([...terrainKeys(map), ...PLAYER_KEYS]);
   for (const object of visibleObjects(map.objects, flags)) {
     if (object.id === HOLLOWMERE_LANTERN_OBJECT_ID) continue; // Drawn directly by the world renderer.
     const sprite = elderhallCandidateObject(map.id, object, isElderhallCandidateBuild()).sprite;

@@ -6,6 +6,7 @@ import { adjacentScenes, battleAssetKeys, collectGameAssets, isElderhallCandidat
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "./elderhall-assets.ts";
 import { ELDERHALL_PORTRAIT_URLS } from "./portraits.ts";
 import { MAPS } from "./maps.ts";
+import { PLAYER_FRAMES } from "./player-frames.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -101,6 +102,16 @@ test("every rendered scene and encounter resolves through the inventory", () => 
     for (const key of battleAssetKeys(map, map.battleBg, map.encounters.map(({ species }) => species))) {
       assert.ok(keys.has(key), `${map.id} encounter depends on ${key}`);
     }
+  }
+});
+
+test("every walking preload is used in every starting scene", () => {
+  const inventory = new Map(collectGameAssets().map(({ key, url }) => [key, url]));
+  assert.equal(new Set(PLAYER_FRAMES.map(frame => frame.url)).size, 16);
+  for (const { key, url } of PLAYER_FRAMES) assert.equal(inventory.get(key), url);
+  for (const map of Object.values(MAPS)) {
+    const required = new Set(sceneAssetKeys(map, {}));
+    for (const { key } of PLAYER_FRAMES) assert.ok(required.has(key), `${key} missing in ${map.id}`);
   }
 });
 

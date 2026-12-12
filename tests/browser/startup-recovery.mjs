@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { SAVE_VERSION } from "../../src/game/save.ts";
+import { PLAYER_FRAMES } from "../../src/game/player-frames.ts";
 import { makeBeast } from "../../src/game/content.ts";
 import { startStaticServer, withBrowser } from "./helpers.mjs";
 
@@ -44,6 +45,36 @@ for (const status of [503, 200, 404]) {
   } finally {
     server.close();
   }
+}
+
+// Start cannot rely on a browser hint alone. The scheduler must recover
+// the damaged frame and reuse all the good frames, even with no HTTP cache.
+const brokenFrame = "/game/sprites/player/down0.png";
+const walking = new Map();
+const frames = await startStaticServer(0, {
+  beforeResponse(path, response) {
+    if (!path.startsWith("/game/sprites/player/")) return;
+    walking.set(path, (walking.get(path) ?? 0) + 1);
+    if (path === brokenFrame && walking.get(path) === 1) badImage(response, 200);
+  },
+});
+try {
+  await withBrowser(async (page) => {
+    await page.goto(frames.baseUrl, { waitUntil: "domcontentloaded" });
+    await start(page);
+    const home = page.locator('[data-world-map="home"]');
+    await home.waitFor();
+    const links = await page.locator('link[rel="preload"][as="fetch"]').evaluateAll(nodes =>
+      nodes.map(node => new URL(node.href).pathname).sort());
+    if (await home.getAttribute("data-surround")) {
+      assert.deepEqual(links, PLAYER_FRAMES.map(frame => frame.url).sort());
+    }
+    for (const { url } of PLAYER_FRAMES) {
+      assert.equal(walking.get(url), url === brokenFrame ? 2 : 1, url);
+    }
+  });
+} finally {
+  frames.server.close();
 }
 
 let paused = [];

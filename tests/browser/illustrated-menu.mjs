@@ -32,6 +32,7 @@ async function visit(browser, url, view) {
   const mapId = ["landscape","wide"].includes(view) ? "keep_shop" : "shop_in";
   const party = ["emberkit","mirewhelp","briarling","gravepup"].map((id,i) => ({
     ...makeBeast(id, 8+i, { random: () => .5 }), uid: "tome-" + i,
+    ...(i >= 2 ? { hp: 1 } : {}),
   }));
   const seen = Object.fromEntries(party.map(p => [p.speciesId,true]));
   const save = {
@@ -101,7 +102,7 @@ async function visit(browser, url, view) {
     sample.views.push({id,...proof});
     await page.screenshot({ path: join(output,view+"-"+id+".png") });
     if (id === "pack") {
-      // Quiet Bell works even with a healthy party. Keep it selected while
+      // Quiet Bell works without a target. Keep it selected while
       // reading the stones so that an unintended confirmation is observable.
       const list = page.getByRole("region", { name: "Binding stones" });
       const bell = page.getByRole("button", { name: /Quiet Bell/ });
@@ -138,6 +139,22 @@ async function visit(browser, url, view) {
       await page.keyboard.press("KeyZ");
       await act(button("Pack"));
       assert.equal(await quantity.innerText(), "×3", "Back cannot spend a Quiet Bell");
+
+      // Two injured companions open a second screen. Holding confirm over
+      // its Back button must neither treat the first target nor close Pack.
+      const tonic = page.getByRole("button", { name: /Field Tonic/ });
+      await act(tonic);
+      const targets = page.locator(".target-list button");
+      await targets.first().waitFor();
+      assert.equal(await targets.count(), 2);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      assert.ok(await button("Back to the pack").evaluate(el => el === document.activeElement));
+      await page.keyboard.down("KeyZ");
+      await list.waitFor();
+      await page.keyboard.down("KeyZ");
+      await page.keyboard.up("KeyZ");
+      assert.equal(await tonic.locator("em").innerText(), "×3", "Back cannot spend a tonic");
     }
     if (proof.bad.length || proof.extra.some(w => w > 1)) errors.push(id+" overflow "+JSON.stringify(proof));
     if (["lantern","index"].includes(id) && !proof.firstVisible) errors.push(id + " first action below fold");
