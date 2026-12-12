@@ -3063,6 +3063,16 @@ button:disabled {
   --scene-edge: url("/game/surround/depths.webp");
   --scene-ink: #080a19;
 }
+.game-root[data-surround="canopy"]:is([data-world-map="westroad"], [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"]) {
+  --scene-edge: url("/game/surround/russet.webp");
+  --scene-ink: #150e14;
+}
+.game-root[data-surround="canopy"]:is([data-world-map="crownpool"], [data-world-map="mirefen"]) {
+  --scene-edge: url("/game/surround/river.webp");
+}
+.game-root[data-surround="canopy"][data-world-map="briar_camp"] {
+  --scene-edge: url("/game/surround/fir.webp");
+}
 .game-root[data-surround] .stage {
   background: var(--scene-ink);
 }
@@ -3111,6 +3121,12 @@ button:disabled {
   }
   .game-root[data-surround="eaves"][data-world-map="warden_hall"] {
     --cornice: url("/game/surround/redoubt.webp");
+  }
+  .game-root[data-surround="eaves"]:is([data-world-map="keep_inn"], [data-world-map="keep_shop"], [data-world-map="warden_hall"]) {
+    --grounds: url("/game/surround/fir.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="ashvale_manor"] {
+    --grounds: url("/game/surround/russet.webp");
   }
   .game-root[data-surround="eaves"][data-world-map="elderhall_cellar"] {
     --cornice: url("/game/surround/undercellar.webp");
@@ -3198,10 +3214,6 @@ button:disabled {
   }
   .game-root[data-surround]:is([data-world-map="westroad"], [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"]) {
     --boughs: url("/game/surround/maple.webp");
-    --scene-ink: #150e14;
-  }
-  .game-root[data-surround]:is([data-world-map="westroad"], [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"]) .stage::before {
-    filter: sepia(.85) saturate(2) hue-rotate(328deg);
   }
   .game-root:is([data-surround="canopy"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .viewport {
     --overhang: min(5vw, 23px);

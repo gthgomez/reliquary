@@ -200,10 +200,11 @@ export function paintActorBehindPost(
   contourCtx.restore();
 
   ctx.save();
-  if (treatment === "roof") {
-    // Taper the glimpse of the face into the shingle rows. A hard cutoff
-    // or a fully opaque outline makes the actor appear to stand on top.
-    const veil = mask.createLinearGradient(0, revealHeight - actor.height * .2, 0, revealHeight);
+  if (treatment !== "post" && revealHeight < height) {
+    // A roof should show a few lines of shingles across the coat. Leaves
+    // already break up the silhouette, so taper them only at the waist.
+    const depth = actor.height * (treatment === "roof" ? .32 : .17);
+    const veil = mask.createLinearGradient(0, revealHeight - depth, 0, revealHeight);
     veil.addColorStop(0, "#000");
     veil.addColorStop(1, "transparent");
     for (const layer of [mask, contourCtx]) {
@@ -214,7 +215,7 @@ export function paintActorBehindPost(
       layer.restore();
     }
   }
-  ctx.globalAlpha *= treatment === "post" ? GATE_ACTOR_OVERLAY_ALPHA : treatment === "roof" ? .67 : .94;
+  ctx.globalAlpha *= treatment === "post" ? GATE_ACTOR_OVERLAY_ALPHA : treatment === "roof" ? .78 : .94;
   ctx.drawImage(contour, post.x, post.y, post.width, post.height);
   ctx.drawImage(buffer, post.x, post.y, post.width, post.height);
   ctx.restore();

@@ -63,6 +63,15 @@
     "rgba": "152d8964acb10985db4a7317b7d9716de6d171a173a9b39975b1f02eaee9e9f6"
   },
   {
+    "file": "/game/surround/fir.webp",
+    "size": [
+      720,
+      164
+    ],
+    "sha256": "bd0894f4732812119c95c87f97e8aefba9ada386a3fc2fe6a826a766215939e8",
+    "rgba": "2d9312d63bd9711142067ac44fd80d48b2b4a20f922db9e5c3581db5ae2aa939"
+  },
+  {
     "file": "/game/surround/flask.webp",
     "size": [
       390,
@@ -160,6 +169,24 @@
     ],
     "sha256": "4a0de7c7e3299881ac461bca995eb1be8cfd999864c1f8addc5911cbaddc2059",
     "rgba": "7aac91d982b643bc2165dec45ab8169d5b0a4f99deb56dcbb242c42a640182c4"
+  },
+  {
+    "file": "/game/surround/river.webp",
+    "size": [
+      720,
+      164
+    ],
+    "sha256": "20ebaf6385d4c00e4a75bc7027efd28bac8def40ad0811dd95839c84df2305fd",
+    "rgba": "83d320fa0bc87f2f3632f2e556cb858314200379dceb9e5cd2935ca852b2565d"
+  },
+  {
+    "file": "/game/surround/russet.webp",
+    "size": [
+      720,
+      164
+    ],
+    "sha256": "44c570d4c90c9927768d2e157a56b935c1ebac5b6c5c20649a5f9f21b3baec5e",
+    "rgba": "69a8888c70e0c291403235dee5008d37d7406457ea0c1c18203b7ffe9f1627b4"
   },
   {
     "file": "/game/surround/shoal.webp",

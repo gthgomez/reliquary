@@ -127,9 +127,11 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       // scenery layer, the exact Rowan crop and the final visible draw in
       // that order, excluding the grade and stationary companion masks.
       const strides = Object.values(clips).flatMap(clip => clip.slice(1));
-      await page.addInitScript(({ sheet, source, size, strides, cell }) => {
+      const { size: groveSheet, cell: groveCell, clips: { briarling } } = studies.grovekin;
+      await page.addInitScript(({ sheet, source, size, strides, cell, groveSheet, groveCell, briarling }) => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         const walker = new WeakMap(), passes = new WeakMap();
+        const kin = new WeakSet(), grade = new WeakMap();
         CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
           const out = this.canvas;
           if (args.length === 8 && image.naturalWidth === size[0] && image.naturalHeight === size[1]
@@ -137,7 +139,32 @@ async function run(browser, url, preset, [view, width, height, touch]) {
               && strides.some(([x, y]) => x === args[0] && y === args[1])) {
             walker.set(out, args.slice(0, 2));
           }
+          // The scheduler decodes object URLs. Identify the sheet and the
+          // precise registered crop, just as for the moving player above.
+          if (args.length === 8 && image.naturalWidth === groveSheet[0] && image.naturalHeight === groveSheet[1]
+              && out.width === groveCell[0] && out.height === groveCell[1]
+              && args[2] === groveCell[0] && args[3] === groveCell[1]
+              && briarling.some(([x, y]) => x === args[0] && y === args[1])) kin.add(out);
           if (!window.checkingStride) return draw.call(this, image, ...args);
+          // Check the separate multiply layer. The russet starter keeps some
+          // of the blue wash but its face must separate from the dark bank.
+          if (this.globalCompositeOperation === "destination-out" && kin.has(image)
+              && !window.gradedKin && this.globalAlpha < 1) {
+            const [x, y, w, h] = args.slice(-4);
+            const before = this.getImageData(x, y, w, h).data;
+            draw.call(this, image, ...args);
+            const after = this.getImageData(x, y, w, h).data;
+            let pixels = 0;
+            for (let i = 3; i < before.length; i += 4) {
+              if (before[i] === 255 && after[i] >= 32 && after[i] <= 64) pixels++;
+            }
+            grade.set(out, pixels);
+            return;
+          }
+          if (out.classList.contains("game-canvas") && this.globalCompositeOperation === "multiply" && grade.has(image)) {
+            window.gradedKin = grade.get(image);
+            grade.delete(image);
+          }
           if (image.naturalWidth === sheet[0] && image.naturalHeight === sheet[1]
               && source.every((value, index) => value === args[index])) {
             passes.set(out, { pixels: 0 });
@@ -160,7 +187,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           }
           passes.set(out, { pixels, stride: walker.get(image) });
         };
-      }, { sheet, source, size, strides, cell });
+      }, { sheet, source, size, strides, cell, groveSheet, groveCell, briarling });
     }
     await page.addInitScript(({ key, save }) => {
       if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(save));
@@ -231,6 +258,10 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       });
       sample.shielded = mask?.pixels ?? 0;
       sample.stride = mask?.stride;
+      if (preset === "grove-midnight") {
+        sample.gradedBriarling = await page.evaluate(() => window.gradedKin ?? 0);
+        assert.ok(sample.gradedBriarling >= 48, "Briarling needs a readable silhouette in the night shade");
+      }
       assert.ok(sample.shielded >= 32, name + ": scenery light must clear Rowan mid-stride, got " + sample.shielded);
     }
     sample.at = await commit();

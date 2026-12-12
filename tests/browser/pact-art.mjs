@@ -189,6 +189,24 @@ async function route(browser, url, species) {
     if (large) {
       await page.evaluate(() => document.documentElement.style.setProperty("font-size","200%","important"));
       await inspectText(page.locator(".dialog"));
+    } else if (!baseline) {
+      sample.sign = await page.locator(".dialog").evaluate(panel => {
+        const map = document.querySelector(".game-canvas").getBoundingClientRect();
+        const card = panel.getBoundingClientRect();
+        const text = panel.querySelector(".dialog-text");
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const copy = range.getBoundingClientRect();
+        const close = panel.querySelector(".dialog-next").getBoundingClientRect();
+        return {
+          clear: Math.max(card.left - map.right, card.top - map.bottom),
+          gap: close.top - copy.bottom, line: parseFloat(getComputedStyle(text).lineHeight),
+          fits: copy.left >= card.left && copy.right <= card.right && close.bottom <= Math.min(card.bottom, innerHeight)
+            && close.right <= Math.min(card.right, innerWidth) && close.width >= 44 && close.height >= 44,
+        };
+      });
+      const { clear, gap, line, fits } = sample.sign;
+      assert.ok(clear >= -1 && fits && gap >= 0 && gap <= 3 * line, JSON.stringify(sample.sign));
     }
     await shot("sign");
     await finish();

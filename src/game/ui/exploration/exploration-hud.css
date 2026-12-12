@@ -113,7 +113,8 @@
   max-inline-size: min(30rem, calc(100% - 2 * (44px + 1rem)));
   color: var(--color-cream);
   text-align: center;
-  text-shadow: 0 1px 2px var(--color-ink), 0 2px 7px var(--color-ink);
+  text-shadow: -1px 0 1px var(--color-ink), 1px 0 1px var(--color-ink),
+    0 -1px 1px var(--color-ink), 0 1px 1px var(--color-ink), 0 2px 7px var(--color-ink);
   text-wrap: balance;
   overflow-wrap: anywhere;
   animation: location-arrival-life 3s ease-out both;

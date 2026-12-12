@@ -70,6 +70,7 @@ export function registerSceneImages(add: (key: string, url: string) => void): vo
     "eaves", "depths", "canopy", "oak", "maple", "karst", "terrace", "basalt", "conduit",
     "shoal", "cistern", "geode", "hostelry", "redoubt", "undercellar",
     "moon", "flask", "standard", "hart", "copper", "orchard", "willow", "needles",
+    "russet", "river", "fir",
   ];
   for (const key of edges) add("surround_" + key, "/game/surround/" + key + ".webp");
   for (const id of inventory.keys()) {
@@ -96,13 +97,10 @@ export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageEleme
   if (actor && shouldFadePropForPlayer({ ...visual, baseline: Infinity }, actor)) {
     const destination = { ...visual, x: dx, y: dy };
     const player = { ...actor, x: actor.x - cameraX, y: actor.y - cameraY };
-    // Keep the lower body behind the roof or root. A full-height outline
-    // would put the boots on the tiles above the door. Follow the face and
-    // shoulder line, including when a whole tree conceals the sprite.
+    // Expose the coat as well as the head, keeping the boots behind the
+    // solid foreground so the player never appears to stand on the roof.
     const limit = overhangRevealBottom(dy + visual.height, player, placement.roof);
-    // A roof retains its continuous tile lines across the face. A small
-    // translucent glimpse underneath is enough to follow the player.
-    paintPropWithLocalFade(ctx, sheet, destination, player, placement.roof ? .79 : .37, limit, source);
+    paintPropWithLocalFade(ctx, sheet, destination, player, placement.roof ? .56 : .34, limit, source);
     if (image) paintActorBehindPost(ctx, image, sheet, destination, player, limit, source, placement.roof ? "roof" : "canopy");
   } else {
     ctx.drawImage(sheet, source.x, source.y, source.width, source.height, dx, dy, visual.width, visual.height);
@@ -110,7 +108,7 @@ export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageEleme
 }
 
 export function overhangRevealBottom(bottom: number, player: Pick<Foot, "y" | "height">, roof = false) {
-  return Math.min(bottom, Math.round(player.y + player.height * (roof ? .6 : .68)));
+  return Math.min(bottom, Math.round(player.y + player.height * (roof ? .8 : .85)));
 }
 
 /** Keep the oak and sign together on short screens. Keep camera travel
@@ -278,7 +276,9 @@ export function shadeDistance(ctx: CanvasRenderingContext2D, actor: Foot, camera
   if (surface) {
     surface.fillStyle = shade;
     surface.fillRect(0, 0, width, height);
-    protectActors(surface, others, .57);
+    // Keep a fifth of the distance shade on people and creatures. A full
+    // wash hides the small russet faces under the Grove's night canopy.
+    protectActors(surface, others, .8);
     ctx.drawImage(surface.canvas, 0, 0);
   } else {
     ctx.fillStyle = shade;

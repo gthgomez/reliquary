@@ -15,6 +15,9 @@
   pointer-events: none;
 }
 
+.game-root[data-surround] .app-status-backed:not([data-notice-kind="save"]) {
+  font-size: .9rem;
+}
 .app-status[data-notice-kind="save"] {
   border-color: var(--color-copper);
 }

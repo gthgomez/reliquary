@@ -517,6 +517,15 @@
     gap: min(.42rem, 7px);
     box-shadow: inset 0 0 0 2px #f9e8c6, inset 0 0 0 4px #92724b, 0 8px 26px #0006;
   }
+  /* One-page inscriptions need a short reading area. Keep a steady
+     button position through the longer, multi-page pact. */
+  & > .dialog-scene:not(.dialog-scene-starter) .dialog:has(.dialog-next:only-child) {
+    block-size: fit-content;
+    min-block-size: min(9.5rem, 100%);
+    & .dialog-text { text-wrap: pretty; }
+    & .dialog-name { font-size: 1rem; }
+    & .dialog-actions button { min-inline-size: min(6.5rem, 100%); }
+  }
   & .dialog-content { flex: 1 1 auto; }
   & .dialog-starter-heading .dialog-species { width: min(22vw, 10dvh, 104px); }
   & .dialog-actions button { min-height: clamp(44px, 2.9em, 48px); }
@@ -543,6 +552,10 @@
    page counter must never force Cancel and Next to stack one letter per line. */
 .game-root[data-surround] .dialog-scene {
   container: conversation / inline-size;
+}
+.game-root[data-surround] .dialog-page-count {
+  font-size: .9rem;
+  color: #594329;
 }
 @container conversation (width < 17rem) {
   .game-root[data-surround] .dialog-scene .dialog {

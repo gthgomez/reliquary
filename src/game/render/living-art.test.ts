@@ -225,10 +225,10 @@ test("the view includes all three companions from entry through the ring, with c
   }
 });
 
-test("behind a solid eave or a high root only the upper body is outlined", () => {
+test("the coat stays visible behind a roof or a root with feet still concealed", () => {
   const actor = { y: 220, height: 40 };
-  assert.equal(overhangRevealBottom(360, actor), 247);
-  assert.equal(overhangRevealBottom(360, actor, true), 244);
+  assert.equal(overhangRevealBottom(360, actor), 254);
+  assert.equal(overhangRevealBottom(360, actor, true), 252);
   for (const [id, map, keys] of [
     ["elderhall", drawings.elderhall, ["h_shop", "h_home", "h_guild", "h_inn"]],
     ["thornkeep", drawings.thornkeep, ["k_inn", "k_hall", "k_shop"]],
@@ -239,5 +239,5 @@ test("behind a solid eave or a high root only the upper body is outlined", () =>
   }
   assert.equal(overhangRevealBottom(230, actor), 230);
   assert.equal(overhangRevealBottom(200, actor), 200);
-  assert.equal(overhangRevealBottom(40, { y: -10, height: 40 }), 17);
+  assert.equal(overhangRevealBottom(40, { y: -10, height: 40 }), 24);
 });

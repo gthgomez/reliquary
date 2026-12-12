@@ -38,6 +38,9 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
 * The pact route starts three fresh games with ordinary keyboard or touch
   input. It approaches each starter, uses all three return lanes across
   the runs and checks the offline cache by decoding the selected images.
+  On first arrival, the title must name the Grove even if the village
+  discovery had to wait for a save notice. Read the short sign and check
+  the distance to Close, then follow the longer pact conversation.
 * The scene route starts from prepared saves and holds the encounter roll
   fixed. It steps in both directions, verifies the saved coordinates and
   records animation frame intervals. In a candidate run, the entry report
@@ -50,7 +53,8 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   `-midnight` to any outdoor map ID for a deep-night walk. Use
   `grove-dusk` and `grove-dawn` to cross each threshold with one step.
   The Grove and Wildwood midnight walks also sample the light under a
-  moving figure. Keep their pixel checks separate from a timing baseline.
+  moving figure. The Grove also checks how much night shade stays on
+  Briarling. Keep those pixel checks separate from a timing baseline.
 * The encounter route prepares party and encounter conditions. Walk or
   use a landmark, then play the turn. The illustration route checks both
   normal and enlarged text. These are separate from a new-game journey.
@@ -127,10 +131,10 @@ visible title illustration can proceed independently. Active map art
 and the nearest two exits stay in memory. The scheduler releases distant
 scene and encounter paintings without evicting the offline copy.
 
-The painter keeps a full silhouette at the open gate. Only the head and
-shoulders show through high foliage. A shallower, translucent reveal under
-the seven roofs fades back into the shingle courses above the player's
-feet. Bramble keeps the approved still, gesture sheet and registration.
+The open gate keeps Rowan's full silhouette. Under the seven roofs and
+high foliage, a soft reveal follows the head and coat. The boots remain
+behind the roof tiles and the roots. Bramble keeps the approved still,
+gesture sheet and registration.
 On tall screens, village roofs, battlements and cellar shelves extend
 into the margins. Open the same rooms in portrait and landscape. Check
 the doorway, threshold, first step and return with the clock unchanged.
@@ -142,8 +146,10 @@ selects the intensity, while quest flags control the separate story
 lights. In the first composition test, the pale path at the Wildwood
 fork covered most of the traveler. A single reusable viewport surface now
 holds the visible light. The painter cuts out the alpha of each actual
-actor frame before applying that light over the night colors. Check the
-middle companion on the stones, both camp guards and the fork in motion.
+actor frame before applying that light over the night colors. One fifth
+of the distance shade remains on the opaque pixels of creatures and
+villagers beneath the general wash. Rowan carries the light source. Check
+all three companions on the stones, both guards and the fork in motion.
 
 The browser regression suite measures both the illustrated battle frames
 and fallback stills. It follows a source crop into its offscreen canvas
