@@ -32,6 +32,11 @@ export type CombatEvent =
   | { kind: "discovery"; creature: CreatureIdentity }
   | { kind: "completed"; outcome: "victory" | "bound" | "defeat" | "fled"; reward?: BattleReward };
 
+// The log keeps the original application, even after the turn clock ticks.
+function conditionApplied(target: string, status: StatusId, turns: number): string {
+  return `${target} gained ${STATUS_NAMES[status]} for ${turns} ${turns === 1 ? "turn" : "turns"}.`;
+}
+
 export function combatEventMessage(event: CombatEvent): string | null {
   switch (event.kind) {
     case "action": return `${combatantName(event.actor)} used ${event.action}.`;
@@ -43,7 +48,7 @@ export function combatEventMessage(event: CombatEvent): string | null {
     case "reaction": return `${combatantName(event.actor)} triggered ${AFFINITY_REACTIONS[event.reaction].name}.`;
     case "status": return event.changed === "expired"
       ? `${combatantName(event.target)} recovered from ${STATUS_NAMES[event.status]}.`
-      : `${combatantName(event.target)} has ${STATUS_NAMES[event.status]} (${event.turns} turns).`;
+      : conditionApplied(combatantName(event.target), event.status, event.turns);
     case "switch": return `${combatantName(event.actor)} stepped forward.`;
     case "defeat": return `${combatantName(event.actor)} was defeated.`;
     case "bind-attempt": return `You cast ${event.sigil} at ${combatantName(event.target)}.`;
@@ -142,7 +147,7 @@ export function publicCombatEventMessage(event: PublicCombatEvent): string | nul
         return `${publicActorDisplay(event.target)}'s ${STATUS_NAMES[event.from]} cleared.`;
       }
       if (event.to) {
-        return `${publicActorDisplay(event.target)} has ${STATUS_NAMES[event.to]} (${event.turns} turns).`;
+        return conditionApplied(publicActorDisplay(event.target), event.to, event.turns);
       }
       return null;
     case "ko":

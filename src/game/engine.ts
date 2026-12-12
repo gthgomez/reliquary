@@ -848,7 +848,7 @@ export class ReliquaryGame {
 	layout(stageW: number, stageH: number, devicePortrait = false, frameCottage = false, wideWorld = false): void {
 		// Battles own their stage (16:9 at the reference size, fitted rows/columns
 		// for other aspect ratios) so the composition is not squeezed into the
-		// exploration camera. The overworld keeps its 12x9 / 10x16 behavior.
+		// exploration camera. Exploration adapts the visible tile count to the map.
 		const inBattle = this.mode === "battle";
 		const presentation = inBattle ? battlePresentation(stageW, stageH, devicePortrait) : null;
 		const portrait = presentation === "portrait" ||
@@ -863,14 +863,18 @@ export class ReliquaryGame {
 		const outdoorColumns = wideWorld && this.mode === "world" && stageH > 0 && !portrait
 			? Math.max(VIEW_W, Math.min(18, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * VIEW_H)))
 			: VIEW_W;
-		// Eleven tiles frame both outer companions and the east approach.
-		const phoneColumns = this.mode === "world" && isElderhallCandidateBuild() && this.mapId === "grove"
-			? 11 : VIEW_W_PORT;
+		// Eleven tiles frame both outer companions from the east approach.
+		// Keep that scale through the gate, in both directions.
+		const phoneColumns = this.mode === "world" && isElderhallCandidateBuild() &&
+			(this.mapId === "grove" || this.mapId === "elderhall") ? 11 : VIEW_W_PORT;
 		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? phoneColumns : outdoorColumns);
 		let vh = framedRoom?.ground.length ?? battleSize?.viewH ?? (portrait ? VIEW_H_PORT : VIEW_H);
 		// Dialogue stays on the exploration view. Snapping back to the short
 		// canvas made the playfield jump inward whenever a sign or conversation opened.
-		if (!framedRoom && portrait && devicePortrait && this.mode === "world" && !this.menu) {
+		// The Lantern covers this same painting. Reverting to 16 rows there
+		// would add transparent rows below a short map before the panel opens.
+		if (!framedRoom && portrait && devicePortrait && this.mode === "world" &&
+			(!this.menu || isElderhallCandidateBuild())) {
 			const map = this.map();
 			if ((map.ground[0]?.length ?? 0) >= VIEW_W_PORT) {
 				// Stop the canvas at the edge of a short painting. Let the stage
@@ -5035,16 +5039,15 @@ export class ReliquaryGame {
 		ctx.save();
 		ctx.font = "bold 20px system-ui";
 		ctx.textAlign = "center";
-		ctx.lineWidth = 3;
-		ctx.strokeStyle = "#141a16";
+		// Punch through the light and dark values of the landscape without
+		// placing an opaque panel over either creature.
+		ctx.lineWidth = 4;
+		ctx.lineJoin = "round";
+		ctx.strokeStyle = "#0e1116";
 		for (const [index, number] of this.battleNumbers.entries()) {
 			const progress = (now - number.at) / duration;
 			const { cx, cy } = anchors[number.target];
 			const y = cy - 18 - index * 16 - (this.reducedMotion ? 0 : progress * 26);
-			ctx.globalAlpha = Math.min(1, (1 - progress) * 3);
-			ctx.fillStyle = number.value.startsWith("+") ? "#b8f4a0" : "#fff1ce";
-			ctx.strokeText(number.value, cx, y);
-			ctx.fillText(number.value, cx, y);
 			if (!this.reducedMotion && progress < 0.35) {
 				ctx.fillStyle = number.color;
 				ctx.globalAlpha = (0.35 - progress) * 0.9;
@@ -5052,6 +5055,10 @@ export class ReliquaryGame {
 				ctx.arc(cx, cy, 9 + progress * 60, 0, Math.PI * 2);
 				ctx.fill();
 			}
+			ctx.globalAlpha = Math.min(1, (1 - progress) * 4);
+			ctx.fillStyle = number.value.startsWith("+") ? "#b8f4a0" : "#fff1ce";
+			ctx.strokeText(number.value, cx, y);
+			ctx.fillText(number.value, cx, y);
 		}
 		ctx.restore();
 	}

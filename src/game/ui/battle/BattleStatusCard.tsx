@@ -59,7 +59,7 @@ export function BattleStatusCard({ side, beast, stats, showExperience = side ===
     `Health ${beast.hp} of ${stats.hp}`,
     showMana ? `Mana ${beast.mp} of ${stats.mp}` : null,
     showExperience && beast.level < MAX_LEVEL ? `EXP ${beast.exp} of ${nextExp} to next level` : null,
-    status ? `Status ${status}, ${beast.statusTurns} turns` : null,
+    status ? `Status ${status}, ${beast.statusTurns} ${beast.statusTurns === 1 ? "turn" : "turns"} left` : null,
     intent ? `Preparing ${intent}` : null,
   ].filter(Boolean).join(". ");
 
@@ -102,7 +102,7 @@ export function BattleStatusCard({ side, beast, stats, showExperience = side ===
           </div>
         ) : null}
         {intent ? <span className="battle-status-chip battle-intent">Preparing {intent}</span> : null}
-        {status ? <span className="battle-status-chip">{status} · {beast.statusTurns}</span> : null}
+        {status ? <span className="battle-status-chip">{status} · {beast.statusTurns} left</span> : null}
       </div>
     </article>
   );

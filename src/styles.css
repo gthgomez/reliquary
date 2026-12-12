@@ -1425,7 +1425,6 @@
   border-left: 4px solid var(--color-hp);
   background: color-mix(in oklab, var(--color-hp) 8%, var(--color-cream));
 }
-.shop-list button.unaffordable em > span { text-decoration: line-through; }
 .shop-list button.unaffordable em {
   color: var(--color-hp);
 }
