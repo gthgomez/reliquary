@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { ReliquaryGame } from "../../engine.ts";
-import { messageClearance, placeArrival, needsBriefNotice } from "../ui-geometry.ts";
+import { messageClearance, placeArrival, needsBriefNotice, receiptOffset } from "../ui-geometry.ts";
 import { LOCATION_DESCRIPTIONS } from "../../maps/location-descriptions.ts";
 import type { LocationArrival } from "../../types.ts";
 
@@ -31,6 +31,7 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
     const summary = label.querySelector<HTMLElement>(".field-summary");
     let expanded = 0, brief = 0;
     let margin = 0, origin = 0, painted = 0, namedInHud = false, clearCenter = false;
+    let leftRoom = 0, rightRoom = 0, span = 0, messageWidth = 0;
     const measure = () => {
       top = label.offsetTop + (banner?.offsetTop ?? 0);
       height = (banner ?? label).offsetHeight;
@@ -51,8 +52,15 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
       clearCenter = style.getPropertyValue("--arrival-clear-center").trim() === "1";
       painted = style.objectFit === "contain" && canvas.width
         ? Math.min(rect.height, rect.width * canvas.height / canvas.width) : rect.height;
-      const edge = viewport.getBoundingClientRect().top;
-      margin = stage ? edge - stage.getBoundingClientRect().top : 0;
+      const frame = viewport.getBoundingClientRect();
+      const safe = stage?.getBoundingClientRect() ?? frame;
+      const edge = frame.top;
+      margin = edge - safe.top;
+      const center = frame.left + frame.width / 2;
+      leftRoom = center - safe.left;
+      rightRoom = safe.right - center;
+      span = style.objectFit === "contain" && canvas.height ? painted * canvas.width / canvas.height : rect.width;
+      messageWidth = label.offsetWidth;
       origin = rect.top - edge + (rect.height - painted) / 2;
     };
     const observer = new ResizeObserver(measure);
@@ -68,7 +76,9 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
     measure();
     let previous: number | null | undefined, extra: number | null | undefined;
     let concise: boolean | undefined;
-    const stop = game.trackArrival((head, feet) => {
+    let belowControls: boolean | undefined;
+    let horizontal = 0;
+    const stop = game.trackArrival((head, feet, people) => {
       const y = origin + head * painted, bottom = origin + feet * painted;
       if (detail && summary) {
         const compact = needsBriefNotice(expanded, brief, top, available, margin, Math.round(bottom - y));
@@ -79,10 +89,22 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
       const { shift, separate } = name && lore
         ? placeArrival(y, bottom, top, height, heading, description, available, namedInHud, clearCenter)
         : { shift: messageClearance(y, bottom, top, height, available, margin), separate: null };
-      if (previous !== shift) {
+      const x = !name && clearCenter && shift !== null && top + shift >= available / 2 + 68
+        ? receiptOffset(people, top + shift - origin, height, messageWidth, span, painted, leftRoom, rightRoom)
+        : 0;
+      if (previous !== shift || horizontal !== x) {
         if (name) name.style.opacity = shift === null ? "0" : "";
-        label.style.translate = shift ? `0 ${shift}px` : "";
+        label.style.translate = shift || x ? `${x}px ${shift ?? 0}px` : "";
         previous = shift;
+        horizontal = x;
+      }
+      // On a short landscape screen the taller thumb control extends
+      // 54px below center. Allow space for its inset and text shadow.
+      const lower = clearCenter && separate !== null
+        && top + (shift ?? 0) + height + separate - description >= available / 2 + 68;
+      if (lore && lower !== belowControls) {
+        lore.toggleAttribute("data-below-controls", lower);
+        belowControls = lower;
       }
       if (lore && extra !== separate) {
         // Keep the paragraph measured and available to screen readers.

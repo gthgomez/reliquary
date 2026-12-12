@@ -286,6 +286,10 @@ const CONTROL_KEYS = new Set([...MOVEMENT_KEYS, "KeyZ", "KeyX", "KeyC", "KeyM", 
 type TitleArt = { kind: "new" | "saved"; mapId: string; keys: string[] };
 type SceneTransition = { label: string; keys: string[]; optional: string[]; enter: () => void; loading: boolean; canCancel: boolean; run: number };
 
+type NoticePosition = (head: number, feet: number, residents: readonly NoticeActor[]) => void;
+/** Fractions of the current canvas, before CSS fitting. */
+export type NoticeActor = { x: number; y: number; w: number; h: number };
+
 export class ReliquaryGame {
 	mode: Mode = "title";
 	playerName = "Rowan";
@@ -327,7 +331,7 @@ export class ReliquaryGame {
 	private merchantId = "elderhall:calder";
 	private blockedStep: string | null = null;
 	private locationArrival?: LocationArrival;
-	private positionArrival?: (head: number, feet: number) => void;
+	private positionArrival?: NoticePosition;
 	private locationArrivalSequence = 0;
 	private initialLocation?: string;
 	private pendingLocationDiscoveries: LocationArrival[] = [];
@@ -472,7 +476,7 @@ export class ReliquaryGame {
 		return () => this.listeners.delete(fn);
 	};
 	/** Single exploration notice slot. Follow Rowan without moving the camera. */
-	trackArrival(position: (head: number, feet: number) => void): () => void {
+	trackArrival(position: NoticePosition): () => void {
 		this.positionArrival = position;
 		return () => {
 			if (this.positionArrival === position) this.positionArrival = undefined;
@@ -4755,6 +4759,7 @@ export class ReliquaryGame {
 		const nightAlpha = sceneNight(m.id, nightWashAlpha(this.worldMinutes), !!drawing);
 		type Stamp = (surface: CanvasRenderingContext2D) => void;
 		const figures: Stamp[] = [];
+		const residents: NoticeActor[] | undefined = this.positionArrival && drawing ? [] : undefined;
 		const mark = drawing && (nightAlpha > 0 || drawing.lights.length > 0);
 		let traveler: Stamp | undefined;
 		const list: { y: number; priority: number; id: string; draw: () => void }[] = [];
@@ -4870,6 +4875,8 @@ export class ReliquaryGame {
 			const bounds = profile ? npcAnimationBounds(profile, (n.x + .5) * TILE, footY)
 				: { x: n.x * TILE, y: footY - TILE * 1.25, w: TILE, h: TILE * 1.25 };
 			if (bounds.x >= renderCamX + this.cw() || bounds.x + bounds.w <= renderCamX || bounds.y >= visibleBottom || bounds.y + bounds.h <= visibleTop) continue;
+			residents?.push({ x: (bounds.x - renderCamX) / this.cw(), y: (bounds.y - renderCamY) / this.ch(),
+				w: bounds.w / this.cw(), h: bounds.h / this.ch() });
 			list.push({
 				y: footY,
 				priority: 1,
@@ -4914,7 +4921,7 @@ export class ReliquaryGame {
 			draw: () => {
 				const screenPlayer = resolvePlayerScreenFootprint(this.px, this.py, TILE, renderCamX, renderCamY);
 				if (canvas && elderhallCandidate && this.snap.clearEdge) partBoughs(canvas, screenPlayer, this.snap.clearEdge);
-				this.positionArrival?.(screenPlayer.y / this.ch(), screenPlayer.baseline / this.ch());
+				this.positionArrival?.(screenPlayer.y / this.ch(), screenPlayer.baseline / this.ch(), residents ?? []);
 				const dx = screenPlayer.x;
 				const dw = screenPlayer.width;
 				const dh = screenPlayer.height;

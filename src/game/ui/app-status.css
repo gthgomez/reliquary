@@ -18,6 +18,12 @@
 .game-root[data-surround] .app-status-backed:not([data-notice-kind="save"]) {
   font-size: .9rem;
 }
+@media (orientation: portrait) {
+  .game-root[data-surround] .app-status-backed[data-notice-kind="activity"] {
+    padding-block: min(5px, .35rem);
+    line-height: 1.18;
+  }
+}
 .app-status .field-detail,
 .app-status .field-summary { display: block; }
 

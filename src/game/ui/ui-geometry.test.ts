@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { arrivalClearance, messageClearance, needsBriefNotice, placeArrival, formatUiSafeTopPx, observeUiSafeTop, UI_SAFE_TOP_GAP_PX } from "./ui-geometry.ts";
+import { arrivalClearance, messageClearance, needsBriefNotice, placeArrival, receiptOffset, formatUiSafeTopPx, observeUiSafeTop, UI_SAFE_TOP_GAP_PX } from "./ui-geometry.ts";
+
+test("use a free corner for the full receipt below the thumb controls", () => {
+  const right = { x: .625, y: .86, w: .09, h: .136 };
+  const left = { ...right, x: .18 };
+  const at = (...people: typeof right[]) => receiptOffset(people, 237, 50, 294, 352, 265, 292, 276);
+  assert.equal(at(), 0);
+  assert.equal(at(right), -133);
+  assert.equal(at(left), 117);
+  assert.equal(at(left, right), 0);
+  assert.equal(at({ ...left, y: .42 }), 0);
+  assert.equal(at({ ...right, x: .94 }), 0);
+});
 
 test("the place name clears the walking sprite at the north edge without chasing it", () => {
   for (const [top, title, actor, room] of [[12, 69, 49, 704], [18, 84, 51, 382], [24, 176, 40, 560]]) {

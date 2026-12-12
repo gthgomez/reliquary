@@ -93,7 +93,7 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   or save data accompanies the shower.
 * Use `SCENE_ART_LARGE=1` for 320 × 568 and 568 × 320 arrivals at 200%
   text. Try `wildwood-north`, `elderhall-north`, `briar_road-north`,
-  `ashenbarrow-north` and `home-north`. Compare the actual drawn player
+  `ashenbarrow-north`, `grove-north` and `home-north`. Compare the drawn player
   with each line and check the Lantern and touch targets. A room title
   can occupy its illustrated roof above the inset play surface. A short
   view can place Rowan between the two lines. If movement leaves room
@@ -110,6 +110,12 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   Read it beside the actual character and touch controls. In Elderhall,
   keep the whole gate in view. The test follows the gate's left post,
   which spans its full height. A warning with recovery buttons stays put.
+  Try `elderhall-watch-north` with enlarged text and Classic. Keep the
+  moon, Objective control, five-digit crown balance and three-digit
+  health readable. Watch Gateward at the lower end of the street.
+  Below the thumb controls the story can use both rails. A centered
+  receipt that would cover a resident can use a free lower corner.
+  Confirm the full message stays visible after returning and saving.
 * For the border, walk north on Briar Road. At the last bend, take two
   steps to the right of the central crossing. Walk north onto the last
   row, then one step right and back. Repeat at the southern end of

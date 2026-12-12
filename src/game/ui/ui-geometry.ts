@@ -1,3 +1,5 @@
+import type { NoticeActor } from "../engine.ts";
+
 /** CSS custom property on `.viewport` (unitless px; use as `calc(var(--ui-safe-top-px) * 1px)`). */
 export const UI_SAFE_TOP_CSS_VAR = "--ui-safe-top-px";
 
@@ -48,6 +50,25 @@ export function needsBriefNotice(full: number, brief: number, top: number, avail
 export function messageClearance(head: number, feet: number, top: number, height: number, available: number, margin: number): number {
   if (margin >= height + 12) return -top - Math.round((margin + height) / 2);
   return arrivalClearance(head, feet, top, height, available);
+}
+
+/** When the centered receipt covers someone, try the two fixed
+ * positions just below the thumb controls. These offsets are measured
+ * from the center of the drawn canvas. Leave either side inset by 12px. */
+export function receiptOffset(people: readonly NoticeActor[], top: number, height: number, width: number,
+  drawnWidth: number, drawnHeight: number, leftRoom: number, rightRoom: number): number {
+  if (!people.length) return 0;
+  const free = (dx: number) => people.every(person => {
+    const x = (person.x - .5) * drawnWidth;
+    const y = person.y * drawnHeight;
+    return y >= top + height + 3 || y + person.h * drawnHeight <= top - 3
+      || x >= dx + width / 2 + 3 || x + person.w * drawnWidth <= dx - width / 2 - 3;
+  });
+  if (free(0)) return 0;
+  const left = Math.ceil(12 + width / 2 - leftRoom);
+  if (left < 0 && free(left)) return left;
+  const right = Math.floor(rightRoom - width / 2 - 12);
+  return right > 0 && free(right) ? right : 0;
 }
 
 /** At large text sizes Rowan may have to stand between the two lines.

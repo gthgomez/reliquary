@@ -140,6 +140,7 @@ const scenes = {
   "inn_in-north": [6, 1, "West"], "keep_inn-north": [6, 1, "West"],
   "shop_in-north": [5, 1, "South"], "keep_shop-north": [5, 1, "South"],
   "wildwood-north": [7, 1, "East"], "elderhall-north": [11, 1, "South"],
+  "elderhall-watch-north": [11, 1, "South", 1210],
   "briar_road-north": [10, 1, "South"], "ashenbarrow-north": [9, 2, "West"],
   "grove-dusk": [8, 8, "North", 1079], "grove-dawn": [8, 8, "North", 359],
 };
@@ -160,14 +161,14 @@ const reduced = process.env.SCENE_ART_REDUCED === "1";
 const tracked = process.env.SCENE_ART_TRACKED;
 if (tracked) assert.ok(large && mode === "candidate" && ["classic", "compact"].includes(tracked));
 const report = { digest, mode, reduced, large, tracked, clip, samples: [], input: "keyboard or touch, prepared v12 save, fixed encounter roll" };
-function fixture(id, x, y, worldMinutes, walk) {
+function fixture(id, x, y, worldMinutes, walk, veteran) {
   const wild = id === "grove";
-  const lead = makeBeast("emberkit", 14, { nickname: "Kindling", random: () => .5 });
+  const lead = makeBeast("emberkit", veteran ? 39 : 14, { nickname: "Kindling", random: () => .5 });
   lead.uid = "art-qualification-kindling";
   return {
     version: 12, worldRevision: 5, playerName: "Rowan", mapId: id, x, y,
     dir: walk === "East" ? 2 : walk === "West" ? 1 : 3, worldMinutes,
-    gold: 217, playTime: 0, inventory: { tonic: 3, common_sigil: 4 },
+    gold: veteran ? 16139 : 217, playTime: 0, inventory: { tonic: 3, common_sigil: 4 },
     party: wild ? [] : [lead], box: [],
     flags: wild ? {} : { starter: true, boss_slime: true, westroad_watch_first_win: true, sela_pledged: true },
     seen: wild ? {} : { emberkit: true }, caught: wild ? {} : { emberkit: true }, journeySeed: 1,
@@ -197,7 +198,22 @@ async function inspectNotice(saving) {
     const b = node.getBoundingClientRect();
     const ink = document.createRange();
     ink.selectNodeContents(node);
+    // The story can span up to 76px of each short landscape rail
+    // only below all controls. Enforce the actual safe stage there.
+    const lower = node.hasAttribute("data-below-controls") && node.classList.contains("location-arrival-description")
+      && b.top >= play.top + play.height / 2 + 66 && controls.every(c => b.top > c.bottom + 3);
+    const side = saving && b.top >= play.top + play.height / 2 + 66
+      && controls.every(c => b.top > c.bottom + 3) && (Math.abs(b.left - stage.left - 12) <= 2 || Math.abs(stage.right - b.right - 12) <= 2);
+    const sides = lower || side ? canvas.closest(".stage").getBoundingClientRect() : play;
+    const extra = lower ? 76 : side ? sides.width : 0;
+    const guard = window.lastGuard;
+    const coversGuard = guard && (() => {
+      const x = world.left + (world.width - sx * canvas.width) / 2 + guard[0] * sx;
+      const y = origin + guard[1] * scale;
+      return b.right > x && b.left < x + guard[2] * sx && b.bottom > y && b.top < y + guard[3] * scale;
+    })();
     return {
+      coversGuard,
       lines: new Set([...ink.getClientRects()].map(rect => rect.top)).size,
       text: node.innerText, size: parseFloat(getComputedStyle(node).fontSize),
       visible: getComputedStyle(node).opacity !== "0" && getComputedStyle(node).visibility === "visible",
@@ -211,7 +227,7 @@ async function inspectNotice(saving) {
       // The six framed rooms also paint the roof and steps in
       // the viewport above and below the inset floor canvas.
       fits: b.top >= Math.max(0, stage.top) && b.bottom <= Math.min(innerHeight, stage.bottom)
-        && b.left >= Math.max(0, play.left) && b.right <= Math.min(innerWidth, play.right)
+        && b.left >= Math.max(0, sides.left, play.left - extra) && b.right <= Math.min(innerWidth, sides.right, play.right + extra)
         && (!saving || (play.top - stage.top >= node.offsetHeight + 12
           ? b.bottom <= play.top - 4 : b.top >= play.top && b.bottom <= play.bottom)),
     };
@@ -224,7 +240,9 @@ async function inspectNotice(saving) {
   const directions = b && b.width >= 44 && b.height >= 44 && track.scrollWidth <= b.width + 1
     && track.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2))
     && (label.offsetWidth > 1 || preview.offsetWidth > 1);
+  const oneWord = place && !place.innerText.includes(" ");
   const named = place?.innerText === rows[0].text && place.offsetWidth > 1
+    && (!oneWord || place.offsetHeight <= parseFloat(getComputedStyle(place).lineHeight) + 1)
     && place.scrollWidth <= place.clientWidth + 1;
   const gate = window.lastGate && {
     top: origin + window.lastGate[0] * scale,
@@ -236,7 +254,9 @@ async function inspectNotice(saving) {
 async function run(browser, url, preset, [view, width, height, touch]) {
   const id = preset.split("-")[0];
   const [x, y, walk, startingMinute = 540] = scenes[preset];
-  const save = fixture(id, x, y, startingMinute, walk);
+  const veteran = preset === "elderhall-watch-north";
+  const atGate = preset === "elderhall-north" || veteran;
+  const save = fixture(id, x, y, startingMinute, walk, veteran);
   if (preset === "crownpool-echo") save.flags.defeated_slime_king = true;
   const name = preset + "-" + view;
   const errors = [];
@@ -313,16 +333,19 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     if (checkTitle) {
       // Read the actual destination on the final canvas, independent of
       // camera rounding, aspect ratio, and any HUD corrections.
-      await page.addInitScript(({ size, clips, cell, kin, gate, sheet }) => {
+      await page.addInitScript(({ size, clips, cell, kin, gate, sheet, residents }) => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         const frames = Object.values(clips).flat();
-        const rowan = new WeakSet(), companions = new WeakMap();
+        const rowan = new WeakSet(), companions = new WeakMap(), guard = new WeakSet();
         window.lastCompanions = {};
         CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
           const out = this.canvas;
           if (args.length === 8 && image.naturalWidth === size[0] && image.naturalHeight === size[1]
               && out.width === cell[0] && out.height === cell[1]
               && frames.some(([x, y]) => x === args[0] && y === args[1])) rowan.add(out);
+          if (gate && args.length === 8 && image.naturalWidth === residents.size[0] && image.naturalHeight === residents.size[1]
+              && out.width === residents.cell[0] && out.height === residents.cell[1]
+              && residents.clips.guard.some(([x, y]) => x === args[0] && y === args[1])) guard.add(out);
           if (kin && args.length === 8 && image.naturalWidth === kin.size[0] && image.naturalHeight === kin.size[1]
               && out.width === kin.cell[0] && out.height === kin.cell[1]) {
             for (const species of ["emberkit", "briarling", "mirewhelp"]) {
@@ -331,6 +354,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           }
           if (out.classList.contains("game-canvas")) {
             if (rowan.has(image)) window.lastPlayer = args.slice(-4);
+            if (guard.has(image)) window.lastGuard = args.slice(-4);
             // The gate is drawn in three parts. Read the left post,
             // which retains the full crop height and source origin.
             if (gate && image.naturalWidth === sheet[0] && image.naturalHeight === sheet[1]
@@ -342,8 +366,8 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           return draw.call(this, image, ...args);
         };
       }, {
-        ...studies.rowan, kin: pactView ? studies.grovekin : null,
-        gate: preset === "elderhall-north" && drawings[id].layers.find(layer => layer.object === "north_gate_candidate"),
+        ...studies.rowan, kin: pactView ? studies.grovekin : null, residents: studies.township,
+        gate: atGate && drawings[id].layers.find(layer => layer.object === "north_gate_candidate"),
         sheet: drawings[id].sheet,
       });
     }
@@ -459,7 +483,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         for (const row of rows) {
           if (!row.visible) continue;
           if (row === rows[0] && !row.text.includes(" ")) assert.equal(row.lines, 1, row.text);
-          if (preset === "elderhall-north") {
+          if (atGate) {
             assert.ok(gate && (row.top >= gate.bottom || row.bottom <= gate.top),
               "Village gate during arrival " + JSON.stringify({ gate, row }));
           }
@@ -472,6 +496,15 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       sample.title = await measure();
       await page.screenshot({ path: join(output, name + "-arrival.png") });
       check(sample.title);
+      if (tracked === "classic" && veteran) {
+        await page.locator(".hud-watch").waitFor();
+        const hp = await page.locator(".hud-companion-hp").innerText();
+        assert.match(hp, /^\d{3}\/\d{3} HP$/);
+        assert.equal(await page.locator(".hud-gold").count(), 1);
+        assert.ok(await page.locator(".hud-chip").evaluate(c =>
+          c.scrollHeight <= c.clientHeight + 1 && c.scrollWidth <= c.clientWidth + 1));
+        if (view === "landscape") assert.equal(sample.title.rows[1].lines, 1);
+      }
       if (tracked) {
         const preview = await page.locator(".hud-objective-preview").textContent();
         assert.ok(preview?.trim(), "Directions must be present at enlarged text sizes");
@@ -758,7 +791,8 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       await page.screenshot({ path: join(output, name + "-save.png") });
       const { head, feet, rows: [note], gate } = sample.confirmation;
       assert.equal(sample.confirmation.occluded, false, "Player under a control after saving");
-      if (preset === "elderhall-north") {
+      if (atGate) {
+        if (veteran) assert.equal(note.coversGuard, false, "Save receipt covers Gateward");
         assert.ok(gate && (note.top >= gate.bottom || note.bottom <= gate.top),
           "Village gate " + JSON.stringify({ gate, note }));
       }

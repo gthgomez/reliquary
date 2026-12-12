@@ -2026,6 +2026,16 @@
     height: 100%;
     & .game-canvas { height: min(100%, var(--scene-height)); }
     & .location-arrival-banner { max-inline-size: calc(100% - 14px); }
+    /* Below the thumb controls the lower line can extend into the
+       rails, keeping even the enlarged text off the gate and cast. */
+    @container arrival (inline-size < 17rem) {
+      & .location-arrival-banner { grid-template-columns: minmax(0, 1fr); }
+      & .location-arrival-description[data-below-controls] {
+        inline-size: max-content;
+        max-inline-size: calc(100cqi + 152px);
+        justify-self: unsafe center;
+      }
+    }
     /* The Lantern is on its own rail here. At the north gate let
        the name fit above the traveler and the story below the posts. */
     & .location-arrival-name { max-inline-size: 100%; min-block-size: 0; }
@@ -2054,8 +2064,8 @@
         flex-wrap: nowrap;
         max-inline-size: calc(100% + 0.8rem);
         margin-inline: -0.4rem;
-        padding: 3px 6px;
-        margin-block-start: -0.18rem;
+        padding: 2px 6px;
+        margin-block-start: calc(3px - .4rem);
       }
       & .hud-location { flex: 0 1 auto; }
       & .hud-stats { margin-inline-start: auto; flex: none; }
