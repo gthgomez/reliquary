@@ -545,7 +545,19 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
       (id) => (snap.inventory[id] ?? 0) > 0 && ITEMS[id]?.kind === "sigil",
     );
     return (
-      <OverlayPanel page="pack" title="Pack" onClose={() => game.cancel()}>
+      <OverlayPanel
+        page="pack"
+        title="Pack"
+        onClose={() => game.cancel()}
+        onKeyDown={(event) => {
+          // Tab can leave an item selected while focus is on Back.
+          // Give Z the same target as Enter and Space.
+          if (event.code !== "KeyZ" || !(event.target instanceof HTMLButtonElement)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) event.target.click();
+        }}
+      >
         <MenuActivityStatus game={game} snap={snap} />
         <ul className="menu-list">
           {ids.map((id, i) => (
@@ -553,6 +565,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
               <button
                 type="button"
                 className={i === snap.menuIndex ? "active" : ""}
+                onFocus={() => { game.setMenuIndex(i); game.emitPublic(); }}
                 onClick={() => game.chooseMenu(i)}
               >
                 <span><ItemPicture id={id} />{ITEMS[id]?.name ?? id}</span>

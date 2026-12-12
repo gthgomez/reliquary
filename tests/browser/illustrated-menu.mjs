@@ -101,13 +101,22 @@ async function visit(browser, url, view) {
     sample.views.push({id,...proof});
     await page.screenshot({ path: join(output,view+"-"+id+".png") });
     if (id === "pack") {
-      // Tab from the selected item into the read-only part of the Pack.
+      // Quiet Bell works even with a healthy party. Keep it selected while
+      // reading the stones so that an unintended confirmation is observable.
       const list = page.getByRole("region", { name: "Binding stones" });
-      const count = await page.locator(".menu-list button").count();
-      for (let i = 0; i < count; ++i) await page.keyboard.press("Tab");
+      const bell = page.getByRole("button", { name: /Quiet Bell/ });
+      const quantity = bell.locator("em");
+      await page.keyboard.press("ArrowUp");
+      await page.locator(".menu-list button.active", { hasText: "Quiet Bell" }).waitFor();
+      assert.equal(await quantity.innerText(), "×3");
+      await page.keyboard.press("Tab");
       assert.ok(await list.evaluate(el => el === document.activeElement), "reachable stones");
-      for (const key of ["Enter", "Space", "KeyZ"]) await page.keyboard.press(key);
-      assert.ok(await list.evaluate(el => el === document.activeElement), "reading cannot spend an item");
+      for (const key of ["Enter", "Space", "KeyZ", "KeyW", "KeyS", "ArrowUp", "ArrowDown"]) {
+        await page.keyboard.press(key);
+        assert.ok(await list.evaluate(el => el === document.activeElement), key + " keeps reading focus");
+        assert.ok(await bell.evaluate(el => el.classList.contains("active")), key + " kept the selected item");
+        assert.equal(await quantity.innerText(), "×3", key + " while reading");
+      }
       const stones = page.getByRole("heading", { name: "Binding stones", exact: true });
       await stones.scrollIntoViewIfNeeded();
       const rows = page.locator(".pack-stones li");
@@ -124,6 +133,11 @@ async function visit(browser, url, view) {
           && quantity.y + quantity.height <= label.y + label.height + 1, "quantity must stay beside its stone");
       }
       await page.screenshot({ path: join(output,view+"-stones.png") });
+      await page.keyboard.press("Tab");
+      assert.ok(await button("Back").evaluate(el => el === document.activeElement), "reached Back");
+      await page.keyboard.press("KeyZ");
+      await act(button("Pack"));
+      assert.equal(await quantity.innerText(), "×3", "Back cannot spend a Quiet Bell");
     }
     if (proof.bad.length || proof.extra.some(w => w > 1)) errors.push(id+" overflow "+JSON.stringify(proof));
     if (["lantern","index"].includes(id) && !proof.firstVisible) errors.push(id + " first action below fold");
