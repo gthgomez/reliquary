@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { arrivalClearance, messageClearance, needsBriefNotice, placeArrival, receiptOffset, formatUiSafeTopPx, observeUiSafeTop, UI_SAFE_TOP_GAP_PX } from "./ui-geometry.ts";
+import { arrivalClearance, messageClearance, needsBriefNotice, placeArrival, pactGap, receiptOffset, formatUiSafeTopPx, observeUiSafeTop, UI_SAFE_TOP_GAP_PX } from "./ui-geometry.ts";
+
+test("the lantern receipt and story can use the clearing above the pact stones", () => {
+  const trio = [{ x: .23, y: .79, w: .07, h: .1 }, { x: .49, y: .68, w: .07, h: .1 }];
+  const middle = (after: number, size: number, planned: number) => pactGap(trio, 0, 320, 320, after, size, planned);
+  assert.equal(middle(109, 50, 264), 135);
+  assert.equal(middle(109, 60, 254), 130);
+  assert.equal(middle(129, 60, 254), null);
+  assert.equal(middle(109, 30, 294), null);
+  assert.equal(pactGap([], 0, 320, 320, 109, 60, 254), null);
+  // A letterboxed view can have an actor just above the middle.
+  assert.equal(pactGap([{ ...trio[0]!, y: .57, h: .34 }], 18, 284, 320, 112, 50, 264), null);
+});
 
 test("use a free corner for the full receipt below the thumb controls", () => {
   const right = { x: .625, y: .86, w: .09, h: .136 };
@@ -126,6 +138,27 @@ test("the safe top follows the HUD stack and clears when it closes", () => {
     resize!();
     assert.equal(value, "54");
     stop();
+
+    let right = 100;
+    const chip = {
+      getBoundingClientRect: () => ({ left: 0, right, top: 22, height: 72, bottom: 94 }),
+    };
+    const untrack = observeUiSafeTop(viewport as unknown as HTMLElement, stack as unknown as HTMLElement,
+      lantern as unknown as HTMLElement, chip as unknown as HTMLElement);
+    left = 452;
+    resize!();
+    assert.equal(value, "0"); // the name and story can use both edges
+    right = 104;
+    resize!();
+    assert.equal(value, "78"); // even a partial overlap must clear the whole preview
+    left = 448;
+    resize!();
+    assert.equal(value, "78");
+    right = 100;
+    resize!();
+    assert.equal(value, "54");
+    assert.ok(observed.has(chip));
+    untrack();
   } finally {
     Object.assign(globalThis, { ResizeObserver: saved });
   }

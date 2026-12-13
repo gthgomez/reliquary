@@ -101,14 +101,24 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   and at the foot of the Lantern. Classic and Compact keep the place name
   on the HUD, leaving the arrival space for the description. If neither row
   fits, the announcement stays accessible and the Lantern retains both.
-  The title never moves the camera. Set `SCENE_ART_TRACKED=classic` or
-  `SCENE_ART_TRACKED=compact` with `SCENE_ART_LARGE=1` to check the map
-  label and the Objective button, including the full accessible name.
-  Walk both ways during the title.
-  With enlarged text, set `SCENE_ART_LANDSCAPE=718x320` to run
-  just that size. Repeat at `740x360`, `812x375` and `844x390`.
+  The title never moves the camera. Check the map name and Objective
+  button with `SCENE_ART_TRACKED=classic`, `compact` and `immersive` at
+  regular and enlarged text sizes. In Immersive the name appears in
+  the painting while the directions stay above the left controls.
+  Check the full accessible name, open Objective and return to the same
+  button. Walk both ways during the title.
+  With enlarged text, set `SCENE_ART_LANDSCAPE=636x320` to run
+  just that size. Repeat at `590x320`, `650x320`, `718x320`, `740x360`,
+  `812x375` and `844x390`. Check the two rows of figures at the narrowest
+  sizes and the switch to one row as the gap between the controls grows.
+  At `grove-north` save with all three companions in view. The receipt
+  and story can use the clearing between Rowan and the stones when
+  the lower edge would hide Emberkit or Briarling.
   On `elderhall-north`, check the letters between Rowan and the
-  crest where the painting fills the whole screen height.
+  crest where the painting fills the whole screen height. Test the same
+  route at night with `elderhall-watch-north`. Keep Gateward's boots
+  clear of the story as well as the save notice. Check both after
+  stepping down the road and back.
   On the return step, save through the Lantern. The confirmation can
   use an empty band above the illustration or sit along the lower edge.
   Read it beside the actual character and touch controls. In Elderhall,

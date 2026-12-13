@@ -15,8 +15,8 @@ export const UI_SAFE_TOP_GAP_PX = 4;
  *
  * Lifecycle (GameApp.tsx):
  * - Inline default `"0"` on mount.
- * - ResizeObserver on the stack and viewport, also the stage and button
- *   when the Lantern is the only control at the top.
+ * - ResizeObserver on the stack and viewport. In Immersive also watch
+ *   the stage and each control that can sit outside the painting.
  * - Transient field messages clear the actor independently.
  * - Property removed when stack height is 0.
  * - Recomputed when world HUD visibility, modal, objective, or mode changes.
@@ -50,6 +50,20 @@ export function needsBriefNotice(full: number, brief: number, top: number, avail
 export function messageClearance(head: number, feet: number, top: number, height: number, available: number, margin: number): number {
   if (margin >= height + 12) return -top - Math.round((margin + height) / 2);
   return arrivalClearance(head, feet, top, height, available);
+}
+
+/** A northern view of the Grove can put both outside companions under
+ * the lower caption. Use the clearing between them and the traveler.
+ * Keep the center fixed while walking. The heading may sit above Rowan
+ * or just below his feet. All inputs except the actors are in CSS px. */
+export function pactGap(people: readonly NoticeActor[], origin: number, painted: number, available: number,
+  after: number, size: number, planned: number): number | null {
+  const gap = 5;
+  if (!people.length || !people.some(p => origin + (p.y + p.h) * painted > planned - gap
+    && origin + p.y * painted < planned + size + gap)) return null;
+  const middle = Math.round((available - size) / 2);
+  if (middle < after + gap || people.some(p => origin + p.y * painted < middle + size + gap)) return null;
+  return middle;
 }
 
 /** When the centered receipt covers someone, try the two fixed
@@ -115,16 +129,24 @@ export function placeArrival(head: number, feet: number, top: number, height: nu
   return { shift: fits(title, heading) ? title : null, separate: null };
 }
 
-/** When the Lantern is the sole control, reserve its height only
- * over the map. In short landscape it sits outside the painting. */
-export function observeUiSafeTop(viewport: HTMLElement, stack: HTMLElement, lantern?: HTMLElement | null): () => void {
+/** The Lantern and pinned Objective can sit in separate thumb rails.
+ * Reserve only the space used by controls that extend over the painting.
+ * With the full HUD, measure the stack as one block. */
+export function observeUiSafeTop(viewport: HTMLElement, stack: HTMLElement, ...controls: HTMLElement[]): () => void {
   const apply = () => {
     const vr = viewport.getBoundingClientRect();
-    const sr = (lantern ?? stack).getBoundingClientRect();
-    if (lantern && (sr.left >= vr.right || sr.right <= vr.left)) {
-      viewport.style.setProperty(UI_SAFE_TOP_CSS_VAR, "0");
+    if (controls.length) {
+      let bottom = 0;
+      for (const control of controls) {
+        const rect = control.getBoundingClientRect();
+        if (rect.height > 0 && rect.left < vr.right && rect.right > vr.left) {
+          bottom = Math.max(bottom, rect.bottom - vr.top);
+        }
+      }
+      viewport.style.setProperty(UI_SAFE_TOP_CSS_VAR, bottom ? formatUiSafeTopPx(bottom) : "0");
       return;
     }
+    const sr = stack.getBoundingClientRect();
     if (sr.height <= 0) {
       viewport.style.removeProperty(UI_SAFE_TOP_CSS_VAR);
       return;
@@ -134,10 +156,8 @@ export function observeUiSafeTop(viewport: HTMLElement, stack: HTMLElement, lant
   const resizeObserver = new ResizeObserver(apply);
   resizeObserver.observe(stack);
   resizeObserver.observe(viewport);
-  if (lantern) {
-    resizeObserver.observe(lantern);
-    if (viewport.parentElement) resizeObserver.observe(viewport.parentElement);
-  }
+  for (const control of controls) resizeObserver.observe(control);
+  if (controls.length && viewport.parentElement) resizeObserver.observe(viewport.parentElement);
   apply();
   return () => resizeObserver.disconnect();
 }

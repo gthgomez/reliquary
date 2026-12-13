@@ -165,7 +165,7 @@ const mode = process.env.SCENE_ART_MODE ?? "candidate";
 const clip = process.env.SCENE_ART_VIDEO === "1";
 const reduced = process.env.SCENE_ART_REDUCED === "1";
 const tracked = process.env.SCENE_ART_TRACKED;
-if (tracked) assert.ok(large && mode === "candidate" && ["classic", "compact"].includes(tracked));
+if (tracked) assert.ok(mode === "candidate" && ["classic", "compact", "immersive"].includes(tracked));
 const report = { digest, mode, reduced, large, tracked, clip, samples: [], input: "keyboard or touch, prepared v12 save, fixed encounter roll" };
 function fixture(id, x, y, worldMinutes, walk, veteran) {
   const wild = id === "grove";
@@ -208,10 +208,12 @@ async function inspectNotice(saving) {
     // only below all controls. Enforce the actual safe stage there.
     const lower = node.hasAttribute("data-below-controls") && node.classList.contains("location-arrival-description")
       && b.top >= play.top + play.height / 2 + 66 && controls.every(c => b.top > c.bottom + 3);
-    const side = saving && b.top >= play.top + play.height / 2 + 66
-      && controls.every(c => b.top > c.bottom + 3) && (Math.abs(b.left - stage.left - 12) <= 2 || Math.abs(stage.right - b.right - 12) <= 2);
-    const sides = lower || side ? canvas.closest(".stage").getBoundingClientRect() : play;
-    const extra = lower ? 76 : side ? sides.width : 0;
+    const limits = canvas.closest(".stage").getBoundingClientRect();
+    const side = (saving || lower && node.closest('[data-location="elderhall"]'))
+      && b.top >= play.top + play.height / 2 + 66 && controls.every(c => b.top > c.bottom + 3)
+      && (Math.abs(b.left - limits.left - 12) <= 2 || Math.abs(limits.right - b.right - 12) <= 2);
+    const sides = lower || side ? limits : play;
+    const extra = side ? sides.width : lower ? 76 : 0;
     const guard = window.lastGuard;
     const coversGuard = guard && (() => {
       const x = world.left + (world.width - sx * canvas.width) / 2 + guard[0] * sx;
@@ -219,7 +221,7 @@ async function inspectNotice(saving) {
       return b.right > x && b.left < x + guard[2] * sx && b.bottom > y && b.top < y + guard[3] * scale;
     })();
     return {
-      coversGuard,
+      coversGuard, side: !!side,
       lines: new Set([...ink.getClientRects()].map(rect => rect.top)).size,
       text: node.innerText, size: parseFloat(getComputedStyle(node).fontSize),
       visible: getComputedStyle(node).opacity !== "0" && getComputedStyle(node).visibility === "visible",
@@ -478,8 +480,9 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       const measure = () => page.evaluate(inspectNotice, false);
       const check = ({ head, feet, rows, named, directions, gate, occluded }) => {
         assert.equal(occluded, false, "Player under a control on arrival or while walking");
-        if (tracked) {
-          assert.ok(named && directions, "The location and tracked Objective control must remain legible");
+        if (tracked) assert.ok(directions, "The tracked Objective control must remain legible");
+        if (tracked && tracked !== "immersive") {
+          assert.ok(named, "The location must remain legible in the HUD");
           assert.ok(!rows[0].visible, "A HUD with the full name needs no second heading");
         } else {
           assert.ok(rows.every(row => row.visible));
@@ -490,11 +493,12 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           if (!row.visible) continue;
           if (row === rows[0] && !row.text.includes(" ")) assert.equal(row.lines, 1, row.text);
           if (atGate) {
+            assert.equal(row.coversGuard, false, "Arrival covers Gateward " + JSON.stringify(row));
             assert.ok(gate && (row.top >= gate.bottom || row.bottom <= gate.top),
               "Village gate during arrival " + JSON.stringify({ gate, row }));
           }
           assert.deepEqual(row.covered, [], "Arrival covers the pact " + JSON.stringify(row));
-          assert.ok(row.centered && row.fits && !row.hit
+          assert.ok((row.centered || atGate && row === rows[1] && row.side) && row.fits && !row.hit
             && (row.top >= feet + 4 || row.bottom <= head - 4), JSON.stringify({ head, feet, row }));
           if (large) assert.ok(row.size >= 28);
         }
@@ -509,14 +513,26 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         assert.equal(await page.locator(".hud-gold").count(), 1);
         assert.ok(await page.locator(".hud-chip").evaluate(c =>
           c.scrollHeight <= c.clientHeight + 1 && c.scrollWidth <= c.clientWidth + 1));
-        if (view === "landscape") assert.equal(sample.title.rows[1].lines, 1);
+        if (view === "landscape") {
+          const story = sample.title.rows[1];
+          assert.equal(story.text, "A village where the old roads meet.");
+          assert.ok(story.visible && story.side, "Give Gateward a clear space beside the story");
+          assert.equal(story.lines, 2);
+        }
       }
       if (tracked) {
         const preview = await page.locator(".hud-objective-preview").textContent();
-        assert.ok(preview?.trim(), "Directions must be present at enlarged text sizes");
+        assert.ok(preview?.trim(), "The tracked objective must include the directions");
         const accessibleName = "Objective: " + preview + ". Open full directions in Lantern";
         assert.equal(await button(page, accessibleName).count(), 1);
         sample.objectiveName = accessibleName;
+        // The narrowest layout uses a labeled button. When directions
+        // are shown, keep the destination on screen in Immersive.
+        if (tracked === "immersive" && atGate && view === "landscape") {
+          assert.ok(await page.locator(".hud-objective-preview").evaluate(el =>
+            el.offsetWidth <= 1 || el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1),
+            "The pinned directions must include the village destination");
+        }
         // Move before a manual save interrupts the title. The two extra
         // steps must return to this cell and advance the clock normally.
         sample.movingTitle = [];
@@ -797,6 +813,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       await page.screenshot({ path: join(output, name + "-save.png") });
       const { head, feet, rows: [note], gate } = sample.confirmation;
       assert.equal(sample.confirmation.occluded, false, "Player under a control after saving");
+      if (pactView) assert.deepEqual(note.covered, [], "Save receipt covers the pact");
       if (atGate) {
         if (veteran) assert.equal(note.coversGuard, false, "Save receipt covers Gateward");
         assert.ok(gate && (note.top >= gate.bottom || note.bottom <= gate.top),

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { ReliquaryGame } from "../../engine.ts";
-import { messageClearance, placeArrival, needsBriefNotice, receiptOffset } from "../ui-geometry.ts";
+import { messageClearance, pactGap, placeArrival, needsBriefNotice, receiptOffset } from "../ui-geometry.ts";
 import { LOCATION_DESCRIPTIONS } from "../../maps/location-descriptions.ts";
 import type { LocationArrival } from "../../types.ts";
 
@@ -31,7 +31,7 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
     const summary = label.querySelector<HTMLElement>(".field-summary");
     let expanded = 0, brief = 0;
     let margin = 0, origin = 0, painted = 0, namedInHud = false, clearCenter = false;
-    let leftRoom = 0, rightRoom = 0, span = 0, messageWidth = 0;
+    let leftRoom = 0, rightRoom = 0, span = 0, messageWidth = 0, loreWidth = 0;
     const measure = () => {
       top = label.offsetTop + (banner?.offsetTop ?? 0);
       height = (banner ?? label).offsetHeight;
@@ -61,6 +61,7 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
       rightRoom = safe.right - center;
       span = style.objectFit === "contain" && canvas.height ? painted * canvas.width / canvas.height : rect.width;
       messageWidth = label.offsetWidth;
+      loreWidth = lore?.offsetWidth ?? 0;
       origin = rect.top - edge + (rect.height - painted) / 2;
     };
     const observer = new ResizeObserver(measure);
@@ -77,7 +78,7 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
     let previous: number | null | undefined, extra: number | null | undefined;
     let concise: boolean | undefined;
     let belowControls: boolean | undefined;
-    let horizontal = 0;
+    let horizontal = 0, loreOffset = 0;
     const stop = game.trackArrival((head, feet, people) => {
       const y = origin + head * painted, bottom = origin + feet * painted;
       if (detail && summary) {
@@ -86,9 +87,20 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
         concise = compact;
         height = compact ? brief : expanded;
       }
-      const { shift, separate } = name && lore
+      let { shift, separate } = name && lore
         ? placeArrival(y, bottom, top, height, heading, description, available, namedInHud, clearCenter)
         : { shift: messageClearance(y, bottom, top, height, available, margin), separate: null };
+      if (clearCenter && mapId === "grove" && people.length) {
+        if (lore && separate !== null) {
+          const baseline = top + (shift ?? 0) + height - description;
+          const after = Math.max(bottom, shift === null ? top : top + shift + heading);
+          const middle = pactGap(people, origin, painted, available, after, description, baseline + separate);
+          if (middle !== null) separate = middle - baseline;
+        } else if (!name && shift !== null) {
+          const middle = pactGap(people, origin, painted, available, Math.max(bottom, top), height, top + shift);
+          if (middle !== null) shift = middle - top;
+        }
+      }
       const x = !name && clearCenter && shift !== null && top + shift >= available / 2 + 68
         ? receiptOffset(people, top + shift - origin, height, messageWidth, span, painted, leftRoom, rightRoom)
         : 0;
@@ -106,10 +118,17 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
         lore.toggleAttribute("data-below-controls", lower);
         belowControls = lower;
       }
-      if (lore && extra !== separate) {
+      // A pinned objective can bring Gateward under the last line.
+      // Use the same fixed side positions as a save, below both thumbs.
+      const storyX = lower && mapId === "elderhall" && separate !== null
+        ? receiptOffset(people, top + (shift ?? 0) + height + separate - description - origin,
+          description, loreWidth, span, painted, leftRoom, rightRoom)
+        : 0;
+      if (lore && (extra !== separate || loreOffset !== storyX)) {
         // Keep the paragraph measured and available to screen readers.
         lore.style.opacity = separate === null ? "0" : "";
-        lore.style.translate = separate ? `0 ${separate}px` : "";
+        lore.style.translate = storyX || separate ? `${storyX}px ${separate ?? 0}px` : "";
+        loreOffset = storyX;
         extra = separate;
       }
     });

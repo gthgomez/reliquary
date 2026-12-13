@@ -4821,6 +4821,12 @@ export class ReliquaryGame {
 			const overhang = replacement && (legacyOverhang || visual.height > TILE)
 				? { ...visual, height: Math.max(0, visual.baseline - visual.y - TILE / 2) } : legacyOverhang;
 			const faded = overhang !== null && shouldFadePropForPlayer(overhang, playerFoot);
+			if (residents && o.id.startsWith("st_")) {
+				// Register all three stones before the depth sort. A northern
+				// approach draws the traveler before the companions.
+				residents.push({ x: Math.round(visual.x - renderCamX) / this.cw(), y: Math.round(visual.y - renderCamY) / this.ch(),
+					w: Math.round(visual.width) / this.cw(), h: Math.round(visual.height) / this.ch() });
+			}
 			list.push({
 				y: visual.baseline,
 				priority: 0,
