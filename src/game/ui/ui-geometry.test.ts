@@ -16,6 +16,18 @@ test("the Warden stays visible above his greeting at double text size", () => {
   assert.equal(hallStory([cael], 94, 330, 568, 98, 345, 386, 60, 105), 254);
 });
 
+test("the 320 × 384 portrait room leaves enough carpet for both lines and a walk", () => {
+  const resident = { x: 144 / 320, y: 120 / 384, w: 32 / 320, h: 40 / 384 };
+  const stops = new Set<number>();
+  for (let y = 312; y >= 152; y -= .5) {
+    const top = hallStory([resident], 0, 384, 384, 69, y, y + 40, 60, 71);
+    assert.ok(top >= 166 && top + 60 <= 378);
+    assert.ok(top + 66 <= y || top >= y + 46);
+    stops.add(top);
+  }
+  assert.deepEqual([...stops], [192, 318]);
+});
+
 test("the lantern receipt and story can use the clearing above the pact stones", () => {
   const trio = [{ x: .23, y: .79, w: .07, h: .1 }, { x: .49, y: .68, w: .07, h: .1 }];
   const middle = (after: number, size: number, planned: number) => pactGap(trio, 0, 320, 320, after, size, planned);

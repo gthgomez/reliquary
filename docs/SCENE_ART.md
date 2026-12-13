@@ -163,6 +163,8 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   Repeat both routes at double text size. At the hall, check the
   actual figure on the carpet while the arrival text is visible. The
   story should leave Cael's head clear as well as the traveler's.
+  Try `warden_hall-carpet` at 320 × 568. Walk two steps toward Cael
+  and back. The story should move below Rowan as he crosses the center.
   Follow the bronze wings through both streams of light beside the rug.
   From the manor entrance, look for the reflected window on the left.
   Its lower edge crosses the little blue flowers beside the chest.

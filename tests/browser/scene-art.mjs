@@ -175,6 +175,7 @@ const scenes = {
   meridian_well: [7, 9, "North"], reedcrypt_reservoir: [7, 10, "North"], thornkeep: [10, 14, "North"],
   warden_hall: [7, 10, "North"], westroad: [3, 7, "North"], westroad_heart: [6, 8, "North"],
   briar_camp: [5, 8, "East"], "briar_camp-west": [1, 8, "East"],
+  "warden_hall-carpet": [7, 9, "North"],
   "warden_hall-side": [7, 10, "West"], "ashvale_manor-side": [7, 7, "East"],
   "grove-oak": [11, 3, "East"], "grove-sign": [7, 9, "East"],
   "grove-north": [13, 0, "West", 1210],
@@ -620,7 +621,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       };
       if (lampChange) await checkHearth(startingMinute);
       sample.title = await measure();
-      await page.screenshot({ path: join(output, name + "-arrival.png") });
+      sample.arrival = hash(await page.screenshot({ path: join(output, name + "-arrival.png") }));
       check(sample.title);
       if (tracked === "classic" && veteran) {
         await page.locator(".hud-watch").waitFor();
@@ -656,16 +657,29 @@ async function run(browser, url, preset, [view, width, height, touch]) {
             el.offsetWidth <= 1 || el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1),
             "The pinned directions must include the village destination");
         }
-        // Move before a manual save interrupts the title. The two extra
-        // steps must return to this cell and advance the clock normally.
+      }
+      const carpet = preset === "warden_hall-carpet";
+      if (tracked || carpet) {
+        // Return to this cell before a manual save interrupts the title.
+        // Approach Cael far enough for Rowan to reach the center caption.
+        const back = directions[walk][3];
         sample.movingTitle = [];
-        for (const direction of [walk, directions[walk][3]]) {
+        for (const direction of carpet ? [walk, walk, back, back] : [walk, back]) {
           await move(direction);
           await page.waitForTimeout(48);
           const stride = await measure();
           sample.movingTitle.push(stride);
           check(stride);
           await page.waitForTimeout(185);
+          if (carpet && sample.movingTitle.length === 2) {
+            sample.carpet = await measure();
+            check(sample.carpet);
+            sample.carpetImage = hash(await page.screenshot({ path: join(output, name + "-closer.png") }));
+          }
+        }
+        if (carpet && !tracked && large && view === "portrait") {
+          assert.ok(sample.carpet.rows[1].top > sample.carpet.feet, "Leave the middle clear for Rowan");
+          assert.ok(sample.title.rows[1].bottom < sample.title.head, "Start the story above Rowan");
         }
       }
     }

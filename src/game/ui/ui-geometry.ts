@@ -61,8 +61,11 @@ export function hallStory(people: readonly NoticeActor[], origin: number, painte
   const occupied = (y: number) => people.some(p =>
     origin + (p.y + p.h) * painted > y - gap && origin + p.y * painted < y + size + gap);
   if (!occupied(planned)) return planned;
-  for (const y of [Math.round((available - size) / 2), available - size - gap]) {
-    if (y >= after + gap && (y + size + gap <= head || y >= feet + gap) && !occupied(y)) return y;
+  // The two-line portrait story can brush Cael's boots when centered.
+  // Try its top edge on the midline before the lower stop.
+  for (const y of [Math.round((available - size) / 2), Math.round(available / 2), available - size - gap]) {
+    if (y < after + gap || y + size + gap > available) continue;
+    if ((y + size + gap <= head || y >= feet + gap) && !occupied(y)) return y;
   }
   return planned;
 }
