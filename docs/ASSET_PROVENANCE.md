@@ -452,7 +452,12 @@ reference sheets, prompts or source declarations belong in the runtime.
   blanket and garland, three fossils, reeds, shells and fungus. These
   cuts are set into the ground, with AGES light masks following glass,
   stone, water and fire. The camp also has a revised pool of light for
-  dusk. The receipt in
+  dusk. A separate original study of layered limestone, wrapped roots
+  and chestnut leaves frames the spring at Crownpool. The fossil sits
+  above the original stream. A revision of the gate approach preserves
+  Elderhall’s daytime pixels. A separate lossless surface adds the
+  reflected panes on the cobbles and blue light on the leaves.
+  The receipt in
   [art-digests.json](../assets/living-world/art-digests.json) binds each
   set to its map snapshot, reviewed geometry annotations and scene pack.
 * `public/game/poses` holds registered walking, expression, creature,
@@ -461,11 +466,16 @@ reference sheets, prompts or source declarations belong in the runtime.
   index and the shop. The nineteenth holds seven ten-frame wave sequences.
   AGES paints the crests and their shadows from original shoreline masks,
   palettes and seed values, then registers them to the matching cells.
-  The twentieth sheet holds eleven original sixteen-frame sequences.
+  The twentieth sheet holds twelve original sixteen-frame sequences.
   AGES draws rain, leaves and embers from hand-placed contacts within
   64 × 64 masks. The artist's script adds broken reflections, curling
   flame tips and steam at the lip of the pot. They share the registration
-  of the source drawing. No part of the backdrop enters the sheet. The
+  of the source drawing. The twenty-first sheet follows sixteen
+  currents across seven maps, including two distinct reflection paths
+  at Meridian Well. The foam, small falling droplets and reflected
+  light follow original masks and timing curves. No part of the
+  backdrop enters the sheet. Dewslime and Hollowowl each have a
+  four-frame reaction at the seep or perch in the field sheets. The
   [pose ledger](../assets/living-world/pose-digests.json) preserves the
   originating package digest and its **PREVIEW_ONLY** disposition.
   The underlying license evidence is declared and unverified.

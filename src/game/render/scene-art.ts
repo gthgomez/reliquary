@@ -14,6 +14,7 @@ type Layer = {
 export type SceneDrawing = {
   size: Pair;
   sheet?: Pair;
+  lightSheet?: Pair;
   replaces: readonly string[];
   layers: readonly Layer[];
 };
@@ -26,6 +27,7 @@ const roofs = new Set(["elderhall/h_home", "elderhall/h_guild", "elderhall/h_inn
 type Prepared = {
   floor: string;
   atlas?: string;
+  lamp?: { key: string; size: Pair };
   size: Pair;
   sheet?: Pair;
   replaces: ReadonlySet<string>;
@@ -55,14 +57,19 @@ export function registerDrawing(id: string, record: SceneDrawing): Prepared {
     else front.push(placed);
   }
   return { floor: "art_" + id, atlas: record.sheet && "art_" + id + "-layers",
+    lamp: record.lightSheet && { key: "art_" + id + "-lights", size: record.lightSheet },
     replaces: new Set(record.replaces), size: record.size, sheet: record.sheet, objects, under, front, lights };
 }
 
 for (const [id, record] of Object.entries(drawings)) inventory.set(id, registerDrawing(id, record));
 
-export function drawingKeys(id: string): string[] {
+export function drawingKeys(id: string, includeLights = true): string[] {
   const drawing = inventory.get(id);
-  return drawing ? drawing.atlas ? [drawing.floor, drawing.atlas] : [drawing.floor] : [];
+  if (!drawing) return [];
+  const keys = [drawing.floor];
+  if (drawing.atlas) keys.push(drawing.atlas);
+  if (includeLights && drawing.lamp) keys.push(drawing.lamp.key);
+  return keys;
 }
 
 export function registerSceneImages(add: (key: string, url: string) => void): void {
@@ -82,7 +89,16 @@ function matches(image: HTMLImageElement | undefined, size: Pair): boolean {
   return !!image && image.naturalWidth === size[0] && image.naturalHeight === size[1];
 }
 
-/** The scheduler checks integrity before decode. Switch all layers in one frame. */
+/** The original warm panes remain visible under the ambient wash while
+ * the reflections load. A missing lamp must never crop a piece of roof. */
+export function sceneLightSheet(plan: Prepared, images: Record<string, HTMLImageElement>) {
+  if (!plan.lamp) return plan.atlas ? images[plan.atlas] : undefined;
+  const image = images[plan.lamp.key];
+  return matches(image, plan.lamp.size) ? image : undefined;
+}
+
+/** The scheduler checks integrity before decode. Switch ground, objects
+ * and occlusion together. The light pass has no interaction geometry. */
 export function readyDrawing(id: string, images: Record<string, HTMLImageElement>, width: number, height: number) {
   const plan = inventory.get(id);
   if (!plan || width !== plan.size[0] || height !== plan.size[1] || !matches(images[plan.floor], plan.size)) return;
@@ -269,15 +285,15 @@ export function paintSceneLights(ctx: CanvasRenderingContext2D, map: string,
 /** The traveler's lantern illuminates the nearest ground. Retain enough
  * of the other characters' own colors to read them in the distant shade. */
 export function shadeDistance(ctx: CanvasRenderingContext2D, actor: Foot, cameraX: number,
-  cameraY: number, night: number, others: readonly Stamp[]): void {
+  cameraY: number, night: number, others: readonly Stamp[], village = false): void {
   const { width, height } = ctx.canvas;
   const surface = others.length ? lightSurface(ctx.canvas) : undefined;
   const x = actor.x - cameraX + actor.width / 2;
   const y = actor.y - cameraY + actor.height * .58;
   const shade = (surface ?? ctx).createRadialGradient(x, y, 14, x, y, 92);
-  shade.addColorStop(0, "rgb(218,203,196)");
-  shade.addColorStop(.44, "rgb(107,123,178)");
-  shade.addColorStop(1, "rgb(60,89,169)");
+  shade.addColorStop(0, village ? "rgb(220,211,204)" : "rgb(218,203,196)");
+  shade.addColorStop(.44, village ? "rgb(118,137,205)" : "rgb(107,123,178)");
+  shade.addColorStop(1, village ? "rgb(62,83,206)" : "rgb(60,89,169)");
   ctx.save();
   ctx.globalCompositeOperation = "multiply";
   ctx.globalAlpha *= Math.min(.92, night * 2.2);

@@ -200,6 +200,13 @@ if (isElderhallCandidateBuild()) {
       assert.ok(!art.isReady([name]));
     }
     assert.ok(!observed.includes("art_grove"), "no second hop");
+    assert.ok(!observed.includes("art_elderhall-lights"), "no night reflections for a morning exit");
+    game.worldMinutes = 17 * 60;
+    game["prepareNearby"]();
+    await new Promise<void>(done => setImmediate(done));
+    assert.equal(observed.filter(key => key === "art_elderhall-lights").length, 1);
+    assert.equal(game.mode, "world", "a missing lamp cannot block the cottage at dusk");
+    assert.equal(game.mapId, "home");
   });
 
   test("Start keeps both busy cottage slots and warms the exit once they drain", async t => {

@@ -15,7 +15,7 @@ import { studies } from "./pose-art.generated.ts";
 import { familyKeys, fieldCreature, lookFor, poseAt, poseFrame } from "./pose-art.ts";
 import { landscapeKeys, stageRect } from "./landscape.ts";
 import { resolvePlayerScreenFootprint } from "./world-actors.ts";
-import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, drawingKeys, elderhallLookAhead, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneNight, surroundFor } from "./scene-art.ts";
+import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, drawingKeys, elderhallLookAhead, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneLightSheet, sceneNight, surroundFor } from "./scene-art.ts";
 import { nightWashAlpha } from "../world/world-time.ts";
 
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -40,6 +40,7 @@ test("review build only admits named, lossless, digest-pinned originals and type
     for (const file of Object.keys(record.files)) actual.set("/game/art/" + file + ".webp",record.files[file]);
     assert.deepEqual(record.files[id].size,scene.size);
     if (scene.sheet) assert.deepEqual(record.files[id + "-layers"].size,scene.sheet);
+    if (scene.lightSheet) assert.deepEqual(record.files[id + "-lights"].size,scene.lightSheet);
   }
   assert.deepEqual(Object.keys(poses.files).sort(), Object.keys(studies).sort());
   for (const [id,atlas] of Object.entries(studies)) {
@@ -81,7 +82,8 @@ test("all maps have correctly sized paintings and each cut is contained in its a
     const seen = new Set<string>();
     for (const layer of plan.layers) {
       const [x,y,w,h] = layer.source;
-      assert.ok(plan.sheet && x >= 0 && y >= 0 && w > 0 && h > 0 && x+w <= plan.sheet[0] && y+h <= plan.sheet[1]);
+      const sheet = layer.kind === "lighting" && plan.lightSheet ? plan.lightSheet : plan.sheet;
+      assert.ok(sheet && x >= 0 && y >= 0 && w > 0 && h > 0 && x+w <= sheet[0] && y+h <= sheet[1]);
       if (layer.kind !== "object") continue;
       assert.ok(layer.object && !seen.has(layer.object));
       seen.add(layer.object);
@@ -120,6 +122,30 @@ test("only outdoor scenes and the observatory respond to the existing clock", ()
   assert.equal(sceneLight("autumn_sanctuary", "awaken", { sela_pledged: true }, day), 1);
 });
 
+test("village lamps require the correct surface and can never replace doors or overhangs", () => {
+  const village = drawings.elderhall!;
+  const day = drawingKeys("elderhall", false);
+  assert.deepEqual(day, ["art_elderhall", "art_elderhall-layers"]);
+  assert.deepEqual(drawingKeys("elderhall"), [...day, "art_elderhall-lights"]);
+  assert.deepEqual(village.lightSheet, village.size);
+  const mock = ([naturalWidth,naturalHeight]: readonly number[]) => ({naturalWidth,naturalHeight} as HTMLImageElement);
+  const images: Record<string, HTMLImageElement> = { art_elderhall: mock(village.size) };
+  assert.equal(readyDrawing("elderhall",images,...village.size),undefined);
+  images["art_elderhall-layers"] = mock(village.sheet!);
+  const plan = readyDrawing("elderhall",images,...village.size)!;
+  assert.equal(sceneLightSheet(plan,images),undefined);
+  images["art_elderhall-lights"] = mock([1,1]);
+  assert.equal(sceneLightSheet(plan,images),undefined);
+  const light = mock(village.size);
+  images["art_elderhall-lights"] = light;
+  assert.equal(readyDrawing("elderhall",images,...village.size),plan);
+  assert.equal(sceneLightSheet(plan,images),light);
+  assert.deepEqual(plan.lights.map(l => l.effect), ["hearthlight"]);
+  assert.deepEqual(plan.lights[0]!.source, {x:0,y:0,width:768,height:576});
+  delete images["art_elderhall-layers"];
+  assert.equal(readyDrawing("elderhall",images,...village.size),undefined);
+});
+
 test("the pact is replaced exactly once after both images decode, with all twelve tree bases", () => {
   const plan = drawings.grove!;
   const [ground,atlas] = drawingKeys("grove");
@@ -131,6 +157,7 @@ test("the pact is replaced exactly once after both images decode, with all twelv
   assert.equal(ready(),undefined);
   images[atlas!] = image(plan.sheet!);
   const art = ready()!;
+  assert.equal(sceneLightSheet(art,images),images[atlas!]);
   assert.deepEqual([...art.replaces],["grove-ritual"]);
   assert.deepEqual(art.under.map(l => l.visual), [{x:96,y:152,width:320,height:96,baseline:152}]);
   const trees = MAPS.grove!.objects.filter(o => o.sprite === "tree").map(o => o.id);

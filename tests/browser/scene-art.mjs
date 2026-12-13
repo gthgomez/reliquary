@@ -35,8 +35,9 @@ function observeCells({ sheet, floor, actor, current }) {
   for (const [name, clip] of Object.entries(sheet.clips)) {
     clip.forEach(([x, y], index) => frames.set(y * sheet.size[0] + x, { name, index }));
   }
-  // Sample each watched cel once at rest. Compare the final drawing
-  // against the ground at the opaque points of this particular stamp.
+  // Sample each watched cel once at rest, before, immediately after
+  // and at the end of the frame. A foreground prop can also change the
+  // background. Count only colors that survive in the final image.
   function sampleInk(ctx, image, args, x, y, mark) {
     const key = [mark.name, mark.index, ...mark.at].join("/");
     if (inspected.has(key)) return;
@@ -49,20 +50,24 @@ function observeCells({ sheet, floor, actor, current }) {
     draw.call(sample, image, args[0], args[1], width, height, 0, 0, width, height);
     const ink = sample.getImageData(0, 0, width, height).data;
     const before = ctx.getImageData(x, y, width, height).data;
-    queueMicrotask(() => {
-      const final = ctx.getImageData(x, y, width, height).data;
-      let visible = 0;
-      for (let i = 0; i < ink.length; i += 4) {
-        if (ink[i+3] < 155) continue;
-        const delta = channel => Math.abs(final[i+channel] - before[i+channel]);
-        if (Math.max(delta(0), delta(1), delta(2)) >= 54) visible++;
-      }
-      mark.visible = visible;
-    });
+    return () => {
+      const stamped = ctx.getImageData(x, y, width, height).data;
+      queueMicrotask(() => {
+        const final = ctx.getImageData(x, y, width, height).data;
+        let visible = 0;
+        for (let i = 0; i < ink.length; i += 4) {
+          if (ink[i+3] < 155) continue;
+          const delta = (a, b) => Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i+1] - b[i+1]), Math.abs(a[i+2] - b[i+2]));
+          if (delta(stamped, before) >= 54 && delta(final, before) >= 54 && delta(final, stamped) <= 3) visible++;
+        }
+        mark.visible = visible;
+      });
+    };
   }
   let offset, start = 0;
   CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
     const out = this.canvas;
+    let measure;
     const fromSheet = args.length === 8 && image.naturalWidth === sheet.size[0] && image.naturalHeight === sheet.size[1]
       && args[2] === sheet.cell[0] && args[3] === sheet.cell[1] && args[6] === args[2] && args[7] === args[3];
     const frame = fromSheet && frames.get(args[1] * sheet.size[0] + args[0]);
@@ -81,7 +86,7 @@ function observeCells({ sheet, floor, actor, current }) {
         const mark = { ...(frame || crops.get(image)), at, ms: Math.round(performance.now()), under: false };
         window.paintedCells.push(mark);
         if (window.samplingInk && frame && (current || ["coppice", "saffron"].includes(mark.name))) {
-          sampleInk(this, image, args, x, y, mark);
+          measure = sampleInk(this, image, args, x, y, mark);
         }
       }
       if (traveler.has(image)) {
@@ -91,7 +96,8 @@ function observeCells({ sheet, floor, actor, current }) {
         for (; start < window.paintedCells.length; start++) window.paintedCells[start].under = true;
       }
     }
-    return draw.call(this, image, ...args);
+    draw.call(this, image, ...args);
+    measure?.();
   };
 }
 
@@ -141,7 +147,7 @@ const scenes = {
   "mirefen-flow": [7, 4, "South"],
   "mirefen-bracken": [12, 11, "South"],
   "westroad-flow": [11, 3, "West"],
-  "hollowmere_underway-flow": [8, 3, "East"],
+  "hollowmere_underway-flow": [8, 3, "South"],
   "meridian_well-flow": [4, 3, "West"],
   "meridian_well-blue": [10, 3, "West"],
   "reedcrypt_intake-flow": [6, 4, "South"],
@@ -604,6 +610,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     assert.deepEqual(sample.start, [id, x, y, minute]);
     const layers = ["art_" + id];
     if (drawings[id]?.sheet) layers.push("art_" + id + "-layers");
+    if (drawings[id]?.lightSheet) layers.push("art_" + id + "-lights");
     if (mode === "candidate") {
       await page.waitForFunction(keys => keys.every(key =>
         performance.getEntriesByName("reliquary:image-decode:" + key).length), layers);
@@ -787,9 +794,11 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         assert.ok(origin, "No traveler in the motion study");
         const steps = travel.filter(p => {
           const progress = dx * (p.x - origin.x) + dy * (p.y - origin.y);
-          return progress > 0 && progress < 32;
+          // The foot is drawn at a fractional offset. A complete
+          // 32-pixel step can subtract to 31.999999999999986.
+          return Math.round(progress) > 0 && Math.round(progress) < 32;
         });
-        assert.ok(steps.length, "No moving frame between tiles");
+        assert.ok(steps.length, "No moving frame between tiles " + JSON.stringify([origin, travel.at(-1)]));
         for (const p of steps) {
           for (const [name, x, y] of sites) {
             const [left, top] = p.offset;

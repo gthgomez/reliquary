@@ -184,6 +184,18 @@ def make_surfaces(scene, out, selected, geometry, manifest, placements, work):
     encode(out, scene, ground, ledger["files"])
     record = {"size": list(ground.size), "replaces": removed, "layers": [r for r,_ in overlays]}
     if overlays:
+        # Elderhall has a full-map light pass. A first departure from
+        # home is in daylight. Keep buildings and canopy together, and
+        # fetch the light separately without changing its registration.
+        if scene == "elderhall":
+            lamps = [(r, art) for r, art in overlays if r["kind"] == "lighting"]
+            require(len(lamps) == 1 and lamps[0][0].get("effect") == "hearthlight"
+                    and lamps[0][1].size == ground.size, "Expected the village window light")
+            overlays = [(r, art) for r, art in overlays if r["kind"] != "lighting"]
+            require(overlays, "Missing village buildings")
+            night = pack_sheet(lamps)
+            record["lightSheet"] = list(night.size)
+            encode(out, scene+"-lights", night, ledger["files"])
         sheet = pack_sheet(overlays)
         record["sheet"] = list(sheet.size)
         encode(out, scene+"-layers", sheet, ledger["files"])

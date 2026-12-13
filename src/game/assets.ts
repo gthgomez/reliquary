@@ -156,18 +156,18 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
 
 /** Warm just the destination and its visible cast while the entry action is
  * being prepared. Never include these in the playable readiness predicate. */
-export function sceneEntranceArtKeys(map: MapDef): string[] {
+export function sceneEntranceArtKeys(map: MapDef, includeLights = true): string[] {
   if (!isElderhallCandidateBuild()) return [];
-  const keys = [...drawingKeys(map.id), "pose_rowan"];
+  const keys = [...drawingKeys(map.id, includeLights), "pose_rowan"];
   if (map.npcs.length) keys.push("pose_township");
   if (map.id === "grove") keys.push("pose_grovekin");
   else keys.push(...familyKeys("field", map.objects.map(o => o.sprite)));
   return keys;
 }
 
-export function sceneOptionalArtKeys(map: MapDef, reducedMotion = false): string[] {
+export function sceneOptionalArtKeys(map: MapDef, reducedMotion = false, includeLights = true): string[] {
   const ground = sceneGroundArt(map.id);
-  const keys = sceneEntranceArtKeys(map);
+  const keys = sceneEntranceArtKeys(map, includeLights);
   if (isElderhallCandidateBuild()) {
     keys.push(...landscapeKeys(map.id, map.battleBg), "pose_goods", "pose_marks", "pose_headpieces");
     if (map.id === "shop_in" || map.id === "keep_shop") keys.push("pose_shopgoods");

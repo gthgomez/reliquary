@@ -26,7 +26,7 @@ import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
-import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
+import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
@@ -699,9 +699,12 @@ export class ReliquaryGame {
 		const nearby = adjacentScenes(map, this.flags, this.tx, this.ty).slice(0, 2);
 		const encounters = encounterAssetKeys(map, this.flags, this.party, this.worldMinutes);
 		const optional = sceneOptionalArtKeys(map, this.reducedMotion);
+		// Keep the current map ready for sunset. On a daylight trip,
+		// warm only the parts of nearby scenes that can already show.
+		const includeLights = nightWashAlpha(this.worldMinutes) > 0;
 		const keys = [...new Set(nearby.flatMap((id) => {
 			const neighbor = this.map(id);
-			return [...sceneAssetKeys(neighbor, this.flags), ...sceneOptionalArtKeys(neighbor, this.reducedMotion)];
+			return [...sceneAssetKeys(neighbor, this.flags), ...sceneOptionalArtKeys(neighbor, this.reducedMotion, includeLights)];
 		}))];
 		const npcDetails = sceneNpcDetailKeys(map, this.flags, this.reducedMotion);
 		if (isElderhallCandidateBuild()) {
@@ -735,7 +738,7 @@ export class ReliquaryGame {
 		// Start its painting ahead of the Pack and the village fallback.
 		// Keep the work speculative so entering the village can retry it.
 		const exit = isElderhallCandidateBuild() && map.id === "home" ? nearby[0] : undefined;
-		if (exit) void this.art.prepare(sceneEntranceArtKeys(this.map(exit)), AssetPriority.Prefetch);
+		if (exit) void this.art.prepare(sceneEntranceArtKeys(this.map(exit), includeLights), AssetPriority.Prefetch);
 		void this.art.prepare(optional, exit ? AssetPriority.Prefetch : AssetPriority.Encounter);
 		void this.art.prepare(npcDetails, AssetPriority.Prefetch);
 		void this.art.prepare(encounters, AssetPriority.Encounter);
@@ -1161,7 +1164,7 @@ export class ReliquaryGame {
 		// the same gesture, before audio setup and terrain preparation.
 		const exit = MAPS.home!.warps[0]?.to;
 		if (isElderhallCandidateBuild() && exit) {
-			this.art.prefetchNow(sceneEntranceArtKeys(MAPS[exit]!));
+			this.art.prefetchNow(sceneEntranceArtKeys(MAPS[exit]!, false));
 		}
 		unlockAudio();
 		startMusic();
@@ -1752,7 +1755,7 @@ export class ReliquaryGame {
 			this.applyWarp(to, x, y, dir, !arrived);
 			arrived?.();
 			this.prepareNearby();
-		}, !arrived, sceneEntranceArtKeys(destination));
+		}, !arrived, sceneEntranceArtKeys(destination, nightWashAlpha(this.worldMinutes) > 0));
 	}
 	private applyWarp(to: string, x: number, y: number, dir: Dir, announce = true, saveDeparture = true): void {
 		this.pendingKeyStep = null;
@@ -5001,14 +5004,16 @@ export class ReliquaryGame {
 			for (const layer of drawing.front) paintPlaced(ctx, sheet, layer, renderCamX, renderCamY, playerFoot);
 		}
 		if (nightAlpha > 0) {
-			if (drawing) shadeDistance(ctx, playerFoot, renderCamX, renderCamY, nightAlpha, figures);
-			paintHollowmereNightWash(ctx, this.cw(), this.ch(), drawing ? nightAlpha * .44 : nightAlpha);
+			const village = !!drawing && m.id === "elderhall";
+			if (drawing) shadeDistance(ctx, playerFoot, renderCamX, renderCamY, nightAlpha, figures, village);
+			paintHollowmereNightWash(ctx, this.cw(), this.ch(), drawing ? nightAlpha * .44 : nightAlpha, village);
 			for (const illuminate of villageLights) illuminate();
 			if (m.id === "elderhall" || m.id === "meridian_well") drawHollowmereNightMotes(ctx, renderCamX, renderCamY, TILE, this.worldMinutes);
 		}
-		if (drawing && sheet && drawing.lights.length) {
+		const lights = drawing?.lights.length ? sceneLightSheet(drawing, this.images) : undefined;
+		if (drawing && lights) {
 			if (traveler) figures.push(traveler);
-			paintSceneLights(ctx, m.id, drawing, sheet, this.flags, nightAlpha, renderCamX, renderCamY, figures);
+			paintSceneLights(ctx, m.id, drawing, lights, this.flags, nightAlpha, renderCamX, renderCamY, figures);
 		}
 		if (!drawing?.objects.has(HOLLOWMERE_LANTERN_OBJECT_ID)) {
 			list.find((sprite) => sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID)?.draw();

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { adjacentScenes, battleAssetKeys, collectGameAssets, isElderhallCandidateBuild, sceneAssetKeys, sceneOptionalArtKeys } from "./assets.ts";
+import { adjacentScenes, battleAssetKeys, collectGameAssets, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "./elderhall-assets.ts";
 import { ELDERHALL_PORTRAIT_URLS } from "./portraits.ts";
 import { MAPS } from "./maps.ts";
@@ -33,12 +33,19 @@ test("the Grove can load live art without making it a condition of entry", () =>
   const optional = (id: string, cast: string[], backdrops: string[], fallback: string[], effects: string[] = []) => {
     const map = MAPS[id]!;
     const expected = isElderhallCandidateBuild()
-      ? [`art_${id}`, `art_${id}-layers`, "pose_rowan", ...cast, ...backdrops, "pose_goods", "pose_marks", "pose_headpieces", ...effects, ...fallback]
+      ? [`art_${id}`, `art_${id}-layers`, ...(id === "elderhall" ? ["art_elderhall-lights"] : []),
+        "pose_rowan", ...cast, ...backdrops, "pose_goods", "pose_marks", "pose_headpieces", ...effects, ...fallback]
       : fallback;
     assert.deepEqual(sceneOptionalArtKeys(map), expected, id);
     const required = new Set(sceneAssetKeys(map, {}));
     for (const key of expected) assert.ok(!required.has(key), `${id} must still open without ${key}`);
   };
+  if (isElderhallCandidateBuild()) {
+    const day = sceneEntranceArtKeys(MAPS.elderhall!, false);
+    assert.deepEqual(day, ["art_elderhall", "art_elderhall-layers", "pose_rowan", "pose_township"]);
+    assert.ok(sceneEntranceArtKeys(MAPS.elderhall!).includes("art_elderhall-lights"));
+    assert.deepEqual(sceneEntranceArtKeys(MAPS.grove!, false), sceneEntranceArtKeys(MAPS.grove!));
+  }
   optional("elderhall", ["pose_township"], ["plate_elderhall"], ["elderhall_live_ground"]);
   optional("crownpool", [], ["plate_crownpool"], ["crownpool_live_ground"], ["pose_ripples", "pose_seasons", "pose_currents"]);
   optional("home", [], [], []);

@@ -1,5 +1,5 @@
 {
-  "catalog": "e6ef81fc8cb286ef7760b615efa7c528102aac884cdf3ddf5791e1b0bbfb032e",
+  "catalog": "e5810469425c77e427b7f29783ad8f17fd82f57e6e0f2d372cc7eea6b736eeff",
   "scenes": {
     "ashenbarrow": {
       "files": {
@@ -160,28 +160,28 @@
     "crownpool": {
       "files": {
         "crownpool": {
-          "bytes": 618048,
-          "rgba": "b4dd5a32d9f5c1e8e69273a1bb6130002f4a4d8232733af3224225e4f64adc7c",
-          "sha256": "a64e58d57fcf2f4162137c71ac5d85fe734a4ee508b760e406dd9f6c70a7eec3",
+          "bytes": 619872,
+          "rgba": "ba8ba2bbe656d2019504b5d0a610dc788f66177ea84656e237dbb4e03ebe31ba",
+          "sha256": "84c75224b1b4ebf6ba049937e2a30a104707eb8de0e772785b7d287ff6a5c5df",
           "size": [
             640,
             576
           ]
         },
         "crownpool-layers": {
-          "bytes": 77424,
-          "rgba": "ae9a93165ce4ff7fbd45e90eb444d0146373e308ba0d1a1e4c0ad3ca3eeccf67",
-          "sha256": "903383466fa4669cf5ccc1fb0c3fe4b3cb378b0502bb3106023c6dc97c26d263",
+          "bytes": 82980,
+          "rgba": "c2b5c9fbc1222759377b017d1dd68d3055e9d6fb62b18c294757460ade6430ae",
+          "sha256": "49616b88a950eb12f2a28a27d09aafcd61b9927047a7defdf68c3941e3270c7a",
           "size": [
-            475,
-            614
+            500,
+            640
           ]
         }
       },
       "geometry": "d65b43c19fe11c7d1fb9b2e195c6855572f76465a46b4355332f4bf7731de137",
-      "layout": "d45060de90e9676ba130c1ed55ff233e5d1157323d7640d163682c9109b5a152",
-      "pack": "9c044d609a4a98f2946a6085a0ab5cc70f25355d7a017738797acea510cd3b22",
-      "review": "d55c108fb2f7941e475e5bdc825b1594e1aafe29f54ab65df6211464ab79031c"
+      "layout": "8d30fb1140b3bbcd36b4d896fbc246b57bb3b1ab02943a650c99d36723000baf",
+      "pack": "b23a3e00fa34660f72f7c870796a4cb37dcdd992d84b995292adaeb25b71c5c3",
+      "review": "ac08a73cdc44c3fdc5994e42e44f7962717fe33c68c41e1611627334acf04ad2"
     },
     "elderhall": {
       "files": {
@@ -195,19 +195,28 @@
           ]
         },
         "elderhall-layers": {
-          "bytes": 487608,
-          "rgba": "325082c1470bc95d446da88c5594a58ddacadb910247297702d007520637c807",
-          "sha256": "45256e7e97ab8caca83740315a54edb5358f75cc6fedf51e9be93ab43b8ae7d1",
+          "bytes": 248676,
+          "rgba": "62c2e575a3f6493551c985ca2604186f0ea5dff34e5e78e8f44bb9416a3bc755",
+          "sha256": "4fa84bfd9e1b60549c318cfe5a7b267fd982e50fe86d6cd81ec76ebb18e0d236",
+          "size": [
+            483,
+            1019
+          ]
+        },
+        "elderhall-lights": {
+          "bytes": 293794,
+          "rgba": "406e06720729f88456d043ed201093ebbe685c2ba199f79efed152a3cdaa7548",
+          "sha256": "2162d58a3545c83ef38a7c6d3a90d4b1a1633d0c97e351b67f1b79cdb9d5f72c",
           "size": [
             768,
-            1257
+            576
           ]
         }
       },
       "geometry": "10f64a84b0cfcb2bef359bf97f18ee0cfe8a56c0ca60c4fdc2cc58f062e6d258",
-      "layout": "77e9aca3e834efac68800849163bec2d3bae580a39a7239cad722e58e6adc82f",
-      "pack": "160fb5eca280df6a9c999ad866691d10d4974901aa9a666099b21290861d75e2",
-      "review": "094ffb06cf3a799c53d685457e3ac942f75b7ebea2d2773747c97f4bab2dc784"
+      "layout": "c2a5d165ad2827e9cbc50277d2af63848973bf20f8262a1397a169040fee158d",
+      "pack": "0c967731eafdd9df8b99df1ec80df004acdf85b1c0371a7d1493a356fa04a899",
+      "review": "fa3f4284294ba0451459d7d0027def0bf9aed2b199e47bdfac93c810ee17db23"
     },
     "elderhall_cellar": {
       "files": {

@@ -317,6 +317,21 @@ of the distance shade remains on the opaque pixels of creatures and
 villagers beneath the general wash. Rowan carries the light source. Check
 all three companions on the stones, both guards and the fork in motion.
 
+Elderhall keeps its night light in `elderhall-lights.webp`. Start the
+first trip in daylight to see the ground and buildings arrive together.
+Compare `elderhall-market` with `elderhall-lamps`. Keep the floor and
+buildings visible if a light request fails or arrives late. Check that
+the reflections reach the stone below the inn and that the trade signs
+stand out against the cooler grass. Other maps carry their light in
+the same sheet as their props.
+
+On the upper bank in the Underway, the eastern cell is water. Walk south
+from (8, 3), then back. In the Well compare the east channel with the
+pool on the west side. The test records changes immediately after the
+painted mark and again at the end of the frame. This excludes later
+overlays that replace its colors. Look at the actual moving water to
+judge how the marks break up and fade.
+
 The browser regression suite measures both the illustrated battle frames
 and fallback stills. It follows a source crop into its offscreen canvas
 and samples opaque bounds after fonts and the status cards settle. A clear
