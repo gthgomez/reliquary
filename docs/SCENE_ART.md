@@ -322,7 +322,10 @@ first trip in daylight to see the ground and buildings arrive together.
 Compare `elderhall-market` with `elderhall-lamps`. The timing record
 uses visible layers for `paintingMs`. Check `lightVisible` alongside
 `lightMs`, which stays null if the separate sheet has yet to decode
-at that observation. Keep the floor and buildings visible if a light
+at that observation. With `SCENE_ART_TRACKED=classic`, use
+`elderhall-first-light` and `elderhall-evening` to cross 07:00 and
+17:00. Compare the entry minute with the later clock after two steps.
+Keep the floor and buildings visible if a light
 request fails or arrives late. Walk along rows 12 and 14 on both
 sides of the lamp base at (20, 13) with the sheet blocked. Check that
 the reflections reach the stone below the inn and that the trade signs

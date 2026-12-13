@@ -4944,7 +4944,7 @@ export class ReliquaryGame {
 			});
 		}
 		list.push({
-			y: this.py + TILE,
+			y: playerFoot.baseline,
 			priority: 2,
 			id: "player",
 			draw: () => {

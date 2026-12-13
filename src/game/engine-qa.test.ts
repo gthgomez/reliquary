@@ -1174,10 +1174,17 @@ test("fractional camera offsets keep terrain, actors and props aligned", async (
       const camY = groundDraw[2] as number;
       assert.equal(camX, Math.round(camX), "terrain uses the shared integer camera sample on X");
       assert.equal(camY, Math.round(camY), "terrain uses the shared integer camera sample on Y");
-      assert.ok(Math.abs((playerDraw[1] as number) + camX - (game.px + TILE / 12)) < 1e-9,
-        "the actor is centered at the smaller width within its unchanged tile");
-      assert.ok(Math.abs((playerDraw[2] as number) + camY - (game.py - TILE / 4)) < 1e-9,
-        "the 1.25-tile actor head matches its unchanged feet baseline");
+      assert.equal(game.px, 11 * TILE + fraction, "rendering preserves subpixel movement on X");
+      assert.equal(game.py, 10 * TILE + fraction, "rendering preserves subpixel movement on Y");
+      assert.equal(playerDraw[3], TILE * (5 / 6));
+      assert.equal(playerDraw[4], TILE * 1.25);
+      const center = (playerDraw[1] as number) + camX + (playerDraw[3] as number) / 2;
+      const feet = (playerDraw[2] as number) + camY + (playerDraw[4] as number);
+      assert.ok(Math.abs(center - (Math.round(game.px) + TILE / 2)) < 1e-9,
+        "the narrower actor stays centered at the camera's world pixel");
+      assert.equal(feet, Math.round(game.py) + TILE, "the feet stay on the same world pixel as the shadow");
+      assert.ok(Math.abs(center - (game.px + TILE / 2)) <= 0.5);
+      assert.ok(Math.abs(feet - (game.py + TILE)) <= 0.5);
       const prop = MAPS.elderhall!.objects.find((object) => object.id === "well")!;
       const visual = resolveWorldPropLayout(prop, TILE);
       assert.ok(Math.abs((wellDraw[1] as number) + camX - visual.x) < 1e-9);

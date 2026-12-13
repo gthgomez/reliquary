@@ -9,7 +9,11 @@ export const PLAYER_HEIGHT_TILES = 1.25;
 export function resolvePlayerDrawFootprint(px: number, py: number, tileSize: number): DrawFootprint {
   const width = tileSize * PLAYER_WIDTH_TILES;
   const height = tileSize * PLAYER_HEIGHT_TILES;
-  return { x: px + (tileSize - width) / 2, y: py + tileSize - height, width, height, baseline: py + tileSize };
+  // Match the world pixel used by snapWorldCameraForPlayer. Moving the
+  // scaled sprite by a fraction while its box stands still resamples its
+  // ink on every frame. Keep the centering offset and aspect ratio intact.
+  const baseline = Math.round(py) + tileSize;
+  return { x: Math.round(px) + (tileSize - width) / 2, y: baseline - height, width, height, baseline };
 }
 
 export function resolvePlayerScreenFootprint(

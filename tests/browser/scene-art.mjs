@@ -180,6 +180,7 @@ const scenes = {
   "grove-north": [13, 0, "West", 1210],
   "elderhall-night": [10, 9, "North", 1310], "crownpool-grate": [5, 15, "North"],
   "elderhall-market": [17, 6, "East"], "elderhall-lamps": [17, 6, "East", 1310],
+  "elderhall-first-light": [17, 6, "East", 419], "elderhall-evening": [17, 6, "East", 1019],
   "elderhall-post": [10, 6, "East"], "crownpool-echo": [13, 7, "East"],
   "home-north": [5, 1, "West"], "guild_in-north": [6, 1, "East"],
   "inn_in-north": [6, 1, "West"], "keep_inn-north": [6, 1, "West"],
@@ -389,7 +390,8 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     }
     const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
     const pactView = mode === "candidate" && (preset === "grove" || preset === "grove-north");
-    const checkTitle = mode === "candidate" && (large || pactView || preset.endsWith("-north"));
+    const checkTitle = mode === "candidate" && (large || pactView || preset.endsWith("-north")
+      || preset === "elderhall-first-light" || preset === "elderhall-evening");
     if (checkTitle) {
       // Read the actual destination on the final canvas, independent of
       // camera rounding, aspect ratio, and any HUD corrections.
@@ -605,7 +607,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         }
       }
     }
-    const minute = startingMinute + (tracked ? 2 : 0);
+    const minute = startingMinute + (sample.movingTitle?.length ?? 0);
     sample.start = await commit();
     assert.deepEqual(sample.start, [id, x, y, minute]);
     const layers = ["art_" + id];
@@ -613,7 +615,9 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     // Only the separate Elderhall sheet illuminates after dark. Its
     // background decode in daylight does not delay the first painted view.
     const lightKey = drawings[id]?.lightSheet ? "art_" + id + "-lights" : null;
-    const lightVisible = !!lightKey && sceneNight(id, nightWashAlpha(minute), true) > 0;
+    // A tracked objective adds two steps before this observation.
+    // The arrival clock can be on the other side of a light change.
+    const lightVisible = !!lightKey && sceneNight(id, nightWashAlpha(startingMinute), true) > 0;
     if (lightVisible) layers.push(lightKey);
     if (mode === "candidate") {
       await page.waitForFunction(keys => keys.every(key =>
@@ -629,6 +633,9 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           lightVisible, lightMs: lightKey ? at(lightKey) : null
         };
       }, { keys: layers, lightKey, lightVisible });
+      sample.entry.minute = startingMinute;
+      if (preset === "elderhall-first-light") assert.equal(sample.entry.lightVisible, true);
+      if (preset === "elderhall-evening") assert.equal(sample.entry.lightVisible, false);
     }
     if (motion && !miss && !reduced) await page.waitForFunction(key =>
       performance.getEntriesByName("reliquary:image-decode:pose_" + key).length, motion);
