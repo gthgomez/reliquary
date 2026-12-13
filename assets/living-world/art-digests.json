@@ -1,5 +1,5 @@
 {
-  "catalog": "d7bc192f609d6ee734f29c3598ac2747ff601c7967a06dbd0ef2a9acffcf3293",
+  "catalog": "e6ef81fc8cb286ef7760b615efa7c528102aac884cdf3ddf5791e1b0bbfb032e",
   "scenes": {
     "ashenbarrow": {
       "files": {
@@ -160,28 +160,28 @@
     "crownpool": {
       "files": {
         "crownpool": {
-          "bytes": 602802,
-          "rgba": "cb39f996c6662af1a1aac369b397573852495644abb28dafb742781971204b07",
-          "sha256": "f2fc1cc9fff86169cba7439ea2c7293d12df8161b042c3b24342579b772d7703",
+          "bytes": 618048,
+          "rgba": "b4dd5a32d9f5c1e8e69273a1bb6130002f4a4d8232733af3224225e4f64adc7c",
+          "sha256": "a64e58d57fcf2f4162137c71ac5d85fe734a4ee508b760e406dd9f6c70a7eec3",
           "size": [
             640,
             576
           ]
         },
         "crownpool-layers": {
-          "bytes": 63074,
-          "rgba": "8abce63bcf1b49c0ec632d77d3396b899249776a62cfdebe19f5ba3dd6f38703",
-          "sha256": "02e8f67932ced05de8eac6230af0af553090e672a74a389ab6189c2cd8a3df47",
+          "bytes": 77424,
+          "rgba": "ae9a93165ce4ff7fbd45e90eb444d0146373e308ba0d1a1e4c0ad3ca3eeccf67",
+          "sha256": "903383466fa4669cf5ccc1fb0c3fe4b3cb378b0502bb3106023c6dc97c26d263",
           "size": [
-            465,
+            475,
             614
           ]
         }
       },
       "geometry": "d65b43c19fe11c7d1fb9b2e195c6855572f76465a46b4355332f4bf7731de137",
-      "layout": "f229125cd7a2b2592239b910d193c9e08b0e6a73c76d945b49c7670d7879b5bd",
-      "pack": "aec215f488b91ef7ba60f862a9c3f50bbf259bb0b1dc6110afdaf4c398560464",
-      "review": "7c50504597be4563ea95ce016689384363bea21676de39a8825b91c0e4aa145a"
+      "layout": "d45060de90e9676ba130c1ed55ff233e5d1157323d7640d163682c9109b5a152",
+      "pack": "9c044d609a4a98f2946a6085a0ab5cc70f25355d7a017738797acea510cd3b22",
+      "review": "d55c108fb2f7941e475e5bdc825b1594e1aafe29f54ab65df6211464ab79031c"
     },
     "elderhall": {
       "files": {
@@ -238,9 +238,9 @@
     "grove": {
       "files": {
         "grove": {
-          "bytes": 371422,
-          "rgba": "eedd635f7044cf55b616478ecc58e63488986770d5e59aeab6da49fa1bf8fb18",
-          "sha256": "837fdae3843753fb7b5ae6e49bf9be0556a181265c2994b64c97f313e0ece304",
+          "bytes": 378366,
+          "rgba": "b1773754797d45ada15c06487fe3d00f1b40de7f68daaa8adc13268cb53b9619",
+          "sha256": "3f01c89de9ba3bf3abee5117fef9a681edf781659e4fbb21ac44619afd992eb2",
           "size": [
             512,
             448
@@ -258,8 +258,8 @@
       },
       "geometry": "ba78f62482248ea6354459cbac4c83f7fcc3fb24bbc9ad259b50e042af25c0d5",
       "layout": "aec3a9b7c921abeaac66f51dcbe7543df146866214ac618d1cb3919cf33a7d16",
-      "pack": "fe11dd7618da9d15e60f3e41a5b03f1630092b212045b9108b80a3c20ad72f75",
-      "review": "fdfdff270ccc7bc3779d926c7c1f63f552aa5f7cd2c413add5ba23eb4e0d3c19"
+      "pack": "1c3a99abf4ba7f8d11706c00d02b04ad90f1f1541c3989b82e79374503c3c893",
+      "review": "614dcd7a5eb05cae801451f78e91d4134ba218cf437dbd2d47b0f6fc9ae3b7f3"
     },
     "guild_in": {
       "files": {
@@ -654,18 +654,18 @@
     "wildwood": {
       "files": {
         "wildwood": {
-          "bytes": 762334,
-          "rgba": "ceb77256c1328ae3e50558a56420c06c30201a3ac8733a44c101febc4cfd61d7",
-          "sha256": "fe0a9231e8a415123e3191911668b40d1d31fb6802049a6d37c26a1eae3a418c",
+          "bytes": 761600,
+          "rgba": "f002858386e6c804a3017409fba2848e93799bbfe37ca63af6e051611533617c",
+          "sha256": "bbb6070fbc559f807c6a1e8bc13ef257b4fdd295e16df23a636cd71c061e4faf",
           "size": [
             704,
             704
           ]
         },
         "wildwood-layers": {
-          "bytes": 348886,
-          "rgba": "dc6068ab6553ad99c6f42a0d30a0056790258282f8bba5aed7cc3b55ca2412b5",
-          "sha256": "90619b9953c977a683b5a012ac56559ded3ef80b1ae73148362a31ee217b31b3",
+          "bytes": 353362,
+          "rgba": "5912987df2bf8b586375315afea7143066a4e04fb6b2bb39499da1edaf7b2acd",
+          "sha256": "907ba9c5083bdcde6766fa92bb456224982941ececa0dc9e8ecdc75067a8fe24",
           "size": [
             502,
             1818
@@ -673,9 +673,9 @@
         }
       },
       "geometry": "dbfb5fbd39c651fd10357a59324c3d6e248765745147efee41da7b234c12da75",
-      "layout": "f50a45dbab60f0e808902d95992d0c9b318eaba21e57e633be0e530c80612bf2",
-      "pack": "b81cdf67e2537c82c16781ccfbbc47e40753dcb594984111ba56d37f9f00ad06",
-      "review": "5264ef6e1a975e8ce8073415262c12dc68c7ac762001be6093c8d0a08a57aace"
+      "layout": "1c6354d791ee860153a04ab78e0c2eefafea6f47075ea71c84a64df83231fb30",
+      "pack": "3804cbf83318a2efc4c644e40a506bdf32ec126d827732de939311e9c33ce563",
+      "review": "0b41d2eeed701262ba02b6a0911334d5ff65552c6f35507b986e6b242f5ea95c"
     }
   }
 }

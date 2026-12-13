@@ -135,6 +135,11 @@ export function shouldFadePropForPlayer(prop: DrawFootprint, player: DrawFootpri
 }
 
 const fadeBuffers = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+const reveals = {
+  "elderhall-tree": { center: .43, spread: .8, depth: .58, edge: .45 },
+  painting: { center: .12, spread: 1.56, depth: .61, edge: .56 },
+  branches: { center: .23, spread: 1.55, depth: .50, edge: .65 },
+};
 const gateActorContours = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 
 /** Tint only the actor pixels actually hidden by a post; leave its base opaque. */
@@ -206,7 +211,7 @@ export function paintActorBehindPost(
 /** Feather a small reveal in the overhang only, leaving the feet and ground contact opaque. */
 export function paintPropWithLocalFade(
   ctx: CanvasRenderingContext2D, image: CanvasImageSource, prop: DrawRect, player: DrawRect,
-  overlapAlpha: number, fadeBottom: number, source?: DrawRect, canopy?: "elderhall-tree" | "painting",
+  overlapAlpha: number, fadeBottom: number, source?: DrawRect, canopy?: keyof typeof reveals,
 ): void {
   let buffer = fadeBuffers.get(ctx.canvas);
   if (!buffer) {
@@ -250,15 +255,14 @@ export function paintPropWithLocalFade(
     mask.clip();
   }
   mask.globalCompositeOperation = "destination-out";
-  const painted = canopy === "painting";
-  // Open the ground *behind* the face. Keep the lower third solid and
-  // let the shingles or roots cross the coat along their own contour.
-  const center = painted ? .12 : .43;
+  // In the Grove the opening sits lower than under the eaves, keeping
+  // the coat visible while the boots and roots stay behind the leaves.
+  const { center, spread, depth, edge } = reveals[canopy ?? "elderhall-tree"];
   mask.translate((player.x + player.width / 2 - prop.x) * scaleX, (player.y + player.height * center - prop.y) * scaleY);
-  mask.scale(player.width * (painted ? 1.56 : .8) * scaleX, player.height * (painted ? .61 : .58) * scaleY);
+  mask.scale(player.width * spread * scaleX, player.height * depth * scaleY);
   const feather = mask.createRadialGradient(0, 0, 0.15, 0, 0, 1);
   feather.addColorStop(0, `rgba(0,0,0,${1 - overlapAlpha})`);
-  feather.addColorStop(painted ? .56 : .45, `rgba(0,0,0,${1 - overlapAlpha})`);
+  feather.addColorStop(edge, `rgba(0,0,0,${1 - overlapAlpha})`);
   feather.addColorStop(1, "rgba(0,0,0,0)");
   mask.fillStyle = feather;
   mask.fillRect(-1, -1, 2, 2);

@@ -8,11 +8,11 @@ import { ITEMS, SPECIES } from "../content.ts";
 import { MAPS } from "../maps.ts";
 import { chosenStarter, isObjectSolidAt, starterPactFlag, visibleObjects } from "../world/object-state.ts";
 import { withElderhallRevisited } from "../world/elderhall-revisited.ts";
-import { withBriarHabitats } from "../world/briar-habitats.ts";
+import { BRIAR_SITES, withBriarHabitats } from "../world/briar-habitats.ts";
 import { withMirefenLanterns } from "../world/mirefen-lanterns.ts";
 import { drawings } from "./scene-art.generated.ts";
 import { studies } from "./pose-art.generated.ts";
-import { familyKeys, lookFor, poseAt } from "./pose-art.ts";
+import { familyKeys, fieldCreature, lookFor, poseAt, poseFrame } from "./pose-art.ts";
 import { landscapeKeys, stageRect } from "./landscape.ts";
 import { resolvePlayerScreenFootprint } from "./world-actors.ts";
 import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, drawingKeys, elderhallLookAhead, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneNight, surroundFor } from "./scene-art.ts";
@@ -149,6 +149,16 @@ test("the pact is replaced exactly once after both images decode, with all twelv
   assert.equal(ready(),undefined);
 });
 
+test("the arch to Ashenbarrow stops before the open tile east of its mouth", () => {
+  const warp = MAPS.wildwood!.warps.find(door => door.to === "ashenbarrow")!;
+  const mouth = registerDrawing("wildwood", drawings.wildwood!).objects.get("cave_mouth")!.visual;
+  const threshold = resolvePlayerScreenFootprint(warp.x * 32, warp.y * 32, 32, 0, 0);
+  const beside = resolvePlayerScreenFootprint((warp.x + 1) * 32, warp.y * 32, 32, 0, 0);
+  assert.equal(mouth.baseline, threshold.baseline);
+  assert.ok(mouth.x <= threshold.x && mouth.x + mouth.width >= threshold.x + threshold.width);
+  assert.ok(mouth.x + mouth.width <= beside.x, "keep the next pair of boots off the masonry");
+});
+
 test("west road in camp holds the tent peak and both feet on the first approach", () => {
   const tent = registerDrawing("briar_camp", drawings.briar_camp!).objects.get("camp_tent")!.visual;
   assert.equal(campLookAhead(352,512,32), 0);
@@ -205,6 +215,40 @@ test("an enamel mark belongs only to the recorded first pact and leaves its ston
     for (const o of stones) assert.equal(isObjectSolidAt(o, flags, o.x, o.y), o !== stone);
   }
   assert.equal(seals.size, 3);
+});
+
+test("both Briar animals react in place, reverse as Rowan leaves and rest with motion reduced", () => {
+  for (const { id, speciesId } of BRIAR_SITES) {
+    const [key] = familyKeys("field", [speciesId]);
+    const sheet = key!.slice(5);
+    const atlas = studies[sheet]!;
+    const sequence = atlas.clips[id]!;
+    assert.equal(sequence.length, 4);
+    const source = {
+      naturalWidth: atlas.size[0], naturalHeight: atlas.size[1],
+      ownerDocument: { createElement: () => ({ getContext: () => ({ drawImage: () => {} }) }) },
+    } as unknown as HTMLImageElement;
+    const images = { [key!]: source };
+    const gesture = (distance: number, reduced = false) =>
+      fieldCreature(images, speciesId, false, 1150, reduced, { id, distance });
+    const path = [4.4, 3.1, 2, 1.49, 0, 1, 2.1, 2.9, 3.95].map(d => gesture(d));
+    const stamps = sequence.map((_, i) => poseFrame(images, sheet, id, i));
+    assert.ok(stamps.every(Boolean));
+    assert.equal(new Set(stamps).size, 4);
+    [0, 1, 2, 3, 3, 3, 2, 1, 0].forEach((step, i) => assert.equal(path[i], stamps[step]));
+    // Beyond the fourth tile the creature resumes its own idle clock.
+    const away = { id, distance: 5 };
+    for (const time of [0, 1150]) {
+      assert.equal(fieldCreature(images, speciesId, false, time, false, away),
+        fieldCreature(images, speciesId, false, time, false));
+    }
+    assert.notEqual(gesture(7), fieldCreature(images, speciesId, false, 0, false, away));
+    const idle = poseFrame(images, sheet, speciesId);
+    assert.ok(idle && !stamps.includes(idle));
+    for (const d of [1, 2, 3, 4]) assert.equal(gesture(d, true), idle);
+    assert.equal(fieldCreature(images, speciesId, false, 0, false), idle);
+    assert.equal(fieldCreature({}, speciesId, false, 0, false, { id, distance: 1 }), undefined);
+  }
 });
 
 test("every creature, supply and speaker has the appropriate display scale and registered poses", () => {

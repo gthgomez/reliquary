@@ -1,9 +1,10 @@
 import { worldMinuteOfDay } from "../world/world-time.ts";
-import { studies } from "./pose-art.generated.ts";
 import { drawings } from "./scene-art.generated.ts";
-import { poseAt, poseFrame, registeredAtlas } from "./pose-art.ts";
+import { poseAt, registeredAtlas, type Atlas } from "./pose-art.ts";
 
-type Clip = "spring" | "reeds" | "mist" | "rut" | "shale" | "bark" | "coppice" | "saffron" | "seam" | "kiln" | "kindle";
+type Clip = "spring" | "brim" | "reeds" | "mist" | "rut" | "shale" | "bark" | "coppice" | "saffron" | "seam" | "kiln" | "kindle"
+  | "cataract" | "beech" | "chutes" | "sill" | "lotus" | "bracken" | "millrace" | "lock" | "sapphire"
+  | "indigo" | "sluice" | "screen" | "sump" | "pipe" | "sluiceway" | "inlet";
 type Patch = readonly [clip: Clip, left: number, top: number, offsetMs: number];
 type Passage = {
   ground?: readonly Patch[];
@@ -26,7 +27,7 @@ const passages = new Map<string, Passage>([
   }],
   ["crownpool", { rain: { shade: "#729cd1", sites: [
     ["spring", 248, 152, 0], ["spring", 191, 157, 255], ["spring", 65, 57, 579],
-    ["spring", 448, 59, 705], ["mist", 251, 5, 434], ["mist", 368, 5, 86],
+    ["brim", 448, 59, 0], ["mist", 251, 5, 434], ["mist", 368, 5, 86],
     ["shale", 158, 257, 141], ["rut", 223, 251, 356], ["mist", 352, 213, 535],
     ["mist", 48, 269, 690], ["shale", 117, 354, 611], ["mist", 194, 399, 223],
     ["mist", 471, 209, 303], ["mist", 274, 361, 265], ["mist", 429, 374, 128],
@@ -65,6 +66,28 @@ const passages = new Map<string, Passage>([
   ] } }],
 ]);
 
+// Each current is tied to a 64px painted patch. Keep these separately
+// loadable from the weather, including in the underground waterworks.
+const channels = new Map<string, readonly Patch[]>([
+  ["crownpool", [
+    ["cataract", 205, 157, 0], ["beech", 69, 43, 0], ["chutes", 448, 39, 0], ["sill", 183, 20, 0],
+  ]],
+  ["mirefen", [["lotus", 284, 36, 0], ["bracken", 282, 360, 0]]],
+  ["westroad", [["millrace", 370, 67, 0]]],
+  ["hollowmere_underway", [["lock", 286, 94, 0]]],
+  ["meridian_well", [["sapphire", 62, 38, 0], ["indigo", 354, 81, 0]]],
+  ["reedcrypt_intake", [
+    ["sluice", 92, 110, 0], ["screen", 318, 101, 0], ["sump", 277, 232, 0],
+  ]],
+  ["reedcrypt_reservoir", [
+    ["pipe", 85, 35, 0], ["sluiceway", 285, 6, 0], ["inlet", 357, 84, 0],
+  ]],
+]);
+
+export function hasCurrents(mapId: string): boolean {
+  return channels.has(mapId);
+}
+
 export function hasAtmosphere(mapId: string): boolean {
   return passages.has(mapId);
 }
@@ -78,30 +101,42 @@ function rainfall(minutes: number): number {
 
 type Images = Readonly<Record<string, HTMLImageElement>>;
 
-function stamp(ctx: CanvasRenderingContext2D, images: Images, cameraX: number, cameraY: number,
-  now: number, [clip, left, top, offset]: Patch): void {
+/** The camera and the stamps are already at integer native resolution.
+ * Read the original sheet directly instead of caching a canvas per frame. */
+function stamp(ctx: CanvasRenderingContext2D, image: HTMLImageElement, sheet: Atlas,
+  cameraX: number, cameraY: number, now: number, [clip, left, top, offset]: Patch): void {
   const x = left - cameraX, y = top - cameraY;
-  const sheet = studies.seasons;
-  if (!sheet || x >= ctx.canvas.width || y >= ctx.canvas.height || x + sheet.cell[0] <= 0 || y + sheet.cell[1] <= 0) return;
+  const [width, height] = sheet.cell;
+  if (x >= ctx.canvas.width || y >= ctx.canvas.height || x + width <= 0 || y + height <= 0) return;
   const frames = sheet.clips[clip];
   if (!frames?.length) return;
-  const frame = poseFrame(images, "seasons", clip, poseAt(frames, now + offset));
-  if (frame) ctx.drawImage(frame, x, y);
+  const frame = frames[poseAt(frames, now + offset)];
+  if (frame) ctx.drawImage(image, frame[0], frame[1], width, height, x, y, width, height);
 }
 
 export function paintAtmosphere(ctx: CanvasRenderingContext2D, images: Images, id: string,
   cameraX: number, cameraY: number, now: number, minutes: number, object?: string): void {
+  if (object === undefined && images.pose_currents) {
+    const sites = channels.get(id);
+    const water = sites && registeredAtlas(images.pose_currents, "currents");
+    if (sites && water) for (const patch of sites) {
+      stamp(ctx, images.pose_currents, water, cameraX, cameraY, now, patch);
+    }
+  }
   const scene = passages.get(id);
-  if (!scene || !images.pose_seasons) return;
+  const image = images.pose_seasons;
+  if (!scene || !image) return;
+  const sheet = registeredAtlas(image, "seasons");
+  if (!sheet) return;
   if (object !== undefined) {
-    if (scene.fire?.object === object) stamp(ctx, images, cameraX, cameraY, now, scene.fire.patch);
+    if (scene.fire?.object === object) stamp(ctx, image, sheet, cameraX, cameraY, now, scene.fire.patch);
     return;
   }
-  if (scene.ground) for (const patch of scene.ground) stamp(ctx, images, cameraX, cameraY, now, patch);
+  if (scene.ground) for (const patch of scene.ground) stamp(ctx, image, sheet, cameraX, cameraY, now, patch);
   if (!scene.rain) return;
   const strength = rainfall(minutes);
   const floor = drawings[id];
-  if (strength === 0 || !floor || !registeredAtlas(images.pose_seasons, "seasons")) return;
+  if (strength === 0 || !floor) return;
   // Darken the exposed floor before the reflections, props and figures.
   // Keep the transparent camera margins clear at the sides of the map.
   ctx.save();
@@ -112,6 +147,6 @@ export function paintAtmosphere(ctx: CanvasRenderingContext2D, images: Images, i
   ctx.fillRect(-cameraX, -cameraY, floor.size[0], floor.size[1]);
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = opacity;
-  for (const patch of scene.rain.sites) stamp(ctx, images, cameraX, cameraY, now, patch);
+  for (const patch of scene.rain.sites) stamp(ctx, image, sheet, cameraX, cameraY, now, patch);
   ctx.restore();
 }

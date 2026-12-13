@@ -26,21 +26,29 @@ const directions = {
 };
 // The game decodes object URLs. Recognize the actual crop, follow it to
 // the player-facing canvas and subtract the terrain draw's camera offset.
-function observeCells({ sheet, floor, actor }) {
+function observeCells({ sheet, floor, actor, current }) {
   const draw = CanvasRenderingContext2D.prototype.drawImage;
   const crops = new WeakMap(), traveler = new WeakSet();
   window.paintedCells = [];
   window.airWalk = [];
-  const inspected = new Set();
-  // Sample a single occurrence of each leaf cel at rest. Read the final
-  // canvas after lighting and overlap, only at opaque points of this stamp.
-  function sampleLeaves(ctx, image, x, y, mark) {
+  const inspected = new Set(), frames = new Map();
+  for (const [name, clip] of Object.entries(sheet.clips)) {
+    clip.forEach(([x, y], index) => frames.set(y * sheet.size[0] + x, { name, index }));
+  }
+  // Sample each watched cel once at rest. Compare the final drawing
+  // against the ground at the opaque points of this particular stamp.
+  function sampleInk(ctx, image, args, x, y, mark) {
     const key = [mark.name, mark.index, ...mark.at].join("/");
     if (inspected.has(key)) return;
     inspected.add(key);
-    const { width, height } = image;
+    const [width, height] = sheet.cell;
+    const cell = document.createElement("canvas");
+    cell.width = width;
+    cell.height = height;
+    const sample = cell.getContext("2d");
+    draw.call(sample, image, args[0], args[1], width, height, 0, 0, width, height);
+    const ink = sample.getImageData(0, 0, width, height).data;
     const before = ctx.getImageData(x, y, width, height).data;
-    const ink = image.getContext("2d").getImageData(0, 0, width, height).data;
     queueMicrotask(() => {
       const final = ctx.getImageData(x, y, width, height).data;
       let visible = 0;
@@ -55,13 +63,10 @@ function observeCells({ sheet, floor, actor }) {
   let offset, start = 0;
   CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
     const out = this.canvas;
-    if (args.length === 8 && image.naturalWidth === sheet.size[0] && image.naturalHeight === sheet.size[1]
-        && out.width === sheet.cell[0] && out.height === sheet.cell[1]) {
-      for (const [name, frames] of Object.entries(sheet.clips)) {
-        const index = frames.findIndex(([left, top]) => args[0] === left && args[1] === top);
-        if (index >= 0) crops.set(out, { name, index });
-      }
-    }
+    const fromSheet = args.length === 8 && image.naturalWidth === sheet.size[0] && image.naturalHeight === sheet.size[1]
+      && args[2] === sheet.cell[0] && args[3] === sheet.cell[1] && args[6] === args[2] && args[7] === args[3];
+    const frame = fromSheet && frames.get(args[1] * sheet.size[0] + args[0]);
+    if (frame && out.width === sheet.cell[0] && out.height === sheet.cell[1]) crops.set(out, frame);
     if (args.length === 8 && image.naturalWidth === actor.size[0] && image.naturalHeight === actor.size[1]
         && out.width === actor.cell[0] && out.height === actor.cell[1]) traveler.add(out);
     if (out.classList.contains("game-canvas")) {
@@ -70,12 +75,13 @@ function observeCells({ sheet, floor, actor }) {
         offset = [args[4] - args[0], args[5] - args[1]];
         start = window.paintedCells.length;
       }
-      if (crops.has(image)) {
-        const at = offset ? [args[0] - offset[0], args[1] - offset[1]] : [];
-        const mark = { ...crops.get(image), at, ms: Math.round(performance.now()), under: false };
+      if (frame || crops.has(image)) {
+        const x = args[frame ? 4 : 0], y = args[frame ? 5 : 1];
+        const at = offset ? [x - offset[0], y - offset[1]] : [];
+        const mark = { ...(frame || crops.get(image)), at, ms: Math.round(performance.now()), under: false };
         window.paintedCells.push(mark);
-        if (window.samplingLeaves && ["coppice", "saffron"].includes(mark.name)) {
-          sampleLeaves(this, image, args[0], args[1], mark);
+        if (window.samplingInk && frame && (current || ["coppice", "saffron"].includes(mark.name))) {
+          sampleInk(this, image, args, x, y, mark);
         }
       }
       if (traveler.has(image)) {
@@ -96,7 +102,25 @@ const rippleCases = {
   "briar_road-seep": ["seep", 8, 19], "briar_road-sleep": null,
 };
 
+const currents = {
+  "crownpool-flow": [["cataract", 205, 157]],
+  "crownpool-fork": [["beech", 69, 43], ["sill", 183, 20]],
+  "crownpool-falls": [["chutes", 448, 39]],
+  "mirefen-flow": [["lotus", 284, 36]],
+  "mirefen-bracken": [["bracken", 282, 360]],
+  "westroad-flow": [["millrace", 370, 67]],
+  "hollowmere_underway-flow": [["lock", 286, 94]],
+  "meridian_well-flow": [["sapphire", 62, 38]],
+  "meridian_well-blue": [["indigo", 354, 81]],
+  "reedcrypt_intake-flow": [["sluice", 92, 110]],
+  "reedcrypt_intake-spill": [["screen", 318, 101]],
+  "reedcrypt_intake-basin": [["sump", 277, 232]],
+  "reedcrypt_reservoir-flow": [["pipe", 85, 35]],
+  "reedcrypt_reservoir-sluice": [["sluiceway", 285, 6], ["inlet", 357, 84]],
+};
 const passages = {
+  ...currents,
+  "crownpool-brim": [["brim", 448, 59]],
   "crownpool-rain": [["spring", 248, 152], ["shale", 158, 257]],
   "crownpool-fair": [],
   "mirefen-rain": [["reeds", 276, 146]],
@@ -110,6 +134,21 @@ const passages = {
 };
 
 const scenes = {
+  "crownpool-flow": [9, 7, "West"],
+  "crownpool-fork": [5, 3, "East"],
+  "crownpool-brim": [13, 3, "West", 840],
+  "crownpool-falls": [13, 3, "West"],
+  "mirefen-flow": [7, 4, "South"],
+  "mirefen-bracken": [12, 11, "South"],
+  "westroad-flow": [11, 3, "West"],
+  "hollowmere_underway-flow": [8, 3, "East"],
+  "meridian_well-flow": [4, 3, "West"],
+  "meridian_well-blue": [10, 3, "West"],
+  "reedcrypt_intake-flow": [6, 4, "South"],
+  "reedcrypt_intake-spill": [9, 4, "South"],
+  "reedcrypt_intake-basin": [8, 7, "West"],
+  "reedcrypt_reservoir-flow": [6, 3, "West"],
+  "reedcrypt_reservoir-sluice": [9, 3, "East"],
   "crownpool-rain": [9, 7, "West", 840], "crownpool-fair": [9, 7, "West", 720],
   "mirefen-rain": [10, 7, "East", 840], "wildwood-rain": [10, 9, "North", 840],
   "briar_road-rain": [12, 10, "East", 840], "grove-leaves": [8, 8, "North"],
@@ -326,10 +365,17 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     }
     const ripple = mode === "candidate" && Object.hasOwn(rippleCases, preset);
     const air = (mode === "candidate" || mode === "fallback") && Object.hasOwn(passages, preset);
-    const motion = ripple ? "ripples" : air ? "seasons" : null;
-    const miss = mode === "candidate" && motion && process.env.SCENE_ART_DRY === "1";
+    const current = air && Object.hasOwn(currents, preset);
+    const motion = ripple ? "ripples" : current ? "currents" : air ? "seasons" : null;
+    const miss = !reduced && mode === "candidate" && motion && process.env.SCENE_ART_DRY === "1";
     if (motion) {
-      await page.addInitScript(observeCells, { sheet: studies[motion], floor: drawings[id].size, actor: studies.rowan });
+      await page.addInitScript(observeCells, { sheet: studies[motion], floor: drawings[id].size, actor: studies.rowan, current });
+      if (reduced) {
+        sample.animatedRequests = [];
+        page.on("request", r => {
+          if (/\/game\/poses\/(?:seasons|currents|ripples)\.webp/.test(r.url())) sample.animatedRequests.push(r.url());
+        });
+      }
       if (miss) {
         sample.aborts = 0;
         await page.route("**/game/poses/" + motion + ".webp*", r => { sample.aborts++; return r.abort(); });
@@ -570,9 +616,10 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         return { firstFrameMs: Math.round(first), paintingMs: Math.max(...keys.map(at)), playerMs: at("pose_rowan") };
       }, layers);
     }
-    if (motion && !miss) await page.waitForFunction(key =>
+    if (motion && !miss && !reduced) await page.waitForFunction(key =>
       performance.getEntriesByName("reliquary:image-decode:pose_" + key).length, motion);
     await quiet();
+    if (motion && reduced) assert.deepEqual(sample.animatedRequests, [], "Static play must skip these effects");
     if (ripple) assert.deepEqual(await page.evaluate(() => window.paintedCells), [], "Arriving must not trigger water");
     if (air) {
       // Wait for the full player pose and record longer than a leaf cycle
@@ -581,12 +628,14 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:pose_rowan").length);
         await page.evaluate(() => {
           window.paintedCells.length = 0;
-          window.samplingLeaves = true;
+          window.samplingInk = true;
         });
       }
-      await page.waitForTimeout(2600);
+      const cycle = current ? Math.max(...currents[preset].map(([key]) =>
+        studies.currents.clips[key].reduce((ms, frame) => ms + frame[2], 0))) : 0;
+      await page.waitForTimeout(Math.max(2600, cycle * 2 + 100));
       await page.evaluate(() => {
-        window.samplingLeaves = false;
+        window.samplingInk = false;
         window.followingStep = true;
       });
     }
@@ -762,11 +811,11 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         assert.ok(indices.length >= 8 && looped, "Missing loop at " + [label, x, y]);
         assert.ok(frames.every(f => f.under), "The registered passage must pass behind Rowan");
         const study = { label, x, y, indices, looped, draws: frames.length };
-        if (label === "coppice" || label === "saffron") {
+        if (current || label === "coppice" || label === "saffron") {
           const samples = frames.filter(f => f.visible !== undefined);
           study.visible = samples.map(f => f.visible);
           assert.ok(samples.length >= 8 && study.visible.filter(n => n >= 14).length >= 6,
-            "Leaves lost in the painting " + [label, x, y] + " " + study.visible);
+            "Motion lost in the painting " + [label, x, y] + " " + study.visible);
         }
         return study;
       });

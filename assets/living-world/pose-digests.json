@@ -1,5 +1,5 @@
 {
-  "catalog": "0632e64102180536c9276ee0e606601c86a2f4538b8624f55e43ab987e29aca3",
+  "catalog": "77963aa3bc2f26bdc1009982aed1d519a333badadbae9b9ba8555c8d94978147",
   "files": {
     "battle_air": {
       "bytes": 316418,
@@ -56,22 +56,33 @@
       ],
       "status": "PREVIEW_ONLY"
     },
+    "currents": {
+      "bytes": 28712,
+      "package": "4b53c49488a33e1bfc74613cbe604813c6efafebc608487e5cd6b7f289b75248",
+      "rgba": "59eb23b9cdc3e0f74ed52bc747fff8e03eb6a972d0b8d0ae6ee482453db2ffef",
+      "sha256": "d539a740fd83ef08b9cddf8acd8607792fc2e6a0986ebc05cd21c5d0aeb13c62",
+      "size": [
+        1024,
+        1024
+      ],
+      "status": "PREVIEW_ONLY"
+    },
     "field_dawn": {
-      "bytes": 22898,
-      "package": "31b278cbf9bbeada0699e3dff3c3867fca6e06e25742d466d5f777880bee6221",
-      "rgba": "a83b8bd53f59d3891d2cb9a9a7a66be3eda3543f0d41522021fc99656c7ef30d",
-      "sha256": "a6193802260ca4caacc3aa570c37f20f9b0ca2d1fc7e152a48f70e8916dc3378",
+      "bytes": 26162,
+      "package": "b458a47206aadd455214213068fb5b19762fa919e9e87a32aace89a0918b2d6a",
+      "rgba": "1c4c9be2574501ca7afce9ac3c7a521032f81278bf6929327de4745e0962bf40",
+      "sha256": "db7cd434d8710ae1f9459aa8c4a2eaef2d8706b096b6eb504a414d9080bba527",
       "size": [
         192,
-        192
+        224
       ],
       "status": "PREVIEW_ONLY"
     },
     "field_dusk": {
-      "bytes": 21856,
-      "package": "d778ddfa6a77ae265d69a76c809f9414ca32aed64aef649ecbc05e880183e990",
-      "rgba": "7f7ab13510e73e5f2a8f370dcdee3e9807c94aac39497e5c61b9bf82530bbf2c",
-      "sha256": "d72c13501e886a40ea6a286254b906472ac1b2c1883dc77a924edc8d96d7bdae",
+      "bytes": 23334,
+      "package": "9019acd90954c3df2cd189f14dfe77dbb1ab8db0c4545474302b259cbee73b10",
+      "rgba": "deec63f37d41e78ff03d125fe5f22542ccd1342a865698af64ab5bb930d2d772",
+      "sha256": "1957cde979b9d27e23781e712d10ae7c0d750a7034c76ff4642fe0c127e3bc76",
       "size": [
         192,
         192
@@ -189,12 +200,12 @@
       "status": "PREVIEW_ONLY"
     },
     "seasons": {
-      "bytes": 36150,
-      "package": "ba705ff527662beeb7f6bd6989df6c0997144a4b3e486804d6ed5f5de59157f3",
-      "rgba": "8ca55dc2e91f9cb2e9cd30359dc63a2e3e8423b5039e45a8985cffa90a4f3adc",
-      "sha256": "27c3e0cf676befce8b2693dcd4e45c754bf608c331b800262adf46be012896e8",
+      "bytes": 38060,
+      "package": "ed7829ccbd6742c74876ac119ff8d198a573cef36ea3239cdfa8439856c08f4f",
+      "rgba": "a1e177dc039e81a49534bb0a5eb56e9ca90f8cf886e9326506c5b01903ae7f2e",
+      "sha256": "fee87fc749c6c941c3ed75a618a9b29f7d48a9d961b6b7973d8d8536f100144d",
       "size": [
-        704,
+        768,
         1024
       ],
       "status": "PREVIEW_ONLY"

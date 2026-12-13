@@ -8,10 +8,14 @@ import { studies } from "./pose-art.generated.ts";
 import { drawings } from "./scene-art.generated.ts";
 
 const sheet = studies.seasons!;
+const currents = studies.currents!;
+const currentImage = {
+  naturalWidth: currents.size[0], naturalHeight: currents.size[1],
+} as HTMLImageElement;
 const scenes = {
   grove: ["coppice"], autumn_sanctuary: ["saffron"],
   briar_camp: ["kindle"], ashenbarrow: ["kiln", "seam"],
-  crownpool: ["spring", "mist", "shale", "rut"], mirefen: ["reeds", "mist", "shale"],
+  crownpool: ["spring", "brim", "mist", "shale", "rut"], mirefen: ["reeds", "mist", "shale"],
   wildwood: ["bark", "mist", "shale", "rut"], briar_road: ["mist", "shale", "rut"],
 };
 
@@ -20,22 +24,7 @@ type Wash = { alpha: number; area: number[]; color: string };
 function observe(width = 1024, height = 1024, washes: Wash[] = []) {
   type Stamp = { clip: string; index: number; x: number; y: number; alpha: number };
   const calls: Stamp[] = [];
-  const source = {
-    naturalWidth: sheet.size[0], naturalHeight: sheet.size[1],
-    ownerDocument: {
-      createElement() {
-        const cell = { clip: "", index: -1, getContext: () => ({
-          drawImage(_image: unknown, x: number, y: number) {
-            for (const [clip, frames] of Object.entries(sheet.clips)) {
-              const index = frames.findIndex(([left, top]) => left === x && top === y);
-              if (index >= 0) Object.assign(cell, { clip, index });
-            }
-          },
-        }) };
-        return cell;
-      },
-    },
-  } as unknown as HTMLImageElement;
+  const source = { naturalWidth: sheet.size[0], naturalHeight: sheet.size[1] } as HTMLImageElement;
   const state = { globalAlpha: 0.8, fillStyle: "black", globalCompositeOperation: "source-over" };
   const ctx = {
     canvas: { width, height },
@@ -49,9 +38,20 @@ function observe(width = 1024, height = 1024, washes: Wash[] = []) {
       assert.equal(ctx.globalCompositeOperation, "multiply");
       washes.push({ alpha: ctx.globalAlpha, area, color: String(ctx.fillStyle) });
     },
-    drawImage({ clip, index }: Stamp, x: number, y: number) {
+    drawImage(image: HTMLImageElement, sx: number, sy: number, sw: number, sh: number,
+      x: number, y: number, w: number, h: number) {
       assert.equal(ctx.globalCompositeOperation, "source-over");
-      calls.push({ clip, index, x, y, alpha: ctx.globalAlpha });
+      assert.deepEqual([sw, sh, w, h], [64, 64, 64, 64]);
+      assert.ok(image === source || image === currentImage);
+      const atlas = image === source ? sheet : currents;
+      for (const [clip, frames] of Object.entries(atlas.clips)) {
+        const index = frames.findIndex(([left, top]) => left === sx && top === sy);
+        if (index >= 0) {
+          calls.push({ clip, index, x, y, alpha: ctx.globalAlpha });
+          return;
+        }
+      }
+      assert.fail("Stamp outside its registered sheet");
     },
   } as unknown as CanvasRenderingContext2D;
   return function paint(id: string, minutes = 840, now = 0, object?: string, x = 0, y = 0,
@@ -105,6 +105,7 @@ test("hot tips follow the matching hearth and leaves and rain stay under the cas
     ["briar_camp", "kindle", 240, 159, "camp_fire"],
     ["ashenbarrow", "kiln", 368, 342, "cairn_vault_entry"],
     ["crownpool", "spring", 248, 152],
+    ["crownpool", "brim", 448, 59],
     ["grove", "coppice", 142, 73],
   ] as const;
   for (const [id, clip, x, y, object] of sites) {
@@ -154,5 +155,62 @@ test("the rain shadow follows the floor, stays off the margins and needs a compl
     assert.match(marks[0]!.color, /^#[0-9a-f]{6}$/);
     assert.ok(marks[0]!.alpha > 0 && marks[0]!.alpha < 0.8);
     assert.equal(marks[1]!.alpha, marks[0]!.alpha / 2);
+  }
+});
+
+const waterSites = [
+  ["cataract", "crownpool", 205, 157],
+  ["beech", "crownpool", 69, 43],
+  ["chutes", "crownpool", 448, 39],
+  ["sill", "crownpool", 183, 20],
+  ["lotus", "mirefen", 284, 36],
+  ["bracken", "mirefen", 282, 360],
+  ["millrace", "westroad", 370, 67],
+  ["lock", "hollowmere_underway", 286, 94],
+  ["sapphire", "meridian_well", 62, 38],
+  ["indigo", "meridian_well", 354, 81],
+  ["sluice", "reedcrypt_intake", 92, 110],
+  ["screen", "reedcrypt_intake", 318, 101],
+  ["sump", "reedcrypt_intake", 277, 232],
+  ["pipe", "reedcrypt_reservoir", 85, 35],
+  ["sluiceway", "reedcrypt_reservoir", 285, 6],
+  ["inlet", "reedcrypt_reservoir", 357, 84],
+] as const;
+
+test("currents follow painted banks year round and never hold a transition", () => {
+  const paint = observe();
+  assert.deepEqual(currents.cell, [64, 64]);
+  assert.deepEqual(new Set(Object.keys(currents.clips)), new Set(waterSites.map(([name]) => name)));
+  const water = { pose_currents: currentImage };
+  for (const map of Object.values(MAPS)) {
+    const sites = waterSites.filter(([, id]) => map.id === id);
+    const optional = sceneOptionalArtKeys(map);
+    assert.equal(optional.includes("pose_currents"), isElderhallCandidateBuild() && !!sites.length, map.id);
+    const still = sceneOptionalArtKeys(map, true);
+    for (const key of ["pose_currents", "pose_seasons", "pose_ripples"]) {
+      assert.ok(!sceneEntranceArtKeys(map).includes(key));
+      assert.ok(!sceneAssetKeys(map, {}).includes(key));
+      assert.ok(!still.includes(key), map.id);
+    }
+    assert.deepEqual(paint(map.id, 540, 0, undefined, 0, 0, water).map(m => m.clip),
+      sites.map(([name]) => name), map.id);
+    assert.deepEqual(paint(map.id, 840, 0, "object", 0, 0, water), []);
+    const stale = { naturalWidth: currents.size[0], naturalHeight: 64 } as HTMLImageElement;
+    assert.deepEqual(paint(map.id, 840, 0, undefined, 0, 0, { pose_currents: stale }), []);
+  }
+  for (const [clip, id, x, y] of waterSites) {
+    const [w, h] = drawings[id]!.size;
+    assert.ok(x >= 0 && y >= 0 && x + 64 <= w && y + 64 <= h, clip);
+    const mark = (t: number, minutes = 840) => paint(id, minutes, t, undefined, 12, -8, water)
+      .find(m => m.clip === clip);
+    const frames = currents.clips[clip]!;
+    assert.equal(frames.length, 16);
+    let now = 0;
+    for (const [index, [, , ms]] of frames.entries()) {
+      assert.deepEqual(mark(now), { clip, index, x: x - 12, y: y + 8, alpha: 0.8 });
+      now += ms;
+      assert.equal(mark(now - 1, 15)?.index, index);
+    }
+    assert.deepEqual(mark(now), mark(0));
   }
 });

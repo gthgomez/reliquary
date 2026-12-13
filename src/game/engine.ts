@@ -698,10 +698,10 @@ export class ReliquaryGame {
 		}
 		const nearby = adjacentScenes(map, this.flags, this.tx, this.ty).slice(0, 2);
 		const encounters = encounterAssetKeys(map, this.flags, this.party, this.worldMinutes);
-		const optional = sceneOptionalArtKeys(map);
+		const optional = sceneOptionalArtKeys(map, this.reducedMotion);
 		const keys = [...new Set(nearby.flatMap((id) => {
 			const neighbor = this.map(id);
-			return [...sceneAssetKeys(neighbor, this.flags), ...sceneOptionalArtKeys(neighbor)];
+			return [...sceneAssetKeys(neighbor, this.flags), ...sceneOptionalArtKeys(neighbor, this.reducedMotion)];
 		}))];
 		const npcDetails = sceneNpcDetailKeys(map, this.flags, this.reducedMotion);
 		if (isElderhallCandidateBuild()) {
@@ -727,7 +727,8 @@ export class ReliquaryGame {
 			// distant paintings from memory, leaving the offline cache intact.
 			const keep = new Set(workingSet);
 			const distant = Object.keys(this.images).filter(key =>
-				(key.startsWith("art_") || key.startsWith("plate_")) && !keep.has(key));
+				(key.startsWith("art_") || key.startsWith("plate_") ||
+					key === "pose_ripples" || key === "pose_seasons" || key === "pose_currents") && !keep.has(key));
 			for (const key of this.art.releaseOptional(distant)) delete this.images[key];
 		}
 		// On the first step out of the cottage the destination is certain.
@@ -4843,7 +4844,12 @@ export class ReliquaryGame {
 					const dw = visual.width;
 					const dh = visual.height;
 					if (drawing && !replacement && SPECIES[art.sprite]) {
-						const beast = fieldCreature(this.images, art.sprite, o.id.startsWith("st_"), this.lastTs, this.reducedMotion);
+						const site = briarSite(o.id);
+						const approach = site?.speciesId === art.sprite ? {
+							id: o.id, distance: Math.hypot(this.px / TILE - o.x, this.py / TILE - o.y),
+						} : undefined;
+						const beast = fieldCreature(this.images, art.sprite, o.id.startsWith("st_"),
+							this.lastTs, this.reducedMotion, approach);
 						if (beast) {
 							paintWorldActorShadow(ctx, dx, dy + dh - 1, dw, contactLight);
 							const frame = [Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh)] as const;
@@ -4854,7 +4860,8 @@ export class ReliquaryGame {
 					}
 					if (img) {
 						if (replacement) {
-							paintPlaced(ctx, img, replacement, renderCamX, renderCamY, faded ? playerFoot : undefined);
+							paintPlaced(ctx, img, replacement, renderCamX, renderCamY, faded ? playerFoot : undefined,
+								m.id === "grove" && o.sprite === "tree" ? "branches" : "painting");
 							if (!this.reducedMotion && !faded) {
 								paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes, o.id);
 							}

@@ -91,7 +91,7 @@ export function readyDrawing(id: string, images: Record<string, HTMLImageElement
 }
 
 export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, placement: Placed,
-  cameraX = 0, cameraY = 0, actor?: Foot): void {
+  cameraX = 0, cameraY = 0, actor?: Foot, reveal: "painting" | "branches" = "painting"): void {
   const { source, visual } = placement;
   const dx = visual.x - cameraX, dy = visual.y - cameraY;
   if (actor && shouldFadePropForPlayer({ ...visual, baseline: Infinity }, actor)) {
@@ -103,7 +103,7 @@ export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageEleme
     const limit = overhangRevealBottom(dy + visual.height, player, placement.roof);
     const inset = Math.min(player.x + player.width - dx, dx + visual.width - player.x);
     const strength = Math.min(1, inset / (player.width * .5));
-    paintPropWithLocalFade(ctx, sheet, destination, player, 1 - .99 * strength, limit, source, "painting");
+    paintPropWithLocalFade(ctx, sheet, destination, player, 1 - .99 * strength, limit, source, reveal);
   } else {
     ctx.drawImage(sheet, source.x, source.y, source.width, source.height, dx, dy, visual.width, visual.height);
   }

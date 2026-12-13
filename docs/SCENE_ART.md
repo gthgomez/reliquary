@@ -71,6 +71,20 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   begin on a completed step, expand under the actors and vanish. Test
   still water with `SCENE_ART_REDUCED=1` or `SCENE_ART_DRY=1`. The
   latter interrupts the optional animation sheet only.
+* Try `crownpool-flow`, `crownpool-fork` and `crownpool-falls` at noon.
+  Look for the stream around the shrine, the beech on the west bank
+  and three ribbons falling from the eastern spiral. Compare the same
+  eastern fork in the shower with `crownpool-brim`. Water and rain have
+  separate clocks, lighting and files. Walk the upper bank from both
+  sides to check that the crest passes in front of the traveler.
+* Check the other surface patterns at `mirefen-flow`, `mirefen-bracken`,
+  `westroad-flow`, `hollowmere_underway-flow`, `meridian_well-flow`,
+  `meridian_well-blue`, `reedcrypt_intake-flow`, `reedcrypt_intake-spill`,
+  `reedcrypt_intake-basin`, `reedcrypt_reservoir-flow` and
+  `reedcrypt_reservoir-sluice`. Pause on one ripple and look for its
+  contact with a lily, a beam or a lip of stone. A missing sheet should
+  leave the banks, water and path in place. In reduced motion the game
+  skips optional water, ripple and atmosphere requests.
 * At 2 p.m. compare `crownpool-rain` with the clear noon walk in
   `crownpool-fair`. Check `mirefen-rain`, `wildwood-rain`,
   `briar_road-rain`, `grove-leaves`, `autumn_sanctuary-leaves`, `autumn_sanctuary-bough`,
@@ -271,8 +285,17 @@ scene, the opaque floor covers the whole map. Only the remaining ground
 decorations need to draw above that floor. The old base tiles still draw
 when either new sheet is unavailable.
 
+On Briar Road, approach the stone seep by day and Cedar Perch after
+dusk. Stop one tile away and back up to four tiles. The Dewslime draws
+in its pearl. The owl turns to look at you. Reverse the walk to reverse
+the sequence. Step one tile farther and the idle animation resumes.
+The animals stay still in reduced motion. Only Observe
+can record a sighting at the site. Check the survey reward, save and
+reopen the field entry. See `tests/browser/briar-survey.mjs`.
+
 The open gate keeps Rowan's full silhouette. Under the seven roofs and
-high foliage, a soft reveal follows the head and coat. The boots remain
+high foliage, a soft reveal follows the head and coat. On the north trail
+in Binding Grove, look for the coat behind the arching bough. The boots remain
 behind the roof tiles and the roots. Bramble keeps the approved still,
 gesture sheet and registration.
 On tall screens, village roofs, battlements and cellar shelves extend

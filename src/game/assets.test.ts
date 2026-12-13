@@ -40,7 +40,7 @@ test("the Grove can load live art without making it a condition of entry", () =>
     for (const key of expected) assert.ok(!required.has(key), `${id} must still open without ${key}`);
   };
   optional("elderhall", ["pose_township"], ["plate_elderhall"], ["elderhall_live_ground"]);
-  optional("crownpool", [], ["plate_crownpool"], ["crownpool_live_ground"], ["pose_ripples", "pose_seasons"]);
+  optional("crownpool", [], ["plate_crownpool"], ["crownpool_live_ground"], ["pose_ripples", "pose_seasons", "pose_currents"]);
   optional("home", [], [], []);
   optional("grove", ["pose_grovekin"], [], ["grove_live_ground", "prop_grove-live-oak"], ["pose_seasons"]);
   assert.ok(sceneAssetKeys(MAPS.crownpool!, {}).includes("prop_living-wilds-crownpool"));

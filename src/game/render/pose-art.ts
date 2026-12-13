@@ -128,11 +128,22 @@ export function townPose(images: Images, actorId: string, time: number, reduced:
   return poseFrame(images, "township", name, reduced ? 0 : poseAt(clip, time + phase));
 }
 
-export function fieldCreature(images: Images, id: string, stone: boolean, time: number, reduced: boolean) {
+export function fieldCreature(images: Images, id: string, stone: boolean, time: number, reduced: boolean,
+  approach?: { id: string; distance: number },
+) {
   const sheet = stone ? "grovekin" : volume("field", id);
   if (!sheet) return;
   const clip = studies[sheet]?.clips[id];
   if (!clip) return;
+  // At a survey site the animal responds to footfalls. The pose is
+  // reversible on the same steps. Only Observe can record a sighting.
+  if (!reduced && approach) {
+    const reaction = studies[sheet]?.clips[approach.id];
+    const distance = Math.max(1, Math.round(approach.distance));
+    if (reaction && distance <= reaction.length) {
+      return poseFrame(images, sheet, approach.id, reaction.length - distance);
+    }
+  }
   const offset = id === "mirewhelp" ? 1450 : id === "briarling" ? 787 : 0;
   const i = reduced ? 0 : poseAt(clip, time + offset);
   return poseFrame(images, sheet, id, i);
