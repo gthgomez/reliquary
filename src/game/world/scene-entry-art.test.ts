@@ -184,7 +184,11 @@ if (isElderhallCandidateBuild()) {
     await new Promise<void>(done => setImmediate(done));
     assert.ok(art.isReady(sceneAssetKeys(MAPS.home!, {})));
     assert.ok(!observed.includes("art_elderhall"), "no village bytes while deciding whether to play");
+    const before = observed.length;
     game.startNew();
+    assert.equal(observed[before], "art_elderhall", "start the painting in the same event");
+    assert.equal(observed.length, before + 2, "stay inside the two speculative slots");
+    assert.equal(observed[before + 1], "art_elderhall-layers", "start the buildings together with the ground");
     await new Promise<void>(done => setImmediate(done));
     assert.equal(game.mapId, "home");
     assert.equal(game.mode, "world");

@@ -212,16 +212,27 @@ export class AssetScheduler {
     this.pumpPending = true;
     queueMicrotask(() => {
       this.pumpPending = false;
-      if (this.disposed) return;
-      let speculative = [...this.running].filter((record) => record.priority < AssetPriority.Scene).length;
-      const queue = [...this.records.values()].filter((record) => record.phase === "queued")
-        .sort((a, b) => b.priority - a.priority);
-      for (const record of queue) {
-        if (this.running.size >= MAX_REQUESTS) break;
-        if (record.priority < AssetPriority.Scene && speculative++ >= MAX_SPECULATIVE_REQUESTS) break;
-        void this.run(record);
-      }
+      this.pump();
     });
+  }
+
+  /** Let an input gesture start low-priority work before it does other
+   * synchronous setup. Respect all queued work and both request caps. */
+  prefetchNow(keys: readonly string[]): void {
+    void this.prepare(keys, AssetPriority.Prefetch);
+    this.pump();
+  }
+
+  private pump(): void {
+    if (this.disposed) return;
+    let speculative = [...this.running].filter((record) => record.priority < AssetPriority.Scene).length;
+    const queue = [...this.records.values()].filter((record) => record.phase === "queued")
+      .sort((a, b) => b.priority - a.priority);
+    for (const record of queue) {
+      if (this.running.size >= MAX_REQUESTS) break;
+      if (record.priority < AssetPriority.Scene && speculative++ >= MAX_SPECULATIVE_REQUESTS) break;
+      void this.run(record);
+    }
   }
 
   private publish(record: RecordState): void {
@@ -229,6 +240,7 @@ export class AssetScheduler {
   }
 
   private async run(record: RecordState): Promise<void> {
+    const startedAsPrefetch = record.priority === AssetPriority.Prefetch;
     const controller = new AbortController();
     record.controller = controller;
     record.phase = record.attempts ? "recovering" : "loading";
@@ -256,7 +268,10 @@ export class AssetScheduler {
         record.resolve(result);
       } else {
         record.lastError = result;
-        const retry = record.priority >= AssetPriority.Scene && record.attempts < MAX_ATTEMPTS &&
+        // A failed prefetch gets a fresh request on entry. Give a promotion
+        // that arrived just before the failure the same single second try.
+        const promoted = startedAsPrefetch && record.priority === AssetPriority.Encounter;
+        const retry = (promoted || record.priority >= AssetPriority.Scene) && record.attempts < MAX_ATTEMPTS &&
           result.reason !== "missing" && result.reason !== "offline";
         if (retry) {
           record.phase = "recovering";

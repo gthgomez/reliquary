@@ -2,10 +2,10 @@
   "catalog": "0632e64102180536c9276ee0e606601c86a2f4538b8624f55e43ab987e29aca3",
   "files": {
     "battle_air": {
-      "bytes": 754804,
+      "bytes": 316418,
       "package": "b38812443b3574b8ffad4ec2250dc91b3ddb3f4877f5298da409d0733faa6348",
       "rgba": "25469e6aded3cc7c685ec780a38a2d8ec4679ae87669d5e4ae84818588e5be37",
-      "sha256": "ace439c2451e4a97320b1f0d4c3799da5779054b64ed11c017e628b6e4742809",
+      "sha256": "7240a52b387c7517907b67ea418f285756b0b415b3e4094d2d4583e50ab56d3f",
       "size": [
         704,
         1368
@@ -13,10 +13,10 @@
       "status": "PREVIEW_ONLY"
     },
     "battle_earth": {
-      "bytes": 358442,
+      "bytes": 356214,
       "package": "5c6abbc20895c6c9d444038488d442a8cf55247e020e7c9882472bf4b1354de0",
       "rgba": "4bc36cbcfbdbe3da487e38af79c79ffd374963e2a3f06ab2a276ca97be662426",
-      "sha256": "e2c44c2dbbf6f90c33733bbab5f25a860794485c107d48ead9c91dcaa92a15f2",
+      "sha256": "985a17a45915dffb2932212a674d742e110b9b0202bbed302f6be651cf256703",
       "size": [
         704,
         1368
@@ -24,10 +24,10 @@
       "status": "PREVIEW_ONLY"
     },
     "battle_kindreds": {
-      "bytes": 788582,
+      "bytes": 324308,
       "package": "34663e2fb752470c712618d7b869a2a31bc1d1a6da41174d174c459e1c72f3ea",
       "rgba": "949aadc0bb5a815f1a1c94c36f13184b12b77146e0df8670543148f323286a01",
-      "sha256": "59c9729976ed8b376f645b313ac98083cb59f56f2bfb47fec77c6abe8d28ef0b",
+      "sha256": "490efe256d691da77f1091a52164070539fca5f0d685f6c80a43e5d17aed5b4a",
       "size": [
         704,
         1368
@@ -35,10 +35,10 @@
       "status": "PREVIEW_ONLY"
     },
     "battle_vows": {
-      "bytes": 697334,
+      "bytes": 303792,
       "package": "1c2a36d2abcd1cf44646ef1dd8273e5bc287fcc09d9023a618744e2ea9d1f50f",
       "rgba": "cb9bc8ac730f74e64074ad1542a6a57a9e42835f4fc3b8d68a0adf23065a6e37",
-      "sha256": "1255aa017877cc7f848768403fe7c384d2cba8aa0ff8a65ad2d49849c8e08aef",
+      "sha256": "eeb7421e90b7424ac392799300a311dc19afb256bd6f44859a247ecbe79c7805",
       "size": [
         704,
         1064
@@ -79,10 +79,10 @@
       "status": "PREVIEW_ONLY"
     },
     "folio_dawn": {
-      "bytes": 552066,
+      "bytes": 301194,
       "package": "8fb463c258b68141406c4166bfdca1245414e7b0bfa5edc0b27541834637ada9",
       "rgba": "b9b4f2dee0cf291b2e8c4fb816c56c6778a353adc301ef50a2a2ef97f5be224e",
-      "sha256": "8ebf76c35cd6623f939225c35f957e8b4c059d093c67f7e2a66a58d16fc3f302",
+      "sha256": "9c816229ca2ce2e00d9b75e9c6114ad6083320345fca095596e6ace1ea93bd62",
       "size": [
         900,
         720
@@ -90,10 +90,10 @@
       "status": "PREVIEW_ONLY"
     },
     "folio_dusk": {
-      "bytes": 535770,
+      "bytes": 309350,
       "package": "49412398875442a2a6badc441d8892d29830e5a2e90cc1d1ef0e9f1d9d549c74",
       "rgba": "d8bd2d1fbb3e297e146c2a55b9b96ebbc5d7877dd1b5bb87555fa3f6e43b01ee",
-      "sha256": "1cd6234646b4bb2a0d559f36bf9eacf4905ac1472521b9ebb8254bf4d15c4193",
+      "sha256": "167b091f36a6b93e9c2794cf75e2ed200cf1d67df210475bc300bcf18ff69459",
       "size": [
         900,
         720

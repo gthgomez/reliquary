@@ -11,6 +11,7 @@ import argparse
 from contextlib import contextmanager
 from copy import deepcopy
 from importlib.util import module_from_spec, spec_from_file_location
+from io import BytesIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -42,6 +43,19 @@ def reject(name, output):
         raise AssertionError(f"Accepted {name}")
 
 
+def check_transfer(path):
+    """Bound the transfer cost of the two Grove paintings on this encoder."""
+    data = read(path)
+    with Image.open(BytesIO(data), formats=["WEBP"]) as image:
+        pixels = image.convert("RGBA")
+    for method, quality in ((4, 80), (6, 100)):
+        output = BytesIO()
+        pixels.save(output, "WEBP", method=method, quality=quality, lossless=True, exact=True)
+        require(len(data) <= output.tell(), f"{path.name} grew past lossless method {method}")
+        if output.tell() < 300_000:
+            break
+
+
 def check_scenes(selection, current, root):
     importer = script("import-scene-art")
     item = selected(selection, "grove")
@@ -65,7 +79,9 @@ def check_scenes(selection, current, root):
     item["root"] = local.name
     out = root / "rejected"
     importer.import_art(root, current, [item], root / "accepted")
-    print("Matched Grove, floor and overlay sheet")
+    check_transfer(root / "accepted" / "art" / "grove.webp")
+    check_transfer(root / "accepted" / "art" / "grove-layers.webp")
+    print("Matched Grove, floor and overlay sheet. Verified both transfer sizes.")
     now = decode(read(current / "grove.json"))
     now["source"]["world_minutes"] += 1
     (root / "grove.json").write_text(json.dumps(now), encoding="utf8")

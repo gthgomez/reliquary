@@ -229,7 +229,12 @@ catalogs in `src/game/render` and the corresponding ledgers in
 digests belong here. Keep the raw study, selection, permissions, source
 files and reference materials separate. Background plates have a marked
 contact line in `landscape.ts`. The decorative foliage uses a separate
-ledger and cannot receive input. The living art tests check inventory,
+ledger and cannot receive input. The lossless encoder tries a second,
+slower search when the first pass reaches 300,000 bytes. It keeps the
+smaller result and decodes it to check every RGBA value, including
+the color beneath transparent pixels.
+
+The living art tests check inventory,
 container structure, placements, coverage and timing.
 
 ## Entry, distance and occlusion
@@ -247,6 +252,13 @@ The game can still open a save with both new layers stalled. Retrying the
 visible title illustration can proceed independently. Active map art
 and the nearest two exits stay in memory. The scheduler releases distant
 scene and encounter paintings without evicting the offline copy.
+
+On Start, warm the ground and buildings at the cottage's only exit
+together, before audio setup. Keep the same two speculative slots and
+five requests overall. Loading an existing save skips this step. A failed
+prefetch can be retried on entry. If the prefetch becomes an encounter
+request just before a transient failure, give it one more attempt too.
+A missing asset or an offline response still ends that attempt.
 
 In the cottage, the first exit takes precedence over the Pack pictures.
 Walk through the door immediately after the three opening pages, then

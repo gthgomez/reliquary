@@ -55,10 +55,23 @@ def png(path, info):
 
 def encode(root, key, image, ledger):
     """Lossless native surface, including RGB under clear pixels."""
+    def pack(method, effort):
+        output = BytesIO()
+        image.save(output, "WEBP", lossless=True, exact=True, method=method, quality=effort)
+        return output.getvalue()
+
+    data = pack(4, 80)
+    # At 1.25 MB/s these transfers take at least 240 ms before decode.
+    # Spend the longer offline search on them. The deeper search can
+    # yield a larger result, particularly on small indexed illustrations.
+    if len(data) >= 300_000:
+        data = min(data, pack(6, 100), key=len)
+    raw = image.tobytes()
     path = root / f"{key}.webp"
-    image.save(path, "WEBP", lossless=True, method=4, exact=True)
-    with Image.open(path) as result:
-        require(result.size == image.size and result.convert("RGBA").tobytes() == image.tobytes(),
+    path.write_bytes(data)
+    require(path.read_bytes() == data, "Changed bytes in runtime encoding")
+    with Image.open(path, formats=["WEBP"]) as result:
+        require(result.size == image.size and result.convert("RGBA").tobytes() == raw,
                 "Changed pixels in runtime encoding")
-    ledger[key] = {"sha256": digest(path.read_bytes()), "rgba": digest(image.tobytes()),
-                   "size": list(image.size), "bytes": path.stat().st_size}
+    ledger[key] = {"sha256": digest(data), "rgba": digest(raw),
+                   "size": list(image.size), "bytes": len(data)}

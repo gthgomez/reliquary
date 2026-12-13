@@ -4,9 +4,9 @@
     "ashenbarrow": {
       "files": {
         "ashenbarrow": {
-          "bytes": 562322,
+          "bytes": 549780,
           "rgba": "c582840face2e46e1d41b236ee89a2982416820f7e24e7bb7dd164c89f9dbe88",
-          "sha256": "b7c12556e7ac903b75afa294e3df76af742b5827d9a04865563ee988d24780d2",
+          "sha256": "22b02be2d6ececef6bbe07d74ddb0237c4f182647b707d72f499bd63806b4d10",
           "size": [
             576,
             576
@@ -56,9 +56,9 @@
     "autumn_sanctuary": {
       "files": {
         "autumn_sanctuary": {
-          "bytes": 656718,
+          "bytes": 553790,
           "rgba": "8609f87adeb931da2ff18f215e3528ad26c27c7af7c19cf27c4bfbe25821d355",
-          "sha256": "35f7a071a2cc9f779bd632dcce8ad72bcaa49ccffa01a29ddf0920676e1a9719",
+          "sha256": "82c77e1c9a6db6fb868c888293cc4797efc53ee37bc8f0bc73b1beb709e1c54b",
           "size": [
             640,
             512
@@ -82,9 +82,9 @@
     "briar_camp": {
       "files": {
         "briar_camp": {
-          "bytes": 544818,
+          "bytes": 539658,
           "rgba": "48877c609dcca66327d313e6011d5f20594be29d9581a310b532072c14ea16b9",
-          "sha256": "750f66496005e5fc4fc3c5681ae267008af0eac2d781e57e6745ca950ecee7fa",
+          "sha256": "fa22c0956a2a9446027edf59f546b370f75eafa69452c9e7499fcdf817a141ef",
           "size": [
             576,
             512
@@ -108,18 +108,18 @@
     "briar_road": {
       "files": {
         "briar_road": {
-          "bytes": 1123734,
+          "bytes": 785364,
           "rgba": "e0194ea099009250b357a4f64b061d2b59ebd24bbc485c4b2384e777084768d2",
-          "sha256": "b51ee401e7833ab45c1e947cae4e055b2a44d94d70e934caeeb08623eed053ff",
+          "sha256": "f84e72df66315328e9a4070ae9f7fa5666b2ccde92776d3e0d361f2c350fd452",
           "size": [
             640,
             896
           ]
         },
         "briar_road-layers": {
-          "bytes": 451192,
+          "bytes": 270526,
           "rgba": "ad85e69bae53cff1cf2f1257f481702c4623972677e7479f2dbc4b32d64d3034",
-          "sha256": "fd36fc617e5f57c4fcce3566eb949e4d8dffce64eb773efb23079c76b504b540",
+          "sha256": "7eaca707964f872be2c6ef0c65d2d6cd55ed64ea7e9766ae990d19b13844f0ba",
           "size": [
             495,
             1513
@@ -134,9 +134,9 @@
     "cairn_vault": {
       "files": {
         "cairn_vault": {
-          "bytes": 316372,
+          "bytes": 311248,
           "rgba": "4d96f23decc2362a5bd4757e4dacd0e112b217429ba8411b042f4cf0a90d0bfc",
-          "sha256": "21b2fcd362d79dd182d7986436bb2f48e0f19a019388dddef1016529bb5105bd",
+          "sha256": "2db3030d573d3a071885ae67b6ec3dd706e833ed9b63c6e1b0f9fbe942d99b95",
           "size": [
             480,
             384
@@ -160,9 +160,9 @@
     "crownpool": {
       "files": {
         "crownpool": {
-          "bytes": 706618,
+          "bytes": 602802,
           "rgba": "cb39f996c6662af1a1aac369b397573852495644abb28dafb742781971204b07",
-          "sha256": "6b23f40b4f58128e9b15fab8aafa3ea4a4e733245bb31505463a614c51b53c69",
+          "sha256": "f2fc1cc9fff86169cba7439ea2c7293d12df8161b042c3b24342579b772d7703",
           "size": [
             640,
             576
@@ -186,18 +186,18 @@
     "elderhall": {
       "files": {
         "elderhall": {
-          "bytes": 791782,
+          "bytes": 774098,
           "rgba": "7109810bce31bc477e297ac1c70676123d5fe99f43b9115bd5a3a7e65700575f",
-          "sha256": "fafd25c2aab99677ec7923957926a58cc44e74717560812f8681f967d2af654a",
+          "sha256": "ab930f7c1c95fc2a43bae1029d4fcdf208c52914bc2fedc9e66502f80704180f",
           "size": [
             768,
             576
           ]
         },
         "elderhall-layers": {
-          "bytes": 628054,
+          "bytes": 487608,
           "rgba": "325082c1470bc95d446da88c5594a58ddacadb910247297702d007520637c807",
-          "sha256": "a170a3e60ab553ac31310dcad91194f8d126c9144142df9ad9fa4d82f16d9afc",
+          "sha256": "45256e7e97ab8caca83740315a54edb5358f75cc6fedf51e9be93ab43b8ae7d1",
           "size": [
             768,
             1257
@@ -238,18 +238,18 @@
     "grove": {
       "files": {
         "grove": {
-          "bytes": 399996,
+          "bytes": 371422,
           "rgba": "eedd635f7044cf55b616478ecc58e63488986770d5e59aeab6da49fa1bf8fb18",
-          "sha256": "2357adab97670d05f1a0abb08e5c6944bff6755d6d1a808d4da6528b488f025a",
+          "sha256": "837fdae3843753fb7b5ae6e49bf9be0556a181265c2994b64c97f313e0ece304",
           "size": [
             512,
             448
           ]
         },
         "grove-layers": {
-          "bytes": 381852,
+          "bytes": 223156,
           "rgba": "0babf1b71c3235e132ce7efc473bb6f17f268114daab552235440e3f325bdf54",
-          "sha256": "eec7d9cac1f237eb55fd7624f748e0041cb3b6b73d873b7f34a6860be824076f",
+          "sha256": "dd8e1fe63dd31faef4f00c96071f1f8cae9c7fecc863f4b9663498bffc7a41f7",
           "size": [
             506,
             1037
@@ -420,9 +420,9 @@
     "meridian_well": {
       "files": {
         "meridian_well": {
-          "bytes": 302086,
+          "bytes": 296862,
           "rgba": "f174aeda3dac9e8c6338ca96faafa5cd314c7a3253a9403933ccf47964b29b11",
-          "sha256": "2e4f3c7abf1a77954c6cbbe64041edfcfee8206cb3b7ef48d24bf48df6f526a7",
+          "sha256": "bd7ec4a588029f90d7967fa753c3147276bc311ebd78ef997c9ee0dd89e7f220",
           "size": [
             480,
             384
@@ -446,9 +446,9 @@
     "mirefen": {
       "files": {
         "mirefen": {
-          "bytes": 694208,
+          "bytes": 547358,
           "rgba": "dbc876f6d2bd347fd516f22201f87ef75ad33d1a3fe92991fb0bbd0b2d4af4b3",
-          "sha256": "23d3ccdb3537916250931c44b2ef1bb3770de712e3c25732a9c379413736fc1b",
+          "sha256": "620e758ae2c51ec35d29c886c664a5a8101aebf5387c70df0f4039bc4993ac7c",
           "size": [
             640,
             576
@@ -472,9 +472,9 @@
     "reedcrypt_intake": {
       "files": {
         "reedcrypt_intake": {
-          "bytes": 368160,
+          "bytes": 354626,
           "rgba": "e180f085aa414914db94259e346547ae6419afd872372e6d1d0c24e0e7b53519",
-          "sha256": "c873f3b94202850f831afdf3d3855b5ebd06cf017b7700134f306fd6a8e116fc",
+          "sha256": "fa1dabdd96b00de155d43972687e0f7df4648ca7f8655c2098c388bde43c4ea6",
           "size": [
             480,
             448
@@ -498,9 +498,9 @@
     "reedcrypt_reservoir": {
       "files": {
         "reedcrypt_reservoir": {
-          "bytes": 341826,
+          "bytes": 333360,
           "rgba": "976726d15011316fd226b2e7639b9c5c5f7fa38585e2db7740215a55b8e8bba8",
-          "sha256": "a594bf0f1d47706cbaf47b378b09f2032b6eea601c5df16b9a0f8642b4e9f90b",
+          "sha256": "c8cb06e7008af362a9ddc25cad694219d4609678e6649684fc8604967a7f6b40",
           "size": [
             480,
             416
@@ -550,18 +550,18 @@
     "thornkeep": {
       "files": {
         "thornkeep": {
-          "bytes": 637024,
+          "bytes": 511648,
           "rgba": "c9906ea418e8e4ec19e8b718156f4b23abbe05da1f66c368cdd4444bb5dd1c2c",
-          "sha256": "6b81236480d388bcfda1102e6cd39eb5a2d374347a234f592e5c715852cff65c",
+          "sha256": "aa141a78e6c3bef1e770d4acf355de3321ad77503458e593c2781f506ad13603",
           "size": [
             704,
             512
           ]
         },
         "thornkeep-layers": {
-          "bytes": 478514,
+          "bytes": 282390,
           "rgba": "e31037087f544a6389bed602e0230f83364e6638cb13ca5d80c4f1915d9d872c",
-          "sha256": "efc02fcef123c50b4d786ada206502efabd8d5b1b3586d101d0aeacc2fad9766",
+          "sha256": "fc90cf7ac45deb15bb26ddb9568170be65bc12d1832e9770125376f1bbd975d2",
           "size": [
             533,
             1227
@@ -602,9 +602,9 @@
     "westroad": {
       "files": {
         "westroad": {
-          "bytes": 339748,
+          "bytes": 331978,
           "rgba": "c5eefe07c9f2a1bd6d09ab9ece47dcce5dedb68dccebc35931056cbd1bfe55ea",
-          "sha256": "8854b2c518d307e38348860cf6a7805e29e4cd2373c1d4ed1225b19e4407ffc7",
+          "sha256": "bb57559cd39c73ce48f2dd907cbe466abd0aed1ebfa0e788679425e1f09520ad",
           "size": [
             576,
             320
@@ -654,18 +654,18 @@
     "wildwood": {
       "files": {
         "wildwood": {
-          "bytes": 937550,
+          "bytes": 762334,
           "rgba": "ceb77256c1328ae3e50558a56420c06c30201a3ac8733a44c101febc4cfd61d7",
-          "sha256": "52f1dbbc834bab226564a0b6e981544f21c28ab6af35611ff04c86550786e6f9",
+          "sha256": "fe0a9231e8a415123e3191911668b40d1d31fb6802049a6d37c26a1eae3a418c",
           "size": [
             704,
             704
           ]
         },
         "wildwood-layers": {
-          "bytes": 650920,
+          "bytes": 348886,
           "rgba": "dc6068ab6553ad99c6f42a0d30a0056790258282f8bba5aed7cc3b55ca2412b5",
-          "sha256": "2c64124f7b7d06af66209c988c6e688192616f49102de88c08154dcc1969f988",
+          "sha256": "90619b9953c977a683b5a012ac56559ded3ef80b1ae73148362a31ee217b31b3",
           "size": [
             502,
             1818
