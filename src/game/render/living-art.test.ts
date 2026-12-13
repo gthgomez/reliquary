@@ -15,7 +15,7 @@ import { studies } from "./pose-art.generated.ts";
 import { familyKeys, fieldCreature, lookFor, poseAt, poseFrame } from "./pose-art.ts";
 import { landscapeKeys, stageRect } from "./landscape.ts";
 import { resolvePlayerScreenFootprint } from "./world-actors.ts";
-import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, drawingKeys, elderhallLookAhead, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneLightSheet, sceneNight, surroundFor } from "./scene-art.ts";
+import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, drawingKeys, elderhallLookAhead, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneLightSheet, sceneNight, surroundFor } from "./scene-art.ts";
 import { nightWashAlpha } from "../world/world-time.ts";
 
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -204,6 +204,20 @@ test("west road in camp holds the tent peak and both feet on the first approach"
       previous = left;
     }
   }
+});
+
+test("the river fills the north margin without reversing travel or shifting the southern approach", () => {
+  for (const height of [192, 288, 332, 336, 576]) {
+    let before = 24;
+    for (let y = 0; y <= height; y += .25) {
+      const gap = springHeadroom(y, height, 32);
+      assert.ok(gap >= 0 && gap <= before && before - gap <= .25);
+      if (y + 16 >= height / 2) assert.equal(gap, 0);
+      before = gap;
+    }
+  }
+  assert.equal(springHeadroom(3 * 32, 288, 32), 24);
+  assert.equal(springHeadroom(5 * 32, 288, 32), 0);
 });
 
 test("both wide cameras retain the gate ridge, the square and the approach to the well", () => {

@@ -57,10 +57,10 @@
       "status": "PREVIEW_ONLY"
     },
     "currents": {
-      "bytes": 30618,
-      "package": "a1c4602a28f1329a3e2b69a64fead5a15cdd147e6919682ec55df0bcff02bf70",
-      "rgba": "ec235c280fba6cec4aef8dfdb65f40ecd0ac861c0d2cb15d8af14f6ca2265e69",
-      "sha256": "7a7cd07ae72e951bcbd0a3071bfb33ec904adf4c3fbf0bc3eed1f328a3a36630",
+      "bytes": 34032,
+      "package": "7e680a64e789e9ce4de95d1bcb17388e2a4ccfb387d3d120612d8f20a1317d52",
+      "rgba": "5c2b46b7d2f2b87383ed54e6901bc9d0c738cd61fba94fa4a34e50b014dec202",
+      "sha256": "6861bdd2fe5baabb2402020c24d9f94dbf11a1ac41a78a0b668e2043bbd62039",
       "size": [
         1024,
         1024

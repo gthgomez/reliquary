@@ -8,8 +8,8 @@ import { createHash } from "node:crypto";
 import { elderhallArtifactDigest } from "../../scripts/elderhall-release.mjs";
 import { makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY } from "../../src/game/save.ts";
-import { isNight } from "../../src/game/world/world-time.ts";
-import { surroundFor } from "../../src/game/render/scene-art.ts";
+import { isNight, nightWashAlpha } from "../../src/game/world/world-time.ts";
+import { sceneNight, surroundFor } from "../../src/game/render/scene-art.ts";
 import { studies } from "../../src/game/render/pose-art.generated.ts";
 import { drawings } from "../../src/game/render/scene-art.generated.ts";
 import { imageMatchesPose, launchQaChrome, startStaticServer, waitForPoseSheet, worldMap } from "./helpers.mjs";
@@ -610,18 +610,25 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     assert.deepEqual(sample.start, [id, x, y, minute]);
     const layers = ["art_" + id];
     if (drawings[id]?.sheet) layers.push("art_" + id + "-layers");
-    if (drawings[id]?.lightSheet) layers.push("art_" + id + "-lights");
+    // Only the separate Elderhall sheet illuminates after dark. Its
+    // background decode in daylight does not delay the first painted view.
+    const lightKey = drawings[id]?.lightSheet ? "art_" + id + "-lights" : null;
+    const lightVisible = !!lightKey && sceneNight(id, nightWashAlpha(minute), true) > 0;
+    if (lightVisible) layers.push(lightKey);
     if (mode === "candidate") {
       await page.waitForFunction(keys => keys.every(key =>
         performance.getEntriesByName("reliquary:image-decode:" + key).length), layers);
-      sample.entry = await page.evaluate(keys => {
+      sample.entry = await page.evaluate(({ keys, lightKey, lightVisible }) => {
         const first = performance.getEntriesByName("test:first-world-frame")[0].startTime;
         const at = key => {
           const e = performance.getEntriesByName("reliquary:image-decode:" + key)[0];
           return e ? Math.round(e.startTime + e.duration - first) : null;
         };
-        return { firstFrameMs: Math.round(first), paintingMs: Math.max(...keys.map(at)), playerMs: at("pose_rowan") };
-      }, layers);
+        return {
+          firstFrameMs: Math.round(first), paintingMs: Math.max(...keys.map(at)), playerMs: at("pose_rowan"),
+          lightVisible, lightMs: lightKey ? at(lightKey) : null
+        };
+      }, { keys: layers, lightKey, lightVisible });
     }
     if (motion && !miss && !reduced) await page.waitForFunction(key =>
       performance.getEntriesByName("reliquary:image-decode:pose_" + key).length, motion);

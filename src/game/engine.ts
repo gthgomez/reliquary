@@ -26,7 +26,7 @@ import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
-import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
+import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
@@ -4573,7 +4573,10 @@ export class ReliquaryGame {
 		}
 		// Choose one integer world-to-screen offset for every layer. Limit its
 		// rounding against both player travel and the camera's own direction.
-		const worldPanY = this.worldCamRelief.contentPanY;
+		// The spring rises to the north edge. Show the same distant river
+		// above it as the HUD relief, without adding those offsets together.
+		const river = elderhallCandidate && m.id === "crownpool" ? springHeadroom(this.py, this.ch(), TILE) : 0;
+		const worldPanY = Math.max(river, this.worldCamRelief.contentPanY);
 		const renderCamX = snapWorldCameraForPlayer(this.px, camX, this.worldCameraSnap.x);
 		if (canvas && elderhallCandidate) alignRoomExterior(canvas, m.id, renderCamX, TILE);
 		let renderCamY = snapWorldCameraForPlayer(this.py, camY - worldPanY, this.worldCameraSnap.y);
@@ -4767,6 +4770,7 @@ export class ReliquaryGame {
 			}
 		}
 		const nightAlpha = sceneNight(m.id, nightWashAlpha(this.worldMinutes), !!drawing);
+		const lights = drawing?.lights.length ? sceneLightSheet(drawing, this.images) : undefined;
 		type Stamp = (surface: CanvasRenderingContext2D) => void;
 		const figures: Stamp[] = [];
 		const residents: NoticeActor[] | undefined = this.positionArrival && drawing ? [] : undefined;
@@ -4869,7 +4873,10 @@ export class ReliquaryGame {
 								paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes, o.id);
 							}
 							// The scout and the king are actors bound to solid scenery slots.
-							if (mark && o.id.endsWith("_npc")) {
+							// Keep the Warden's Lamp legible before the reflections arrive.
+							// Its own cutout blocks the distance shade, never a passing face.
+							const unlitPost = o.id === HOLLOWMERE_LANTERN_OBJECT_ID && nightAlpha > 0 && !lights && !faded;
+							if (mark && (o.id.endsWith("_npc") || unlitPost)) {
 								figures.push(surface => paintPlaced(surface, img, replacement, renderCamX, renderCamY));
 							}
 							return;
@@ -5010,7 +5017,6 @@ export class ReliquaryGame {
 			for (const illuminate of villageLights) illuminate();
 			if (m.id === "elderhall" || m.id === "meridian_well") drawHollowmereNightMotes(ctx, renderCamX, renderCamY, TILE, this.worldMinutes);
 		}
-		const lights = drawing?.lights.length ? sceneLightSheet(drawing, this.images) : undefined;
 		if (drawing && lights) {
 			if (traveler) figures.push(traveler);
 			paintSceneLights(ctx, m.id, drawing, lights, this.flags, nightAlpha, renderCamX, renderCamY, figures);

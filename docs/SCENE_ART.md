@@ -319,11 +319,22 @@ all three companions on the stones, both guards and the fork in motion.
 
 Elderhall keeps its night light in `elderhall-lights.webp`. Start the
 first trip in daylight to see the ground and buildings arrive together.
-Compare `elderhall-market` with `elderhall-lamps`. Keep the floor and
-buildings visible if a light request fails or arrives late. Check that
+Compare `elderhall-market` with `elderhall-lamps`. The timing record
+uses visible layers for `paintingMs`. Check `lightVisible` alongside
+`lightMs`, which stays null if the separate sheet has yet to decode
+at that observation. Keep the floor and buildings visible if a light
+request fails or arrives late. Walk along rows 12 and 14 on both
+sides of the lamp base at (20, 13) with the sheet blocked. Check that
 the reflections reach the stone below the inn and that the trade signs
 stand out against the cooler grass. Other maps carry their light in
 the same sheet as their props.
+
+In Crownpool, walk from the north ledge toward the shrine and back.
+The forest above the terrace can fill up to three quarters of a tile
+on approach. Check that the distant river stays aligned as the camera
+follows Rowan. Look for a clear line of dry ground under the ledge.
+In the Well, the west pool has violet rings. A narrow silver reflection
+runs through the eastern channel.
 
 On the upper bank in the Underway, the eastern cell is water. Walk south
 from (8, 3), then back. In the Well compare the east channel with the

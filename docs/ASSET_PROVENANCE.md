@@ -472,7 +472,11 @@ reference sheets, prompts or source declarations belong in the runtime.
   flame tips and steam at the lip of the pot. They share the registration
   of the source drawing. The twenty-first sheet follows sixteen
   currents across seven maps, including two distinct reflection paths
-  at Meridian Well. The foam, small falling droplets and reflected
+  at Meridian Well. Broken rings gather the violet of the west crystals.
+  The east channel carries a line of scattered turquoise. Crownpool uses
+  a new original cascade, spray, limestone shelf and shallow water study
+  at the eastern fork, over the same mapped bank. The foam, small
+  falling droplets and reflected
   light follow original masks and timing curves. No part of the
   backdrop enters the sheet. Dewslime and Hollowowl each have a
   four-frame reaction at the seep or perch in the field sheets. The

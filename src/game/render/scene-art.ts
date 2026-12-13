@@ -136,6 +136,12 @@ export function groveLookAhead(height: number, tile: number, width = 0): number 
   return Math.max(0, Math.min(2 * tile, height / 2 - 2.5 * tile));
 }
 
+/** Let the north terrace sit three quarters of a tile below the edge.
+ * Ease out at the ordinary camera speed before leaving the top bank. */
+export function springHeadroom(playerY: number, height: number, tile: number): number {
+  return Math.max(0, Math.min(.75 * tile, height / 2 - playerY - tile / 2));
+}
+
 /** At the square a centered nine-row view cuts the roof off the north
  * gate. Leave two tiles below the player and follow at walking speed. */
 export function elderhallLookAhead(width: number, height: number, tile: number): number {
