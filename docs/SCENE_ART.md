@@ -71,7 +71,7 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   begin on a completed step, expand under the actors and vanish. Test
   still water with `SCENE_ART_REDUCED=1` or `SCENE_ART_DRY=1`. The
   latter interrupts the optional animation sheet only.
-* Try `crownpool-flow`, `crownpool-fork` and `crownpool-falls` at noon.
+* Try `crownpool-flow`, `crownpool-fork` and `crownpool-falls` at 9 a.m.
   Look for the stream around the shrine, the beech on the west bank
   and three ribbons falling from the eastern spiral. Compare the same
   eastern fork in the shower with `crownpool-brim`. Water and rain have
