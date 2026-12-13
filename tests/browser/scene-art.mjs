@@ -260,6 +260,13 @@ async function inspectNotice(saving) {
       && (Math.abs(b.left - limits.left - 12) <= 2 || Math.abs(limits.right - b.right - 12) <= 2);
     const sides = lower || side ? limits : play;
     const extra = side ? sides.width : lower ? 76 : 0;
+    // The village moves its story under a thumb rail when the centered
+    // line would cover someone. Read this frame's people from the canvas.
+    const meetsResident = (start) => window.villagers?.some(([cx, cy, cw, ch]) => {
+      const x = world.left + (world.width - sx * canvas.width) / 2 + cx * sx;
+      const y = origin + cy * scale;
+      return start + b.width + 3 > x && start < x + cw * sx + 3 && b.bottom + 3 > y && b.top < y + ch * scale + 3;
+    });
     const guard = window.lastGuard;
     const coversGuard = guard && (() => {
       const x = world.left + (world.width - sx * canvas.width) / 2 + guard[0] * sx;
@@ -268,6 +275,7 @@ async function inspectNotice(saving) {
     })();
     return {
       coversGuard, side: !!side,
+      coversResident: meetsResident(b.left), centerOccupied: meetsResident(world.left + (world.width - b.width) / 2),
       lines: new Set([...ink.getClientRects()].map(rect => rect.top)).size,
       text: node.innerText, size: parseFloat(getComputedStyle(node).fontSize),
       visible: getComputedStyle(node).opacity !== "0" && getComputedStyle(node).visibility === "visible",
@@ -346,6 +354,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       .some(node => node.getClientRects().length && getComputedStyle(node).visibility !== "hidden"));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   }
+  const move = dir => touch ? button(page, dir).tap() : page.keyboard.press(directions[dir][0], { delay: 70 });
   async function step(dir) {
     const cadence = page.evaluate(() => new Promise(resolve => {
       const times = [];
@@ -356,8 +365,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       };
       requestAnimationFrame(tick);
     }));
-    if (touch) await button(page, dir).tap();
-    else await page.keyboard.press(directions[dir][0], { delay: 70 });
+    await move(dir);
     return cadence;
   }
   const delayedFace = mode === "candidate" && preset === "elderhall-tallow" ? Promise.withResolvers() : null;
@@ -390,32 +398,58 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     }
     const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
     const pactView = mode === "candidate" && (preset === "grove" || preset === "grove-north");
-    const checkTitle = mode === "candidate" && (large || pactView || preset.endsWith("-north")
-      || preset === "elderhall-first-light" || preset === "elderhall-evening");
+    const lampChange = mode === "candidate" && (preset === "elderhall-first-light" || preset === "elderhall-evening");
+    const checkTitle = mode === "candidate" && (large || pactView || preset.endsWith("-north") || lampChange);
     if (checkTitle) {
       // Read the actual destination on the final canvas, independent of
       // camera rounding, aspect ratio, and any HUD corrections.
-      await page.addInitScript(({ size, clips, cell, kin, gate, sheet, residents }) => {
+      await page.addInitScript(({ size, clips, cell, kin, gate, sheet, residents, lamp }) => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         const frames = Object.values(clips).flat();
         const rowan = new WeakSet(), companions = new WeakMap(), guard = new WeakSet();
+        const lit = new WeakSet(), town = new WeakSet();
         window.lastCompanions = {};
         CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
           const out = this.canvas;
           if (args.length === 8 && image.naturalWidth === size[0] && image.naturalHeight === size[1]
               && out.width === cell[0] && out.height === cell[1]
               && frames.some(([x, y]) => x === args[0] && y === args[1])) rowan.add(out);
-          if (gate && args.length === 8 && image.naturalWidth === residents.size[0] && image.naturalHeight === residents.size[1]
-              && out.width === residents.cell[0] && out.height === residents.cell[1]
-              && residents.clips.guard.some(([x, y]) => x === args[0] && y === args[1])) guard.add(out);
+          if ((gate || lamp) && args.length === 8 && image.naturalWidth === residents.size[0] && image.naturalHeight === residents.size[1]
+              && out.width === residents.cell[0] && out.height === residents.cell[1]) {
+            town.add(out);
+            if (residents.clips.guard.some(([x, y]) => x === args[0] && y === args[1])) guard.add(out);
+          }
           if (kin && args.length === 8 && image.naturalWidth === kin.size[0] && image.naturalHeight === kin.size[1]
               && out.width === kin.cell[0] && out.height === kin.cell[1]) {
             for (const species of ["emberkit", "briarling", "mirewhelp"]) {
               if (kin.clips[species].some(([x, y]) => x === args[0] && y === args[1])) companions.set(out, species);
             }
           }
+          // The floor has the same dimensions, but is baked without a
+          // source crop. Only the hearthlight takes this full sheet crop.
+          if (lamp && args.length === 8 && image.naturalWidth === lamp[0] && image.naturalHeight === lamp[1]
+              && args[0] === 0 && args[1] === 0 && args[2] === lamp[0] && args[3] === lamp[1]) lit.add(out);
           if (out.classList.contains("game-canvas")) {
-            if (rowan.has(image)) window.lastPlayer = args.slice(-4);
+            if (lamp && image instanceof HTMLCanvasElement && image.width === lamp[0] && image.height === lamp[1]
+                && args.length === 8 && args[2] === out.width && args[3] > 1) window.villagers = [];
+            if (lamp && town.has(image)) window.villagers?.push(args.slice(-4));
+            if (rowan.has(image)) {
+              window.lastPlayer = args.slice(-4);
+              if (window.sampleHearth) window.hearthPixels = 0;
+            }
+            // The grade and local light share a buffer. Count only the
+            // fresh light-sheet composite, after it reaches the game canvas.
+            if (lamp && lit.delete(image) && window.sampleHearth) {
+              const read = () => this.getImageData(0, 0, out.width, out.height).data;
+              const before = read();
+              draw.call(this, image, ...args);
+              const after = read();
+              for (let i = 0; i < after.length; i += 4) {
+                if (Math.abs(before[i] - after[i]) + Math.abs(before[i + 1] - after[i + 1])
+                  + Math.abs(before[i + 2] - after[i + 2]) >= 12) window.hearthPixels++;
+              }
+              return;
+            }
             if (guard.has(image)) window.lastGuard = args.slice(-4);
             // The gate is drawn in three parts. Read the left post,
             // which retains the full crop height and source origin.
@@ -430,7 +464,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       }, {
         ...studies.rowan, kin: pactView ? studies.grovekin : null, residents: studies.township,
         gate: atGate && drawings[id].layers.find(layer => layer.object === "north_gate_candidate"),
-        sheet: drawings[id].sheet,
+        sheet: drawings[id].sheet, lamp: lampChange && drawings[id].lightSheet,
       });
     }
     if (checkLight) {
@@ -503,6 +537,22 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         };
       }, { sheet, source, size, strides, cell, groveSheet, groveCell, briarling });
     }
+    async function checkHearth(minute) {
+      // Wait for the optional file on both sides of the boundary so a
+      // delayed decode cannot masquerade as lights going out at sunrise.
+      await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:art_elderhall-lights").length);
+      const pixels = await page.evaluate(() => new Promise(resolve => {
+        window.hearthPixels = null;
+        window.sampleHearth = true;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          window.sampleHearth = false;
+          resolve(window.hearthPixels);
+        }));
+      }));
+      (sample.hearth ??= []).push({ minute, pixels });
+      if (minute < 420 || minute >= 1020) assert.ok(pixels >= 64, "Expected the hearthlight on the village canvas at " + minute);
+      else assert.equal(pixels, 0, "Sunlit road at " + minute);
+    }
     if (tracked) await page.addInitScript(mode => {
       localStorage.setItem("reliquary-exploration-hud", JSON.stringify({ mode, trackObjective: true }));
     }, tracked);
@@ -552,11 +602,16 @@ async function run(browser, url, preset, [view, width, height, touch]) {
               "Village gate during arrival " + JSON.stringify({ gate, row }));
           }
           assert.deepEqual(row.covered, [], "Arrival covers the pact " + JSON.stringify(row));
-          assert.ok((row.centered || atGate && row === rows[1] && row.side) && row.fits && !row.hit
+          if (lampChange && row === rows[1]) {
+            assert.equal(row.coversResident, false, "Story must clear villagers " + JSON.stringify(row));
+          }
+          const beside = row === rows[1] && row.side && (atGate || lampChange && row.centerOccupied);
+          assert.ok((row.centered || beside) && row.fits && !row.hit
             && (row.top >= feet + 4 || row.bottom <= head - 4), JSON.stringify({ head, feet, row }));
           if (large) assert.ok(row.size >= 28);
         }
       };
+      if (lampChange) await checkHearth(startingMinute);
       sample.title = await measure();
       await page.screenshot({ path: join(output, name + "-arrival.png") });
       check(sample.title);
@@ -598,7 +653,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         // steps must return to this cell and advance the clock normally.
         sample.movingTitle = [];
         for (const direction of [walk, directions[walk][3]]) {
-          await button(page, direction).tap();
+          await move(direction);
           await page.waitForTimeout(48);
           const stride = await measure();
           sample.movingTitle.push(stride);
@@ -880,6 +935,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     assert.deepEqual(sample.at, [id, x+dx, y+dy, minute+1]);
     await quiet();
     await verifyNight(minute+1);
+    if (lampChange) await checkHearth(minute + 1);
     await verifyExterior(x + dx);
     await page.screenshot({ path: join(output, name + "-step.png") });
     sample.reverse = await step(back);

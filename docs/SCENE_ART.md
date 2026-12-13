@@ -325,6 +325,11 @@ uses visible layers for `paintingMs`. Check `lightVisible` alongside
 at that observation. With `SCENE_ART_TRACKED=classic`, use
 `elderhall-first-light` and `elderhall-evening` to cross 07:00 and
 17:00. Compare the entry minute with the later clock after two steps.
+Both routes measure the reflected light on the final canvas before walking
+and after the clock crosses the boundary. The desktop route uses
+WASD. The phone routes tap the directional controls. At the apothecary,
+check that the story clears the townspeople. A line that moves to a
+thumb rail must have a resident in its way at the center.
 Keep the floor and buildings visible if a light
 request fails or arrives late. Walk along rows 12 and 14 on both
 sides of the lamp base at (20, 13) with the sheet blocked. Check that
