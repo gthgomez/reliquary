@@ -168,6 +168,12 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   need to move. The story can move with it onto the carpet.
   Try `warden_hall-carpet` at 320 × 568. Walk two steps toward Cael
   and back. The story should move below Rowan as he crosses the center.
+  Try with and without `SCENE_ART_REDUCED=1`. The walk checks each
+  browser animation frame while the title is visible, including the
+  turn. Each `carpetFrames` row records the timestamp in milliseconds
+  and the screen positions of Rowan's head and feet, the heading and
+  the story, in CSS pixels. A hidden line uses null. Compare `stepImage`
+  to the SHA-256 of the first saved step capture (`-step.png`).
   Follow the bronze wings through both streams of light beside the rug.
   From the manor entrance, look for the reflected window on the left.
   Its lower edge crosses the little blue flowers beside the chest.

@@ -229,8 +229,25 @@ function fixture(id, x, y, worldMinutes, walk, veteran) {
   };
 }
 
-async function inspectNotice(saving) {
-  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+async function inspectNotice(kind, currentFrame = false) {
+  if (kind === "walk") {
+    // Keep the frame loop in the page. A round trip per sample loses the
+    // short transitions between the fixed stops on the carpet.
+    const frames = [];
+    let id;
+    const record = at => {
+      if (!document.querySelector(".location-arrival-name")) return;
+      frames.push(inspectNotice("arrival", true).then(layout => ({ at, ...layout })));
+      id = requestAnimationFrame(record);
+    };
+    id = requestAnimationFrame(record);
+    return () => {
+      cancelAnimationFrame(id);
+      return Promise.all(frames);
+    };
+  }
+  const saving = kind === "saving";
+  if (!currentFrame) await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
   const controls = [...document.querySelectorAll("button, .hud-chip")].map(b => b.getBoundingClientRect())
     .filter(b => b.width && b.height);
   const canvas = document.querySelector(".game-canvas");
@@ -586,7 +603,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       if (preset === "grove") await page.waitForFunction(() => Object.keys(window.lastCompanions).length === 3);
       // Emberkit may be off the western edge as the player reaches the Lantern.
       if (preset === "grove-north") await page.waitForFunction(() => !!window.lastCompanions.briarling);
-      const measure = () => page.evaluate(inspectNotice, false);
+      const measure = () => page.evaluate(inspectNotice, "arrival");
       const check = ({ head, feet, rows, named, directions, gate, occluded }) => {
         assert.equal(occluded, false, "Player under a control on arrival or while walking");
         if (tracked) assert.ok(directions, "The tracked Objective control must remain legible");
@@ -664,6 +681,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         // Return to this cell before a manual save interrupts the title.
         // Approach Cael far enough for Rowan to reach the center caption.
         const back = directions[walk][3];
+        const recording = carpet ? await page.evaluateHandle(inspectNotice, "walk") : null;
         sample.movingTitle = [];
         for (const direction of carpet ? [walk, walk, back, back] : [walk, back]) {
           await move(direction);
@@ -677,6 +695,16 @@ async function run(browser, url, preset, [view, width, height, touch]) {
             check(sample.carpet);
             sample.carpetImage = hash(await page.screenshot({ path: join(output, name + "-closer.png") }));
           }
+        }
+        if (recording) {
+          const frames = await recording.evaluate(stop => stop());
+          await recording.dispose();
+          sample.carpetFrames = frames.map(({ at, head, feet, rows }) =>
+            [at, head, feet, ...rows.map(row => row.visible ? row.top : null)]);
+          assert.ok(frames.length > 4, "Record the approach and return");
+          assert.ok(Math.min(...frames.map(f => f.head)) < sample.title.head - 8, "See Rowan approach Cael");
+          assert.ok(Math.abs(frames.at(-1).head - sample.title.head) < 2, "Record through the return step");
+          for (const frame of frames) check(frame);
         }
         if (carpet && !tracked && large && view === "portrait") {
           assert.ok(sample.carpet.rows[1].top > sample.carpet.feet, "Leave the middle clear for Rowan");
@@ -865,7 +893,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       await face.waitFor();
       assert.ok(await imageMatchesPose(face, "tallow", staticRoot), "show Tallow on the next visit");
       await page.waitForTimeout(350);
-      await page.screenshot({ path: join(output, name + "-talk.png") });
+      sample.talkImage = hash(await page.screenshot({ path: join(output, name + "-talk.png") }));
       await activate(advance);
       await activate(advance);
       await content.waitFor({ state: "detached" });
@@ -959,7 +987,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     await verifyNight(minute+1);
     if (lampChange) await checkHearth(minute + 1);
     await verifyExterior(x + dx);
-    await page.screenshot({ path: join(output, name + "-step.png") });
+    sample.stepImage = hash(await page.screenshot({ path: join(output, name + "-step.png") }));
     sample.reverse = await step(back);
     sample.end = await commit();
     assert.deepEqual(sample.end, [id, x, y, minute+2]);
@@ -1019,8 +1047,8 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     if (checkTitle && preset.endsWith("-north")) {
       await page.locator('[data-notice-kind="activity"]').getByRole("status")
         .filter({ hasText: "The lantern is written." }).waitFor();
-      sample.confirmation = await page.evaluate(inspectNotice, true);
-      await page.screenshot({ path: join(output, name + "-save.png") });
+      sample.confirmation = await page.evaluate(inspectNotice, "saving");
+      sample.saveImage = hash(await page.screenshot({ path: join(output, name + "-save.png") }));
       const { head, feet, rows: [note], gate } = sample.confirmation;
       assert.equal(sample.confirmation.occluded, false, "Player under a control after saving");
       if (pactView) assert.deepEqual(note.covered, [], "Save receipt covers the pact");
