@@ -4773,7 +4773,8 @@ export class ReliquaryGame {
 		const lights = drawing?.lights.length ? sceneLightSheet(drawing, this.images) : undefined;
 		type Stamp = (surface: CanvasRenderingContext2D) => void;
 		const figures: Stamp[] = [];
-		const residents: NoticeActor[] | undefined = this.positionArrival && drawing ? [] : undefined;
+		const residents: NoticeActor[] | undefined = this.positionArrival &&
+			(drawing || (elderhallCandidate && m.id === "warden_hall")) ? [] : undefined;
 		const mark = drawing && (nightAlpha > 0 || drawing.lights.length > 0);
 		let traveler: Stamp | undefined;
 		const list: { y: number; priority: number; id: string; draw: () => void }[] = [];

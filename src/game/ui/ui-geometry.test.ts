@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { arrivalClearance, messageClearance, needsBriefNotice, placeArrival, pactGap, receiptOffset, formatUiSafeTopPx, observeUiSafeTop, UI_SAFE_TOP_GAP_PX } from "./ui-geometry.ts";
+import { arrivalClearance, hallStory, messageClearance, needsBriefNotice, placeArrival, pactGap, receiptOffset, formatUiSafeTopPx, observeUiSafeTop, UI_SAFE_TOP_GAP_PX } from "./ui-geometry.ts";
+
+test("the Warden stays visible above his greeting at double text size", () => {
+  const cael = { x: .46, y: .18, h: .14, w: .08 };
+  const arrival = (head: number, planned = 34, after = 29) =>
+    hallStory([cael], 0, 320, 320, after, head, head + 39, 60, planned);
+  assert.equal(arrival(220), 130);
+  assert.equal(arrival(201), 130);
+  assert.equal(arrival(182), 254);
+  assert.equal(arrival(220, 132), 132);
+  assert.equal(arrival(220, 34, 137), 34);
+  assert.equal(hallStory([], 0, 320, 320, 29, 222, 259, 60, 34), 34);
+  // A narrow, letterboxed view uses the painted interior and canvas offset.
+  assert.equal(hallStory([cael], 94, 330, 568, 98, 345, 386, 60, 105), 254);
+});
 
 test("the lantern receipt and story can use the clearing above the pact stones", () => {
   const trio = [{ x: .23, y: .79, w: .07, h: .1 }, { x: .49, y: .68, w: .07, h: .1 }];

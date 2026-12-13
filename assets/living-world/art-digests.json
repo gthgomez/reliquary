@@ -30,9 +30,9 @@
     "ashvale_manor": {
       "files": {
         "ashvale_manor": {
-          "bytes": 266374,
-          "rgba": "0779d8b608cdf0841614058f8c83098907a273b17328c781eceb6fd4b7bad4f4",
-          "sha256": "78658a6d4027c9a570aeb935b495c5b68d5f6a7780bd4abb32a3cf70cc25d0ed",
+          "bytes": 265700,
+          "rgba": "75faec0cfaa01b39d301692a189bbd060df0338d5786a742c5a8bce5173e473e",
+          "sha256": "02a48cd23023cb2e600e1d9e508db0758fb66c6f5c5975508f1226ba0bde53a9",
           "size": [
             480,
             352
@@ -50,8 +50,8 @@
       },
       "geometry": "3c3506b7c64ea9aa721b5241fd28498c8dfb04ad90c823ba4063d1f94e8c1591",
       "layout": "0bb6f7d07a0c5ad1168b144f84ab6f9c38b84dcc33a2ae450f1a85a089afbff0",
-      "pack": "47bd6453de0cf9cc9e7879ca8d70f8b4c82384ecf973668ebef24c31c0c4d6e1",
-      "review": "33d5ebf9e5c8bd3bbced0d956e2e04205192b7741ae51ba7c5677ee8d3ed5c41"
+      "pack": "8b6f1f111fe3e84c01c48012b39b723d68b231be4c6cf764cf6eb2380ac78584",
+      "review": "1b6565e8395888de182e1872049236fc9c72beec48b1417e2e5d6f7caedf7b3d"
     },
     "autumn_sanctuary": {
       "files": {

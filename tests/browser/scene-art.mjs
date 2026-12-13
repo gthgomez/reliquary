@@ -275,7 +275,8 @@ async function inspectNotice(saving) {
     })();
     return {
       coversGuard, side: !!side,
-      coversResident: meetsResident(b.left), centerOccupied: meetsResident(world.left + (world.width - b.width) / 2),
+      residents: window.villagers?.length, coversResident: meetsResident(b.left),
+      centerOccupied: meetsResident(world.left + (world.width - b.width) / 2),
       lines: new Set([...ink.getClientRects()].map(rect => rect.top)).size,
       text: node.innerText, size: parseFloat(getComputedStyle(node).fontSize),
       visible: getComputedStyle(node).opacity !== "0" && getComputedStyle(node).visibility === "visible",
@@ -399,11 +400,12 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     const checkLight = mode === "candidate" && ["grove-midnight", "wildwood-midnight"].includes(preset);
     const pactView = mode === "candidate" && (preset === "grove" || preset === "grove-north");
     const lampChange = mode === "candidate" && (preset === "elderhall-first-light" || preset === "elderhall-evening");
-    const checkTitle = mode === "candidate" && (large || pactView || preset.endsWith("-north") || lampChange);
+    const audience = mode === "candidate" && id === "warden_hall";
+    const checkTitle = mode === "candidate" && (large || pactView || preset.endsWith("-north") || lampChange || audience);
     if (checkTitle) {
       // Read the actual destination on the final canvas, independent of
       // camera rounding, aspect ratio, and any HUD corrections.
-      await page.addInitScript(({ size, clips, cell, kin, gate, sheet, residents, lamp }) => {
+      await page.addInitScript(({ size, clips, cell, kin, gate, sheet, residents, lamp, hall }) => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         const frames = Object.values(clips).flat();
         const rowan = new WeakSet(), companions = new WeakMap(), guard = new WeakSet();
@@ -414,7 +416,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           if (args.length === 8 && image.naturalWidth === size[0] && image.naturalHeight === size[1]
               && out.width === cell[0] && out.height === cell[1]
               && frames.some(([x, y]) => x === args[0] && y === args[1])) rowan.add(out);
-          if ((gate || lamp) && args.length === 8 && image.naturalWidth === residents.size[0] && image.naturalHeight === residents.size[1]
+          if ((gate || hall) && args.length === 8 && image.naturalWidth === residents.size[0] && image.naturalHeight === residents.size[1]
               && out.width === residents.cell[0] && out.height === residents.cell[1]) {
             town.add(out);
             if (residents.clips.guard.some(([x, y]) => x === args[0] && y === args[1])) guard.add(out);
@@ -430,9 +432,9 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           if (lamp && args.length === 8 && image.naturalWidth === lamp[0] && image.naturalHeight === lamp[1]
               && args[0] === 0 && args[1] === 0 && args[2] === lamp[0] && args[3] === lamp[1]) lit.add(out);
           if (out.classList.contains("game-canvas")) {
-            if (lamp && image instanceof HTMLCanvasElement && image.width === lamp[0] && image.height === lamp[1]
+            if (hall && image instanceof HTMLCanvasElement && image.width === hall[0] && image.height === hall[1]
                 && args.length === 8 && args[2] === out.width && args[3] > 1) window.villagers = [];
-            if (lamp && town.has(image)) window.villagers?.push(args.slice(-4));
+            if (hall && town.has(image)) window.villagers?.push(args.slice(-4));
             if (rowan.has(image)) {
               window.lastPlayer = args.slice(-4);
               if (window.sampleHearth) window.hearthPixels = 0;
@@ -465,6 +467,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
         ...studies.rowan, kin: pactView ? studies.grovekin : null, residents: studies.township,
         gate: atGate && drawings[id].layers.find(layer => layer.object === "north_gate_candidate"),
         sheet: drawings[id].sheet, lamp: lampChange && drawings[id].lightSheet,
+        hall: (lampChange || audience) && drawings[id].size,
       });
     }
     if (checkLight) {
@@ -602,6 +605,10 @@ async function run(browser, url, preset, [view, width, height, touch]) {
               "Village gate during arrival " + JSON.stringify({ gate, row }));
           }
           assert.deepEqual(row.covered, [], "Arrival covers the pact " + JSON.stringify(row));
+          if (audience) {
+            assert.ok(row.residents > 0, "Find Cael on the game canvas");
+            assert.equal(row.coversResident, false, "Keep Cael visible during the arrival " + JSON.stringify(row));
+          }
           if (lampChange && row === rows[1]) {
             assert.equal(row.coversResident, false, "Story must clear villagers " + JSON.stringify(row));
           }

@@ -52,6 +52,21 @@ export function messageClearance(head: number, feet: number, top: number, height
   return arrivalClearance(head, feet, top, height, available);
 }
 
+/** The hall has a second figure above Rowan. If Cael would be
+ * obscured, use the space on the carpet, then the far edge as Rowan
+ * walks up to him. Avoid moving the text a few pixels at every step. */
+export function hallStory(people: readonly NoticeActor[], origin: number, painted: number,
+  available: number, after: number, head: number, feet: number, size: number, planned: number): number {
+  const gap = 6;
+  const occupied = (y: number) => people.some(p =>
+    origin + (p.y + p.h) * painted > y - gap && origin + p.y * painted < y + size + gap);
+  if (!occupied(planned)) return planned;
+  for (const y of [Math.round((available - size) / 2), available - size - gap]) {
+    if (y >= after + gap && (y + size + gap <= head || y >= feet + gap) && !occupied(y)) return y;
+  }
+  return planned;
+}
+
 /** A northern view of the Grove can put both outside companions under
  * the lower caption. Use the clearing between them and the traveler.
  * Keep the center fixed while walking. The heading may sit above Rowan

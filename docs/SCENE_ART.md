@@ -160,6 +160,15 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   In the cellar, Warden’s Hall and Ashvale Manor, compare the exterior
   threshold with the floor as the camera pans. Use `warden_hall-side`
   and `ashvale_manor-side` to include horizontal movement.
+  Repeat both routes at double text size. At the hall, check the
+  actual figure on the carpet while the arrival text is visible. The
+  story should leave Cael's head clear as well as the traveler's.
+  Follow the bronze wings through both streams of light beside the rug.
+  From the manor entrance, look for the reflected window on the left.
+  Its lower edge crosses the little blue flowers beside the chest.
+  Approach the chest from either side. The boards should run through the weeds
+  without a rectangular patch of older floor. Check the reflection
+  at the oval mirror again after the story changes.
 * In Briar Camp, enter from the west. Talk to Patch on the woven
   mat, walk past the cooking braid and check the tent by daylight and
   after dark. In Ashenbarrow, cross the fish impression and follow the
