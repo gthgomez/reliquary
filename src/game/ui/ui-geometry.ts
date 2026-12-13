@@ -52,20 +52,22 @@ export function messageClearance(head: number, feet: number, top: number, height
   return arrivalClearance(head, feet, top, height, available);
 }
 
-/** The hall has a second figure above Rowan. If Cael would be
- * obscured, use the space on the carpet, then the far edge as Rowan
- * walks up to him. Avoid moving the text a few pixels at every step. */
+/** Fixed stops on the carpet let Rowan walk toward Cael without
+ * dragging the text along. If even the title covers the Warden,
+ * try moving the pair together. Otherwise move only the story. */
 export function hallStory(people: readonly NoticeActor[], origin: number, painted: number,
-  available: number, after: number, head: number, feet: number, size: number, planned: number): number {
+  available: number, after: number, head: number, feet: number, size: number, planned: number, heading = 0): number {
   const gap = 6;
-  const occupied = (y: number) => people.some(p =>
-    origin + (p.y + p.h) * painted > y - gap && origin + p.y * painted < y + size + gap);
-  if (!occupied(planned)) return planned;
+  const occupied = (y: number, height: number) => people.some(p =>
+    origin + (p.y + p.h) * painted > y - gap && origin + p.y * painted < y + height + gap);
+  if (!occupied(planned, heading || size)) return planned;
   // The two-line portrait story can brush Cael's boots when centered.
   // Try its top edge on the midline before the lower stop.
-  for (const y of [Math.round((available - size) / 2), Math.round(available / 2), available - size - gap]) {
+  const stops = [Math.round((available - size) / 2), Math.round(available / 2), available - size - gap];
+  if (heading) stops.unshift(Math.round((available - size) / 3));
+  for (const y of stops) {
     if (y < after + gap || y + size + gap > available) continue;
-    if ((y + size + gap <= head || y >= feet + gap) && !occupied(y)) return y;
+    if ((y + size + gap <= head || y >= feet + gap) && !occupied(y, size)) return y;
   }
   return planned;
 }

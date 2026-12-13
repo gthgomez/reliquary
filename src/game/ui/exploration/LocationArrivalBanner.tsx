@@ -90,10 +90,20 @@ function useNoticePosition(game: ReliquaryGame, mapId: string, notice: string | 
       let { shift, separate } = name && lore
         ? placeArrival(y, bottom, top, height, heading, description, available, namedInHud, clearCenter)
         : { shift: messageClearance(y, bottom, top, height, available, margin), separate: null };
-      if (lore && mapId === "warden_hall" && people.length && separate !== null) {
-        const baseline = top + (shift ?? 0) + height - description;
-        const after = shift === null ? top : top + shift + heading;
-        separate = hallStory(people, origin, painted, available, after, y, bottom, description, baseline + separate) - baseline;
+      if (lore && mapId === "warden_hall" && people.length) {
+        if (shift !== null) {
+          const title = hallStory(people, origin, painted, available, top, y, bottom,
+            separate === null ? heading : height, top + shift, heading);
+          if (title !== top + shift) {
+            shift = title - top;
+            if (separate !== null) separate = 0;
+          }
+        }
+        if (separate !== null) {
+          const baseline = top + (shift ?? 0) + height - description;
+          const after = shift === null ? top : top + shift + heading;
+          separate = hallStory(people, origin, painted, available, after, y, bottom, description, baseline + separate) - baseline;
+        }
       }
       if (clearCenter && mapId === "grove" && people.length) {
         if (lore && separate !== null) {

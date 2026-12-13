@@ -176,6 +176,7 @@ const scenes = {
   warden_hall: [7, 10, "North"], westroad: [3, 7, "North"], westroad_heart: [6, 8, "North"],
   briar_camp: [5, 8, "East"], "briar_camp-west": [1, 8, "East"],
   "warden_hall-carpet": [7, 9, "North"],
+  "ashvale_manor-chest-left": [1, 9, "North"], "ashvale_manor-chest-right": [3, 9, "North"],
   "warden_hall-side": [7, 10, "West"], "ashvale_manor-side": [7, 7, "East"],
   "grove-oak": [11, 3, "East"], "grove-sign": [7, 9, "East"],
   "grove-north": [13, 0, "West", 1210],
@@ -203,7 +204,7 @@ const frame = process.env.SCENE_ART_LANDSCAPE;
 if (frame) assert.match(frame, /^\d{3,4}x\d{3,4}$/);
 const views = frame ? [
   ["landscape", ...frame.split("x").map(Number), true],
-] : large ? [
+] : large && process.env.SCENE_ART_VIEW !== "desktop" ? [
   ["portrait", 320, 568, true], ["landscape", 568, 320, true],
 ] : [
   ["portrait", 390, 844, true], ["landscape", 844, 390, true], ["desktop", 1280, 800, false],
@@ -962,6 +963,59 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     sample.reverse = await step(back);
     sample.end = await commit();
     assert.deepEqual(sample.end, [id, x, y, minute+2]);
+    if (preset.startsWith("ashvale_manor-chest")) {
+      // Open from either side. The first step turns Rowan toward the coffer
+      // but should leave both the square and the clock unchanged.
+      const receipt = () => page.evaluate(key => {
+        const s = JSON.parse(localStorage.getItem(key));
+        return [s.version, s.worldRevision, s.mapId, s.x, s.y, s.worldMinutes, !!s.flags.chest_manor, s.inventory.relic_sigil ?? 0];
+      }, SAVE_KEY);
+      const picture = async key => hash(await page.screenshot({ path: join(output, name + "-" + key + ".png") }));
+      const before = [12, 5, ...sample.end];
+      const across = x === 1 ? "East" : "West";
+      const reverse = directions[across][3];
+      await quiet();
+      assert.deepEqual(await receipt(), [...before, false, 0]);
+      await step(across);
+      sample.treasureApproach = await picture("treasure-view");
+      if (touch) await page.locator(".a-btn").filter({ hasText: "Open" }).tap();
+      else await page.keyboard.press("KeyZ");
+      const text = page.locator(".dialog-content");
+      await text.waitFor();
+      sample.treasureText = await text.innerText();
+      assert.ok(sample.treasureText.includes("Relic Sigil ×1"), sample.treasureText);
+      sample.treasureImage = await picture("treasure");
+      await activate(page.locator(".dialog-next"));
+      await text.waitFor({ state: "detached" });
+      // Before turning or leaving, try the same square a second time.
+      await quiet();
+      await page.keyboard.press("KeyZ");
+      await page.waitForTimeout(400);
+      assert.equal(await page.locator(".dialog-content").count(), 0);
+      assert.deepEqual(await commit(), sample.end);
+      sample.treasureSaved = await receipt();
+      assert.deepEqual(sample.treasureSaved, [...before, true, 1]);
+      await page.reload({ waitUntil: "load" });
+      await activate(button(page, "Continue"));
+      await worldMap(page, id).waitFor();
+      await button(page, "Menu").waitFor();
+      await quiet();
+      // Completed objects leave the collision grid as well as the picture.
+      assert.deepEqual(await receipt(), [...before, true, 1]);
+      sample.crossing = [];
+      for (const [i, dir] of [across, across, reverse, reverse].entries()) {
+        await step(dir);
+        const image = await picture("crossing-" + i);
+        const where = await commit();
+        assert.deepEqual(where, [id, [2, 4 - x, 2, x][i], y, minute + 3 + i]);
+        assert.deepEqual(await receipt(), [12, 5, ...where, true, 1]);
+        sample.crossing.push({ image, where });
+      }
+      await quiet();
+      sample.cleared = await picture("cleared");
+      sample.confirmed = await receipt();
+      assert.deepEqual(sample.confirmed, [12, 5, id, x, y, minute + 6, true, 1]);
+    }
     if (checkTitle && preset.endsWith("-north")) {
       await page.locator('[data-notice-kind="activity"]').getByRole("status")
         .filter({ hasText: "The lantern is written." }).waitFor();

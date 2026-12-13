@@ -28,6 +28,23 @@ test("the 320 × 384 portrait room leaves enough carpet for both lines and a wal
   assert.deepEqual([...stops], [192, 318]);
 });
 
+test("at desktop scale even the first line must clear Cael's head", () => {
+  const cael = { x: .46, y: 24 / 288, h: 40 / 288, w: .08 };
+  // A 59px heading and the 37px story share 100px of carpet.
+  const arrival = (head: number) =>
+    hallStory([cael], 0, 800, 800, 24, head, head + 112, 100, 24, 59);
+  assert.equal(arrival(600), 233);
+  assert.equal(arrival(340), 233);
+  assert.equal(arrival(338), 694);
+  for (let head = 174; head <= 625; head += .5) {
+    const top = arrival(head);
+    assert.ok(top >= 184 && top + 106 <= 800);
+    assert.ok(top + 106 <= head || top >= head + 118);
+  }
+  // Move just the story if it alone covers Cael.
+  assert.equal(hallStory([{ ...cael, y: .125 }], 0, 800, 800, 24, 600, 712, 100, 24, 59), 24);
+});
+
 test("the lantern receipt and story can use the clearing above the pact stones", () => {
   const trio = [{ x: .23, y: .79, w: .07, h: .1 }, { x: .49, y: .68, w: .07, h: .1 }];
   const middle = (after: number, size: number, planned: number) => pactGap(trio, 0, 320, 320, after, size, planned);

@@ -106,7 +106,8 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   minutes at either edge make the change gradual. No gameplay effect
   or save data accompanies the shower.
 * Use `SCENE_ART_LARGE=1` for 320 × 568 and 568 × 320 arrivals at 200%
-  text. Try `wildwood-north`, `elderhall-north`, `briar_road-north`,
+  text. Add `SCENE_ART_VIEW=desktop` to repeat at 1280 × 800 with keyboard
+  input and the same text size. Try `wildwood-north`, `elderhall-north`, `briar_road-north`,
   `ashenbarrow-north`, `grove-north` and `home-north`. Compare the drawn player
   with each line and check the Lantern and touch targets. A room title
   can occupy its illustrated roof above the inset play surface. A short
@@ -162,15 +163,20 @@ node --experimental-strip-types tests/browser/illustrated-menu.mjs .vercel/outpu
   and `ashvale_manor-side` to include horizontal movement.
   Repeat both routes at double text size. At the hall, check the
   actual figure on the carpet while the arrival text is visible. The
-  story should leave Cael's head clear as well as the traveler's.
+  heading and story should leave Cael's face clear as well as the
+  traveler's. With enlarged type on desktop the heading alone may
+  need to move. The story can move with it onto the carpet.
   Try `warden_hall-carpet` at 320 × 568. Walk two steps toward Cael
   and back. The story should move below Rowan as he crosses the center.
   Follow the bronze wings through both streams of light beside the rug.
   From the manor entrance, look for the reflected window on the left.
   Its lower edge crosses the little blue flowers beside the chest.
-  Approach the chest from either side. The boards should run through the weeds
-  without a rectangular patch of older floor. Check the reflection
-  at the oval mirror again after the story changes.
+  Use `ashvale_manor-chest-left` and `ashvale_manor-chest-right`
+  to open it from either side. Try again before turning away. Save,
+  restart and cross its former position both ways. Check the flag, time
+  and the single Relic Sigil in the save. The boards should run through
+  the weeds without a rectangular patch of older floor. Check the
+  reflection at the oval mirror again after the story changes.
 * In Briar Camp, enter from the west. Talk to Patch on the woven
   mat, walk past the cooking braid and check the tent by daylight and
   after dark. In Ashenbarrow, cross the fish impression and follow the
