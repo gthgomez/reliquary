@@ -253,9 +253,12 @@ visible title illustration can proceed independently. Active map art
 and the nearest two exits stay in memory. The scheduler releases distant
 scene and encounter paintings without evicting the offline copy.
 
-On Start, warm the ground and buildings at the cottage's only exit
-together, before audio setup. Keep the same two speculative slots and
-five requests overall. Loading an existing save skips this step. A failed
+On Start, queue the ground and buildings at the cottage's only exit
+together before audio setup. Transfers can start immediately in free
+slots. Cottage images already in progress keep their slots. The limits
+stay at two speculative requests and five requests overall.
+
+Loading an existing save skips this step. A failed
 prefetch can be retried on entry. If the prefetch becomes an encounter
 request just before a transient failure, give it one more attempt too.
 A missing asset or an offline response still ends that attempt.

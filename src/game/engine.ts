@@ -1156,7 +1156,7 @@ export class ReliquaryGame {
 		if (this.hasSave || this.hasNewerSave || this.hasArchivedSave ||
 			this.journeySlots().some((slot) => slot.id === this.journeySlot && slot.state !== "empty")) return;
 		this.titleArt = null;
-		// After Start the cottage has one exit. Begin both paintings in
+		// After Start the cottage has one exit. Queue both paintings in
 		// the same gesture, before audio setup and terrain preparation.
 		const exit = MAPS.home!.warps[0]?.to;
 		if (isElderhallCandidateBuild() && exit) {

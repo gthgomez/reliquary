@@ -202,6 +202,39 @@ if (isElderhallCandidateBuild()) {
     assert.ok(!observed.includes("art_grove"), "no second hop");
   });
 
+  test("Start keeps both busy cottage slots and warms the exit once they drain", async t => {
+    const game = new ReliquaryGame();
+    const observed: string[] = [];
+    const held: AbortSignal[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const art = new AssetScheduler(collectGameAssets(), () => {}, async ({ key }, _, __, signal) => {
+      observed.push(key);
+      if (key.startsWith("art_home")) {
+        held.push(signal);
+        await gate;
+      }
+      return { image: {} as HTMLImageElement, source: "blob:" + key };
+    });
+    t.after(() => { release(); art.dispose(); });
+    Object.assign(game, { art });
+    game.prepareNewGame();
+    await new Promise<void>(done => setImmediate(done));
+    assert.ok(art.isReady(sceneAssetKeys(MAPS.home!, {})));
+    assert.equal(held.length, 2);
+    const before = observed.length;
+    game.startNew();
+    await new Promise<void>(done => setImmediate(done));
+    assert.equal(game.mode, "world");
+    assert.equal(game.mapId, "home");
+    assert.equal(observed.length, before, "the two paintings already decoding keep both slots");
+    assert.ok(held.every(signal => !signal.aborted));
+    release();
+    await new Promise<void>(done => setImmediate(done));
+    assert.ok(art.isReady(["art_home", "art_home-layers", "art_elderhall", "art_elderhall-layers"]));
+    assert.ok(observed.indexOf("art_elderhall-layers") < observed.indexOf("pose_goods"));
+  });
+
   test("late title recovery starts even if both optional paintings have stalled", async t => {
     const game = new ReliquaryGame();
     const pending = new Set<string>();
