@@ -54,6 +54,9 @@ jobs:
         run: npm run build:web
       - name: Production runtime gate
         run: npm run verify:web:runtime
+      - name: Verify all three starter journeys on Windows
+        if: runner.os == 'Windows'
+        run: node tests/browser/natural-starter-progression.mjs
       - name: Qualify immersive exploration and offline recovery
         run: node tests/browser/immersive-behavior.mjs
       - name: Qualify exploration notice lifecycle
@@ -90,6 +93,7 @@ jobs:
           name: progression-gameplay-${{ matrix.os }}
           path: |
             qa-evidence/progression-*
+            qa-evidence/natural-starters
             qa-evidence/battle-feedback
             qa-evidence/battle-settlement-recovery
           if-no-files-found: ignore

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { checkUnbound, finishGrove, observeGrove } from "./grove-regression.mjs";
 import { MAPS } from "../../src/game/maps.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
 import { startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
@@ -88,6 +89,7 @@ async function reachGrove(page) {
   await walkKnown(page, "home", { x: home.x, y: home.y }, { x: 5, y: 8 }, false, "elderhall");
   const elderhall = await saveLocation(page);
   assert.equal(elderhall.mapId, "elderhall");
+  await observeGrove(page);
   await walkKnown(page, "elderhall", { x: elderhall.x, y: elderhall.y }, { x: 0, y: 10 }, false, "grove");
 }
 
@@ -208,9 +210,17 @@ try {
       await reachGrove(page);
       const grove = await saveLocation(page);
       assert.equal(grove.mapId, "grove");
-      await bindStarter(page, id, { x: grove.x, y: grove.y }, shots);
+      await walkKnown(page, "grove", grove, { x: 4, y: 7 }, false, "grove");
+      const pan = await finishGrove(page);
+      const unbound = await saveLocation(page);
+      checkUnbound(grove, unbound);
+      await bindStarter(page, id, unbound, shots);
       const afterPact = await save(page);
+      assert.equal(afterPact.party.length, 1);
       assert.equal(afterPact.party[0].speciesId, id);
+      assert.ok(afterPact.flags.starter);
+      assert.equal(afterPact.gold, unbound.gold + 40);
+      assert.equal(afterPact.inventory.common_sigil, unbound.inventory.common_sigil + 3);
       await screenshot(page, id, "after-pact", shots);
       await page.evaluate(() => { Math.random = () => 0.99; });
       await reachRoadFromGrove(page, await saveLocation(page));
@@ -240,13 +250,21 @@ try {
       assert.ok(beforeReload.party[0].exp > 0);
       await page.reload();
       await page.getByRole("button", { name: "Continue", exact: true }).tap();
-      const afterReload = await save(page);
+      await worldMap(page, "briar_road").waitFor();
+      // Re-save the loaded world rather than re-reading the untouched storage record.
+      const afterReload = await saveLocation(page);
+      assert.ok(afterReload.playTime > beforeReload.playTime, "fresh save after Continue");
+      assert.equal(afterReload.party.length, 1);
+      assert.equal(afterReload.party[0].uid, afterPact.party[0].uid);
+      assert.deepEqual(afterReload.inventory, beforeReload.inventory);
+      assert.equal(afterReload.gold, beforeReload.gold);
+      assert.equal(afterReload.chronicle.counters[discoveryKey], 1);
       assert.equal(afterReload.party[0].uid, beforeReload.party[0].uid);
       assert.equal(afterReload.party[0].speciesId, id);
       assert.equal(afterReload.party[0].exp, beforeReload.party[0].exp);
       await screenshot(page, id, "after-reload", shots);
       assert.deepEqual(errors, []);
-      records.push({ id, foe, visibleExp: expLine, beforeReload: beforeReload.party[0], afterReload: afterReload.party[0], shots, browser: context.browser().version() });
+      records.push({ id, pan, foe, visibleExp: expLine, beforeReload: beforeReload.party[0], afterReload: afterReload.party[0], shots, browser: context.browser().version() });
       console.log(`[natural-starters] ${id} passed (${foe})`);
     }, { context: { viewport, isMobile: true, hasTouch: true, reducedMotion: "reduce" } });
   }
