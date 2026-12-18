@@ -924,7 +924,7 @@ export class ReliquaryGame {
 		let vh = framedRoom?.ground.length ?? battleSize?.viewH ?? (portrait ? VIEW_H_PORT : rows);
 		// The desktop pact has a narrower column beside the conversation.
 		// Extend it to both tree lines while keeping the exploration width.
-		if (wide && scenic && this.mapId === "grove" && (this.dialog || this.namePrompt)) {
+		if (wide && scenic && this.mapId === "grove" && ((this.dialog && !this.readingFieldNote) || this.namePrompt)) {
 			vh = this.map().ground.length;
 		}
 		// Dialogue stays on the exploration view. Snapping back to the short
@@ -2372,19 +2372,19 @@ export class ReliquaryGame {
 		}
 		const sign = SIGN_TEXTS[id];
 		if (sign) {
-			this.openDialog("Sign", [sign]);
+			this.openFieldNote("sign", sign);
 			return;
 		}
 		const loot = CHEST_LOOT[id];
 		if (loot) {
 			if (this.flags[id]) {
-				this.openDialog("", ["Already looted."]);
+				this.openFieldNote("chest", "Already looted.");
 				return;
 			}
 			this.flags[id] = true;
 			this.give(loot.item, loot.count);
 			sfxPlay.confirm();
-			this.openDialog("", [`Inside: ${ITEMS[loot.item]?.name ?? loot.item} ×${loot.count}.`]);
+			this.openFieldNote("chest", `Inside: ${ITEMS[loot.item]?.name ?? loot.item} ×${loot.count}.`);
 			this.persist();
 			return;
 		}
@@ -2742,6 +2742,14 @@ export class ReliquaryGame {
 			// cancellation before hearing the offer leaves story progress alone.
 			if (atLastPage) finish();
 		} : undefined);
+	}
+	// Keep the existing input lock, dismissal, screen reader and persistence paths.
+	private get readingFieldNote(): boolean {
+		return this.dialog?.kind === "sign" || this.dialog?.kind === "chest";
+	}
+	private openFieldNote(kind: "sign" | "chest", text: string): void {
+		this.openDialog(kind === "sign" ? "Sign" : "", [text], undefined, null, undefined, undefined, undefined,
+			isElderhallCandidateBuild() ? kind : undefined);
 	}
 	openDialog(speaker: string, pages: string[], onDone?: () => void, npc?: DialogSpeaker | null, doneLabel?: string, speciesId?: string, onCancel?: (atLastPage: boolean) => void, kind?: Dialog["kind"]): void {
 		this.dialogRevision += 1;
@@ -4580,7 +4588,7 @@ export class ReliquaryGame {
 			} else {
 				this.resetWorldCameraRelief();
 			}
-		} else if (canvas && typeof document !== "undefined") {
+		} else if (canvas && typeof document !== "undefined" && !this.readingFieldNote) {
 			this.resetWorldCameraRelief();
 		}
 		// Choose one integer world-to-screen offset for every layer. Limit its
@@ -4591,7 +4599,11 @@ export class ReliquaryGame {
 		const worldPanY = Math.max(river, this.worldCamRelief.contentPanY);
 		const renderCamX = snapWorldCameraForPlayer(this.px, camX, this.worldCameraSnap.x);
 		if (canvas && elderhallCandidate) alignRoomExterior(canvas, m.id, renderCamX, TILE);
-		let renderCamY = snapWorldCameraForPlayer(this.py, camY - worldPanY, this.worldCameraSnap.y);
+		// Hold the last settled exploration camera while the HUD yields to a note.
+		// Resizing or warping clears the snap, so a rotated phone can reframe.
+		let renderCamY = this.readingFieldNote && this.worldCameraSnap.y.camera !== undefined
+			? this.worldCameraSnap.y.camera
+			: snapWorldCameraForPlayer(this.py, camY - worldPanY, this.worldCameraSnap.y);
 		if (cameraReport) {
 			// A newly expanded HUD takes priority over the motion limiter.
 			const safeHead = Math.min(cameraReport.hudInsetBottom + 4, this.ch() - TILE * PLAYER_HEIGHT_TILES);
@@ -4881,7 +4893,7 @@ export class ReliquaryGame {
 					if (img) {
 						if (replacement) {
 							paintPlaced(ctx, img, replacement, renderCamX, renderCamY, faded ? playerFoot : undefined,
-								m.id === "grove" && o.sprite === "tree" ? "branches" : "painting");
+								o.sprite === "tree" ? "branches" : "painting", playerImage);
 							if (!this.reducedMotion && !faded) {
 								paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes, o.id);
 							}
@@ -4969,7 +4981,7 @@ export class ReliquaryGame {
 				const dh = screenPlayer.height;
 				const dy = screenPlayer.y;
 				if (playerImage) {
-					paintWorldActorShadow(ctx, dx, dy + dh - (walk ? 1 : 4), dw, walk ? contactLight : undefined);
+					paintWorldActorShadow(ctx, dx, dy + dh - (walk ? 1 : 4), dw, walk ? contactLight : undefined, this.reducedMotion ? 0 : playerFrame);
 					ctx.drawImage(playerImage, dx, dy, dw, dh);
 					if (mark) traveler = surface => surface.drawImage(playerImage, dx, dy, dw, dh);
 				} else {
@@ -5021,7 +5033,7 @@ export class ReliquaryGame {
 			}
 		}
 		if (drawing && sheet) {
-			for (const layer of drawing.front) paintPlaced(ctx, sheet, layer, renderCamX, renderCamY, playerFoot);
+			for (const layer of drawing.front) paintPlaced(ctx, sheet, layer, renderCamX, renderCamY, playerFoot, "branches", playerImage);
 		}
 		if (nightAlpha > 0) {
 			const village = !!drawing && m.id === "elderhall";

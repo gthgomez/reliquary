@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { assertReleaseArtifactDigest, elderhallArtifactDigest, reviewArtifactMode, selectElderhallWorld } from "./elderhall-release.mjs";
+import { worldDigestForBuild, assertReleaseArtifactDigest, elderhallArtifactDigest, reviewArtifactMode, selectElderhallWorld } from "./elderhall-release.mjs";
 
 const legacy = { revision: 2 };
 const approved = {
@@ -79,4 +79,16 @@ test("review builds qualify new bytes without authorizing their production relea
   for (const env of [pullRequest, preview, { CI: "true" }, { VITE_RELIQUARY_BROWSER_TEST: "1" }, { VERCEL_ENV: "production" }]) {
     assert.throws(() => reviewArtifactMode(env, true), /local, probe-free/);
   }
+});
+
+test("only candidate and test builds select the separate painted world digest", () => {
+  const { approval } = approved;
+  const candidate = worldDigestForBuild(approval, {}, true);
+  assert.notEqual(candidate, approval.worldSha256);
+  for (const env of [{ VERCEL_ENV: "preview" }, { VITE_RELIQUARY_BROWSER_TEST: "1" },
+    { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request" }]) {
+    assert.equal(worldDigestForBuild(approval, env), candidate);
+    assert.equal(worldDigestForBuild(approval, { ...env, VERCEL_ENV: "production" }), approval.worldSha256);
+  }
+  assert.equal(worldDigestForBuild(approval, {}), approval.worldSha256);
 });

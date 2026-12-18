@@ -436,7 +436,7 @@ export interface GameSave {
 export interface DialogView {
   /** Changes when the rendered page changes or the dialogue is replaced. */
   revision: number;
-  kind?: "first-pact-confirmation";
+  kind?: "first-pact-confirmation" | "sign" | "chest";
   speaker: string;
   text: string;
   /** One-based page position and total pages in the active conversation. */

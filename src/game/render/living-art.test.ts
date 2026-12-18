@@ -15,7 +15,7 @@ import { studies } from "./pose-art.generated.ts";
 import { familyKeys, fieldCreature, lookFor, poseAt, poseFrame } from "./pose-art.ts";
 import { landscapeKeys, stageRect } from "./landscape.ts";
 import { resolvePlayerScreenFootprint } from "./world-actors.ts";
-import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, drawingKeys, elderhallLookAhead, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneLightSheet, sceneNight, surroundFor } from "./scene-art.ts";
+import { paintPlaced, alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, drawingKeys, elderhallLookAhead, groveLookAhead, overhangRevealBottom, readyDrawing, registerDrawing, sceneLight, sceneLightSheet, sceneNight, surroundFor } from "./scene-art.ts";
 import { nightWashAlpha } from "../world/world-time.ts";
 
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -497,4 +497,36 @@ test("the coat stays visible behind a roof or a root with feet still concealed",
   assert.equal(overhangRevealBottom(230, actor), 230);
   assert.equal(overhangRevealBottom(200, actor), 200);
   assert.equal(overhangRevealBottom(40, { y: -10, height: 40 }), 19);
+});
+
+test("occlusion keeps the atlas cut intact and composites a separate actor-sized mask only on overlap", () => {
+  const plan = registerDrawing("elderhall", drawings.elderhall!);
+  const roof = plan.objects.get("h_home")!;
+  const sheet = {} as HTMLImageElement;
+  const cel = {} as HTMLCanvasElement;
+  const output: unknown[][] = [];
+  const stamps: unknown[][] = [];
+  const mask = {
+    clearRect() {}, save() {}, restore() {}, fillRect() {},
+    drawImage(...args: unknown[]) { stamps.push(args); },
+  };
+  const buffer = { width: 0, height: 0, getContext: () => mask };
+  const ctx = {
+    canvas: { ownerDocument: { createElement: () => buffer } },
+    drawImage(...args: unknown[]) { output.push(args); },
+  } as unknown as CanvasRenderingContext2D;
+  const actor = resolvePlayerScreenFootprint(128, 352, 32, 0, 0);
+  paintPlaced(ctx, sheet, roof, 10, 16, { ...actor, x: -90 }, "painting", cel);
+  assert.equal(output.length, 1);
+  assert.equal(stamps.length, 0);
+  paintPlaced(ctx, sheet, roof, 10, 16, actor, "painting", cel);
+  assert.equal(output.length, 3);
+  assert.deepEqual(output[0], output[1], "the roof remains an ordinary full draw");
+  assert.equal(output[2]![0], buffer);
+  assert.equal(buffer.width, 30);
+  assert.equal(buffer.height, 42);
+  assert.equal(output[2]![6] as number + (output[2]![8] as number), overhangRevealBottom(1000, actor, true) - 16);
+  assert.equal(stamps[0]![0], cel);
+  const { x, y, width, height } = roof.source;
+  assert.deepEqual(stamps.at(-1)!.slice(0, 5), [sheet, x, y, width, height]);
 });

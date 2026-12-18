@@ -49,6 +49,7 @@ export function paintWorldActorShadow(
   footY: number,
   width: number,
   light?: "sun" | "diffuse",
+  stride = 0,
 ): void {
   if (typeof ctx.beginPath !== "function" || typeof ctx.ellipse !== "function") return;
   if (light) {
@@ -61,9 +62,14 @@ export function paintWorldActorShadow(
     ctx.ellipse(mid + (sun ? width * .22 : 0), footY + 1, width * (sun ? .62 : .52),
       width * .17, sun ? .25 : 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "rgba(19,14,30,.42)";
+    // On the 27 × 40 traveler sheet the planted boot is right of
+    // center on cel 1 and left on cel 3. Keep the broad shadow stable
+    // as the small contact shadow takes the weight of that step.
+    const shift = stride === 1 ? 1 : stride === 3 ? -1 : 0;
+    ctx.fillStyle = shift ? "rgba(19,14,30,.55)" : "rgba(19,14,30,.42)";
     ctx.beginPath();
-    ctx.ellipse(mid, footY, width * .36, Math.max(2, width * .095), 0, 0, Math.PI * 2);
+    ctx.ellipse(mid + shift * width * .085, footY, width * (shift ? .29 : .36),
+      Math.max(2, width * .095), 0, 0, Math.PI * 2);
     ctx.fill();
     return;
   }
@@ -210,6 +216,59 @@ export function paintActorBehindPost(
   ctx.drawImage(contour, post.x, post.y, post.width, post.height);
   ctx.drawImage(buffer, post.x, post.y, post.width, post.height);
   ctx.restore();
+}
+
+const travelerMasks = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+
+/** Composite a one-pixel lantern rim and the obscured upper body over
+ * the foreground. A roof gets an amber silhouette, leaves retain a hint
+ * of the coat. Never erase the layer or expose grass through a wall. */
+export function paintOccludedTraveler(
+  ctx: CanvasRenderingContext2D, frame: CanvasImageSource, sheet: CanvasImageSource,
+  prop: DrawRect, actor: DrawRect, bottom: number, source: DrawRect, foliage: boolean,
+): void {
+  // Work in actor space, even when this foreground spans a whole map.
+  const x = Math.floor(actor.x) - 1;
+  const y = Math.floor(actor.y) - 1;
+  const width = Math.ceil(actor.width) + 3;
+  const height = Math.ceil(actor.height) + 2;
+  let buffer = travelerMasks.get(ctx.canvas);
+  if (!buffer) {
+    buffer = ctx.canvas.ownerDocument.createElement("canvas");
+    travelerMasks.set(ctx.canvas, buffer);
+  }
+  if (buffer.width !== width) buffer.width = width;
+  if (buffer.height !== height) buffer.height = height;
+  const mask = buffer.getContext("2d");
+  if (!mask) return;
+  mask.clearRect(0, 0, width, height);
+  mask.save();
+  mask.imageSmoothingEnabled = false;
+  const left = actor.x - x, top = actor.y - y;
+  mask.drawImage(frame, left - 1, top, actor.width, actor.height);
+  mask.drawImage(frame, left + 1, top, actor.width, actor.height);
+  mask.drawImage(frame, left, top - 1, actor.width, actor.height);
+  mask.drawImage(frame, left, top + 1, actor.width, actor.height);
+  mask.globalCompositeOperation = "source-in";
+  mask.fillStyle = foliage ? "rgba(255,223,141,.74)" : "rgba(255,227,151,.95)";
+  mask.fillRect(0, 0, width, height);
+  mask.globalCompositeOperation = "destination-out";
+  mask.globalAlpha = foliage ? 1 : .69;
+  mask.drawImage(frame, left, top, actor.width, actor.height);
+  if (foliage) {
+    mask.globalCompositeOperation = "source-over";
+    mask.globalAlpha = .53;
+    mask.drawImage(frame, left, top, actor.width, actor.height);
+  }
+  // Only tint pixels hidden by the exact atlas cut. Transparent gaps
+  // between the leaves retain the unobstructed colors of the player.
+  mask.globalAlpha = 1;
+  mask.globalCompositeOperation = "destination-in";
+  mask.drawImage(sheet, source.x, source.y, source.width, source.height,
+    prop.x - x, prop.y - y, prop.width, prop.height);
+  mask.restore();
+  const visible = Math.min(height, bottom - y);
+  if (visible > 0) ctx.drawImage(buffer, 0, 0, width, visible, x, y, width, visible);
 }
 
 /** Feather a small reveal in the overhang only, leaving the feet and ground contact opaque. */

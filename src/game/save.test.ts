@@ -5,16 +5,12 @@ import { LEGACY_SAVE_BACKUP, LEGACY_SAVE_KEY, LEGACY_V1_BACKUP, LEGACY_V1_KEY, S
 import { MAPS } from "./maps.ts";
 import { isOccupied } from "./world/movement.ts";
 
-/** The first tile on elderhall the player cannot stand on (object or OOB). */
+/** The original tree base was always solid. Newly blocked cells are
+ * recoverable because they can be legal saves from earlier v5 builds. */
 function occupiedTileOnElderhall(): { x: number; y: number } {
-  const map = MAPS.elderhall;
-  for (let y = 0; y < map.ground.length; y += 1) {
-    for (let x = 0; x < (map.ground[y]?.length ?? 0); x += 1) {
-      if (isOccupied(map, {}, x, y)) return { x, y };
-    }
-  }
-  // Out of bounds also counts as occupied for every code path under test.
-  return { x: -1, y: -1 };
+  const x = 0, y = 1;
+  assert.ok(isOccupied(MAPS.elderhall, {}, x, y));
+  return { x, y };
 }
 import type { GameSave } from "./types.ts";
 

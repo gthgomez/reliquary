@@ -138,6 +138,7 @@ async function checkLayout(page, label, shot = false) {
         bottom: innerHeight - parseFloat(rootStyle.paddingBottom),
       },
       viewport: one(".viewport"),
+      fieldNote: one(".dialog-scene[data-field-note]"),
       panel: rect(panel),
       portrait: one(".dialog-portrait img"),
       name: one(".dialog-nameplate"),
@@ -173,10 +174,15 @@ async function checkLayout(page, label, shot = false) {
     a.right <= b.right + 1 &&
     a.top >= b.top - 1 &&
     a.bottom <= b.bottom + 1;
+  // Field notes may extend into the vacated control strip. Keep every
+  // edge within the safe area and the other three within the world.
+  const bounds = m.fieldNote
+    ? { ...m.viewport, bottom: Math.min(m.safeArea.bottom, m.fieldNote.bottom) }
+    : m.viewport;
   for (const part of ["panel", "portrait", "name", "text", "next"]) {
     if (!m[part]) continue;
     assert.ok(
-      inside(m[part], m.viewport),
+      inside(m[part], bounds),
       `${label}: ${part} within safe viewport: ${JSON.stringify(m)}`,
     );
     for (const blocker of m.blockers)
@@ -229,7 +235,7 @@ try {
         const errors = [];
         page.on("pageerror", (e) => errors.push(e.message));
         page.on("console", (e) => {
-          if (e.type() === "error") errors.push(e.text());
+          if (e.type() === "error") errors.push(e.text() + " " + e.location().url);
         });
         // Open Maren's first conversation before the optional portrait
         // arrives. Release it mid-sentence, then visit her again at the guild.
