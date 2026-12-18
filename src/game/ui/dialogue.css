@@ -767,14 +767,19 @@
     flex: none;
     margin-right: auto;
   }
-  /* Cancel and Back share one target. Reserve two lines on every page
-     so the final Bind action stays under the same finger. */
+  /* Reserve the middle Back target on every page, including classic
+     landscape. Narrow panels keep the two-row layout above. */
   .game-root[data-surround] .dialog-scene-starter .dialog-actions {
     display: grid;
-    grid-template-columns: minmax(min(3.3rem, 43%), 1fr) minmax(0, 1.58fr);
+    grid-template-columns: minmax(44px, 1fr) minmax(44px, .85fr) minmax(0, 1.65fr);
     column-gap: 5px;
   }
-  .game-root[data-surround] .dialog-scene-starter .dialog-actions button:is(.dialog-back,.dialog-next) {
+  @container (max-width: 15rem) {
+    .game-root[data-surround] .dialog-scene-starter .dialog-actions {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .game-root[data-surround] .dialog-scene-starter .dialog-actions button:is(.dialog-back,.dialog-review,.dialog-next) {
     inline-size: 100%;
     block-size: max(48px, 2.68em);
     margin-inline: 0;
