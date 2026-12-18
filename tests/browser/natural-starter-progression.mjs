@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkUnbound, finishGrove, observeGrove } from "./grove-regression.mjs";
-import { MAPS } from "../../src/game/maps.ts";
+let MAPS;
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
 import { startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
 
@@ -209,6 +209,12 @@ async function winEncounter(page, starter) {
 const { server, baseUrl } = await startStaticServer();
 const records = [];
 try {
+  // Plan with the same walls as the packaged game, even on hosts where the
+  // build flag was available only in the bundler child process.
+  const marker = await fetch(new URL("/game/elderhall/manifest.json", baseUrl));
+  assert.ok([200, 404].includes(marker.status), "expected a known Elderhall build marker");
+  process.env.VITE_ELDERHALL_CANDIDATE = marker.ok ? "1" : "0";
+  ({ MAPS } = await import("../../src/game/maps.ts"));
   for (const id of runStarters) {
     await withBrowser(async (page, context) => {
       const shots = [];

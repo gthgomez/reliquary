@@ -192,7 +192,7 @@ async function checkLayout(page, label, shot = false) {
       );
   }
   for (const blocker of m.blockers)
-    assert.ok(inside(blocker, m.safeArea), `${label}: chrome clears device safe area`);
+    assert.ok(inside(blocker, m.safeArea), `${label}: chrome clears device safe area ${JSON.stringify([blocker,m.safeArea])}`);
   assert.ok(
     inside(m.text, m.panel) && inside(m.name, m.panel) && inside(m.next, m.panel),
     `${label}: text, name and action inside panel`,

@@ -417,6 +417,7 @@
   .game-root.is-dialog.has-dialog-touch .touch-dialog {
     justify-content: flex-end;
   }
+  .game-root.classic-touch.is-field-note.has-touch .touch,
   .game-root.is-dialog.has-touch .touch {
     top: env(safe-area-inset-top);
     right: env(safe-area-inset-right);
@@ -425,6 +426,7 @@
     height: auto;
     padding: 0 0.9rem;
   }
+  .game-root.classic-touch.is-field-note.has-touch .touch .ab,
   .game-root.is-dialog.has-touch .touch .ab {
     flex-direction: column-reverse;
   }
