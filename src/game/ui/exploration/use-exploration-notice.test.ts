@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { noticeMessage } from "./use-exploration-notice.ts";
+import { noticeMessage, objectiveNotice } from "./use-exploration-notice.ts";
 
 const achievement = (id: string, title: string) => ({ id, title, description: "" });
 
@@ -26,4 +26,12 @@ test("large achievement batches keep the bounded summary", () => {
     remainingMs: 3_600,
   });
   assert.equal(message, "4 Chronicle achievements unlocked.");
+});
+
+test("a delayed pact objective follows the current map and clears on completion", () => {
+  const flags = { starter: true };
+  assert.equal(objectiveNotice("Travel", flags, "grove"), "Objective updated. Return east to Elderhall.");
+  assert.equal(objectiveNotice("Travel", flags, "elderhall"), "Objective updated. Travel north to Thornkeep.");
+  assert.equal(objectiveNotice("Travel", flags, "briar_road"), "Objective updated. Continue north to Thornkeep.");
+  assert.equal(objectiveNotice(null, flags, "elderhall"), "Objective completed.");
 });

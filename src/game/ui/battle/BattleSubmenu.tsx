@@ -1,6 +1,7 @@
 import { useId, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ELEMENTS, ITEMS, SKILLS, currentStats } from "../../content.ts";
 import type { Beast, BattleState } from "../../types.ts";
+import { ItemPicture } from "../components/Illustration.tsx";
 import { AffinityIcon } from "../components/ReliquaryPrimitives.tsx";
 import { skillMpAffordability, skillMpHint } from "../ui-chrome.ts";
 
@@ -134,7 +135,7 @@ export function BattleSubmenu({
                   onChoose(index);
                 }}
               >
-                <span>{ITEMS[id]?.name ?? id}</span>
+                <span><ItemPicture id={id} />{ITEMS[id]?.name ?? id}</span>
                 <em>×{inventory[id] ?? 0}</em>
               </button>
             </li>
@@ -164,7 +165,7 @@ export function BattleSubmenu({
                 onChoose(index);
               }}
             >
-              <span>{ITEMS[id]?.name ?? id}</span>
+              <span><ItemPicture id={id} />{ITEMS[id]?.name ?? id}</span>
               <em>×{inventory[id] ?? 0}</em>
             </button>
           </li>

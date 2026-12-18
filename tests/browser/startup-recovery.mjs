@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { SAVE_VERSION } from "../../src/game/save.ts";
+import { PLAYER_FRAMES } from "../../src/game/player-frames.ts";
 import { makeBeast } from "../../src/game/content.ts";
 import { startStaticServer, withBrowser } from "./helpers.mjs";
 
@@ -44,6 +45,64 @@ for (const status of [503, 200, 404]) {
   } finally {
     server.close();
   }
+}
+
+// Start cannot rely on a browser hint alone. The scheduler must recover
+// the damaged frame and reuse all the good frames, even with no HTTP cache.
+const brokenFrame = "/game/sprites/player/down0.png";
+const walking = new Map();
+const frames = await startStaticServer(0, {
+  beforeResponse(path, response) {
+    if (!path.startsWith("/game/sprites/player/")) return;
+    walking.set(path, (walking.get(path) ?? 0) + 1);
+    if (path === brokenFrame && walking.get(path) === 1) badImage(response, 200);
+  },
+});
+try {
+  await withBrowser(async (page) => {
+    await page.goto(frames.baseUrl, { waitUntil: "domcontentloaded" });
+    await start(page);
+    const home = page.locator('[data-world-map="home"]');
+    await home.waitFor();
+    const links = await page.locator('link[rel="preload"][as="fetch"]').evaluateAll(nodes =>
+      nodes.map(node => new URL(node.href).pathname).sort());
+    if (await home.getAttribute("data-surround")) {
+      assert.deepEqual(links, PLAYER_FRAMES.slice(0, 4).map(frame => frame.url).sort());
+    }
+    for (const { url } of PLAYER_FRAMES) {
+      assert.equal(walking.get(url), url === brokenFrame ? 2 : 1, url);
+    }
+  });
+} finally {
+  frames.server.close();
+}
+
+// Stall the first six distinct walking transfers for the whole visit.
+// A retry must reach the origin without the test releasing a connection.
+const firstWalk = new Set();
+const blockers = [];
+const delayed = await startStaticServer(0, {
+  beforeResponse(path) {
+    if (!path.startsWith("/game/sprites/player/") || firstWalk.has(path) || firstWalk.size === 6) return;
+    firstWalk.add(path);
+    return new Promise(resolve => blockers.push(resolve));
+  },
+});
+try {
+  await withBrowser(async (page, context) => {
+    await context.addInitScript(() => {
+      const schedule = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...args) => schedule(fn, ms === 8_000 ? 900 : ms, ...args);
+    });
+    await page.goto(delayed.baseUrl, { waitUntil: "domcontentloaded" });
+    await startButton(page).click({ timeout: 12_000 });
+    await page.getByText(/A lantern ticks on the sill/).waitFor();
+    assert.equal(firstWalk.size, 6);
+    assert.equal(await retryButton(page).count(), 0);
+  });
+} finally {
+  for (const resume of blockers) resume();
+  delayed.server.close();
 }
 
 let paused = [];
@@ -257,3 +316,49 @@ try {
   encounter.server.close();
 }
 console.log("[startup-recovery] verified decode readiness after resume and a real encounter with held regional artwork");
+
+const groveGround = "/game/props/grove-live-ground.png";
+const groveOak = "/game/props/grove-live-oak.png";
+const releaseGroveGround = Promise.withResolvers();
+let groveGroundRequests = 0;
+const groveArt = await startStaticServer(0, {
+  async beforeResponse(path, response) {
+    if (path === groveGround && ++groveGroundRequests === 1) {
+      await releaseGroveGround.promise;
+      response.writeHead(503, { "Cache-Control": "no-store" });
+      response.end("temporarily unavailable");
+    }
+    if (path === groveOak) badImage(response, 404);
+  },
+});
+try {
+  await withBrowser(async (page) => {
+    await page.addInitScript((save) => {
+      localStorage.setItem("reliquary.save.v3", JSON.stringify(save));
+    }, {
+      ...saved, version: SAVE_VERSION, mapId: "grove", x: 8, y: 8, dir: 3,
+    });
+    await page.goto(groveArt.baseUrl, { waitUntil: "domcontentloaded" });
+    const oakFailure = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === groveOak && response.status() === 404);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("[data-world-map=grove]").waitFor();
+    await oakFailure;
+    assert.equal(await retryButton(page).count(), 0, "decorative artwork must not block the saved journey");
+    const groundFailure = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === groveGround && response.status() === 503);
+    releaseGroveGround.resolve();
+    await groundFailure;
+    assert.equal(await page.locator("[data-world-map=grove]").count(), 1);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("[data-world-map=grove]").waitFor();
+    await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:grove_live_ground").length > 0);
+    assert.equal(groveGroundRequests, 2, "a fresh session retries the optional ground once");
+  });
+} finally {
+  releaseGroveGround.resolve();
+  groveArt.server.close();
+}
+console.log("[startup-recovery] verified Grove entry with missing optional art and ground recovery after reload");

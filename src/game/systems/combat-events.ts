@@ -32,6 +32,11 @@ export type CombatEvent =
   | { kind: "discovery"; creature: CreatureIdentity }
   | { kind: "completed"; outcome: "victory" | "bound" | "defeat" | "fled"; reward?: BattleReward };
 
+// The log keeps the original application, even after the turn clock ticks.
+function conditionApplied(target: string, status: StatusId, turns: number): string {
+  return `${target} gained ${STATUS_NAMES[status]} for ${turns} ${turns === 1 ? "turn" : "turns"}.`;
+}
+
 export function combatEventMessage(event: CombatEvent): string | null {
   switch (event.kind) {
     case "action": return `${combatantName(event.actor)} used ${event.action}.`;
@@ -43,7 +48,7 @@ export function combatEventMessage(event: CombatEvent): string | null {
     case "reaction": return `${combatantName(event.actor)} triggered ${AFFINITY_REACTIONS[event.reaction].name}.`;
     case "status": return event.changed === "expired"
       ? `${combatantName(event.target)} recovered from ${STATUS_NAMES[event.status]}.`
-      : `${combatantName(event.target)} has ${STATUS_NAMES[event.status]} (${event.turns} turns).`;
+      : conditionApplied(combatantName(event.target), event.status, event.turns);
     case "switch": return `${combatantName(event.actor)} stepped forward.`;
     case "defeat": return `${combatantName(event.actor)} was defeated.`;
     case "bind-attempt": return `You cast ${event.sigil} at ${combatantName(event.target)}.`;
@@ -103,6 +108,27 @@ export function publicActorDisplay(actor: PublicActorRef): string {
   return `${actor.title} ${actor.name}`;
 }
 
+/** The command footer describes the next choice. History keeps the original
+ * application duration and action messages, even when a later hit replaces them. */
+export function dazeDecisionMessage(history: readonly PublicCombatEvent[], active: Beast): string | null {
+  const last = history.at(-1);
+  if (!last) return null;
+  const turns = active.status === "daze" ? active.statusTurns : 0;
+  const status = turns ? `Daze · ${turns} ${turns === 1 ? "turn" : "turns"} left.` : "Daze ended.";
+  for (let i = history.length - 1; i >= 0 && history[i]!.turn === last.turn; i--) {
+    const event = history[i]!;
+    if (event.kind === "interrupt" && event.reason === "daze" &&
+        event.actor.side === "player" && event.actor.uid === active.uid) {
+      return `Your ${event.action} faltered. ${status}`;
+    }
+  }
+  if (last.kind === "condition" && last.target.side === "player" && last.target.uid === active.uid &&
+      last.to === "daze" && (last.reason === "applied" || last.reason === "changed")) {
+    return turns ? `${status} Attacks may fail.` : status;
+  }
+  return null;
+}
+
 export function publicCombatEventMessage(event: PublicCombatEvent): string | null {
   switch (event.kind) {
     case "encounter":
@@ -142,7 +168,7 @@ export function publicCombatEventMessage(event: PublicCombatEvent): string | nul
         return `${publicActorDisplay(event.target)}'s ${STATUS_NAMES[event.from]} cleared.`;
       }
       if (event.to) {
-        return `${publicActorDisplay(event.target)} has ${STATUS_NAMES[event.to]} (${event.turns} turns).`;
+        return conditionApplied(publicActorDisplay(event.target), event.to, event.turns);
       }
       return null;
     case "ko":

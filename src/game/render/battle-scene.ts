@@ -98,16 +98,20 @@ export function computeBattleLayout(
   const metrics = battleStageMetrics(presentation);
   const useMeasured =
     options?.stableReserve === false && measuredReserveTop != null && measuredReserveTop > 32;
+  // Use the measured dock boundary shared by all combat actions. The HUD
+  // retains it through the reward panel to keep the ground plane stationary.
+  const spare = presentation !== "desktop" && options?.commandTopLimit != null
+    ? Math.max(0, Math.min(.1 * ch, options.commandTopLimit - ch * metrics.commandTop)) : 0;
   const uiReserveTop = useMeasured
     ? Math.round(Math.min(ch * 0.86, Math.max(ch * 0.38, measuredReserveTop!)))
-    : Math.round(Math.min(ch * metrics.commandTop, options?.commandTopLimit ?? ch));
+    : Math.round(Math.min(ch * metrics.commandTop + spare, options?.commandTopLimit ?? ch));
   const uiReserveSource: BattleLayout["uiReserveSource"] = useMeasured
     ? "dom"
     : measuredReserveTop != null && measuredReserveTop > 32
       ? "stable"
       : "estimate";
 
-  const groundY = Math.min(Math.round(ch * metrics.ground), uiReserveTop - 12);
+  const groundY = Math.min(Math.round(ch * metrics.ground + spare), uiReserveTop - 12);
   const playerHeight = Math.round(ch * metrics.playerHeight);
   const foeHeight = Math.round(ch * metrics.foeHeight);
   const playerCx = Math.round(cw * metrics.playerCx);
@@ -350,9 +354,9 @@ export function drawBattleFoeSprite(
   const dy = offset.dy ?? 0;
   const scaleFactor = Math.max(0.88, Math.min(1.12, offset.scaleFactor ?? 1));
   const opaque = bounds ?? FULL_SPRITE_BOUNDS;
-  const src = img as { naturalWidth?: number; naturalHeight?: number };
-  const srcW = src?.naturalWidth || layout.foe.w;
-  const srcH = src?.naturalHeight || layout.foe.h;
+  const src = img as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number };
+  const srcW = src?.naturalWidth || src?.width || layout.foe.w;
+  const srcH = src?.naturalHeight || src?.height || layout.foe.h;
   const anchorX = layout.foe.cx + shakeX + dx;
   const feetY = layout.foe.feetY + dy;
   const targetHeight = fitBattleSpriteHeight(
@@ -390,9 +394,9 @@ export function drawBattlePlayerSprite(
   const dy = offset.dy ?? 0;
   const scaleFactor = Math.max(0.88, Math.min(1.12, offset.scaleFactor ?? 1));
   const opaque = bounds ?? FULL_SPRITE_BOUNDS;
-  const src = img as { naturalWidth?: number; naturalHeight?: number };
-  const srcW = src?.naturalWidth || layout.player.size;
-  const srcH = src?.naturalHeight || layout.player.size;
+  const src = img as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number };
+  const srcW = src?.naturalWidth || src?.width || layout.player.size;
+  const srcH = src?.naturalHeight || src?.height || layout.player.size;
   const anchorX = layout.player.cx + dx;
   const feetY = layout.player.feetY + dy;
   const targetHeight = fitBattleSpriteHeight(

@@ -9,6 +9,7 @@ import {
   TouchPad,
   VictoryScreen,
 } from "./ui/Overlays";
+import { IllustrationProvider } from "./ui/components/Illustration.tsx";
 import { BattleRewardPanel } from "./ui/progression/BattleRewardPanel.tsx";
 import { EvolutionModal } from "./ui/components/EvolutionModal.tsx";
 import { BattleHud } from "./ui/battle/BattleHud.tsx";
@@ -21,6 +22,8 @@ import type { ReliquaryHandle, Snapshot } from "./types.ts";
 import { setMuted } from "./audio.ts";
 import { SceneArtProgress } from "./ui/SceneArtProgress.tsx";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
+import { panoramaFor, surroundFor } from "./render/scene-art.ts";
+import { isNight } from "./world/world-time.ts";
 import { isInteriorRoom } from "./render/room-visual.ts";
 import { acquireSaveSession } from "./save-session.ts";
 import { attachEconomyProbes } from "reliquary-economy-probes";
@@ -239,6 +242,7 @@ export function GameApp() {
   const showHudBar = playing && snap.mode !== "battle";
   const clearExploration = inPlayableWorld && !uiModal && !naming && !transition;
   const reserveHudSpace = clearExploration && (hudPreferences.mode !== "immersive" || hudPreferences.trackObjective && Boolean(snap.objective));
+  const immersiveControls = clearExploration && hudPreferences.mode === "immersive" && isElderhallCandidateBuild();
   const showExplorationTouch = !transition && !naming && shouldShowExplorationTouch(snap, classicTouch);
   const showDialogTouch = !transition && !naming && !isElderhallCandidateBuild() && shouldShowDialogTouch(snap, classicTouch);
   const showTouch = showExplorationTouch || showDialogTouch;
@@ -288,6 +292,8 @@ export function GameApp() {
     applyLayoutRef.current?.();
   }, [snap.mode, snap.menu, dialogActive, naming, mapId]);
 
+  // A consumable's last use removes its button without changing the menu.
+  const packRows = snap.menu === "items" ? g.usableItems().length : 0;
   useLayoutEffect(() => {
     const returningFromImport = !dialogActive && importConfirmationOpened.current;
     if (returningFromImport) importConfirmationOpened.current = false;
@@ -378,7 +384,7 @@ export function GameApp() {
     restoringPassiveHudRef.current = false;
   // cardMenu?.uid: a nested sheet swaps panels without changing menu/mode,
   // and a transfer can move the focused companion into a different list.
-  }, [uiModal, snap.menu, snap.mode, snap.cardMenu?.uid, snap.party.length, snap.box.length, dialogActive, naming, g]);
+  }, [uiModal, snap.menu, snap.mode, snap.cardMenu?.uid, snap.party.length, snap.box.length, packRows, dialogActive, naming, g]);
 
   useLayoutEffect(() => {
     const stage = stageRef.current;
@@ -386,18 +392,26 @@ export function GameApp() {
     if (!stage || !stack) return;
     const viewport = stage.querySelector<HTMLElement>(".viewport");
     if (!viewport) return;
-    if (!reserveHudSpace) {
+    if (!reserveHudSpace && !immersiveControls) {
       viewport.style.setProperty(UI_SAFE_TOP_CSS_VAR, "0");
       return;
     }
-    return observeUiSafeTop(viewport, stack);
-  }, [reserveHudSpace]);
+    const controls = immersiveControls ? Array.from(stack.querySelectorAll<HTMLElement>(".hud-menu, .hud-chip")) : [];
+    return observeUiSafeTop(viewport, stack, ...controls);
+  }, [reserveHudSpace, immersiveControls]);
 
+  const surround = isElderhallCandidateBuild() && (snap.mode === "world" || snap.mode === "shop")
+    ? surroundFor(mapId) : undefined;
   return (
     <div
       className={`game-root${showTouch ? " has-touch" : ""}${showExplorationTouch ? " has-explore-touch" : ""}${showDialogTouch ? " has-dialog-touch" : ""}${classicTouch ? " classic-touch" : ""}${cottage ? " is-cottage" : ""}${interior ? " is-interior" : ""}${uiModal ? " is-ui-modal" : ""}${snap.dialog ? " is-dialog" : ""}${snap.dialog?.portraitKey ? " is-dialog-portrait" : ""}${snap.mode === "battle" ? " is-battle" : ""}${battleSubmenuRootClass(snap.battle?.phase)}`}
       data-world-map={snap.mode === "world" ? mapId : undefined}
+      data-clear-edge={snap.clearEdge}
+      data-surround={surround}
+      data-panorama={surround && panoramaFor(mapId)}
+      data-night={surround === "canopy" && isNight(snap.worldMinutes) ? true : undefined}
     >
+      <IllustrationProvider lookup={isElderhallCandidateBuild() ? key => g.imageSource(key) : undefined}>
       <div className="stage" ref={stageRef}>
         <div
           className="viewport"
@@ -528,6 +542,7 @@ export function GameApp() {
           }}
         />
       </div>
+      </IllustrationProvider>
       {agesPreviewEnabled && AgesPreviewPanel ? (
         <Suspense fallback={null}>
           <AgesPreviewPanel game={g} inBattle={snap.mode === "battle"} />

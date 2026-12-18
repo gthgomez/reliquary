@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootWithTestArtwork } from "./test-artwork.ts";
+import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { ReliquaryGame, ROOT_MENU, TILE } from "./engine.ts";
 import { currentStats, ELEMENTS, makeBeast, setLineageStatBonus, SKILLS, SPECIES } from "./content.ts";
 import { createChronicleState, reduceChronicle } from "./systems/chronicle.ts";
@@ -937,6 +938,28 @@ test("a fainted non-lead beast can be woken from the pack by picking it", async 
   });
 });
 
+test("using the last field supply or a tonic directly keeps the pack selection in range", async () => {
+  await withGame((game) => {
+    game.mode = "world";
+    game.menu = "items";
+    const hurt = makeBeast("emberkit", 5);
+    const hp = hurt.hp;
+    hurt.hp -= 5;
+    game.party = [hurt];
+    game.inventory = { quiet_bell: 1, greater_tonic: 1 };
+    game.menuIndex = 1;
+    game.menuConfirm();
+    assert.equal(hurt.hp, hp);
+    assert.equal(game.menu, "items");
+    assert.equal(game.usableItems()[game.menuIndex], "quiet_bell");
+    assert.equal(game.inventory.quiet_bell, 1);
+    game.menuConfirm();
+    assert.equal(game.inventory.quiet_bell, 0);
+    assert.equal(game.menuIndex, 0);
+    assert.deepEqual(game.usableItems(), []);
+  });
+});
+
 test("canceling a pack choice returns to the same item without spending it", async () => {
   await withGame((game) => {
     game.mode = "world";
@@ -946,13 +969,23 @@ test("canceling a pack choice returns to the same item without spending it", asy
     hurt.hp -= 5;
     also.hp -= 5;
     game.party = [hurt, also];
-    game.inventory.tonic = 1;
-    game.menuIndex = game.usableItems().indexOf("tonic");
+    game.inventory = { tonic: 1, greater_tonic: 1 };
+    game.menuIndex = game.usableItems().indexOf("greater_tonic");
+    assert.equal(game.menuIndex, 1);
     game.menuConfirm();
     assert.equal(game.menu, "itemTarget");
     game.cancel();
     assert.equal(game.menu, "items");
-    assert.equal(game.inventory.tonic, 1);
+    assert.equal(game.packTarget, null);
+    assert.equal(game.usableItems()[game.menuIndex], "greater_tonic");
+    assert.deepEqual(game.inventory, { tonic: 1, greater_tonic: 1 });
+    game.menuConfirm();
+    assert.equal(game.menu, "itemTarget");
+    game.menuConfirm();
+    assert.equal(game.menu, "items");
+    assert.equal(game.packTarget, null);
+    assert.equal(game.usableItems()[game.menuIndex], "tonic");
+    assert.equal(game.inventory.greater_tonic, 0);
   });
 });
 
@@ -1089,7 +1122,7 @@ test("terrain is reused between frames and rebuilt when the map changes", async 
         terrainDraws++;
       },
       fillRect() {}, ellipse() {}, fill() {},
-      translate() {}, rotate() { vergeRotations++; },
+      translate() {}, scale() {}, setLineDash() {}, stroke() {}, rotate() { vergeRotations++; },
       save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, closePath() {}, rect() {}, clip() {},
     };
     const canvas = { getContext: () => ground, width: 0, height: 0 };
@@ -1141,10 +1174,17 @@ test("fractional camera offsets keep terrain, actors and props aligned", async (
       const camY = groundDraw[2] as number;
       assert.equal(camX, Math.round(camX), "terrain uses the shared integer camera sample on X");
       assert.equal(camY, Math.round(camY), "terrain uses the shared integer camera sample on Y");
-      assert.ok(Math.abs((playerDraw[1] as number) + camX - (game.px + TILE / 12)) < 1e-9,
-        "the actor is centered at the smaller width within its unchanged tile");
-      assert.ok(Math.abs((playerDraw[2] as number) + camY - (game.py - TILE / 4)) < 1e-9,
-        "the 1.25-tile actor head matches its unchanged feet baseline");
+      assert.equal(game.px, 11 * TILE + fraction, "rendering preserves subpixel movement on X");
+      assert.equal(game.py, 10 * TILE + fraction, "rendering preserves subpixel movement on Y");
+      assert.equal(playerDraw[3], TILE * (5 / 6));
+      assert.equal(playerDraw[4], TILE * 1.25);
+      const center = (playerDraw[1] as number) + camX + (playerDraw[3] as number) / 2;
+      const feet = (playerDraw[2] as number) + camY + (playerDraw[4] as number);
+      assert.ok(Math.abs(center - (Math.round(game.px) + TILE / 2)) < 1e-9,
+        "the narrower actor stays centered at the camera's world pixel");
+      assert.equal(feet, Math.round(game.py) + TILE, "the feet stay on the same world pixel as the shadow");
+      assert.ok(Math.abs(center - (game.px + TILE / 2)) <= 0.5);
+      assert.ok(Math.abs(feet - (game.py + TILE)) <= 0.5);
       const prop = MAPS.elderhall!.objects.find((object) => object.id === "well")!;
       const visual = resolveWorldPropLayout(prop, TILE);
       assert.ok(Math.abs((wellDraw[1] as number) + camX - visual.x) < 1e-9);
@@ -1165,13 +1205,19 @@ test("HUD pan preserves the terrain transform and extends only the map edge", as
       const terrain = { getContext: () => ground, width: 0, height: 0 };
       Object.assign(document, { createElement: () => terrain });
       const draws: unknown[][] = [];
-      const screen = { drawImage(...args: unknown[]) { draws.push(args); }, fillRect() {}, save() {}, restore() {} };
+      const screen = {
+        canvas: { width: game.cw(), height: game.ch() },
+        drawImage(...args: unknown[]) { draws.push(args); },
+        fillRect() {}, save() {}, restore() {}, translate() {}, scale() {},
+      };
       const parent = { getBoundingClientRect: () => ({ top: 0 }) };
       game.canvas = { getContext: () => screen, parentElement: parent, height: game.ch(), width: game.cw(),
         getBoundingClientRect: () => ({ top: 0, height: game.ch() }) } as unknown as HTMLCanvasElement;
       const player = {} as HTMLImageElement;
       game.images = { player_down0: player };
-      game.mapId = "elderhall"; game.mode = "world"; game.px = 11 * TILE;
+      // The village's wide-screen look-ahead can clear the HUD without
+      // panning. Use a centered camera to exercise both residual-pan paths.
+      game.mapId = "wildwood"; game.mode = "world"; game.px = 11 * TILE;
       for (const [index, py] of [64, (game.viewH / 2 - 0.5) * TILE + 146].entries()) {
         (game as unknown as { resetWorldCameraRelief(): void }).resetWorldCameraRelief();
         draws.length = 0; game.py = py;
@@ -1186,7 +1232,18 @@ test("HUD pan preserves the terrain transform and extends only the map edge", as
         assert.equal(main[4], main[8], "visible terrain is not vertically compressed");
         assert.ok(Math.abs((main[2] as number) - (main[6] as number) - adjustedCamY) < 1e-9,
           "terrain and player use the same camera position");
-        if (adjustedCamY < 0) {
+        if (adjustedCamY < 0 && isElderhallCandidateBuild()) {
+          // No optional painting is ready yet. The very first frame
+          // must also keep the edge at the same density as the road.
+          const gap = -adjustedCamY;
+          let depth = 0;
+          for (const band of groundDraws.slice(0, -1)) {
+            const h = Math.min(4, gap - depth);
+            assert.deepEqual(band.slice(1), [main[1], depth, game.cw(), h, 0, depth, game.cw(), h]);
+            depth += h;
+          }
+          assert.equal(depth, Math.min(gap, 24));
+        } else if (adjustedCamY < 0) {
           assert.equal(groundDraws.length, 2);
           assert.equal(groundDraws[0]![4], 1, "only one map-edge row is extended");
           assert.equal(groundDraws[0]![8], -adjustedCamY);
@@ -1900,6 +1957,38 @@ test("battle research commits exactly once at settlement", async () => {
     assert.equal(committed[0]!.technique, "strike");
     assert.equal(game.currentSave().combatResearch?.matchups.length, 1);
   });
+});
+
+test("Daze reports remaining turns and each interrupted action without rewriting battle history", async () => {
+  await withGame((game) => {
+    game.mode = "world";
+    // Preserve the starter roll as well as the encounter draws. A different
+    // Emberkit can defeat this Gutterrat before Shade is used.
+    const emberkit = makeBeast("emberkit", 5, { random: () => 0.42 });
+    emberkit.ivs = { hp: 10, mp: 4, atk: 13, def: 2, mag: 5, res: 10, spd: 4, lck: 8 };
+    emberkit.hp = currentStats(emberkit).hp;
+    emberkit.mp = currentStats(emberkit).mp;
+    game.party = [emberkit];
+    game.setBattleSpeed("instant");
+    (game as unknown as { startWildFrom(id: string, level: number): void }).startWildFrom("gutterrat", 3);
+    const battle = game.battle!;
+    game.chooseBattleCommand("Strike");
+    assert.equal(battle.phase, "command");
+    assert.equal(game.party[0]!.statusTurns, 2);
+    assert.match(battle.log.at(-1)!, /Daze · 2 turns left. Attacks may fail/);
+    assert.ok(battle.history!.some((line) => line.includes("gained Daze for 3 turns.")));
+    for (const remaining of [1, 0]) {
+      game.chooseBattleCommand("Strike");
+      assert.equal(battle.phase, "command");
+      assert.equal(game.party[0]!.statusTurns, remaining);
+      assert.equal(battle.log.at(-1), remaining ? "Your Strike faltered. Daze · 1 turn left." : "Your Strike faltered. Daze ended.");
+      assert.equal(battle.history!.filter((line) => line.includes("Strike falters")).length, 2 - remaining);
+      assert.equal(battle.foes[0]!.hp, 2);
+    }
+    game.chooseBattleCommand("Strike");
+    assert.equal(battle.reward?.outcome, "victory");
+    assert.doesNotMatch(battle.log.at(-1)!, /faltered/);
+  }, { random: () => 0.01 });
 });
 
 test("live BattleSession Normal, Fast and Instant produce identical outcomes and RNG", async () => {

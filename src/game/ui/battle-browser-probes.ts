@@ -7,7 +7,7 @@ type BattleUiBrowserHandle = ReliquaryHandle & {
   setBattlePhase?: (phase: BattleState["phase"]) => void;
   primeSkillMenu?: (mp?: number) => Promise<void>;
   setBattleRestrictions?: (options: { canBind?: boolean; canFlee?: boolean }) => void;
-  startBattleWith?: (playerSpeciesId?: string, foeSpeciesId?: string, levels?: [number, number]) => void;
+  startBattleWith?: (playerSpeciesId?: string, foeSpeciesId?: string, levels?: [number, number], experience?: number) => void;
   seedBattleReward?: () => void;
 };
 
@@ -72,11 +72,13 @@ export function attachBattleUiBrowserHooks(
     playerSpeciesId = "briarling",
     foeSpeciesId = "galeskip",
     levels: [number, number] = [5, 4],
+    experience = 0,
   ) => {
     const [playerLevel, foeLevel] = levels;
     const lead = makeBeast(playerSpeciesId, playerLevel, {
       nickname: SPECIES[playerSpeciesId]?.name ?? playerSpeciesId,
     });
+    lead.exp = experience;
     game.party = [lead, ...game.party.slice(1)];
     game.mode = "world";
     (game as unknown as { startWildFrom(species: string, level: number): void }).startWildFrom(

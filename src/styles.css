@@ -938,7 +938,8 @@
   border-bottom-right-radius: 6px;
 }
 .overlay-panel-head {
-  padding: 16px 18px 10px;
+  display: flex;
+  min-inline-size: 0;
   border-bottom: 1px solid color-mix(in oklab, var(--rq-border) 38%, transparent);
   background: linear-gradient(180deg, rgba(44, 61, 50, 0.35), transparent);
 }
@@ -989,7 +990,35 @@
   letter-spacing: 0.03em;
 }
 .overlay-panel-head h2 {
+  padding: 16px 18px 10px;
   margin-bottom: 6px;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+/* The text sets the row height. The illustration can shrink to zero without
+   moving a word or changing the available scroll area, even after decoding. */
+.rq-headpiece {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, #000 min(40px, 40%));
+}
+.rq-headpiece img {
+  position: absolute;
+  inset: 0 0 auto auto;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  image-rendering: pixelated;
+}
+@container (width < 86px) {
+  .rq-headpiece img { display: none; }
+}
+@media (forced-colors: active) {
+  .rq-headpiece { display: none; }
 }
 .overlay-panel-body > .sheet-sub:first-child {
   margin-top: 0;
@@ -1379,6 +1408,9 @@
 .shop-tabs button {
   flex: 1;
   min-height: 44px;
+  min-width: 0;
+  padding-inline: min(2vw, .75rem);
+  overflow-wrap: anywhere;
   background: linear-gradient(180deg, #25332b, #19241e);
   color: var(--rq-text);
   border: 1px solid var(--rq-border-soft);
@@ -1423,7 +1455,6 @@
   background: color-mix(in oklab, var(--color-hp) 8%, var(--color-cream));
 }
 .shop-list button.unaffordable em {
-  text-decoration: line-through;
   color: var(--color-hp);
 }
 .shop-list button.affordable em {
@@ -1476,6 +1507,17 @@
 }
 .game-root.is-ui-modal .game-canvas {
   pointer-events: none;
+}
+@media (max-width: 820px), (max-height: 520px) {
+  /* Reading panels can use the whole safe stage. The map's aspect ratio
+     should not shorten or narrow the scroll area at enlarged text. */
+  .game-root.is-ui-modal .viewport:has(> div > .overlay-panel) { position: static; }
+}
+@media (max-height: 440px) {
+  .game-root.is-ui-modal .overlay-panel {
+    top: 6px;
+    max-height: calc(100% - 12px);
+  }
 }
 .toast-modal {
   position: fixed;
@@ -1574,6 +1616,12 @@
   height: 0.62rem;
   background: currentColor;
   clip-path: polygon(50% 5%, 100% 95%, 0 95%);
+}
+@media (forced-colors: active) {
+  /* The arrows are clipped fills. Restore the user's button ink on
+     the glyph alone and keep the bevel and the control system-colored. */
+  .dpad .d span { forced-color-adjust: none; background: ButtonText; }
+  .dpad .d:focus-visible { outline: 3px solid Highlight; outline-offset: -5px; }
 }
 .dpad .left span { transform: rotate(-90deg); }
 .dpad .right span { transform: rotate(90deg); }
@@ -1921,7 +1969,7 @@
   }
 }
 @media (min-width: 900px) and (min-height: 480px) and (min-aspect-ratio: 8 / 5) {
-  .game-root:is([data-world-map="elderhall"], [data-world-map="grove"]) .stage {
+  .game-root:is([data-world-map="elderhall"], [data-world-map="grove"], [data-surround][data-world-map="briar_camp"]) .stage {
     --fit-wide-world: 1;
   }
 }
@@ -1949,6 +1997,17 @@
   }
 }
 
+/* When directions are pinned in portrait the title already starts
+   below the HUD. The full width keeps the name above the pact stones. */
+@media (orientation: portrait) {
+  @container arrival (inline-size < 17rem) {
+    .game-root[data-surround] .viewport:has(.exploration-hud[data-hud-mode="immersive"] .hud-chip) .location-arrival-name {
+      max-inline-size: calc(100% - 14px);
+      min-block-size: 0;
+    }
+  }
+}
+
 /* Short handheld landscape keeps each thumb in a rail beside the scene. */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 820px),
   (orientation: landscape) and (max-height: 520px) and (pointer: coarse) and (max-width: 1100px) {
@@ -1967,6 +2026,161 @@
   .game-root.has-explore-touch:not(.classic-touch):not(.is-interior) .stage {
     --fit-wide-world: 1;
     padding-inline: 116px 100px;
+  }
+  /* Frame the title and story with the margins above and below the
+     painting. The canvas keeps its measured size between the thumb
+     rails, leaving the three pact stones and the village gate clear. */
+  .game-root[data-surround].has-explore-touch:not(.classic-touch, .is-dialog, .is-ui-modal) .viewport {
+    --arrival-clear-center: 1;
+    --scenic-heading: clamp(1rem, 6.5vmin, 2.25rem);
+    display: grid;
+    align-items: center;
+    height: 100%;
+    & .game-canvas { height: min(100%, var(--scene-height)); }
+    & .location-arrival-banner {
+      max-inline-size: calc(100% - 14px);
+      margin-block-start: 0;
+    }
+    /* Below the thumb controls the lower line can extend into the
+       rails, keeping even the enlarged text off the gate and cast. */
+    @container arrival (inline-size < 17rem) {
+      & .location-arrival-banner { grid-template-columns: minmax(0, 1fr); }
+      & .location-arrival-description[data-below-controls] {
+        inline-size: max-content;
+        max-inline-size: calc(100cqi + 152px);
+        justify-self: unsafe center;
+      }
+    }
+    /* The Lantern has its own rail. Give the name the full width
+       and one em of height so it can sit between Rowan and the roof
+       when there is no border above the painting. */
+    & .location-arrival-name {
+      max-inline-size: 100%;
+      min-block-size: 0;
+      font-size: var(--scenic-heading);
+      line-height: 1;
+    }
+    /* With directions pinned in Immersive, start the chip in the 116px
+       left rail. Let the preview grow towards the title, reserving half
+       its 9.5em width plus a gap each side of the centre line. */
+    &:has(.exploration-hud[data-hud-mode="immersive"] .hud-chip) {
+      & .hud-chip, & .hud-menu {
+        inset-block-start: calc(6px - .4rem);
+      }
+      & .hud-chip {
+        position: relative;
+        inset-inline-start: calc(-107px - .4rem);
+        max-inline-size: max(104px, calc(50% + 98px + .4rem - 4.75 * var(--scenic-heading)));
+        padding: 1px 4px;
+      }
+      & .hud-objective-btn {
+        padding: 0 2px;
+        gap: 3px;
+      }
+      @media (max-width: 820px) {
+        & .hud-objective-preview { line-height: 1.18; }
+      }
+      & .hud-objective-chevron { font-size: .68rem; inline-size: 1em; }
+      & .location-arrival-name {
+        justify-self: center;
+        max-inline-size: min(100%, 9.5em);
+      }
+    }
+    /* Leave room for a two-line village description beside Gateward
+       when a tracked objective pushes the view down. */
+    &:has(.hud-chip) .location-arrival-banner[data-location="elderhall"] .location-arrival-description[data-below-controls] {
+      max-inline-size: max(280px, 10.5em);
+      justify-self: center;
+      line-height: 1.04;
+    }
+    /* On very wide phones the road fills the height. Keep the full
+       letters but trim the leading around this single word. At 320px
+       tall the gate starts 101px down, with Rowan just above it. */
+    @media (min-aspect-ratio: 19/10) {
+      & .location-arrival-banner[data-location="elderhall"] .location-arrival-name {
+        line-height: clamp(.76em, 7.6vmin, 1em);
+      }
+    }
+    & .app-status-backed:not([data-notice-kind="save"]) {
+      max-width: min(26rem, calc(100% - 12px));
+      padding: min(6px, .35rem) min(9px, .55rem);
+    }
+  }
+  /* The right thumb has a 100px rail. Centre the 44px Lantern in
+     it, clear of the field and above the contextual action. Account
+     for the top stack's 0.4rem inset without shifting the title. */
+  .game-root[data-surround].has-explore-touch:not(.classic-touch) .hud-menu {
+    position: relative;
+    inset-inline-start: calc(72px + 0.4rem);
+  }
+  /* At enlarged text sizes, a second row covers the northern pact
+     stone. The 116px left rail can hold Objective above the D-pad.
+     Give the full middle span to the place, crowns and health. */
+  @container (max-width: max(360px, 22em)) {
+    .game-root[data-surround].has-explore-touch:not(.classic-touch) .hud-row:has(.hud-location) {
+      & .hud-menu {
+        position: absolute;
+        inset-inline: auto calc(-72px - 0.4rem);
+      }
+      & .hud-chip {
+        /* The right rail has 28px before the Lantern. Use 18px for
+           the last health digit and leave the rest as a gap. */
+        max-inline-size: calc(100% + 0.8rem + 18px);
+        inline-size: max(324px, 15.5em);
+        flex: none;
+        flex-wrap: nowrap;
+        margin-inline: -0.4rem;
+        padding: 0 5px;
+        min-height: 36px;
+        column-gap: 4px;
+        margin-block-start: calc(2px - .4rem);
+      }
+      & .hud-location {
+        flex: none;
+        max-width: calc(100% - 4.25em);
+      }
+      & .hud-location-copy { gap: 6px; }
+      & .hud-stats {
+        display: flex;
+        flex: 0 1 auto;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-inline-start: auto;
+        gap: 1px 7px;
+        padding-left: 0;
+        border: 0;
+      }
+      & .hud-companion-name, & .hud-companion-meter, & .hud-objective-chevron { display: none; }
+      @container (max-width: 13.75em) {
+        & .hud-coin { display: none; }
+      }
+      & .hud-watch, & .hud-gold { line-height: 1.1; }
+      & .hud-objective-slot {
+        position: absolute;
+        inset-inline-start: calc(-106px - 0.4rem);
+        inset-block-start: 0;
+        inline-size: 98px;
+      }
+      & .hud-objective-btn {
+        grid-template-columns: 1fr;
+        text-align: center;
+        padding-inline: 2px;
+        background: #262419f5;
+        box-shadow: inset 0 0 0 1px #97805a;
+        color: var(--color-cream);
+      }
+      & .hud-objective-label {
+        display: block;
+        letter-spacing: normal;
+        text-transform: none;
+      }
+      & .hud-objective-preview {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+      }
+    }
   }
   .game-root.has-explore-touch:not(.classic-touch) .touch {
     padding-inline: 8px;
@@ -2720,7 +2934,7 @@ button:disabled {
     gap: 0.3rem;
   }
   .rq-party-head {
-    gap: 0.12rem;
+    gap: 0.12rem 0.42rem;
     line-height: 1.2;
     overflow-wrap: anywhere;
   }
@@ -2997,10 +3211,8 @@ button:disabled {
     top: 38px;
     max-height: calc(100% - 44px);
   }
-  .overlay-panel-head {
-    padding: 6px 14px 4px;
-  }
   .overlay-panel-head h2 {
+    padding: 6px 14px 4px;
     margin: 0;
   }
   .overlay-panel-body {
@@ -3022,7 +3234,7 @@ button:disabled {
     line-height: 1.1;
   }
   .rq-party-head {
-    gap: 0.12rem;
+    gap: 0.12rem 0.42rem;
     overflow-wrap: anywhere;
   }
   .rq-party-meta,
@@ -3035,3 +3247,441 @@ button:disabled {
     padding: 0.55rem 0.7rem;
   }
 }
+
+/* The painted edge is behind the viewport and never intercepts controls.
+   Preserve the canvas size, camera and touch dock even when artwork is late. */
+.game-root[data-surround="canopy"] {
+  --scene-edge: url("/game/surround/canopy.webp");
+  --scene-ink: #071419;
+}
+.game-root[data-surround="eaves"] {
+  --scene-edge: url("/game/surround/eaves.webp");
+  --scene-ink: #100d16;
+}
+.game-root[data-surround="depths"] {
+  --scene-edge: url("/game/surround/depths.webp");
+  --scene-ink: #080a19;
+}
+.game-root[data-panorama="russet"] {
+  --scene-edge: url("/game/surround/russet.webp");
+  --scene-ink: #150e14;
+}
+.game-root[data-panorama="river"] {
+  --scene-edge: url("/game/surround/river.webp");
+}
+.game-root[data-panorama="fir"] {
+  --scene-edge: url("/game/surround/fir.webp");
+}
+.game-root[data-surround] .stage {
+  background: var(--scene-ink);
+}
+.game-root[data-surround] .stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+  background: linear-gradient(90deg, #03040aa8, transparent 25% 75%, #03040aa8),
+    var(--scene-edge) center center / cover no-repeat;
+  opacity: .53;
+}
+.game-root[data-surround] .game-canvas {
+  background: transparent;
+  box-shadow: 0 0 0 1px #b6793d77, 0 0 0 3px #110e14, 0 0 36px 5px #03050af2;
+}
+@media (orientation: portrait) {
+  .game-root[data-surround]:not(.is-interior, .is-dialog, .is-ui-modal) .stage {
+    align-items: center;
+  }
+  .game-root[data-surround] .stage::before {
+    background: linear-gradient(0deg, #04050bae, transparent 29% 76%, #04050b47),
+      var(--scene-edge) 32% top / auto 37% no-repeat,
+      var(--scene-edge) 70% bottom / auto 48% no-repeat;
+    opacity: .74;
+  }
+  .game-root[data-surround="eaves"] {
+    --grounds: url("/game/surround/canopy.webp");
+    --cornice: url("/game/surround/hostelry.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="inn_in"] {
+    --cornice: url("/game/surround/moon.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="shop_in"] {
+    --cornice: url("/game/surround/flask.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="guild_in"] {
+    --cornice: url("/game/surround/standard.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="keep_inn"] {
+    --cornice: url("/game/surround/hart.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="keep_shop"] {
+    --cornice: url("/game/surround/copper.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="warden_hall"] {
+    --cornice: url("/game/surround/redoubt.webp");
+  }
+  .game-root[data-surround="eaves"]:is([data-world-map="keep_inn"], [data-world-map="keep_shop"], [data-world-map="warden_hall"]) {
+    --grounds: url("/game/surround/fir.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="ashvale_manor"] {
+    --grounds: url("/game/surround/russet.webp");
+  }
+  .game-root[data-surround="eaves"][data-world-map="elderhall_cellar"] {
+    --cornice: url("/game/surround/undercellar.webp");
+    --grounds: url("/game/surround/depths.webp");
+  }
+  .game-root[data-surround="eaves"] .stage::before {
+    background: linear-gradient(0deg, #04050bbd, transparent 32% 77%, #04050b2b),
+      var(--grounds) var(--north-verge, left) top / auto 40% no-repeat,
+      var(--grounds) var(--south-verge, right) bottom / auto 44% no-repeat;
+  }
+  .game-root[data-surround="eaves"]:is([data-world-map="home"], [data-world-map="inn_in"],
+    [data-world-map="shop_in"], [data-world-map="guild_in"]) {
+    --north-verge: 36%;
+    --south-verge: 69%;
+  }
+}
+/* Frame the room at the actual extent of the painting. In the furnished
+   interiors the outer viewport also includes the margins above and below. */
+@media (orientation: portrait) and (forced-colors: none) {
+  .game-root[data-surround="eaves"]:not(.is-dialog, .is-ui-modal) .viewport {
+    --seam: calc(100% - min(1.5vw, 6px));
+    &::before, &::after {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset-inline: 0;
+      height: min(22.56vw, 120px);
+      image-rendering: pixelated;
+      background: var(--cornice) center top / 100% 200% no-repeat;
+    }
+    &::before {
+      bottom: var(--seam);
+      filter: brightness(.82);
+    }
+    &::after {
+      top: var(--seam);
+      background-position: center bottom;
+      mask-image: linear-gradient(#000 56%, transparent 98%);
+    }
+  }
+  .game-root[data-surround="eaves"][data-world-map="ashvale_manor"] .viewport {
+    &::before { background: var(--scene-edge) center bottom / cover; }
+    &::after {
+      background: url("/game/surround/terrace.webp") center top / 100% 100% no-repeat;
+      filter: saturate(.59) hue-rotate(-25deg) brightness(.75);
+    }
+  }
+  @media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) {
+    .game-root[data-surround="eaves"]:is(.is-interior, .is-cottage):not(.is-dialog, .is-ui-modal) .viewport {
+      --interior-height: min(var(--scene-height), (100vw - .8rem) / var(--ar));
+      --seam: calc(50% + var(--interior-height) / 2 - min(1.5vw, 6px));
+    }
+    /* The cottage keeps a live HUD above the canvas. Place the trim in
+       the canvas row so wrapping the HUD moves all three parts together. */
+    .game-root[data-surround="eaves"].is-cottage:not(.is-dialog, .is-ui-modal) .viewport {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      & .top-stack { grid-area: 1 / 1; }
+      & .game-canvas {
+        grid-area: 2 / 1;
+        justify-self: center;
+        max-height: 100%;
+      }
+      &::before, &::after {
+        grid-area: 2 / 1;
+        inset-inline: -.4rem;
+      }
+    }
+  }
+  /* These three rooms scroll horizontally. Both pieces share the terrain's
+     snapped offset. Fixed rooms keep their own centered trim. */
+  .game-root[data-surround="eaves"]:is([data-world-map="elderhall_cellar"],
+    [data-world-map="warden_hall"], [data-world-map="ashvale_manor"]) .viewport {
+    &::before, &::after {
+      inset-inline: 0 auto;
+      width: var(--facade-width, 100%);
+      transform: translateX(var(--facade-pan, 0%));
+    }
+  }
+  /* Continue the local trees into the unused bands, clear of the path. */
+  .game-root[data-surround="depths"] { --boughs: url("/game/surround/karst.webp"); }
+  .game-root[data-surround]:is([data-world-map="ashenbarrow"], [data-world-map="cairn_vault"]) {
+    --boughs: url("/game/surround/basalt.webp");
+  }
+  .game-root[data-surround][data-world-map="hollowmere_underway"] { --boughs: url("/game/surround/cistern.webp"); }
+  .game-root[data-surround][data-world-map="reedcrypt_intake"] { --boughs: url("/game/surround/conduit.webp"); }
+  .game-root[data-surround][data-world-map="reedcrypt_reservoir"] { --boughs: url("/game/surround/geode.webp"); }
+  .game-root[data-surround][data-world-map="meridian_well"] { --boughs: url("/game/surround/shoal.webp"); }
+  .game-root[data-surround="canopy"] { --boughs: url("/game/surround/oak.webp"); }
+  .game-root[data-surround][data-world-map="elderhall"] { --boughs: url("/game/surround/orchard.webp"); }
+  .game-root[data-surround][data-world-map="briar_camp"] { --boughs: url("/game/surround/needles.webp"); }
+  .game-root[data-surround]:is([data-world-map="crownpool"], [data-world-map="mirefen"]) {
+    --boughs: url("/game/surround/willow.webp");
+  }
+  .game-root[data-surround]:is([data-world-map="westroad"], [data-world-map="autumn_sanctuary"], [data-world-map="thornkeep"]) {
+    --boughs: url("/game/surround/maple.webp");
+  }
+  .game-root:is([data-surround="canopy"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .viewport {
+    --overhang: min(6vw, 24px);
+    & .game-canvas { box-shadow: 0 0 36px 5px #03050af2; }
+    &::before, &::after {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset-inline: 0;
+      height: min(22.56vw, 128px);
+      image-rendering: pixelated;
+      /* A second plane of distant leaves or rock bridges the strip of
+         shadow between the moving ground and the stationary boughs. */
+      --from-edge: to bottom;
+      --shade: color-mix(in srgb, var(--scene-ink) 53%, transparent);
+      --margin-fade: linear-gradient(var(--from-edge), transparent 2%,
+        #000 36% calc(100% - var(--overhang) * .8), transparent);
+      mask-image: var(--part-boughs, var(--margin-fade));
+      mask-composite: intersect;
+      background:
+        var(--boughs) center top / 100% 188% no-repeat,
+        linear-gradient(var(--from-edge), transparent 16%, var(--shade) calc(100% - var(--overhang)), transparent),
+        var(--scene-edge) 32% top / 115% auto no-repeat;
+    }
+    &::before { bottom: calc(100% - var(--overhang)); }
+    &::after {
+      top: calc(100% - var(--overhang));
+      --from-edge: to top;
+      background-position: center bottom, center bottom, 32% bottom;
+    }
+  }
+  .game-root[data-surround="depths"] .viewport::after { --overhang: min(4vw, 16px); }
+  /* The branches stay put. At a crossing part just the leaves on Rowan.
+     Separate the center from the edge by the same distance as on canvas. */
+  .game-root[data-clear-edge="north"] .viewport::before {
+    --crossing: calc(100% - var(--overhang) + var(--actor-inset) * var(--scene-height));
+  }
+  .game-root[data-clear-edge="south"] .viewport::after {
+    --crossing: calc(var(--overhang) - var(--actor-inset) * var(--scene-height));
+  }
+  .game-root[data-clear-edge="north"] .viewport::before,
+  .game-root[data-clear-edge="south"] .viewport::after {
+    @supports (mask-composite: intersect) {
+      --part-boughs: var(--margin-fade), radial-gradient(circle calc(var(--actor-radius) * var(--scene-height))
+        at var(--actor-center) var(--crossing), transparent 72%, #000);
+    }
+    @supports not (mask-composite: intersect) { --overhang: 0px; }
+  }
+}
+.game-root[data-surround][data-world-map="grove"] .viewport {
+  --arrival-clear-center: 1;
+}
+/* The canvas can disappear under overhanging branches. Keep keyboard
+   focus visible on the unobscured perimeter of the same playing surface. */
+@media (orientation: portrait) {
+  @supports selector(.stage:has(.game-canvas:focus-visible)) {
+    .game-root:is([data-surround="canopy"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .stage:has(.game-canvas:focus-visible) {
+      & .game-canvas:focus-visible { outline: none; }
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 1px;
+        /* Above the gradient on the touch deck. The keys stay live. */
+        z-index: 13;
+        pointer-events: none;
+        border: 2px solid #e5c37e;
+        box-shadow: inset 0 0 0 2px #21180e, 0 0 0 1px #21180e;
+      }
+    }
+    @media (forced-colors: active) {
+      .game-root:is([data-surround="canopy"], [data-surround="depths"]):not(.is-dialog, .is-ui-modal) .stage:has(.game-canvas:focus-visible)::after {
+        /* Highlight can be translucent. Pair the user's two opaque
+           system colors here so both forest and sky have contrast. */
+        forced-color-adjust: none;
+        border-color: CanvasText;
+        box-shadow: inset 0 0 0 2px Canvas;
+      }
+    }
+  }
+}
+.game-root[data-night] {
+  --scene-ink: #060c1b;
+  & .stage::before { opacity: .4; }
+  & .viewport::before, & .viewport::after { filter: brightness(.67) saturate(.75); }
+}
+@media (forced-colors: active) {
+  .game-root[data-surround] .stage::before { content: none; }
+}
+
+/* Let the illustration and the selected entry carry the strongest contrast.
+   Quiet rules keep neighboring lines together in the pack and the shop. */
+.overlay-panel[data-page] .overlay-panel-head {
+  background: linear-gradient(104deg, #233a2e, #101f19 78%);
+  border-block-end-color: var(--rq-border);
+}
+.overlay-panel:is([data-page="shop"], [data-page="pack"]) .menu-list {
+  gap: 0;
+  border-top: 1px solid var(--rq-border-soft);
+}
+.overlay-panel:is([data-page="shop"], [data-page="pack"]) .menu-list button {
+  border-radius: 0;
+  border-block-start-color: transparent;
+  border-inline-end-color: transparent;
+}
+.overlay-panel:is([data-page="shop"], [data-page="pack"]) .menu-list button:not(.unaffordable, .active) {
+  border-inline-start-color: transparent;
+  background: linear-gradient(90deg, #26342b66, transparent);
+}
+.overlay-panel[data-page] .menu-list button:focus-visible {
+  outline: 2px solid #ffe5a5;
+  outline-offset: -2px;
+}
+.overlay-panel[data-page] .menu-list button:hover:not(:disabled, .active) {
+  border-block-end-color: var(--rq-accent);
+}
+.overlay-panel[data-page] .menu-list em,
+.overlay-panel[data-page] .shop-row-desc,
+.overlay-panel[data-page] .shop-row-note {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+}
+.overlay-panel[data-page] .shop-row-desc { line-height: 1.4; }
+
+/* Counts keep their own column when the label spans multiple lines. */
+.overlay-panel[data-page="pack"] .menu-list button,
+.pack-stones li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(35%);
+  gap: .5rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.pack-stones:focus-visible {
+  outline: 2px solid #ffe5a5;
+  outline-offset: 2px;
+}
+.pack-stones h3 {
+  margin: 0 0 .2rem;
+  color: var(--rq-accent);
+  font: 1rem var(--font-display);
+}
+.pack-stones ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--rq-muted);
+  font: .9rem/1.45 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.pack-stones li { padding: .24rem 13px; }
+.pack-stones li + li { border-top: 1px solid var(--rq-border-soft); }
+.pack-stones li > :last-child { color: var(--rq-text); }
+
+/* Painted insets occupy the same line as their accessible label. */
+.rq-icon, .rq-product {
+  display: inline-block;
+  object-fit: contain;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: .38em;
+  image-rendering: pixelated;
+  vertical-align: middle;
+  flex: none;
+  pointer-events: none;
+}
+.rq-product {
+  width: 52px;
+  height: 52px;
+  margin-inline-end: .625rem;
+}
+.rq-reward-loot .rq-icon { width: 18px; height: 18px; }
+.lantern-destination-mark .rq-icon { width: 28px; height: 28px; margin: 0; }
+.lantern-support .rq-icon { width: 22px; height: 22px; }
+.lantern-menu h2 .rq-icon { width: 32px; height: 32px; }
+.shop-detail:has(.rq-product) {
+  display: flex;
+  align-items: center;
+  padding: .45rem;
+  background: var(--rq-panel-strong);
+  border-inline-start: 2px solid var(--rq-border);
+}
+.shop-detail-name { display: block; color: var(--rq-text); }
+.shop-detail > span { min-width: 0; overflow-wrap: anywhere; }
+.shop-tabs .shop-portrait { object-fit: contain; }
+.shop-list:has(.rq-icon) .shop-row-main { flex-basis: min(100%, 10rem); }
+.shop-list:has(.rq-icon) .shop-row-price { max-width: 100%; align-self: center; }
+.shop-list:has(.rq-icon) button.affordable em { color: #b7dea2; }
+.shop-list:has(.rq-icon) button.unaffordable { background: linear-gradient(160deg,#392723,#211e1d); }
+.shop-list:has(.rq-icon) button.unaffordable em { color: #ffb89e; }
+.shop-list:has(.rq-icon) button.unaffordable.active { outline: 2px solid var(--rq-accent); outline-offset: -2px; }
+.shop-list:has(.rq-icon) .shop-row-note { color: #ffcb93; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Let the sheet use the full stage in narrow shops. Keep a single
+     scroll region and the DOM order of tabs, stock and confirmation. */
+  .game-root.is-ui-modal .viewport:has(> .overlay-panel:is([data-page="shop"], [data-page="party"], [data-page="pack"])) {
+    position: static;
+  }
+  .game-root.is-ui-modal .overlay-panel:is([data-page="shop"], [data-page="party"], [data-page="pack"]) {
+    width: min(820px, calc(100% - 16px));
+  }
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) .overlay-panel-foot {
+    padding-block: 5px;
+  }
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) .overlay-panel-foot button,
+  .overlay-panel[data-page="party"] .companion-management-nav button {
+    padding-block: 4px;
+    padding-inline: .45rem;
+    min-block-size: 44px;
+  }
+  .overlay-panel[data-page="shop"] .shop-tabs button,
+  .overlay-panel[data-page="shop"] .shop-buy-btn,
+  .overlay-panel[data-page="shop"] .shop-row {
+    padding-block: 5px;
+  }
+  .overlay-panel[data-page="shop"] .shop-row-main { flex-basis: min(100%, 8rem); }
+  .overlay-panel[data-page="shop"] .shop-tabs { gap: 5px; margin-block-end: 6px; }
+  .overlay-panel[data-page="party"] .companion-management-nav,
+  .overlay-panel[data-page="party"] .menu-activity { margin-block-end: 6px; }
+  .overlay-panel[data-page="shop"] .shop-buy-btn { block-size: max-content; overflow-wrap: anywhere; }
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) .sheet-sub { line-height: 1.25; }
+  .overlay-panel[data-page="party"] .menu-activity { padding: 4px 6px; }
+  .overlay-panel[data-page="party"] .companion-management-nav { gap: 4px; }
+  .overlay-panel[data-page="party"] .companion-management-nav button { padding-inline: 6px; }
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) button:not(.shop-row, .rq-party-row),
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) h2 { line-height: 1.18; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 550px) {
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) .overlay-panel-body {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, .77fr);
+    grid-auto-rows: max-content;
+    column-gap: 10px;
+    align-content: start;
+  }
+  .overlay-panel:is([data-page="shop"], [data-page="party"]) .overlay-panel-body > * {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+  .overlay-panel[data-page="party"] .overlay-panel-body {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+  .overlay-panel[data-page="party"] .menu-activity { overflow-wrap: anywhere; }
+  .overlay-panel[data-page="shop"] .overlay-panel-body > .sheet-sub:first-child,
+  .overlay-panel[data-page="party"] .overlay-panel-body > nav:has(+ p.menu-activity) {
+    grid-column: 1;
+    align-self: center;
+    margin-block: 0 6px;
+  }
+  .overlay-panel[data-page="shop"] .overlay-panel-body > .shop-tabs,
+  .overlay-panel[data-page="party"] .overlay-panel-body > nav + p.menu-activity {
+    grid-column: 2;
+    align-self: center;
+  }
+}
+.rq-chronicle-title-select:has(.rq-icon) {
+  background: linear-gradient(115deg, #433822, #26372d 58%, #1b2721);
+  box-shadow: inset 0 0 0 1px #826745, inset 0 0 0 4px #141d1766;
+  padding: .65rem .8rem;
+}
+.rq-chronicle-title-select .rq-icon { width: 32px; height: 32px; }

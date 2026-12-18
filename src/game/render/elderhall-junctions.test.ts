@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { MAPS } from "../maps.ts";
+import { elderhallBase } from "../maps/registry.ts";
 import { makeElderhallCandidate } from "../maps/elderhall-candidate.ts";
 import { bakeMapTerrain } from "../world/terrain.ts";
 import { elderhallRoadJunctions, paintElderhallRoadJunctions } from "./elderhall-visual.ts";
@@ -37,7 +38,7 @@ test("junctions reject other surfaces, disconnected diagonals, branches, scenery
 });
 
 test("the candidate's well apron is excluded while unoccupied village corners are found", () => {
-  const map = makeElderhallCandidate(MAPS.elderhall);
+  const map = makeElderhallCandidate(elderhallBase);
   const before = JSON.stringify(map);
   const joins = elderhallRoadJunctions(map);
   assert.ok(joins.some(({ x, y }) => x === 8 && y === 9), "the western crossroads remains rounded");
@@ -48,7 +49,7 @@ test("the candidate's well apron is excluded while unoccupied village corners ar
 });
 
 test("gate positions at y=0 and y=3 conservatively protect their occupied art and posts", () => {
-  const candidate = makeElderhallCandidate(MAPS.elderhall);
+  const candidate = makeElderhallCandidate(elderhallBase);
   const withGateY = (y: number) => ({ ...candidate, objects: candidate.objects.map((obj) =>
     obj.id === "north_gate_candidate" ? { ...obj, y } : obj) });
   const gateY0 = withGateY(0), gateY3 = withGateY(3);
@@ -89,9 +90,9 @@ test("candidate well apron paints a rounded, segmented rim only on the preview m
     ellipse() { calls.push("ellipse"); }, moveTo() {}, quadraticCurveTo() { calls.push("curve"); }, closePath() {}, fill() { calls.push("fill"); }, stroke() { calls.push("stroke"); },
     fillRect() { calls.push("stone-joint"); }, clip() {}, setLineDash(dash: number[]) { if (dash.length) calls.push("broken-rim"); },
   } as unknown as CanvasRenderingContext2D;
-  const candidate = makeElderhallCandidate(MAPS.elderhall);
+  const candidate = makeElderhallCandidate(elderhallBase);
   assert.equal(paintCandidateWellApron(context, candidate, 32), true);
-  assert.equal(paintCandidateWellApron(context, MAPS.elderhall, 32), false, "production terrain keeps its original rendering");
+  assert.equal(paintCandidateWellApron(context, elderhallBase, 32), false, "the base map keeps its original rendering");
   assert.ok(calls.filter((call) => call === "curve").length >= 64, "inner and outer apron edges have smoothed organic curves");
   assert.ok(calls.includes("ellipse"), "the well gets a rounded contact shadow");
   assert.ok(calls.includes("broken-rim"), "rim stones have broken joints rather than a solid outline");

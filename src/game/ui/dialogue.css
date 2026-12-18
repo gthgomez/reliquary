@@ -86,6 +86,7 @@
   letter-spacing: normal;
   text-transform: none;
 }
+.dialog-actions .dialog-review,
 .dialog-actions .dialog-back {
   background: transparent;
   color: #624229;
@@ -156,6 +157,7 @@
   color: #68452f;
 }
 .dialog-scene-starter .dialog {
+  container-type: inline-size;
   height: min(16rem, 58dvh);
 }
 .dialog-starter-heading {
@@ -177,7 +179,12 @@
 }
 .dialog-scene-starter .dialog-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.65fr);
+  /* Keep Cancel and Bind stationary when the last page adds Back. */
+  grid-template-columns: minmax(0, 1fr) minmax(44px, 0.85fr) minmax(0, 1.65fr);
+}
+.dialog-scene-starter .dialog-next {
+  grid-column: 3;
+  margin-left: 0;
 }
 .dialog-scene-starter .dialog-actions button {
   min-height: max(44px, 3.9em);
@@ -186,7 +193,42 @@
   overflow-wrap: anywhere;
 }
 .dialog-scene-starter .dialog-page-count {
-  margin: 0;
+  margin-left: auto;
+}
+/* At enlarged text sizes, keep the action words intact and the page
+   count visible without squeezing a third target into the same row. */
+@container (max-width: 15rem) {
+  .dialog-starter-heading {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: 0.15rem 0.35rem;
+  }
+  .dialog-starter-heading .dialog-species {
+    width: 100%;
+    max-height: 2rem;
+  }
+  .dialog-starter-heading .dialog-page-count {
+    grid-column: 1;
+    margin: 0 auto;
+  }
+  .dialog-starter-heading > div {
+    grid-area: 1 / 2 / 3 / 3;
+    overflow-wrap: anywhere;
+  }
+  .dialog-starter-heading .dialog-name {
+    font-size: 0.95rem;
+    letter-spacing: normal;
+  }
+  .dialog-scene-starter .dialog-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dialog-scene-starter .dialog-actions button {
+    min-height: max(44px, 1.7em);
+    padding-inline: 0.15rem;
+  }
+  .dialog-scene-starter .dialog-next {
+    grid-column: 1 / -1;
+  }
 }
 @media (orientation: landscape) and (max-height: 420px) {
   .dialog-starter-heading .dialog-species {
@@ -276,6 +318,10 @@
   font-size: 1.2rem;
   letter-spacing: 0.035em;
   color: var(--color-ink);
+}
+.dialog-scene[data-npc-id="tallow"] .dialog-name {
+  text-transform: none;
+  letter-spacing: normal;
 }
 .dialog-panel .dialog-text {
   font-size: 1.05rem;
@@ -419,6 +465,7 @@
   .game-root.classic-touch .dialog-role {
     display: none;
   }
+  .dialog-scene-npc[data-npc-id="tallow"],
   .dialog-scene-npc[data-npc-id^="bramble_"] {
     grid-template-columns: minmax(0, 30fr) minmax(0, 70fr);
     gap: 8px;
@@ -476,4 +523,384 @@
     opacity: 0;
     transform: translateY(8px);
   }
+}
+
+/* Keep the Grove in view from the sign to the naming form. The form
+   belongs to the stage so it can follow the visible keyboard viewport.
+   Both it and the in-world conversation reserve the same column. */
+.game-root[data-surround][data-world-map="grove"] {
+  --reading-space: min(54%, clamp(20rem, 39%, 34rem));
+  --pact-space: var(--reading-space);
+  --pact-border: 0 0 0 1px #edc57a, 0 0 0 4px #152d25, 0 0 0 5px #9d7435,
+    inset 0 0 0 3px #e7d7b9, inset 0 0 0 4px #b89768, 0 12px 30px #0009;
+
+  @media (forced-colors: none) {
+    & .stage:has(.dialog-scene, .name-prompt)::before {
+      background: linear-gradient(180deg, #07141a00 9%, #07141a 39% 73%, #07141a24),
+        var(--scene-edge) center top / max(100%, 180dvh) auto no-repeat,
+        url("/game/surround/oak.webp") center bottom / max(100%, 120dvh) auto no-repeat;
+      opacity: .8;
+    }
+    & .stage:has(.dialog-scene, .name-prompt)::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      image-rendering: pixelated;
+      background: url("/game/surround/oak.webp") center top / max(720px, 100%) auto no-repeat;
+      opacity: .66;
+      mask-image: linear-gradient(#000, transparent min(10dvh, 76px));
+    }
+  }
+
+  & .dialog-scene .dialog, & .name-prompt {
+    border-radius: 12px;
+    background: linear-gradient(120deg, #f3e7cc, #e1ccaa);
+    box-shadow: var(--pact-border);
+  }
+  & .dialog-name { color: #25482f; text-transform: none; }
+  & .dialog-scene-starter .dialog-starter-heading {
+    margin: -3px -3px 0;
+    padding: 5px;
+    background: linear-gradient(100deg, #f1e4c6 5%, #f0e0c0f0 66%, #ebd3a9b5),
+      url("/game/surround/oak.webp") right bottom / auto 200% no-repeat;
+    border-radius: 4px 4px 0 0;
+  }
+  & .dialog-starter-heading .dialog-name { letter-spacing: .03em; font-size: 1.2rem; }
+  & .dialog-starter-heading .rq-crest {
+    font-size: .84rem;
+    padding: .12em .55em;
+    gap: .35em;
+    margin-block-start: .15rem;
+  }
+  & .dialog-scene-starter .dialog-page-count { padding-inline: .27em; font-size: .96rem; }
+  & .dialog-actions .dialog-next {
+    color: #fff0c9;
+    background: linear-gradient(#244138, #0f271d);
+    border-color: #785128;
+    box-shadow: inset 0 0 0 1px #b48b51;
+  }
+  & .name-prompt-companion { grid-template-columns: clamp(48px, 10dvh, 88px) minmax(0, 1fr); }
+  & .name-prompt-companion img { width: 100%; height: auto; }
+  & .stage:has(.name-prompt) {
+    --pact-space: max(min(14.5rem, 100%), var(--reading-space));
+  }
+  & .name-prompt {
+    --name-prompt-margin: min(.7rem, 10px);
+    overflow-wrap: anywhere;
+    grid-auto-rows: max-content;
+    padding: min(.9rem, 13px);
+    gap: min(.6rem, 8px);
+    container: naming / inline-size;
+    & button:disabled { color: #6b5d4d; opacity: 1; border-style: dashed; }
+    & input { min-height: 44px; padding: min(.5rem, 8px); }
+    & .name-prompt-companion { gap: min(.55rem, 8px); }
+    & .dialog-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      align-items: stretch;
+    }
+    & .dialog-actions button { margin: 0; padding: 5px; min-height: 44px; overflow-wrap: anywhere; }
+    @media (orientation: portrait) {
+      inset-inline: var(--name-prompt-margin);
+    }
+    @media (orientation: landscape) {
+      inset-inline: auto min(.65rem, 2vw);
+      inline-size: calc(var(--pact-space) - min(1.3rem, 4vw));
+      max-inline-size: none;
+      /* Halfway between the top and bottom visible above the keyboard. */
+      inset-block: calc(50% + var(--name-viewport-insets, 0px) / 2 - var(--name-viewport-bottom, 0px)) auto;
+      transform: translateY(-50%);
+    }
+    @media (orientation: landscape) and (max-height: 420px) {
+      padding: 10px 12px;
+      gap: 5px;
+      & input { padding-block: 5px; }
+    }
+    /* Give earned items a full line before sacrificing the name or controls. */
+    @container naming (width < 16rem) {
+      & .name-prompt-companion { grid-template-columns: 48px minmax(0, 1fr); row-gap: 3px; }
+      & .name-prompt-companion > div { display: contents; }
+      & .name-prompt-companion p { text-wrap: balance; }
+      & .name-prompt-reward {
+        grid-column: 1 / -1;
+        & span { display: inline-block; }
+      }
+      & :is(p, label, button) { line-height: 1.15; }
+    }
+    @container naming (12rem <= width < 16rem) {
+      & label { grid-template-columns: max-content minmax(0, 1fr); align-items: center; }
+    }
+    @container naming (width < 12rem) {
+      & .dialog-actions { grid-template-columns: minmax(0, 1fr); }
+    }
+  }
+}
+
+.game-root[data-surround][data-world-map="grove"] .viewport:has(> .dialog-scene:not(.dialog-scene-npc), + .name-prompt) {
+  inline-size: 100%;
+  block-size: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) min(53%, 17.75rem);
+
+  &::before, &::after { content: none; }
+  & > .game-canvas {
+    grid-area: 1 / 1;
+    place-self: center;
+    inline-size: min(100%, calc(100dvh * var(--ar)));
+    block-size: auto;
+    max-block-size: 100%;
+    mask-image: linear-gradient(transparent, #000 6% 92%, transparent);
+    min-inline-size: 0;
+    min-block-size: 0;
+    object-fit: contain;
+    background: transparent;
+    box-shadow: none;
+  }
+  & > .dialog-scene {
+    grid-area: 2 / 1;
+    position: relative;
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    padding: min(.65rem, 2vw);
+    min-block-size: 0;
+  }
+  & > .dialog-scene .dialog {
+    inset: auto;
+    position: relative;
+    inline-size: min(100%, 34rem);
+    block-size: 100%;
+    max-block-size: 100%;
+    min-inline-size: 0;
+    padding: min(.7rem, 12px) min(.88rem, 14px);
+    gap: min(.42rem, 7px);
+  }
+  /* One-page inscriptions need a short reading area. Keep a steady
+     button position through the longer, multi-page pact. */
+  & > .dialog-scene:not(.dialog-scene-starter) .dialog:has(.dialog-next:only-child) {
+    block-size: fit-content;
+    min-block-size: min(9.5rem, 100%);
+    & .dialog-text { text-wrap: pretty; }
+    & .dialog-name { font-size: 1rem; }
+    & .dialog-actions button { min-inline-size: min(6.5rem, 100%); }
+  }
+  & .dialog-content { flex: 1 1 auto; }
+  & .dialog-starter-heading .dialog-species { width: min(22vw, 10dvh, 104px); }
+  & .dialog-actions button { min-height: clamp(44px, 2.9em, 48px); }
+  @container conversation (width < 17rem) {
+    & .dialog-starter-heading .dialog-species { width: min(16cqi, 56px); }
+  }
+  & .dialog-name { overflow-wrap: anywhere; }
+  @media (orientation: landscape) {
+    grid-template-columns: minmax(0, 1fr) var(--pact-space);
+    grid-template-rows: minmax(0, 1fr);
+
+    /* When large type leaves only a narrow strip, retain a detail of
+       the tree behind the form at the usual scale. */
+    &:has(+ .name-prompt) {
+      container: grove / inline-size;
+      @container grove (width < 22rem) {
+        & > .game-canvas {
+          block-size: 100%;
+          object-fit: cover;
+          object-position: 62% center;
+        }
+      }
+    }
+
+    & > .game-canvas {
+      mask-image: linear-gradient(to right, #0008, #000 6% 91%, transparent),
+        linear-gradient(transparent, #000 10% 88%, transparent);
+      mask-composite: intersect;
+    }
+    & > .dialog-scene {
+      grid-area: 1 / 2;
+      block-size: min(100%, 21.75rem);
+      align-self: center;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+    & .dialog-starter-heading .dialog-species { width: min(20dvh, 112px); }
+  }
+}
+
+/* Let the available card width and text size select the layout. A large
+   page counter must never force Cancel and Next to stack one letter per line. */
+.game-root[data-surround] .dialog-scene {
+  container: conversation / inline-size;
+}
+.game-root[data-surround] .dialog-page-count {
+  font-size: .9rem;
+  color: #594329;
+}
+@container conversation (width < 17rem) {
+  .game-root[data-surround] .dialog-scene .dialog {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-starter-heading {
+    gap: 6px;
+    padding-bottom: 4px;
+    line-height: 1.1;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-starter-heading .dialog-name {
+    font-size: 1rem;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-actions {
+    display: flex;
+    flex-flow: row nowrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-actions button {
+    min-height: 46px;
+    padding: 4px 6px;
+    line-height: 1.12;
+    overflow-wrap: anywhere;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-actions .dialog-back {
+    flex: none;
+    margin-right: auto;
+  }
+  /* Cancel and Back share one target. Reserve two lines on every page
+     so the final Bind action stays under the same finger. */
+  .game-root[data-surround] .dialog-scene-starter .dialog-actions {
+    display: grid;
+    grid-template-columns: minmax(min(3.3rem, 43%), 1fr) minmax(0, 1.58fr);
+    column-gap: 5px;
+  }
+  .game-root[data-surround] .dialog-scene-starter .dialog-actions button:is(.dialog-back,.dialog-next) {
+    inline-size: 100%;
+    block-size: max(48px, 2.68em);
+    margin-inline: 0;
+  }
+  .game-root[data-surround] .dialog-scene .dialog-actions:has(.dialog-back) .dialog-page-count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.game-root[data-surround] .dialog-scene-npc .dialog-content {
+  overflow-wrap: anywhere;
+}
+.game-root[data-surround] .dialog-panel:has(.dialog-species) .dialog-content {
+  display: block;
+}
+.game-root[data-surround] .dialog-panel .dialog-species {
+  float: left;
+  width: min(24%, 96px);
+  margin: 0 8px 4px 0;
+}
+@media (orientation: portrait) {
+  .game-root[data-surround] .dialog-scene-npc .dialog-panel {
+    max-height: min(65dvh, 22rem);
+  }
+}
+
+/* The starter and Rowan have separate headings. Give the story a whole
+   number of lines and keep the footer in place when turning a page. */
+.game-root[data-surround][data-world-map="grove"] {
+  & .viewport:has(> .dialog-scene.dialog-scene-starter) {
+    @media (orientation: portrait) {
+      grid-template-rows: minmax(0, 1fr) min(68%, 17.75rem);
+      & > .game-canvas { block-size: 100%; object-fit: cover; }
+    }
+    --pact-space: min(62%, max(var(--reading-space), 11.5rem));
+    @media (orientation: landscape) and (max-height: 360px) {
+      & > .dialog-scene .dialog { padding-block: 8px; gap: 4px; }
+    }
+  }
+  & .viewport:has(> .dialog-scene-npc .dialog-pact-heading) {
+    inline-size: 100%;
+    block-size: 100%;
+    display: grid;
+    place-items: center;
+    & > .game-canvas {
+      max-block-size: 100%;
+      max-inline-size: 100%;
+      min-block-size: 0;
+      min-inline-size: 0;
+      object-fit: contain;
+      background: transparent;
+      mask-image: linear-gradient(transparent, #000 12% 72%, transparent);
+    }
+  }
+  & .dialog-scene-npc:has(.dialog-pact-heading) {
+    padding: min(.75rem, 12px);
+    gap: 8px;
+    & .dialog.dialog-panel {
+      block-size: min(100%, 21.75rem);
+      align-self: center;
+      margin: 0;
+      padding: min(.8rem, 12px);
+      gap: 6px;
+      max-block-size: 100%;
+    }
+    & .dialog-actions button { min-block-size: 46px; }
+    @media (orientation: portrait) and (max-width: 600px) {
+      grid-template-rows: minmax(0, 1fr) min(75%, 18.5rem);
+      & .dialog-portrait img { height: 100%; }
+    }
+    @media (orientation: landscape) and (max-height: 520px) {
+      grid-template-columns: minmax(0, 1fr) min(60%, 31rem);
+    }
+  }
+  & .dialog-pact-heading {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid #ac8b66;
+    padding-block-end: 4px;
+    gap: 8px;
+    & .dialog-species { float: none; margin: 0; width: min(20%, 10dvh, 74px); }
+    & .dialog-nameplate { margin: 0; line-height: 1.12; }
+    & .dialog-role { letter-spacing: .06em; }
+  }
+  & :is(.dialog-scene-starter, .dialog-scene-npc:has(.dialog-pact-heading)) .dialog {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    & .dialog-content {
+      display: block;
+      align-self: center;
+      font-size: 1rem;
+      line-height: 1.45;
+      block-size: 100%;
+      block-size: max(min(1lh, 100%), round(down, 100%, 1lh));
+    }
+    & .dialog-text { font-size: inherit; line-height: inherit; }
+  }
+}
+
+/* Put the continuation mark beside the copy. It follows a touch or
+   keyboard scroll without moving either action or covering the final line. */
+.dialog-scene .dialog-content[data-reading] {
+  padding-inline-end: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: #715137 #dac7a3;
+}
+.dialog-content[data-reading] + .dialog-actions {
+  position: relative;
+}
+.dialog-content[data-reading="more"] + .dialog-actions::before {
+  content: "";
+  position: absolute;
+  inset-inline-end: 5px;
+  bottom: calc(100% + 13px);
+  inline-size: 10px;
+  block-size: 10px;
+  transform: rotate(45deg);
+  border-right: 3px solid #674327;
+  border-bottom: 3px solid #674327;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .dialog-content[data-reading] + .dialog-actions::before { border-color: CanvasText; }
 }

@@ -275,7 +275,17 @@ test("starter inspection shows current skills and cancel leaves the pact unchose
       const text = game.getSnapshot().dialog?.text ?? "";
       assert.match(text, new RegExp(element));
       assert.match(text, new RegExp(skill));
+      game.confirm();
+      const offer = game.getSnapshot().dialog!;
+      assert.equal(offer.secondaryLabel, "Cancel");
+      assert.equal(offer.last, true);
+      game.activateDialogueAction(offer.revision, "reviewStarter");
+      assert.equal(game.getSnapshot().dialog!.text, text);
+      game.activateDialogueAction(offer.revision, "confirm");
+      assert.equal(game.getSnapshot().dialog!.page, 2, "stale Bind is ignored");
+      game.confirm();
       game.cancel();
+      assert.equal(game.getSnapshot().dialog, null);
       assert.equal(game.flags.starter, undefined);
       assert.equal(game.party.length, 0);
     }

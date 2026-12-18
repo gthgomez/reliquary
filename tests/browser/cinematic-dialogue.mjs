@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { imageMatchesResource, measureTargetVisibility, openOfflineSettings, startStaticServer, withBrowser, waitForGameBoot } from "./helpers.mjs";
+import { imageMatchesPose, imageMatchesResource, measureTargetVisibility, openOfflineSettings, startStaticServer, withBrowser, waitForGameBoot, waitForPoseSheet } from "./helpers.mjs";
 
 const captures = process.env.RELIQUARY_DIALOGUE_CAPTURES;
 if (captures) mkdirSync(captures, { recursive: true });
@@ -36,8 +36,15 @@ assert.ok(
   `elderhall build marker has expected status: ${candidateManifestResponse.status}`,
 );
 const candidateElderhall = candidateManifestResponse.status === 200;
+const isEmberkit = locator => candidateElderhall ? imageMatchesPose(locator,"emberkit")
+  : imageMatchesResource(locator,"/game/sprites/emberkit.png");
 
 async function settle(page) {
+  // The portrait slot exists as soon as dialogue opens. Wait for the
+  // chosen face before decoding it and measuring its visible bounds.
+  if (await page.locator(".dialog-portrait").count()) {
+    await page.locator(".dialog-portrait img").waitFor({ state: "visible" });
+  }
   await page.evaluate(async () => {
     await Promise.all(
       [...document.querySelectorAll(".dialog-portrait img")].map((img) => img.decode()),
@@ -224,6 +231,14 @@ try {
         page.on("console", (e) => {
           if (e.type() === "error") errors.push(e.text());
         });
+        // Open Maren's first conversation before the optional portrait
+        // arrives. Release it mid-sentence, then visit her again at the guild.
+        const slowPortrait = candidateElderhall && v.width === 360 && !v.classic;
+        const sheet = Promise.withResolvers();
+        if (slowPortrait) await page.route("**/game/poses/cameos.webp*", async route => {
+          await sheet.promise;
+          await route.continue();
+        });
         if (v.classic)
           await page.addInitScript(() => localStorage.setItem("reliquary-classic-touch", "1"));
         await page.goto(baseUrl, { waitUntil: "networkidle" });
@@ -266,6 +281,16 @@ try {
         const maren = await checkLayout(page, `${prefix}-maren`, true);
         assert.equal(maren.portraitKey, "elder-maren");
         assert.equal(maren.nameContent, "Elder Maren");
+        const marenFace = page.locator(".dialog-portrait img");
+        const earlierArt = "/game/elderhall/portraits/maren.png";
+        if (slowPortrait) {
+          try {
+            assert.ok(await imageMatchesResource(marenFace, earlierArt), "speech opens with the local portrait");
+          } finally {
+            sheet.resolve();
+          }
+          await waitForPoseSheet(page);
+        }
         assert.equal(await page.locator(".hud").evaluate((el) => el.inert), true, "hidden portrait-dialogue HUD is inert");
         if (v.reduced)
           assert.equal(
@@ -315,6 +340,9 @@ try {
           "reverse tab reaches Back when it is available");
         await page.keyboard.press("Tab");
         const marenSecond = await checkLayout(page, `${prefix}-maren-page2`, true);
+        if (slowPortrait) {
+          assert.ok(await imageMatchesResource(marenFace, earlierArt), "keep one face through both pages");
+        }
         if (v.mobile && v.height > v.width) {
           for (const part of ["panel", "portrait", "next"]) {
             for (const metric of ["left", "top", "width", "height"]) {
@@ -354,6 +382,12 @@ try {
           await assertStableStarterAnchors(page, largeStarter);
           const bind = page.locator(".dialog-next");
           const enlargedBind = await bind.boundingBox();
+          assert.ok(await page.locator(".dialog-starter-heading").evaluate((heading) =>
+            heading.scrollWidth <= heading.clientWidth), "starter name and page count fit at 200% text");
+          for (const label of ["Back", "Cancel", "Bind Emberkit"]) {
+            const target = page.locator(".dialog").getByRole("button", { name: label, exact: true });
+            assert.ok((await measureTargetVisibility(target)).hitOk, `${label} fits at 200% text`);
+          }
           await bind.tap();
           await pactNo.waitFor();
           assert.ok((await measureTargetVisibility(pactNo)).hitOk && (await measureTargetVisibility(pactYes)).hitOk, "both choices fit at 200% text");
@@ -370,7 +404,7 @@ try {
         let bindTarget;
         for (const [primary, secondary] of [["Next", "Cancel"], ["Next", "Back"], ["Bind Emberkit", "Cancel"]]) {
           await assertStableStarterAnchors(page, inspection);
-          assert.ok(await imageMatchesResource(starterSprite, "/game/sprites/emberkit.png"));
+          assert.ok(await isEmberkit(starterSprite));
           await starterSprite.evaluate((image) => image.decode());
           assert.ok(await starterSprite.evaluate((image) => image.complete && image.naturalWidth > 0), "shipped species sprite loads");
           assert.equal(await page.locator(".dialog-next").textContent(), primary);
@@ -378,6 +412,21 @@ try {
           if (v.mobile) {
             assert.equal(await touchAdvance(primary).count(), 1, "starter advances through the visible touch action");
             assert.equal(await touchBack(secondary).count(), 1, "starter exposes the correct secondary touch action");
+          }
+          if (primary === "Bind Emberkit") {
+            const review = page.locator(".dialog").getByRole("button", { name: "Back", exact: true });
+            assert.ok((await measureTargetVisibility(review)).hitOk, "starter review is reachable");
+            if (v.mobile) await review.tap();
+            else {
+              await page.keyboard.press("Shift+Tab");
+              assert.ok(await review.evaluate((button) => button === document.activeElement));
+              await page.keyboard.press("Enter");
+            }
+            await page.getByText(/Cinder .* MP/).waitFor();
+            await assertStableStarterAnchors(page, inspection);
+            await page.locator(".dialog-next").click();
+            await review.waitFor();
+            await assertStableStarterAnchors(page, inspection);
           }
           if (primary === "Bind Emberkit" && !v.mobile) {
             await page.keyboard.down("Enter");
@@ -422,7 +471,7 @@ try {
         }
         const namingInput = page.getByRole("textbox", { name: "Creature name", exact: true });
         const namingPanel = page.getByRole("dialog", { name: "Name your creature" });
-        assert.ok(await imageMatchesResource(namingPanel.locator("img"), "/game/sprites/emberkit.png"));
+        assert.ok(await isEmberkit(namingPanel.locator("img")));
         assert.match(await namingPanel.textContent(), /\+3 common sigils · \+40 crowns/);
         const submitName = page.getByRole("button", { name: "Confirm name" });
         assert.equal(await submitName.isDisabled(), true, "the default name is the initial action");
@@ -512,8 +561,14 @@ try {
         assert.equal(await page.getByRole("button", { name: "Keep Emberkit" })
           .evaluate((button) => document.activeElement === button), true, "name focus wraps within its controls");
         await page.getByRole("button", { name: "Keep Emberkit" }).click();
-        assert.ok(await imageMatchesResource(page.getByRole("dialog", { name: "Rowan" }).locator(".dialog-species"),
-          "/game/sprites/emberkit.png"), "Rowan addresses the companion in the Grove");
+        assert.ok(await isEmberkit(page.getByRole("dialog", { name: "Rowan" }).locator(".dialog-species")), "Rowan addresses the companion in the Grove");
+        if (v.width === 390 && v.height === 844 && !v.classic) {
+          await page.locator(".dialog-next").click();
+          await page.getByText(/Weaken a wild beast before casting a sigil/).waitFor();
+          await settle(page);
+          assert.ok(await page.locator(".dialog-content").evaluate((el) => el.scrollHeight <= el.clientHeight),
+            "Rowan's binding instruction is visible above Close without scrolling");
+        }
         await closePages(page);
 
         await speak(page, "thornkeep", 11, 7);
@@ -576,6 +631,10 @@ try {
             !v.mobile && ["guard", "patch"].includes(key),
           );
           assert.equal(m.portraitKey, key);
+          if (slowPortrait && map === "guild_in") {
+            assert.ok(await imageMatchesPose(page.locator(".dialog-portrait img"), "maren2"),
+              "use the new portrait in the next conversation");
+          }
           assert.equal(m.nameContent, name);
           if (key === "keep-innkeep") {
             await page.locator(".dialog-next").evaluate((button) => {

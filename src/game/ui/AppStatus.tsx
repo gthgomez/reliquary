@@ -10,8 +10,8 @@ import {
   subscribePwaStatus,
   type PwaStatus,
 } from "../../pwa/register.ts";
-import { LocationArrivalBanner } from "./exploration/LocationArrivalBanner.tsx";
-import { noticeMessage, useExplorationNotice } from "./exploration/use-exploration-notice.ts";
+import { FieldMessage, LocationArrivalBanner } from "./exploration/LocationArrivalBanner.tsx";
+import { briefMessage, noticeMessage, useExplorationNotice } from "./exploration/use-exploration-notice.ts";
 import "./app-status.css";
 
 const offlineLabels: Record<PwaStatus, string> = {
@@ -87,16 +87,20 @@ export function AppStatus({ game, snap, showTransientHealth = true }: NoticeProp
   const notice = useExplorationNotice(snap, game.mapId, pwa, playable && !warning, showTransientHealth);
   if (!world || snap.menu || (!snap.progressionSaved && (snap.progressionReward || snap.evolutionPresentation))) return null;
   if (notice && "arrival" in notice) {
-    return <LocationArrivalBanner arrival={notice.arrival} durationMs={notice.remainingMs} />;
+    return <LocationArrivalBanner game={game} mapId={game.mapId} arrival={notice.arrival} durationMs={notice.remainingMs} />;
   }
   const update = playable && pwa === "updating" ? offlineLabels.updating : null;
   const message = warning ?? (notice ? noticeMessage(notice) : null) ?? update;
   if (!message) return null;
-  const kind = warning ? "save" : notice?.kind ?? "update";
+  if (!warning) {
+    return <FieldMessage game={game} kind={notice?.kind ?? "update"} message={message}
+      brief={notice ? briefMessage(notice) : "Update ready"} />;
+  }
+  // Keep actionable warnings stationary while someone uses the controls.
   return (
-    <div className="app-status app-status-backed" data-notice-kind={kind}>
-      <p role={warning ? "alert" : "status"}>{message}</p>
-      {warning && playable ? (
+    <div className="app-status app-status-backed" data-notice-kind="save">
+      <p role="alert">{message}</p>
+      {playable ? (
         <SaveRecoveryActions game={game} pwa={pwa} readOnly={!game.canWriteSave} />
       ) : null}
     </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { expToNext, ITEMS, MAX_LEVEL, SKILLS, SPECIES, STAT_KEYS } from "../../content.ts";
 import type { BattleReward, BattleSpeed, ExperienceAward, LevelGrowth, Stats } from "../../types.ts";
+import { ItemPicture } from "../components/Illustration.tsx";
 import { PortraitCrest } from "../components/ReliquaryPrimitives.tsx";
 import { useOverlayFocusTrap } from "../useOverlayFocusTrap.ts";
 import "./progression.css";
@@ -146,8 +147,8 @@ export function BattleRewardPanel({ reward, speed, saved, readOnly, conflict, se
       <header><h2>{title}</h2>
         {opponent && <p>{opponent} {reward.outcome === "bound" ? "joined you." : "was defeated."}</p>}
         <div className="rq-reward-loot">
-          {reward.gold > 0 && <strong>{reward.gold} Crowns</strong>}
-          {Object.entries(reward.items).map(([id, qty]) => <span key={id}>{qty} × {ITEMS[id]?.name ?? id}</span>)}
+          {reward.gold > 0 && <strong><ItemPicture id="gold" />{reward.gold} Crowns</strong>}
+          {Object.entries(reward.items).map(([id, qty]) => <span key={id}><ItemPicture id={id} />{qty} × {ITEMS[id]?.name ?? id}</span>)}
           {compact ? null : historyButton}
         </div>
       </header>

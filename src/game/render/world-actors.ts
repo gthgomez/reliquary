@@ -9,7 +9,11 @@ export const PLAYER_HEIGHT_TILES = 1.25;
 export function resolvePlayerDrawFootprint(px: number, py: number, tileSize: number): DrawFootprint {
   const width = tileSize * PLAYER_WIDTH_TILES;
   const height = tileSize * PLAYER_HEIGHT_TILES;
-  return { x: px + (tileSize - width) / 2, y: py + tileSize - height, width, height, baseline: py + tileSize };
+  // Match the world pixel used by snapWorldCameraForPlayer. Moving the
+  // scaled sprite by a fraction while its box stands still resamples its
+  // ink on every frame. Keep the centering offset and aspect ratio intact.
+  const baseline = Math.round(py) + tileSize;
+  return { x: Math.round(px) + (tileSize - width) / 2, y: baseline - height, width, height, baseline };
 }
 
 export function resolvePlayerScreenFootprint(
@@ -44,8 +48,25 @@ export function paintWorldActorShadow(
   footX: number,
   footY: number,
   width: number,
+  light?: "sun" | "diffuse",
 ): void {
   if (typeof ctx.beginPath !== "function" || typeof ctx.ellipse !== "function") return;
+  if (light) {
+    // The new cels are planted on the bottom edge, without the old clear
+    // boot margin. A soft penumbra carries the light from upper left.
+    const sun = light === "sun";
+    const mid = footX + width * .5;
+    ctx.fillStyle = "rgba(26,18,43,.18)";
+    ctx.beginPath();
+    ctx.ellipse(mid + (sun ? width * .22 : 0), footY + 1, width * (sun ? .62 : .52),
+      width * .17, sun ? .25 : 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(19,14,30,.42)";
+    ctx.beginPath();
+    ctx.ellipse(mid, footY, width * .36, Math.max(2, width * .095), 0, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
   ctx.fillStyle = "rgba(0,0,0,0.28)";
   ctx.beginPath();
   ctx.ellipse(footX + width * 0.5, footY, width * 0.38, Math.max(3, width * 0.08), 0, 0, Math.PI * 2);
@@ -118,6 +139,11 @@ export function shouldFadePropForPlayer(prop: DrawFootprint, player: DrawFootpri
 }
 
 const fadeBuffers = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+const reveals = {
+  "elderhall-tree": { center: .43, spread: .8, depth: .58, edge: .45 },
+  painting: { center: .12, spread: 1.56, depth: .61, edge: .56 },
+  branches: { center: .23, spread: 1.55, depth: .50, edge: .65 },
+};
 const gateActorContours = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 
 /** Tint only the actor pixels actually hidden by a post; leave its base opaque. */
@@ -189,7 +215,7 @@ export function paintActorBehindPost(
 /** Feather a small reveal in the overhang only, leaving the feet and ground contact opaque. */
 export function paintPropWithLocalFade(
   ctx: CanvasRenderingContext2D, image: CanvasImageSource, prop: DrawRect, player: DrawRect,
-  overlapAlpha: number, fadeBottom: number, source?: DrawRect, canopy?: "elderhall-tree",
+  overlapAlpha: number, fadeBottom: number, source?: DrawRect, canopy?: keyof typeof reveals,
 ): void {
   let buffer = fadeBuffers.get(ctx.canvas);
   if (!buffer) {
@@ -233,11 +259,14 @@ export function paintPropWithLocalFade(
     mask.clip();
   }
   mask.globalCompositeOperation = "destination-out";
-  mask.translate((player.x + player.width / 2 - prop.x) * scaleX, (player.y + player.height * 0.43 - prop.y) * scaleY);
-  mask.scale(player.width * 0.8 * scaleX, player.height * 0.58 * scaleY);
+  // In the Grove the opening sits lower than under the eaves, keeping
+  // the coat visible while the boots and roots stay behind the leaves.
+  const { center, spread, depth, edge } = reveals[canopy ?? "elderhall-tree"];
+  mask.translate((player.x + player.width / 2 - prop.x) * scaleX, (player.y + player.height * center - prop.y) * scaleY);
+  mask.scale(player.width * spread * scaleX, player.height * depth * scaleY);
   const feather = mask.createRadialGradient(0, 0, 0.15, 0, 0, 1);
   feather.addColorStop(0, `rgba(0,0,0,${1 - overlapAlpha})`);
-  feather.addColorStop(0.45, `rgba(0,0,0,${1 - overlapAlpha})`);
+  feather.addColorStop(edge, `rgba(0,0,0,${1 - overlapAlpha})`);
   feather.addColorStop(1, "rgba(0,0,0,0)");
   mask.fillStyle = feather;
   mask.fillRect(-1, -1, 2, 2);

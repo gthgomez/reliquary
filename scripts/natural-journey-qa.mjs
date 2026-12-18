@@ -121,10 +121,15 @@ try {
   await salve.click();
   if ((await tonic.innerText()) !== initialTonic || (await salve.innerText()) !== initialSalve)
     throw new Error("No-effect item was consumed");
-  if (!(await page.getByText(/Binding stones:/).isVisible()))
-    throw new Error("Binding stones are missing from the Pack");
+  const stones = page.getByRole("region", { name: "Binding stones", exact: true });
+  const common = stones.getByRole("listitem").filter({ hasText: "Common Sigil" });
+  // The starting five and three from the pact must still be on the same row.
+  if (!(await stones.getByRole("heading", { name: "Binding stones", exact: true }).isVisible())
+    || !(await common.getByText("Common Sigil", { exact: true }).isVisible())
+    || !(await common.getByText("×8", { exact: true }).isVisible()))
+    throw new Error("Expected eight Common Sigils under Binding stones after the first pact");
   report.events.push(
-    "No-effect tonic and salve preserved their counts; binding stones remained visible",
+    "No-effect tonic and salve preserved their counts and the Pack shows eight Common Sigils",
   );
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.getByRole("dialog", { name: "Lantern" }).getByRole("button", { name: "Close", exact: true }).click();

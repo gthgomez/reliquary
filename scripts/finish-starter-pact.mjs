@@ -68,6 +68,7 @@ export async function finishStarterPact(page, options = {}) {
     // 3. Check for the explicit pact commitment.
     const bindBtn = dialog.getByRole("button", { name: `Bind ${expectedSpecies}`, exact: true });
     if (await bindBtn.isVisible()) {
+      await options.onDialogue?.(dialog);
       await bindBtn.click();
       await page.waitForTimeout(100);
       continue;
@@ -75,6 +76,7 @@ export async function finishStarterPact(page, options = {}) {
 
     // 4. Check if another inspection or conclusion page is visible
     if (await dialog.isVisible()) {
+      await options.onDialogue?.(dialog);
       await dialog.locator(".dialog-next").click();
       await page.waitForTimeout(100);
       continue;

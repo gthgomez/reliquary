@@ -30,6 +30,7 @@ import { MAPS } from "../../maps.ts";
 import type { ElementId, NaturalRarity, Snapshot, Stats } from "../../types";
 import { skillDetails } from "../battle/battle-action-details.ts";
 import "./BestiaryPanel.css";
+import { CreaturePicture } from "./Illustration.tsx";
 import {
   ElementCrests,
   FiligreeSurface,
@@ -208,7 +209,7 @@ export function BestiaryPanel({
               onClick={() => previousSpecies && handleSelect(previousSpecies.id)}
               aria-label={previousSpecies ? `Previous entry: ${previousSpecies.name}` : "No previous entry"}
             >
-              ← Previous
+              ←<span className="rq-page-label"> Previous</span>
             </button>
             {activeIndex >= 0 ? <span>Entry {activeIndex + 1} of {visibleEntries.length}</span> : null}
             <button
@@ -218,7 +219,7 @@ export function BestiaryPanel({
               onClick={() => nextSpecies && handleSelect(nextSpecies.id)}
               aria-label={nextSpecies ? `Next entry: ${nextSpecies.name}` : "No next entry"}
             >
-              Next →
+              <span className="rq-page-label">Next </span>→
             </button>
           </div>
         </div>
@@ -436,8 +437,9 @@ export function BestiaryPanel({
                                 aria-current={stageId === activeSp.id ? "page" : undefined}
                                 onClick={() => handleSelect(stageId)}
                               >
-                                <img
-                                  src={`/game/sprites/${stageId}.png`}
+                                <CreaturePicture
+                                  speciesId={stageId}
+                                  small={knowledgeOf(stageId) !== "encountered"}
                                   className={knowledgeOf(stageId) === "encountered" ? "rq-silhouette-img" : undefined}
                                   alt="" width="48" height="48" loading="lazy"
                                 />
@@ -537,7 +539,7 @@ export function BestiaryPanel({
               <input
                 type="search"
                 aria-label="Search known entries"
-                placeholder="Search known entries"
+                placeholder="Search"
                   autoComplete="off"
                   spellCheck={false}
                 value={search}
@@ -646,8 +648,9 @@ export function BestiaryPanel({
                       data-reliquary-species={sp.id}
                       onClick={() => handleSelect(sp.id)}
                     >
-                      <img
-                        src={`/game/sprites/${sp.id}.png`}
+                      <CreaturePicture
+                        speciesId={sp.id}
+                        small={!seen}
                         alt=""
                         width="64"
                         height="64"

@@ -23,6 +23,8 @@
     "test:pwa": "node --test scripts/build-pwa.test.mjs",
     "verify:pwa": "node scripts/verify-pwa.mjs",
     "test:browser": "node scripts/browser-regression.mjs",
+    "test:gameplay": "node tests/browser/gameplay-replay.mjs && node tests/browser/pact-exploration.mjs --require-coverage",
+    "score:gameplay": "node scripts/score-gameplay.mjs",
     "perf:startup": "node tests/browser/startup-performance.mjs",
     "test:animations": "node scripts/build-ages-preview.mjs && node tests/browser/ages-animations.mjs",
     "test:ppc": "node scripts/build-ages-preview.mjs && node tests/browser/ages-ppc.mjs && node tests/browser/ages-ppc-creatures.mjs",

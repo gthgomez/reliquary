@@ -1,5 +1,12 @@
+import { elderhallNightEncounters } from "./world/world-time.ts";
+import { landscapeKeys, registerLandscapes } from "./render/landscape.ts";
+import { familyKeys, registerPoseImages } from "./render/pose-art.ts";
+import { hasAtmosphere, hasCurrents } from "./render/atmosphere.ts";
+import { hasShoreRipples } from "./render/shore-ripples.ts";
+import { drawingKeys, registerSceneImages } from "./render/scene-art.ts";
 import { SPECIES } from "./content.ts";
 import { MAPS, GROUND_TILE } from "./maps.ts";
+import { PLAYER_FRAMES } from "./player-frames.ts";
 import { isElderhallCandidateBuild } from "./build-flags.ts";
 import { ELDERHALL_ENVIRONMENT_IDS, elderhallEnvironmentUrl } from "./elderhall-assets.ts";
 import { bramblePortraitKey, PORTRAITS, portraitSource, resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
@@ -29,22 +36,40 @@ export const BATTLE_BACKDROP_URL = {
   keep: "/game/bg/bg_keep.webp",
 } satisfies Record<BattleBg, string>;
 
-const PLAYER_FRAMES = ["down", "left", "right", "up"].flatMap((direction) =>
-  Array.from({ length: 4 }, (_, frame) => `player_${direction}${frame}`),
-);
+const PLAYER_KEYS = PLAYER_FRAMES.map(({ key }) => key);
 const NPC_SPRITES = new Set(Object.values(MAPS).flatMap((map) => map.npcs.map((npc) => npc.sprite)));
 const PROP_SPRITES = new Set(["tallgrass", ...Object.values(MAPS).flatMap((map) => [
   ...(map.decorations ?? []).map(({ sprite }) => sprite),
   ...map.objects.map(({ sprite }) => sprite).filter((sprite) => !SPECIES[sprite] && !NPC_SPRITES.has(sprite)),
 ])]);
 
+const SCENE_GROUND_ART = new Map<string, { key: string; url: string; replacesDecoration?: string }>([
+  ["grove", { key: "grove_live_ground", url: "/game/props/grove-live-ground.png" }],
+  ["elderhall", { key: "elderhall_live_ground", url: "/game/props/elderhall-live-ground.webp" }],
+  ["crownpool", {
+    key: "crownpool_live_ground", url: "/game/props/crownpool-live-ground.webp",
+    replacesDecoration: "living-wilds-crownpool",
+  }],
+]);
+
+export function sceneGroundArt(mapId: string) {
+  return SCENE_GROUND_ART.get(mapId);
+}
+
 /** One inventory for scene planning, renderer keys and offline coverage. */
 export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}): readonly AssetEntry[] {
   const candidate = options.elderhallCandidate ?? isElderhallCandidateBuild();
   const out: AssetEntry[] = [];
   const add = (key: string, url: string) => out.push({ key, url, type: "image", integrity: integrity[url] });
+  if (candidate) {
+    registerSceneImages(add);
+    registerLandscapes(add);
+    registerPoseImages(add);
+  }
   add("title", TITLE_ART_URL);
   add("room_rowan_cottage", "/game/rooms/rowan-cottage.png");
+  for (const { key, url } of SCENE_GROUND_ART.values()) add(key, url);
+  add("prop_grove-live-oak", "/game/props/grove-live-oak.png");
   add("bg_briar_road", "/game/bg/bg_briar_road.webp");
   add("woodland_terrain", "/game/tiles/woodland-atlas.png");
   add("chapter_route_terrain", "/game/tiles/chapter-route-atlas.png");
@@ -52,7 +77,7 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
     add(`tile_${tile}`, `/game/tiles/${tile}.png`);
     add(`tile_${tile}-2x2`, `/game/tiles/${tile}-2x2.png`);
   }
-  for (const key of PLAYER_FRAMES) add(key, `/game/sprites/player/${key.slice(7)}.png`);
+  for (const { key, url } of PLAYER_FRAMES) add(key, url);
   for (const id of Object.keys(SPECIES)) add(`sprite_${id}`, `/game/sprites/${id}.png`);
   for (const sprite of NPC_SPRITES) add(`npc_${sprite}`, `/game/sprites/npc/${sprite}.png`);
   for (const [sprite, animation] of Object.entries(NPC_ANIMATIONS)) add(`npc_atlas_${sprite}`, animation.atlasUrl);
@@ -111,7 +136,7 @@ function terrainKeys(map: MapDef): Set<string> {
 }
 
 export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, companions: readonly { speciesId: string }[] = []): string[] {
-  const keys = new Set([...terrainKeys(map), ...PLAYER_FRAMES]);
+  const keys = new Set([...terrainKeys(map), ...PLAYER_KEYS]);
   for (const object of visibleObjects(map.objects, flags)) {
     if (object.id === HOLLOWMERE_LANTERN_OBJECT_ID) continue; // Drawn directly by the world renderer.
     const sprite = elderhallCandidateObject(map.id, object, isElderhallCandidateBuild()).sprite;
@@ -129,8 +154,39 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
   return [...keys];
 }
 
+/** Warm just the destination and its visible cast while the entry action is
+ * being prepared. Never include these in the playable readiness predicate. */
+export function sceneEntranceArtKeys(map: MapDef, includeLights = true): string[] {
+  if (!isElderhallCandidateBuild()) return [];
+  const keys = [...drawingKeys(map.id, includeLights), "pose_rowan"];
+  if (map.npcs.length) keys.push("pose_township");
+  if (map.id === "grove") keys.push("pose_grovekin");
+  else keys.push(...familyKeys("field", map.objects.map(o => o.sprite)));
+  return keys;
+}
+
+export function sceneOptionalArtKeys(map: MapDef, reducedMotion = false, includeLights = true): string[] {
+  const ground = sceneGroundArt(map.id);
+  const keys = sceneEntranceArtKeys(map, includeLights);
+  if (isElderhallCandidateBuild()) {
+    keys.push(...landscapeKeys(map.id, map.battleBg), "pose_goods", "pose_marks", "pose_headpieces");
+    if (map.id === "shop_in" || map.id === "keep_shop") keys.push("pose_shopgoods");
+    if (!reducedMotion) {
+      if (hasShoreRipples(map.id)) keys.push("pose_ripples");
+      if (hasAtmosphere(map.id)) keys.push("pose_seasons");
+      if (hasCurrents(map.id)) keys.push("pose_currents");
+    }
+  }
+  if (ground) keys.push(ground.key);
+  if (map.id === "grove") keys.push("prop_grove-live-oak");
+  return keys;
+}
+
 export function sceneNpcDetailKeys(map: MapDef, flags: Record<string, boolean>, reducedMotion: boolean): string[] {
   const keys = new Set<string>();
+  // The ending can be owed on reload even in a room without residents.
+  const illustrated = isElderhallCandidateBuild();
+  if (illustrated && flags.ending && !flags.ending_seen) keys.add("pose_cameos");
   for (const npc of map.npcs) {
     if (!isNpcPresent(npc, flags)) continue;
     if (NPC_ANIMATIONS[npc.sprite]) {
@@ -142,7 +198,7 @@ export function sceneNpcDetailKeys(map: MapDef, flags: Record<string, boolean>, 
       const dialogue = getBrambleDialogue(npc.talk, flags);
       keys.add(`portrait_${bramblePortraitKey(dialogue.expression)}`);
       if (dialogue.offer) keys.add(`portrait_${bramblePortraitKey(dialogue.offer.expression)}`);
-    }
+    } else if (illustrated) keys.add("pose_cameos");
   }
   return [...keys];
 }
@@ -164,17 +220,22 @@ export function battleAssetKeys(map: MapDef, bg: BattleBg, species: readonly str
   return [map.id === "briar_road" ? "bg_briar_road" : `bg_${bg}`, ...species.map((id) => `sprite_${id}`)];
 }
 
-export function encounterAssetKeys(map: MapDef, flags: Record<string, boolean>, companions: readonly { speciesId: string }[]): string[] {
+export function encounterAssetKeys(map: MapDef, flags: Record<string, boolean>, companions: readonly { speciesId: string }[], worldMinutes = 540): string[] {
   if (!companions.length) return [];
   const wild = [map.encounters, ...(map.encounterRegions ?? []).map((region) => region.encounters)].flat();
   const fixed = Object.values(FIXED_ENCOUNTERS).filter((encounter) =>
     encounter.mapId === map.id && (encounter.repeatable || !flags[encounter.onceFlag]) && encounter.requiredFlags.every((flag) => flags[flag]),
   ).flatMap((encounter) => encounter.foes.map(({ speciesId }) => speciesId));
   const party = companions.map(({ speciesId }) => speciesId);
-  const foes = [...wild.map(({ species }) => species), ...fixed];
+  const night = isElderhallCandidateBuild() && map.id === "elderhall" ? elderhallNightEncounters(worldMinutes) : [];
+  const foes = [...wild.map(({ species }) => species), ...fixed, ...night.map(({ species }) => species)];
   const local = foes.length ? battleAssetKeys(map, map.battleBg, [...party, ...foes]) : [];
   if (map.npcs.some((npc) => npc.talk === "cael" || npc.id === "cael_hall") && !flags.trial) {
+    if (isElderhallCandidateBuild()) local.push(...landscapeKeys(map.id, "keep"));
     local.push(...battleAssetKeys(map, "keep", [...party, ...WARDEN_TRIAL_TEAM.map(({ speciesId }) => speciesId)]));
   }
-  return local;
+  if (isElderhallCandidateBuild()) {
+    local.push(...familyKeys("battle", local.filter(k => k.startsWith("sprite_")).map(k => k.slice(7))));
+  }
+  return [...new Set(local)];
 }

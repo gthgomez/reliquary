@@ -7,7 +7,7 @@ import { MAPS, elderhallBase } from "../../src/game/maps/registry.ts";
 import { makeElderhallCandidate } from "../../src/game/maps/elderhall-candidate.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
 import { CANDIDATE_URLS } from "./elderhall-candidate.mjs";
-import { imageMatchesResource, launchQaChrome, startStaticServer, waitForGameBoot, worldMap } from "./helpers.mjs";
+import { imageMatchesPose, launchQaChrome, startStaticServer, waitForGameBoot, waitForPoseSheet, worldMap } from "./helpers.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const output = process.env.RELIQUARY_OFFLINE_EVIDENCE ?? join(root, "qa-evidence", "elderhall-candidate-offline");
@@ -125,11 +125,12 @@ try {
   const approach = { x: maren.x, y: maren.y - 1 };
   const atMaren = await walk(elderhall, village, approach);
   assert.deepEqual([atMaren.x, atMaren.y], [approach.x, approach.y]);
+  await waitForPoseSheet(page);
   await page.keyboard.press("KeyS", { delay: 85 });
   await page.keyboard.press("KeyZ");
   const marenDialogue = page.getByRole("dialog", { name: "Elder Maren", exact: true });
   await marenDialogue.waitFor();
-  assert.ok(await imageMatchesResource(marenDialogue.locator("img"), "/game/elderhall/portraits/maren.png"));
+  assert.ok(await imageMatchesPose(marenDialogue.locator("img"), "maren"));
   await page.screenshot({ path: join(output, "offline-maren.png") });
   await finishDialogue();
 

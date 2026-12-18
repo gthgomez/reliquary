@@ -1,0 +1,135 @@
+{
+  "version": 12,
+  "worldRevision": 5,
+  "playerName": "Rowan",
+  "mapId": "briar_road",
+  "x": 7,
+  "y": 22,
+  "dir": 1,
+  "gold": 220,
+  "playTime": 24.782399999999733,
+  "party": [
+    {
+      "uid": "bmxsm97422",
+      "speciesId": "emberkit",
+      "nickname": "Emberkit",
+      "level": 5,
+      "exp": 0,
+      "hp": 25,
+      "mp": 16,
+      "ivs": {
+        "hp": 10,
+        "mp": 4,
+        "atk": 13,
+        "def": 2,
+        "mag": 5,
+        "res": 10,
+        "spd": 4,
+        "lck": 8
+      },
+      "temperament": "lucid",
+      "morphology": {
+        "size": 1.065,
+        "mass": 1.115
+      },
+      "skills": [
+        "nip",
+        "cinder"
+      ],
+      "knownSkills": [
+        "nip",
+        "cinder"
+      ],
+      "nicknameCustomized": false,
+      "status": null,
+      "statusTurns": 0,
+      "bond": 5
+    }
+  ],
+  "box": [],
+  "inventory": {
+    "tonic": 3,
+    "common_sigil": 8,
+    "salve": 1
+  },
+  "flags": {
+    "starter": true,
+    "starter_pact_emberkit": true,
+    "first_pact_uid:bmxsm97422": true
+  },
+  "seen": {
+    "emberkit": true,
+    "gutterrat": true
+  },
+  "caught": {
+    "emberkit": true
+  },
+  "chronicle": {
+    "version": 1,
+    "lineages": {
+      "emberkit": {
+        "defeats": 0,
+        "captures": 1,
+        "escapes": 0,
+        "sightings": 1,
+        "knowledge": 1
+      },
+      "gutterrat": {
+        "defeats": 0,
+        "captures": 0,
+        "escapes": 0,
+        "sightings": 1,
+        "knowledge": 0
+      }
+    },
+    "totals": {
+      "defeats": 0,
+      "captures": 1,
+      "escapes": 0,
+      "sightings": 2,
+      "knowledge": 1
+    },
+    "counters": {
+      "discovery:elderhall:first-visit": 1,
+      "movement": 56,
+      "blockedStep": 1,
+      "specimenSighted:rarity:common": 2,
+      "specimenSighted:class:beast": 2,
+      "specimenSighted:class:beast:rarity:common": 2,
+      "specimenBound:rarity:common": 1,
+      "specimenBound:class:beast": 1,
+      "specimenBound:class:beast:rarity:common": 1,
+      "affinityResearch:ember": 1,
+      "discovery:briar_road:first-visit": 1
+    },
+    "merchants": {},
+    "merchantItems": {},
+    "displayTitle": "Wanderer"
+  },
+  "combatResearch": {
+    "schema": 1,
+    "matchups": [],
+    "reactions": []
+  },
+  "worldMinutes": 536,
+  "habitats": {
+    "gutterrat": [
+      "Briar Road"
+    ]
+  },
+  "records": {
+    "emberkit": {
+      "encounteredMinCm": 51,
+      "encounteredMaxCm": 51,
+      "smallestCm": 51,
+      "largestCm": 51,
+      "lightestKg": 9.5,
+      "heaviestKg": 9.5,
+      "boundCount": 1
+    },
+    "gutterrat": {
+      "encounteredMinCm": 41,
+      "encounteredMaxCm": 41
+    }
+  }
+}

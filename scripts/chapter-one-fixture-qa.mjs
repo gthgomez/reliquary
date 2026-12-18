@@ -296,14 +296,15 @@ try {
           if ((await enabled.count()) > 0) {
             const chosen = (await enabled.first().innerText()).split("\n")[0].trim();
             await enabled.first().click({ timeout: 4000 });
-            await page.waitForFunction(
-              () => document.querySelector(".battle-controls")?.getAttribute("data-battle-phase") !== "party",
-              null,
-              { timeout: 8000 },
-            );
+            // Switching closes the party list at announcement. The incoming
+            // card replaces the fainted one at impact. Check the first live
+            // command phase, including a switch with instant motion.
+            await page.locator(".battle-controls[data-battle-phase='command']").waitFor({ timeout: 8000 });
             const active = await page.locator(".battle-ui .battler.me .battle-status-name").innerText();
             assertEq(active, chosen, "the chosen enabled row must become the active battler");
-            await page.waitForTimeout(250);
+            assert(await page.getByRole("button", { name: "Strike", exact: true }).isEnabled(),
+              "the replacement can act");
+            (report.replacements ??= []).push({ chosen, active });
             continue;
           }
           // No enabled row: the whole party is down; Wake (the loss flow)

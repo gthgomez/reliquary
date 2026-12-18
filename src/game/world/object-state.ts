@@ -16,17 +16,24 @@ export function starterPactFlag(speciesId: string): string {
   return `starter_pact_${speciesId}`;
 }
 
+/** Old saves and ambiguous records have no identifiable stone. */
+export function chosenStarter(flags: Record<string, boolean>): string | undefined {
+  if (!flags.starter) return;
+  const chosen = STARTER_SPECIES.filter((speciesId) => flags[starterPactFlag(speciesId)]);
+  return chosen.length === 1 ? chosen[0] : undefined;
+}
+
 export function objectHidden(obj: MapObj, flags: Record<string, boolean>): boolean {
   if (obj.id === "crownpool_echo" && !flags.defeated_slime_king) return true;
   const hideFlag = HIDE_WHEN_FLAG[obj.id];
   if (hideFlag && flags[hideFlag]) return true;
   if (obj.interact?.startsWith(OPEN_CHEST_PREFIX) && flags[obj.interact]) return true;
   if (flags.starter && obj.id.startsWith("st_")) {
-    const chosen = STARTER_SPECIES.filter((speciesId) => flags[starterPactFlag(speciesId)]);
+    const chosen = chosenStarter(flags);
     // Existing saves have no recorded choice. Keep their established Grove layout.
-    if (chosen.length !== 1) return true;
+    if (!chosen) return true;
     const interaction = obj.interact ? SPECIAL_INTERACTIONS[obj.interact] : undefined;
-    return interaction?.kind === "starter" && interaction.speciesId === chosen[0];
+    return interaction?.kind === "starter" && interaction.speciesId === chosen;
   }
   return false;
 }

@@ -527,6 +527,7 @@ export interface Snapshot {
   transitionArt: (SceneArtStatus & { label: string; canCancel: boolean }) | null;
   viewW: number;
   viewH: number;
+  clearEdge?: "north" | "south";
   cssW: number;
   cssH: number;
   mapName: string;

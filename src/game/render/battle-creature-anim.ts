@@ -334,11 +334,25 @@ export function paintBattleProfileVisual(
     ctx.globalAlpha = clamp(1 - Math.abs(t - 0.5) * 1.4, 0.2, 0.9);
 
     if (ctxProfile.id === "entry") {
-      for (const subject of [selfPt, targetPt]) {
-        const radius = reducedMotion ? 15 : 8 + 14 * easeOut(t);
-        ctx.beginPath();
-        ctx.ellipse(subject.x, subject.y + 9, radius, radius / 3, 0, 0, Math.PI * 2);
-        ctx.stroke();
+      // An arrival scatters grit at the contact line. Keep faces and bodies
+      // clear, even when the painted animal is shorter than its layout box.
+      const spread = reducedMotion ? 0.55 : easeOut(t);
+      ctx.globalAlpha = reducedMotion ? 0.7 : 0.95 * (1 - t * t);
+      for (const subject of [actor, foeTarget]) {
+        const foot = anchorPoint(subject, "subject.feet", attackDir);
+        const reach = Math.min(46, subject.w * 0.32);
+        for (const side of [-1, 1]) {
+          const x = Math.round(foot.x + side * reach * (0.56 + 0.44 * spread));
+          const y = Math.round(foot.y - 10 - spread * (side > 0 ? 5 : 3));
+          ctx.fillStyle = "#5c3829";
+          ctx.fillRect(x - 5, y + 1, 10, 2);
+          ctx.fillStyle = "#dfa357";
+          ctx.fillRect(x - 4, y, 8, 2);
+          ctx.fillRect(x + side * 6, y - 3, 3, 2);
+          ctx.fillStyle = "#ffe69a";
+          ctx.fillRect(x - 1, y - 1, 3, 2);
+          ctx.fillRect(x + side * 4, y - 3 - Math.round(spread * 5), 2, 2);
+        }
       }
     } else if (ctxProfile.id === "bind") {
       const profileMs = t * ctxProfile.endMs;
