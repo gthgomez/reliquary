@@ -434,7 +434,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           const out = this.canvas;
           if (args.length === 8 && image.naturalWidth === size[0] && image.naturalHeight === size[1]
               && out.width === cell[0] && out.height === cell[1]
-              && frames.some(([x, y]) => x === args[0] && y === args[1])) rowan.add(out);
+              && frames.some(([x, y]) => args[0] >= x && args[1] >= y && args[0] + args[2] <= x + cell[0] && args[1] + args[3] <= y + cell[1])) rowan.add(out);
           if ((gate || hall) && args.length === 8 && image.naturalWidth === residents.size[0] && image.naturalHeight === residents.size[1]
               && out.width === residents.cell[0] && out.height === residents.cell[1]) {
             town.add(out);
@@ -492,13 +492,13 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     if (checkLight) {
       const { sheet, layers } = drawings[id];
       const source = layers.find(layer => layer.effect === "vesper").source;
-      const { size, clips, cell } = studies.rowan;
+      const { size, cell } = studies.rowan;
       // A non-idle crop can only be shown during movement. Check the
       // scenery layer, the exact Rowan crop and the final visible draw in
       // that order, excluding the grade and stationary companion masks.
-      const strides = Object.values(clips).flatMap(clip => clip.slice(1));
+      // Walking cels assemble subregions of the registered sheet. The idle pose uses one full cell.
       const { size: groveSheet, cell: groveCell, clips: { briarling } } = studies.grovekin;
-      await page.addInitScript(({ sheet, source, size, strides, cell, groveSheet, groveCell, briarling }) => {
+      await page.addInitScript(({ sheet, source, size, cell, groveSheet, groveCell, briarling }) => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         const walker = new WeakMap(), passes = new WeakMap();
         const kin = new WeakSet(), grade = new WeakMap();
@@ -506,7 +506,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           const out = this.canvas;
           if (args.length === 8 && image.naturalWidth === size[0] && image.naturalHeight === size[1]
               && out.width === cell[0] && out.height === cell[1]
-              && strides.some(([x, y]) => x === args[0] && y === args[1])) {
+              && (args[2] < cell[0] || args[3] < cell[1])) {
             walker.set(out, args.slice(0, 2));
           }
           // The scheduler decodes object URLs. Identify the sheet and the
@@ -557,7 +557,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           }
           passes.set(out, { pixels, stride: walker.get(image) });
         };
-      }, { sheet, source, size, strides, cell, groveSheet, groveCell, briarling });
+      }, { sheet, source, size, cell, groveSheet, groveCell, briarling });
     }
     async function checkHearth(minute) {
       // Wait for the optional file on both sides of the boundary so a

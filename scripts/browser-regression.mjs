@@ -79,6 +79,7 @@ if (serveOnly) {
   const renderOverlap = existsSync(join(root, "src/game/render/battle-scene.ts"));
   const map = {
     all: [
+      "rowan-gait.mjs",
       "elderhall-depth-pixels.mjs",
       "layout.mjs",
       "phone-playtest.mjs",
@@ -109,7 +110,8 @@ if (serveOnly) {
       "ages-ppc.mjs",
       "ages-ppc-creatures.mjs",
     ],
-    animations: ["ages-animations.mjs"],
+    animations: ["rowan-gait.mjs", "ages-animations.mjs"],
+    gait: ["rowan-gait.mjs"],
     ppc: ["ages-ppc.mjs", "ages-ppc-creatures.mjs"],
     "ppc-creatures": ["ages-ppc-creatures.mjs"],
     layout: ["layout.mjs"],
