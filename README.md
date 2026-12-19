@@ -115,6 +115,11 @@ npm run build
 orchestration command when a configured deployment database needs migrations.
 No production database is required for local tests or builds.
 
+See [publishing from main](docs/POSE_CLEARANCE.md#publish-from-main) for the public game, release checks and rollback.
+
+For local review of changed game code, run
+`node scripts/build-web.mjs --candidate && node scripts/assert-production-web-shell.mjs`.
+
 For the static PWA, `npm run build:web` creates the deployment artifact and
 checks that browser-test mutators are absent. Browser verification is separate:
 run `npx playwright install --with-deps chromium`, then `npm run verify:web:runtime`

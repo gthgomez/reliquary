@@ -211,6 +211,216 @@
       "reviewer": "gthgomez",
       "evidence": "aa250782a4b7a89d5e7f898089724dbee40e0f1b2e7fd1b908879ce29d481de8",
       "at": "2026-12-19T03:31:51Z"
+    },
+    {
+      "asset": "battle_air",
+      "package": "b38812443b3574b8ffad4ec2250dc91b3ddb3f4877f5298da409d0733faa6348",
+      "sha256": "7240a52b387c7517907b67ea418f285756b0b415b3e4094d2d4583e50ab56d3f",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "battle_earth",
+      "package": "5c6abbc20895c6c9d444038488d442a8cf55247e020e7c9882472bf4b1354de0",
+      "sha256": "985a17a45915dffb2932212a674d742e110b9b0202bbed302f6be651cf256703",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "battle_kindreds",
+      "package": "34663e2fb752470c712618d7b869a2a31bc1d1a6da41174d174c459e1c72f3ea",
+      "sha256": "490efe256d691da77f1091a52164070539fca5f0d685f6c80a43e5d17aed5b4a",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "battle_vows",
+      "package": "1c2a36d2abcd1cf44646ef1dd8273e5bc287fcc09d9023a618744e2ea9d1f50f",
+      "sha256": "eeb7421e90b7424ac392799300a311dc19afb256bd6f44859a247ecbe79c7805",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "cameos",
+      "package": "b0c2ad4a58cbbf1d4f869cfa086a51fe4a2d38fd8692c4f22fe4debbd51a876f",
+      "sha256": "0ea86fe2f7600566014696d6abdd7e6bdd5f25cee99ab1ef80220c9cffb50877",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "currents",
+      "package": "7e680a64e789e9ce4de95d1bcb17388e2a4ccfb387d3d120612d8f20a1317d52",
+      "sha256": "6861bdd2fe5baabb2402020c24d9f94dbf11a1ac41a78a0b668e2043bbd62039",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "field_dawn",
+      "package": "b458a47206aadd455214213068fb5b19762fa919e9e87a32aace89a0918b2d6a",
+      "sha256": "db7cd434d8710ae1f9459aa8c4a2eaef2d8706b096b6eb504a414d9080bba527",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "field_dusk",
+      "package": "9019acd90954c3df2cd189f14dfe77dbb1ab8db0c4545474302b259cbee73b10",
+      "sha256": "1957cde979b9d27e23781e712d10ae7c0d750a7034c76ff4642fe0c127e3bc76",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "folio_dawn",
+      "package": "8fb463c258b68141406c4166bfdca1245414e7b0bfa5edc0b27541834637ada9",
+      "sha256": "9c816229ca2ce2e00d9b75e9c6114ad6083320345fca095596e6ace1ea93bd62",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "folio_dusk",
+      "package": "49412398875442a2a6badc441d8892d29830e5a2e90cc1d1ef0e9f1d9d549c74",
+      "sha256": "167b091f36a6b93e9c2794cf75e2ed200cf1d67df210475bc300bcf18ff69459",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "goods",
+      "package": "426cafdb9cd5c47f2ecfae07c5c2206a4227a0798b29ae5f640d25ccd697ab25",
+      "sha256": "64ed2c0977ea5508e7b6687c4216ee457164be36c04f2e0996cf4f9086bcaf04",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "grovekin",
+      "package": "ec362973ba00b04df906007ea366e965b0faf2897a47d34428c8db125000400c",
+      "sha256": "2603f05adc51a1f328065090d798738025d0707dbd0915babd9c0e9bae21500d",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "headpieces",
+      "package": "0643810d693b3404482b7fe914e8618c2dfb7c3da461a43d3198cf51d3842b0c",
+      "sha256": "448f60e562ce62a4a793eb7a2934b0cf91d3af398353e98f2828f261e2ff5935",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "likeness_dawn",
+      "package": "2a229111a7df47e2f9f59cc40a455fc05da671a04e6968ec9f26ab0ed22f2f49",
+      "sha256": "428a4914f93cee9ecf81c9cb8773e010a140156dd5d9475cd938fea0bb1e8cb9",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "likeness_dusk",
+      "package": "d85ab0c416b992fda277e31d9423a8db446ae2eb8e3e19d351abf8e5b2f3a583",
+      "sha256": "fa15c13a146a7fee23c0717de233472f490e622ee720122527826cc354f2257d",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "marks",
+      "package": "e54750ecf541d9e8a25f3828577bcc1e2adf8cf34b7bf06ee3384acb767cb7f3",
+      "sha256": "6bdf482e13ed9226b5d9ada8f597e65735bbb8bd49f5d4d5fd879f937d135a59",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "ripples",
+      "package": "3e74b4a00ec9993720beaf8e29a6a9c1c4472dfb19bd24c0197a8ec161e40861",
+      "sha256": "8ead963f60bee2c1a25d827d424dacc67c32e33b011051d58b69ead668ca6db2",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "rowan",
+      "package": "57434c0ab273561362c0578df9afddc41b9e2e464453497615dd25f065b829bd",
+      "sha256": "72e935918805fdcfbb56987d1df01535530230dae33b0b26ceec5de53a7ffb4c",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "seasons",
+      "package": "ed7829ccbd6742c74876ac119ff8d198a573cef36ea3239cdfa8439856c08f4f",
+      "sha256": "fee87fc749c6c941c3ed75a618a9b29f7d48a9d961b6b7973d8d8536f100144d",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "shopgoods",
+      "package": "b52b6815f6411e93ea32e26275861b96096d981b428cf154040c61c41f3ea8de",
+      "sha256": "6c25b8b8a0f26378194be0bdcd8db425bd9e616d476e9ec844bf0fc106558d61",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "township",
+      "package": "86c57b434ef00a68ea24098c8e9f012fc09275897f3523e18edb9c28b718d54c",
+      "sha256": "2a2e5da9950b6ce6f49f28fd8048da290ab1e4fe22132a7ed25ac6e55ac8b5ae",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
+      "at": "2026-12-19T06:26:02Z"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Pose clearance and releases
 
-The owner confirmed the first 21 finished WebP sheets were made with AGES and ChatGPT using owned or permitted inputs and authorized their inclusion in this public repository on 18 December 2026. This covers those exact finished files. Private inputs, commercial permissions and live release approval remain separate. The source kits were not independently inspected. The private owner record is identified by the evidence SHA-256 in each entry.
+The owner confirmed the first 21 finished WebP sheets were made with AGES and ChatGPT using owned or permitted inputs and authorized their inclusion in this public repository on 18 December 2026. This covers those exact finished files. The subsequent [public game release decision](MAIN_RELEASE.md) covers website use. Private inputs and commercial permissions remain separate. The source kits were not independently inspected. The original entries identify the private owner record. The production entries hash the public decision file with LF endings.
 
 ## Record a decision
 
@@ -18,9 +18,14 @@ node scripts/check-pose-clearance.mjs commercial
 
 Use a separate trusted checkout of the target branch for history. Both legacy targets predate the ledger. The initial 21 owner-reviewed entries are pinned for their first adoption. Later histories must preserve the entire prior prefix. The production check requires public and production decisions. Commercial use adds a third decision. Missing permissions fail the corresponding check.
 
-## Operate the branches
+## Publish from main
 
-- Run tests and preview builds on feature branches. GitHub CI verifies main without treating it as a production build. Automatic Vercel Git deployments from main are disabled by vercel.json.
-- Keep production anchored to the last accepted commit until a release is qualified. Configure Vercel Production branch tracking to production before the first promotion. Verify both project settings and branch protections independently. Branch creation alone does not configure hosting.
-- Review a release PR against production. Run the distribution job, platform, gameplay, offline transition and rollback tests. Check physical devices, record the approved world and exact production artifact separately and inspect the emitted sheets with the production checker and --built. A Vercel production build requires the production Git ref.
-- After a separately approved release, verify the served revision, cache manifest and save continuity. On regression restore the last approved deployment and verify the recovery before another promotion. Do not promote an unqualified preview.
+Vercel must track `main` as the production branch with automatic domain assignment and Git system variables enabled. The old `production` branch is inactive. Keep changes on feature branches until PR checks and preview review pass. Every push to `main`, including a direct push, triggers a production build. Vercel can publish before GitHub finishes post-merge tests.
+
+The distribution job checks ledger history and builds the proposed merge with production settings. Vercel independently runs `npm run build:web` on the merged commit. It requires the main ref and full commit SHA, verifies pinned world geometry and art, checks source and emitted sheets and rejects browser-test controls. A failed build keeps the previous deployment live.
+
+The build log records the main commit and runtime SHA-256. The baseline artifact hash still applies to standalone release builds. Each main merge accepts new code without repinning the whole bundle. Changed world geometry, portraits or governed art still need matching approvals.
+
+Check the deployment's Git SHA against main and confirm [the public site](https://reliquary-dusky.vercel.app/) points to that deployment. Check a fresh load and an existing save. An open session may continue using the cached build until the update activates.
+
+For a regression, roll back to a known good deployment in Vercel and revert the offending change through a PR. Rollback can pause automatic assignment. Verify the fixed main deployment and promote it to restore automatic updates. Recheck the public domain afterward.
