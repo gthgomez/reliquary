@@ -248,10 +248,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: min(.82em, 4vw);
-  width: 100%;
-  min-height: 56px;
-  padding: .35rem .1rem;
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: 6px;
+  padding: 0 3px;
   border: none;
   background: transparent;
   box-shadow: none;
@@ -272,30 +275,26 @@
   display: inline-block;
   width: .32em;
   height: .32em;
-  flex: none;
+  position: absolute;
+  pointer-events: none;
   transform: rotate(45deg);
   background: currentColor;
   box-shadow: 1px 1px 4px #21130a;
   visibility: hidden;
 }
-.title-opening .title-copy > .title-actions:not(:has(button:is(:focus-visible, :active))) > .btn-primary:enabled,
-.title-opening .title-copy > .title-actions > button:enabled:is(:focus-visible, :active) {
+.title-opening .title-actions > button::before { right: calc(100% + .55em); }
+.title-opening .title-actions > button::after { left: calc(100% + .55em); }
+.title-opening .title-copy > .title-actions:not(:has(button:focus)) > .btn-primary:enabled,
+.title-opening .title-copy > .title-actions > button:enabled:focus {
   color: #ffda90;
   &::before, &::after { visibility: visible; }
-}
-@media (hover: hover) {
-  .title-opening .title-copy > .title-actions > button:enabled:hover {
-    color: #fff7cb;
-    text-decoration: underline;
-    text-underline-offset: .24em;
-  }
 }
 /* Let the optional offline link occupy the foot of the painting without
    displacing the menu when a download finishes. Errors stay in flow. */
 .title-opening .title-offline-progress button {
   backdrop-filter: none;
   min-height: 44px;
-  padding: .2rem .5rem;
+  padding: .2rem 3px;
   border: 0;
   background: none;
   box-shadow: none;
@@ -318,6 +317,10 @@
   }
   .title-opening .title-actions > button::before,
   .title-opening .title-actions > button::after { display: none; }
+  .title-opening .title-actions > button:focus {
+    text-decoration: underline;
+    text-underline-offset: .15em;
+  }
   .title-opening .title-tag { font-size: 1rem; }
   .title-opening .title-scene-readiness:has(.sr-only) { min-block-size: 8px; }
 }

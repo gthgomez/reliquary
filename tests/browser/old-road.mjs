@@ -81,6 +81,64 @@ async function layout(page, label) {
   if (output) await page.screenshot({ path: join(output, label + ".png") });
 }
 
+async function verifyBlankTaps(page, button) {
+  // Use real touch dispatch. DOM hit-testing alone misses mobile browsers
+  // redirecting taps in empty space towards the nearest interactive element.
+  const label = await button.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const { left, right, top, height } = range.getBoundingClientRect();
+    return { left, right, y: top + height / 2, name: el.innerText };
+  });
+  for (const x of [40, label.left - 18, label.left - 7, label.right + 7, label.right + 18, page.viewportSize().width - 40]) {
+    await page.touchscreen.tap(x, label.y);
+    assert.equal(await page.locator(".title-actions button:enabled").count(), 2,
+      `blank tap at ${x} activated an action in the ${label.name} row`);
+  }
+}
+
+async function verifySelection(page, selected) {
+  await page.waitForFunction(index => {
+    const buttons = [...document.querySelectorAll(".title-actions button")];
+    return buttons.length === 2 && document.activeElement === buttons[index] &&
+      buttons.every((el, i) => ["::before", "::after"].every(pseudo => {
+        const style = getComputedStyle(el, pseudo);
+        const shown = style.visibility === "visible" && style.content !== "none" && style.display !== "none";
+        return shown === (i === index);
+      }));
+  }, selected, { timeout: 3000 });
+}
+
+async function verifyNavigation(page, action, journeys) {
+  const first = await action.boundingBox();
+  const second = await journeys.boundingBox();
+  assert.ok(first.y + first.height < second.y, "options have a real non-interactive gap");
+  await page.touchscreen.tap(first.x + first.width / 2, (first.y + first.height + second.y) / 2);
+  assert.equal(await page.locator(".title-actions button:enabled").count(), 2, "tap between the options is inert");
+  // No preceding focus() or Tab. The default highlight must be navigable.
+  await page.keyboard.press("ArrowDown");
+  await verifySelection(page, 1);
+  await page.keyboard.press("ArrowUp");
+  await verifySelection(page, 0);
+  const touch = await page.context().newCDPSession(page);
+  try {
+    for (const [type, y] of [["touchStart", 460], ["touchMove", 425], ["touchMove", 390], ["touchEnd", null]]) {
+      await touch.send("Input.dispatchTouchEvent", { type, touchPoints: y === null ? [] : [{ x: 206, y }] });
+    }
+  } finally {
+    await touch.detach();
+  }
+  await verifySelection(page, 1);
+  await journeys.hover();
+  await page.mouse.wheel(0, -100);
+  await verifySelection(page, 0);
+  await action.hover();
+  await journeys.hover();
+  await verifySelection(page, 1);
+  await action.hover();
+  await verifySelection(page, 0);
+}
+
 async function verifyLargeText(page, period) {
   await page.setViewportSize({ width: 320, height: 568 });
   const rules = await page.addStyleTag({ content: "html{font-size:200% !important}" });
@@ -97,6 +155,7 @@ async function verifyLargeText(page, period) {
       return range.getClientRects().length === 1 && label.left >= box.left && label.right <= box.right &&
         label.top >= box.top && label.bottom <= box.bottom;
     }), "200% text fits on one line for " + await button.innerText());
+    await verifyBlankTaps(page, button);
   }
   if (output) await page.screenshot({ path: join(output, period + "-large-text.png") });
   await rules.evaluate(el => el.remove());
@@ -155,18 +214,35 @@ async function scenario(period, stage, worldMinutes, reduced = false) {
         return parseFloat(s.borderTopWidth) === 0 && s.backgroundImage === "none" &&
           s.backgroundColor === "rgba(0, 0, 0, 0)" && s.boxShadow === "none";
       }), "offline download retains its borderless link treatment");
+    for (const control of [offline, music]) {
+      const box = await control.boundingBox();
+      assert.ok(box);
+      const clicks = await control.evaluateHandle(el => {
+        const record = { count: 0 };
+        el.addEventListener("click", () => record.count++);
+        return record;
+      });
+      await page.touchscreen.tap(box.x - 5, box.y + box.height / 2);
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height + 5);
+      assert.equal(await clicks.evaluate(record => record.count), 0, "outside tap reached " + control);
+      await clicks.dispose();
+    }
+    await verifyBlankTaps(page, action);
+    await verifyBlankTaps(page, journeys);
     await verifyLargeText(page, period);
     await page.setViewportSize({ width: 412, height: 850 });
-    await action.focus();
+    await verifyNavigation(page, action, journeys);
     await page.keyboard.press("ArrowDown");
-    assert.ok(await journeys.evaluate(el => el === document.activeElement));
-    assert.ok(await journeys.evaluate(el => ["::before", "::after"].every(pseudo =>
-      getComputedStyle(el, pseudo).visibility === "visible" && getComputedStyle(el, pseudo).content !== "none")), "selection diamonds follow keyboard focus");
+    await verifySelection(page, 1);
     await page.keyboard.press("Enter");
     await page.getByRole("dialog", { name: "Journeys" }).waitFor();
     assert.equal(await music.count(), 0, "no background music control in the modal accessibility tree");
     await page.keyboard.press("Escape");
-    await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Journeys");
+    await verifySelection(page, 1);
+    await journeys.tap();
+    await page.getByRole("dialog", { name: "Journeys" }).waitFor();
+    await page.keyboard.press("Escape");
+    await verifySelection(page, 1);
     await page.keyboard.press("ArrowUp");
     assert.ok(await action.evaluate(el => el === document.activeElement));
     assert.equal(await page.evaluate(() => localStorage.getItem("reliquary.save.v3")), save && JSON.stringify(save));

@@ -31,6 +31,7 @@ import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
 import { BRIAR_SURVEY, briarSurvey } from "../world/briar-habitats.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
 import { CompanionDetailOverlay, CompanionManagementPanel, type StorageView } from "./components/CompanionPanels.tsx";
+import { useTitleNavigation } from "./useTitleNavigation.ts";
 import { TitleScore } from "./TitleScore.tsx";
 import { OldRoadScene } from "./OldRoadScene.tsx";
 import { JourneySettings } from "./JourneySettings.tsx";
@@ -38,6 +39,7 @@ import { LanternMenu } from "./LanternMenu.tsx";
 
 export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
   const [showJourneys, setShowJourneys] = useState(false);
+  const title = useTitleNavigation(showJourneys);
   const [slotId, setSlotId] = useState<JourneySlotId>(game.journeySlot);
   const [openingJourney, setOpeningJourney] = useState(false);
   const [journeyError, setJourneyError] = useState(false);
@@ -69,7 +71,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
     if (showJourneys) journeyBackRef.current?.focus({ preventScroll: true });
   }, [showJourneys]);
   return (
-    <div className="title-screen title-opening">
+    <div ref={title} className="title-screen title-opening">
       <img src={titleSource} alt="" className="title-bg" fetchPriority="high" onError={(event) => {
         if (titleSource !== TITLE_ART_URL) return;
         event.currentTarget.style.visibility = "hidden";
@@ -93,15 +95,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           entry
         />
         {!showJourneys ? (
-          <div className="title-actions" onKeyDown={(event) => {
-            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-            const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
-            if (!options.length) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const index = options.indexOf(event.target as HTMLButtonElement);
-            options[(index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length]?.focus();
-          }}>
+          <div className="title-actions">
             {snap.hasSave ? <button type="button" className="btn-primary" onClick={() => game.continueGame()} disabled={!continueReady}>
               Continue
             </button> : <button type="button" className="btn-primary" onClick={() => game.startNew()} disabled={!newReady || game.hasNewerSave || game.hasArchivedSave}>
