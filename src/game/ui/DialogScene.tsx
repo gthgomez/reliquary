@@ -171,9 +171,10 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewSt
   return (
     <div
       className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && (candidatePortrait || lamplighter || portrait?.src?.endsWith(".png")) ? " dialog-scene-pixel" : ""}${starterSpecies ? " dialog-scene-starter" : ""}${narration ? " dialog-scene-narration" : ""}`}
+      data-field-note={dialog.kind === "sign" || dialog.kind === "chest" ? dialog.kind : undefined}
       data-npc-id={dialog.npcId ?? undefined}
       role="dialog"
-      aria-label={dialog.speaker || "Story"}
+      aria-label={dialog.speaker || (dialog.kind === "chest" ? "Chest" : "Story")}
     >
       {showPortrait ? (
         <div className="dialog-portrait" aria-hidden="true">

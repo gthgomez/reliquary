@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { copyElderhallCandidate } from "./elderhall-pack.mjs";
 import { copyElderhallPortraits } from "./elderhall-portraits.mjs";
-import { assertApprovedElderhall, assertElderhallArtifact, assertReleaseArtifactDigest, elderhallArtifactDigest, reviewArtifactMode, selectElderhallWorld } from "./elderhall-release.mjs";
+import { worldDigestForBuild, assertApprovedElderhall, assertElderhallArtifact, assertReleaseArtifactDigest, elderhallArtifactDigest, reviewArtifactMode, selectElderhallWorld } from "./elderhall-release.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const release = JSON.parse(readFileSync(join(root, "scripts/elderhall-release.json"), "utf8"));
@@ -17,7 +17,7 @@ if ((process.env.VERCEL_ENV || process.env.VERCEL) && process.env.VITE_RELIQUARY
   throw new Error("Vercel deployments cannot enable browser-test controls");
 }
 if (release.revision === 5) {
-  await assertApprovedElderhall(sourcePack, release.approval);
+  await assertApprovedElderhall(sourcePack, release.approval, worldDigestForBuild(release.approval, process.env, localCandidate));
 }
 
 function run(cmd, args, env = {}) {

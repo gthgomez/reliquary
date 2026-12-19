@@ -1,3 +1,4 @@
+import { withPaintedFootprints } from "../world/painted-footprints.ts";
 import type { MapDef } from "../types.ts";
 import { house, prop, tree } from "./helpers.ts";
 import { BRIAR_SITES } from "../world/briar-habitats.ts";
@@ -852,3 +853,8 @@ for (const { mapId, ...placement } of BRAMBLE_APPEARANCES) {
   };
 }
 
+if (elderhallCandidate) {
+  for (const [id, map] of Object.entries(MAPS)) {
+    if (id !== "elderhall") MAPS[id] = withPaintedFootprints(map);
+  }
+}

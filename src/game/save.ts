@@ -1,3 +1,4 @@
+import { recoverPaintedPosition } from "./world/painted-footprints.ts";
 import { z } from "zod";
 import { currentStats, ITEMS, MAX_LEVEL, setLineageStatBonus, SKILLS, SPECIES } from "./content.ts";
 import { MAPS } from "./maps.ts";
@@ -271,7 +272,7 @@ function hasUnavailableSpeciesRecords(save: Pick<GameSave, "seen" | "caught" | "
  * - "relocated": the coordinate was valid when the save was written against an
  *   older world; trust it and let resolveSafeSpawn move it if the world moved.
  */
-function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy" | "relocated" }): GameSave | null {
+function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy" | "relocated"; loading?: boolean }): GameSave | null {
   if (!Object.hasOwn(MAPS, save.mapId)) return null;
   const baseMap = MAPS[save.mapId]!;
   const worldMinutes = save.worldMinutes ?? INITIAL_WORLD_MINUTES;
@@ -313,13 +314,18 @@ function validateSemantics(save: GameSave, options: { migrate?: "none" | "legacy
     // current default spawn; only moved or obstructed tiles need relocation.
     if (isOccupied(map, save.flags, x, y)) ({ x, y } = resolveSafeSpawn(map, { x, y }, save.flags));
   } else if (isOccupied(map, save.flags, x, y)) {
-    // A same-version save can predate a recurring character's placement.
-    const newcomer = map.npcs.find((npc) => npc.characterId && npc.x === x && npc.y === y && isNpcPresent(npc, flags));
-    if (!newcomer || isOccupied(map, flags, x, y, newcomer)) return null;
-    const neighbor = Object.values(DIRS).map(({ x: dx, y: dy }) => ({ x: x + dx, y: y + dy }))
-      .find((point) => !isOccupied(map, flags, point.x, point.y)
-        && !map.warps.some((warp) => warp.x === point.x && warp.y === point.y));
-    ({ x, y } = neighbor ?? map.spawn);
+    const restored = options.loading && recoverPaintedPosition(map, flags, x, y);
+    if (restored) {
+      ({ x, y } = restored);
+    } else {
+      // A same-version save can predate a recurring character's placement.
+      const newcomer = map.npcs.find((npc) => npc.characterId && npc.x === x && npc.y === y && isNpcPresent(npc, flags));
+      if (!newcomer || isOccupied(map, flags, x, y, newcomer)) return null;
+      const neighbor = Object.values(DIRS).map(({ x: dx, y: dy }) => ({ x: x + dx, y: y + dy }))
+        .find((point) => !isOccupied(map, flags, point.x, point.y)
+          && !map.warps.some((warp) => warp.x === point.x && warp.y === point.y));
+      ({ x, y } = neighbor ?? map.spawn);
+    }
   }
   let combatResearch = emptyCombatResearch();
   if (save.combatResearch !== undefined) {
@@ -339,7 +345,7 @@ function migrateParsed(value: unknown): GameSave | null {
     // A save written against an older world may stand where tiles have since
     // solidified: relocate it like the legacy paths instead of discarding it.
     const worldChanged = parsed.data.worldRevision < WORLD_REVISION;
-    return validateSemantics(parsed.data as GameSave, { migrate: worldChanged ? "relocated" : "none" });
+    return validateSemantics(parsed.data as GameSave, { migrate: worldChanged ? "relocated" : "none", loading: true });
   }
   if (version === 3 || version === 4 || version === 5) {
     const parsed = (version === 5 ? GameSaveV5Schema : version === 4 ? GameSaveV4Schema : GameSaveV3Schema).safeParse(value);

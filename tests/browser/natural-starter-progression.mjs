@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkUnbound, finishGrove, observeGrove } from "./grove-regression.mjs";
-import { MAPS } from "../../src/game/maps.ts";
+import { packagedMaps } from "./packaged-maps.mjs";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
 import { startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
 
@@ -208,7 +208,9 @@ async function winEncounter(page, starter) {
 
 const { server, baseUrl } = await startStaticServer();
 const records = [];
+let MAPS;
 try {
+  MAPS = await packagedMaps(baseUrl);
   for (const id of runStarters) {
     await withBrowser(async (page, context) => {
       const shots = [];

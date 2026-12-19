@@ -174,3 +174,20 @@ test("new guild and shop shadows stay grounded beneath their sprite foundations"
     assert.equal(canvas.fillStyle, "rgba(0,0,0,0.14)");
   }
 });
+
+test("a planted boot shifts contact without moving the larger daylight shadow", () => {
+  function ellipses(stride: number) {
+    const result: number[][] = [];
+    const ctx = { beginPath() {}, fill() {}, ellipse(...v: number[]) { result.push(v); } };
+    worldActors.paintWorldActorShadow(ctx as unknown as CanvasRenderingContext2D, 0, 39, 27, "sun", stride);
+    return result;
+  }
+  const idle = ellipses(0);
+  for (const stride of [1, 2, 3]) {
+    const sample = ellipses(stride);
+    assert.deepEqual(sample[0], idle[0]);
+    assert.equal(sample[1]![1], 39);
+    assert.equal(Math.sign(sample[1]![0]! - 13.5), 2 - stride);
+  }
+  assert.deepEqual(ellipses(2), idle);
+});

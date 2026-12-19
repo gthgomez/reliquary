@@ -245,6 +245,8 @@ export function GameApp() {
   const immersiveControls = clearExploration && hudPreferences.mode === "immersive" && isElderhallCandidateBuild();
   const showExplorationTouch = !transition && !naming && shouldShowExplorationTouch(snap, classicTouch);
   const showDialogTouch = !transition && !naming && !isElderhallCandidateBuild() && shouldShowDialogTouch(snap, classicTouch);
+  // Keep the exploration layout even when the field note replaces the controls.
+  const fieldNote = snap.dialog?.kind === "sign" || snap.dialog?.kind === "chest";
   const showTouch = showExplorationTouch || showDialogTouch;
   const mapId = g.mapId;
   const cottage = mapId === "home" && snap.mode === "world";
@@ -404,7 +406,7 @@ export function GameApp() {
     ? surroundFor(mapId) : undefined;
   return (
     <div
-      className={`game-root${showTouch ? " has-touch" : ""}${showExplorationTouch ? " has-explore-touch" : ""}${showDialogTouch ? " has-dialog-touch" : ""}${classicTouch ? " classic-touch" : ""}${cottage ? " is-cottage" : ""}${interior ? " is-interior" : ""}${uiModal ? " is-ui-modal" : ""}${snap.dialog ? " is-dialog" : ""}${snap.dialog?.portraitKey ? " is-dialog-portrait" : ""}${snap.mode === "battle" ? " is-battle" : ""}${battleSubmenuRootClass(snap.battle?.phase)}`}
+      className={`game-root${showTouch || fieldNote ? " has-touch" : ""}${showExplorationTouch || fieldNote ? " has-explore-touch" : ""}${showDialogTouch ? " has-dialog-touch" : ""}${classicTouch ? " classic-touch" : ""}${cottage ? " is-cottage" : ""}${interior ? " is-interior" : ""}${uiModal ? " is-ui-modal" : ""}${fieldNote ? " is-field-note" : snap.dialog ? " is-dialog" : ""}${snap.dialog?.portraitKey ? " is-dialog-portrait" : ""}${snap.mode === "battle" ? " is-battle" : ""}${battleSubmenuRootClass(snap.battle?.phase)}`}
       data-world-map={snap.mode === "world" ? mapId : undefined}
       data-clear-edge={snap.clearEdge}
       data-surround={surround}

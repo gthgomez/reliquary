@@ -1,3 +1,4 @@
+import { withPaintedFootprints } from "../world/painted-footprints.ts";
 import type { Dir, MapDef, MapObj } from "../types.ts";
 import { elderhallCandidateBench, elderhallCandidateGate, type VisualMetadata } from "../render/elderhall-visual.ts";
 
@@ -34,7 +35,7 @@ export function makeElderhallCandidate(base: MapDef, geometry?: Record<string, V
         interactDirections: [3 as Dir],
       };
     })];
-  return {
+  return withPaintedFootprints({
     ...base,
     ground: ground.map((row) => row.join("")),
     objects,
@@ -53,7 +54,7 @@ export function makeElderhallCandidate(base: MapDef, geometry?: Record<string, V
       { sprite: "elderhall-road-wear", x: 5.25, y: 15.83, w: 1.9, h: 0.79, layer: "ground" },
       // Sparse clusters leave the grass and path silhouettes visible. These
       // are ground dressing, not colliders, and sit outside interaction tiles.
-      { sprite: "elderhall-flowers", x: 7.2, y: 7.3, w: 0.8, h: 0.4, layer: "ground" },
+      { sprite: "elderhall-flowers", x: 8.2, y: 7.3, w: 0.8, h: 0.4, layer: "ground" },
       { sprite: "elderhall-flowers", x: 3.2, y: 11.35, w: 0.9, h: 0.45, layer: "ground" },
       { sprite: "elderhall-flowers", x: 2.35, y: 12.25, w: 0.65, h: 0.32, layer: "ground" },
       { sprite: "elderhall-flowers", x: 7.15, y: 13.25, w: 0.8, h: 0.4, layer: "ground" },
@@ -62,7 +63,7 @@ export function makeElderhallCandidate(base: MapDef, geometry?: Record<string, V
       { sprite: "elderhall-flowers", x: 19.3, y: 7.6, w: 0.75, h: 0.36, layer: "ground" },
       { sprite: "elderhall-flowers", x: 13.15, y: 12.25, w: 0.8, h: 0.4, layer: "ground" },
     ],
-  };
+  });
 }
 
 /** Candidate interiors return to the approach tile directly south of their painted doors. */

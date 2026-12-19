@@ -1,5 +1,5 @@
 import { drawings } from "./scene-art.generated.ts";
-import { paintPropWithLocalFade, shouldFadePropForPlayer, type resolvePlayerDrawFootprint } from "./world-actors.ts";
+import { paintOccludedTraveler, shouldFadePropForPlayer, type resolvePlayerDrawFootprint } from "./world-actors.ts";
 
 type Pair = readonly [number, number];
 type Strip = readonly [number, number, number, number];
@@ -107,22 +107,18 @@ export function readyDrawing(id: string, images: Record<string, HTMLImageElement
 }
 
 export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, placement: Placed,
-  cameraX = 0, cameraY = 0, actor?: Foot, reveal: "painting" | "branches" = "painting"): void {
+  cameraX = 0, cameraY = 0, actor?: Foot, reveal: "painting" | "branches" = "painting",
+  traveler?: CanvasImageSource): void {
   const { source, visual } = placement;
   const dx = visual.x - cameraX, dy = visual.y - cameraY;
-  if (actor && shouldFadePropForPlayer({ ...visual, baseline: Infinity }, actor)) {
-    const destination = { ...visual, x: dx, y: dy };
-    const player = { ...actor, x: actor.x - cameraX, y: actor.y - cameraY };
-    // Let the ground show through beside the head. Redrawing Rowan on
-    // top made the actor appear to walk on the tiles. Ease into the gap
-    // over the first half-width, before the face reaches the painted edge.
-    const limit = overhangRevealBottom(dy + visual.height, player, placement.roof);
-    const inset = Math.min(player.x + player.width - dx, dx + visual.width - player.x);
-    const strength = Math.min(1, inset / (player.width * .5));
-    paintPropWithLocalFade(ctx, sheet, destination, player, 1 - .99 * strength, limit, source, reveal);
-  } else {
-    ctx.drawImage(sheet, source.x, source.y, source.width, source.height, dx, dy, visual.width, visual.height);
-  }
+  ctx.drawImage(sheet, source.x, source.y, source.width, source.height, dx, dy, visual.width, visual.height);
+  // Depth sorting has already decided which cuts stand in front of Rowan.
+  // Leave the actual layer intact, including branches over solid trunks.
+  if (!actor || !traveler || !shouldFadePropForPlayer({ ...visual, baseline: Infinity }, actor)) return;
+  const player = { ...actor, x: actor.x - cameraX, y: actor.y - cameraY };
+  const limit = overhangRevealBottom(dy + visual.height, player, placement.roof);
+  paintOccludedTraveler(ctx, traveler, sheet, { ...visual, x: dx, y: dy }, player, limit, source,
+    !placement.roof && reveal === "branches");
 }
 
 export function overhangRevealBottom(bottom: number, player: Pick<Foot, "y" | "height">, roof = false) {
