@@ -235,6 +235,10 @@ function normalizeBeasts(
       const skills = [...new Set(beast.skills)];
       const pendingSkills = beast.pendingSkills ? [...new Set(beast.pendingSkills)].filter((id) => !skills.includes(id)) : undefined;
       const knownSkills = [...new Set([...skills, ...(beast.knownSkills ?? []), ...(pendingSkills ?? [])])];
+      // Returning companions may already be past the new lesson. Keep equipped
+      // moves and decisions intact, offering the move only in the library.
+      const spark = SPECIES[beast.speciesId]!.learnset.find(({ skill }) => skill === "flickerspark");
+      if (spark && beast.level >= spark.level && !knownSkills.includes(spark.skill)) knownSkills.push(spark.skill);
       const normalizedBeast: Beast = {
         ...beast, morphology, skills, pendingSkills, knownSkills,
         exp: beast.level === MAX_LEVEL ? 0 : beast.exp,

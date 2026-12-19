@@ -280,6 +280,15 @@ const briar_road: MapDef = {
     ...BRIAR_SITES.map(({ object }) => object),
   ],
   encounterRegions: [
+    // The grass beside the entrance stays easy on return visits.
+    {
+      id: "road_verge", x: 2, y: 21, w: 6, h: 2, tiles: [","], rate: 0.11,
+      encounters: [
+        { species: "gutterrat", min: 2, max: 3, w: 3 },
+        { species: "dewslime", min: 2, max: 3, w: 2 },
+        { species: "galeskip", min: 2, max: 3, w: 2 },
+      ],
+    },
     {
       id: "road_damp",
       x: 2,
@@ -345,6 +354,17 @@ const wildwood: MapDef = {
     { species: "mothwisp", min: 6, max: 9, w: 2 },
     { species: "briarling", min: 6, max: 8, w: 1 },
     { species: "sunhart", min: 9, max: 11, w: 1 },
+  ],
+  encounterRegions: [
+    {
+      id: "wood_edge", x: 0, y: 13, w: 22, h: 4, tiles: [","], rate: 0.12,
+      encounters: [
+        { species: "rootwight", min: 5, max: 7, w: 3 },
+        { species: "hollowowl", min: 5, max: 7, w: 2 },
+        { species: "mothwisp", min: 5, max: 7, w: 2 },
+        { species: "galeskip", min: 5, max: 7, w: 3 },
+      ],
+    },
   ],
   spawn: { x: 10, y: 20 },
   ground: [

@@ -96,6 +96,7 @@ import { chapterRouteRows, drawChapterRouteMaterial, drawWoodlandMaterial, drawW
 import { snapWorldCameraForPlayer, type WorldCameraSnapState } from "./render/world-transform.ts";
 import { compareWorldDepth, paintActorBehindPost, paintPropWithLocalFade, paintWorldActorShadow, paintWorldPropShadow, PLAYER_HEIGHT_TILES, playerHeadCanvasYForCamera, resolvePlayerDrawFootprint, resolvePlayerScreenFootprint, resolveWorldPropLayout, shouldFadePropForPlayer, worldPropCullBounds, worldPropOverhang } from "./render/world-actors.ts";
 import { elderhallCandidateObject, elderhallGateRenderRegions, elderhallTerrainAtlas, paintCandidateGateFallback, paintCandidateBenchFallback, paintCandidateTerrainJunctions } from "./render/elderhall-visual.ts";
+import { awardBattleGrowth, distributeDraftBattleExp } from "./systems/battle-rewards.ts";
 import { captureChance, storeCapturedBeast } from "./systems/capture.ts";
 import { healBeast, playerActsFirst, skillHitChance, spendSkillMp } from "./systems/combat.ts";
 import { applySkillEvents, basicStrike, chooseFoeSkill, plannedFoeSkill, resolveSkillUse } from "./systems/battle-engine.ts";
@@ -1547,7 +1548,7 @@ export class ReliquaryGame {
 		this.emit();
 	}
 	canSharePartyExperience(): boolean {
-		return Object.values(FIXED_ENCOUNTERS).some((encounter) => encounter.kind === "boss" && this.flags[encounter.onceFlag]);
+		return this.party.length > 1 || this.box.length > 0;
 	}
 	setJourneyPreference(key: "party_exp_share" | "traversal_haste", enabled: boolean): void {
 		if (this.mode !== "world" || this.menu !== "settings" || this.battle) return;
@@ -1750,7 +1751,13 @@ export class ReliquaryGame {
 				journeyEncounterRandom({ mode: "seeded", runSeed: this.journeySeed, eligibleStep: eligibleStep >>> 0 });
 			if (this.journeySeed !== null) this.encounterSteps = Math.min(Number.MAX_SAFE_INTEGER, eligibleStep + 1);
 			const rolled = rollEncounter(def, wildRandom);
-			if (rolled) this.startWildFrom(rolled.species, rolled.level, wildRandom);
+			if (rolled) {
+				// Keep the roll and its RNG consumption. The first road encounter
+				// introduces a young local before the ordinary habitat table resumes.
+				const intro = this.flags.briar_introduction && this.mapId === "briar_road";
+				const young = def.encounters.some((entry) => entry.species === "gutterrat") ? "gutterrat" : "galeskip";
+				this.startWildFrom(intro ? young : rolled.species, intro ? 2 : rolled.level, wildRandom);
+			}
 		}
 		if (checkpointDue && !this.battle && !this.transition) this.persist();
 		this.refreshInteraction();
@@ -2692,6 +2699,7 @@ export class ReliquaryGame {
 		this.flags.starter = true;
 		this.flags[starterPactFlag(id)] = true;
 		this.flags[firstPactFlag(beast.uid)] = true;
+		this.flags.briar_introduction = true;
 		this.give("common_sigil", STARTER_PACT_REWARD.sigils);
 		this.gold = Math.min(Number.MAX_SAFE_INTEGER, this.gold + STARTER_PACT_REWARD.crowns);
 		sfxPlay.catch();
@@ -2716,7 +2724,10 @@ export class ReliquaryGame {
 		const beast = this.party.concat(this.box).find((item) => item.uid === uid);
 		if (!beast) return;
 		const speciesName = SPECIES[beast.speciesId]?.name ?? beast.nickname;
-		this.openDialog("", [`${beast.nickname} accepts the compact. Give them a name, or leave ${speciesName}.`], () => {
+		const welcome = this.chronicle.totals.captures === 2 && this.flags.party_exp_share !== false
+			? `${beast.nickname} joins you! Living reserves earn EXP. Use Party to switch in battle.`
+			: `${beast.nickname} accepts the compact. Give them a name, or leave ${speciesName}.`;
+		this.openDialog("", [welcome], () => {
 			this.showNamePrompt(beast, "tame");
 		}, undefined, "Give a name", undefined, () => this.settleNameOffer("tame", uid));
 	}
@@ -3154,8 +3165,15 @@ export class ReliquaryGame {
 		this.prepareBattle(this.map().battleBg, [{ speciesId, level }], () => this.beginWild(makeBeast(speciesId, level, { random })));
 	}
 	private beginWild(foe: Beast): void {
+		delete this.flags.briar_introduction;
 		this.resetWorldCameraRelief();
 		const { speciesId } = foe;
+		let opening = `A wild ${SPECIES[speciesId].name} steps from the ${this.map().battleBg}.`;
+		if (this.flags.starter && this.mapId === "briar_road" && this.chronicle.totals.captures <= 1) {
+			const wins = this.chronicle.totals.defeats;
+			if (wins === 0) opening = `Wild ${SPECIES[speciesId].name}! Try Strike or choose a technique in Skills.`;
+			else if (wins <= 3) opening = `Wild ${SPECIES[speciesId].name}! Try Bind at half health to grow your team.`;
+		}
 		const paletteSeed = this.journeySeed === null ?
 			`${this.mapId}:${this.tx}:${this.ty}:${this.chronicle.totals.sightings}` :
 			`${this.journeySeed}:${this.encounterSteps}`;
@@ -3171,7 +3189,7 @@ export class ReliquaryGame {
 			playerIndex: leadIdx,
 			foes: [foe],
 			foeIndex: 0,
-			log: [`A wild ${SPECIES[speciesId].name} steps from the ${this.map().battleBg}.`],
+			log: [opening],
 			recap: [],
 			phase: "command",
 			menuIndex: 0,
@@ -3941,7 +3959,7 @@ export class ReliquaryGame {
 			const beast = this.creatureByUid(uid);
 			if (!beast) continue;
 			if (b.participants?.includes(uid)) awardBond(beast, outcome === "bound" ? 2 : 3);
-			const reward = awardExperience(beast, amount);
+			const reward = awardBattleGrowth(beast, amount, b.kind === "wild");
 			experience.push(reward);
 			this.addCombatEvent({ kind: "experience", award: reward });
 			for (const growth of reward.levels) this.addCombatEvent({ kind: "level", growth });
@@ -3975,7 +3993,7 @@ export class ReliquaryGame {
 			if (species.elements.includes("celestial")) this.recordChronicle({ type: "commonCelestialVictory", committed: true });
 		}
 		sfxPlay.faint();
-		this.distributeBattleExp(foe, 1);
+		this.distributeBattleExp(foe, "victory");
 		const next = b.foes.findIndex((f, i) => i > b.foeIndex && f.hp > 0);
 		if (next >= 0) {
 			b.foeIndex = next;
@@ -4019,39 +4037,13 @@ export class ReliquaryGame {
 		this.settleBattleReward("victory", foe, this.gold - goldBefore, grantedItems);
 		this.emit();
 	}
-	private distributeBattleExp(foe: Beast, shareMultiplier: number): void {
+	private distributeBattleExp(foe: Beast, outcome: "victory" | "bound"): void {
 		const b = this.battle;
 		if (!b) return;
-		const sp = SPECIES[foe.speciesId];
-		const baseXp = Math.max(1, Math.floor((sp.expYield * foe.level * shareMultiplier) / 5));
-		const active = this.party[b.playerIndex];
-		const participants = new Set(b.participants ?? []);
-		if (active?.uid) participants.add(active.uid);
-		const recipients: { beast: Beast; weight: number }[] = [];
-		for (let i = 0; i < this.party.length; i += 1) {
-			const beast = this.party[i]!;
-			if (beast.hp <= 0) continue;
-			const isActive = i === b.playerIndex;
-			const participated = participants.has(beast.uid);
-			if (!isActive && !participated) {
-				if (this.flags.party_exp_share && this.canSharePartyExperience()) {
-					const reserveXp = Math.max(1, Math.floor(baseXp / 3));
-					this.battleExp.set(beast.uid, (this.battleExp.get(beast.uid) ?? 0) + reserveXp);
-				}
-				continue;
-			}
-			recipients.push({ beast, weight: isActive ? 1.5 : 1 });
-		}
-		if (!recipients.length) return;
-		const pool = Math.max(
-			1,
-			Math.round(baseXp * (1 + Math.min(0.25, 0.1 * (recipients.length - 1)))),
-		);
-		const totalWeight = recipients.reduce((sum, item) => sum + item.weight, 0);
-		for (const { beast, weight } of recipients) {
-			const share = recipients.length === 1 ? baseXp : Math.max(1, Math.round((pool * weight) / totalWeight));
-			this.battleExp.set(beast.uid, (this.battleExp.get(beast.uid) ?? 0) + share);
-		}
+		distributeDraftBattleExp({
+			party: this.party, box: this.box, caught: this.caught, flags: this.flags,
+			playerIndex: b.playerIndex, participants: b.participants ?? [], battleExp: this.battleExp,
+		}, foe, outcome);
 	}
 
 	private playerDown(): void {
@@ -4109,7 +4101,7 @@ export class ReliquaryGame {
 		const target = this.battleActor(foe, "foe");
 		this.addCombatEvent({ kind: "bind-attempt", target, sigil: ITEMS[stone]!.name });
 		if (succeed) {
-			this.distributeBattleExp(foe, 0.5);
+			this.distributeBattleExp(foe, "bound");
 			const goldBefore = this.gold;
 			const inventoryBefore = { ...this.inventory };
 			const stored = storeCapturedBeast(this.party, this.box, foe);
