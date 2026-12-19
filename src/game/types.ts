@@ -437,6 +437,8 @@ export interface DialogView {
   /** Changes when the rendered page changes or the dialogue is replaced. */
   revision: number;
   kind?: "first-pact-confirmation" | "sign" | "chest";
+  /** Presentation only. Inventory and the chest flag settle before this view. */
+  treasure?: { item: string; count: number };
   speaker: string;
   text: string;
   /** One-based page position and total pages in the active conversation. */

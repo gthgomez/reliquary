@@ -73,6 +73,15 @@ try {
           await panel.waitFor();
           await page.waitForTimeout(300);
           const during = await page.evaluate(frame);
+          if (kind === "chest") {
+            const icon = panel.locator('[data-reward="greater_tonic"] canvas');
+            assert.ok(await icon.isVisible());
+            assert.ok(await icon.evaluate((canvas) => {
+              const ctx = canvas.getContext("2d");
+              return ctx.getImageData(0, 0, 16, 16).data.some((v, i) => i % 4 === 3 && v > 0);
+            }));
+            assert.match(await panel.innerText(), /Greater Tonic ×2/);
+          }
           const layout = await panel.evaluate((el) => {
             const button = el.querySelector(".dialog-next").getBoundingClientRect();
             const r = el.getBoundingClientRect();
