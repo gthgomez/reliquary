@@ -1,0 +1,41 @@
+name: Hosted Reliquary qualification
+on:
+  push:
+    branches: [qa/live-f0289ac]
+permissions:
+  contents: read
+jobs:
+  hosted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      RELIQUARY_PROGRESSION_URL: https://reliquary-dusky.vercel.app/
+      RELIQUARY_PERF_URL: https://reliquary-dusky.vercel.app/
+      RELIQUARY_PERF_CI: '1'
+      RELIQUARY_PERF_PROFILE: broadband,mobile
+      RELIQUARY_PERF_OUT: qa-evidence/startup.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Check public game bundle against f0289ac
+        run: |
+          curl -fsSL "$RELIQUARY_PERF_URL" | grep -F index-CSEyBR8C.js
+          curl -fsSL "${RELIQUARY_PERF_URL}assets/index-CSEyBR8C.js" -o /tmp/game.js
+          echo "cddb40b6243fdf730752d2b365d83a57e7508c067bd31f2b8408a14d7e4b13b7  /tmp/game.js" | sha256sum -c -
+      - name: Hosted mobile combat, rewards, touch, evolution and reload
+        run: node tests/browser/progression-campaign.mjs
+      - name: Hosted offline installation and disconnected play
+        if: ${{ !cancelled() }}
+        env:
+          RELIQUARY_PROGRESSION_OFFLINE: '1'
+          RELIQUARY_PROGRESSION_EVIDENCE: qa-evidence/offline
+        run: node tests/browser/progression-campaign.mjs
+      - name: Hosted startup, interaction and travel
+        if: ${{ !cancelled() }}
+        run: node tests/browser/startup-performance.mjs
