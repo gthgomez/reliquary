@@ -64,11 +64,36 @@ const title = (page) => page.locator(".battle-selection-title:visible").first().
 const selected = (page) => page.locator(".battle-action.is-selected").getAttribute("data-command");
 const command = (page, id) => page.locator(`[data-command="${id}"]`);
 
+async function stableCommandBoxes(page, destination) {
+  // A breakpoint can update the grid before its parent finishes resizing.
+  // Sample both buttons in one layout, and never wait on the desired alignment.
+  return page.locator(".battle-action-grid").evaluate(async (grid, id) => {
+    const box = (name) => {
+      const element = grid.querySelector(`[data-command="${name}"]`);
+      if (!element) throw new Error(`Missing command ${name}`);
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    let previous, repeats = 0;
+    const deadline = performance.now() + 3000;
+    while (performance.now() < deadline) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (!grid.isConnected) throw new Error("Battle grid detached during resize");
+      const pair = { strike: box("Strike"), below: box(id) };
+      const signature = JSON.stringify(pair);
+      repeats = signature === previous ? repeats + 1 : 0;
+      if (repeats === 2) return pair;
+      previous = signature;
+    }
+    throw new Error(`Battle geometry did not settle: ${previous}`);
+  }, destination, { timeout: 4000 });
+}
+
 async function checkVerticalNavigation(page, destination, screenshotName) {
   await command(page, "Strike").focus();
-  const strike = await command(page, "Strike").boundingBox();
-  const below = await command(page, destination).boundingBox();
-  assert.ok(strike && below, "expected both command buttons to render");
+  const { strike, below } = await stableCommandBoxes(page, destination);
+  assert.ok(strike.width > 0 && strike.height > 0 && below.width > 0 && below.height > 0,
+    "expected both command buttons to render");
   assert.ok(Math.abs(strike.x - below.x) <= 1 && below.y > strike.y,
     `${destination} must appear below Strike: ${JSON.stringify({ strike, below })}`);
 
