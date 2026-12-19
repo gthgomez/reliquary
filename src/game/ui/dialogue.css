@@ -68,6 +68,8 @@
   gap: 0.35rem;
 }
 .dialog-page-count {
+  /* DM Sans has proportional digits. Keep the adjacent Next target fixed. */
+  font-family: ui-monospace, "Courier New", monospace;
   margin-inline: auto 0;
   color: #745b43;
   font-size: 0.78rem;
@@ -937,7 +939,7 @@
 }
 .dialog-scene[data-field-note] .dialog-name {
   color: #624326;
-  font-size: .78rem;
+  font-size: .92rem;
   margin: 0 0 .2rem;
 }
 .dialog-scene[data-field-note] .dialog-text {
@@ -969,4 +971,9 @@
     left: 10px;
     right: 10px;
   }
+}
+
+/* Preserve readable mobile dialogue even in compact portrait panels. */
+@media (orientation: portrait) {
+  .game-root .dialog-scene .dialog .dialog-text { font-size: 1rem; }
 }

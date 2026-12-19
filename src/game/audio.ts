@@ -1,7 +1,10 @@
 /** Procedural SFX + a quiet pentatonic bed. Unlocks on first gesture. */
 import type { ActionResult } from "./systems/battle-session.ts";
 import { resolveAnimationProfile } from "./render/technique-animation-profiles.ts";
+import { oldRoadLoop, SCORE_RATE } from "./old-road-score.ts";
+import type { RoadPeriod } from "./ui/old-road.ts";
 
+let titleSource: AudioBufferSourceNode | null = null;
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let music: GainNode | null = null;
@@ -36,12 +39,12 @@ export function stopBattleVoices(): void {
   }
 }
 
-export function unlockAudio(): void {
+export function unlockAudio(onDenied?: () => void): void {
   if (!ctx) {
     if (typeof window === "undefined") return;
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
-    ctx = new AC({ latencyHint: "interactive" });
+    try { ctx = new AC({ latencyHint: "interactive" }); } catch { return; }
     master = ctx.createGain();
     music = ctx.createGain();
     sfx = ctx.createGain();
@@ -54,20 +57,23 @@ export function unlockAudio(): void {
 
     // Audio is shared by the game mounts; register once, not once per gesture.
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && ctx?.state === "suspended") void ctx.resume();
+      if (document.visibilityState === "visible" && ctx?.state === "suspended") void ctx.resume().catch(() => {});
       if (document.visibilityState === "hidden") {
         stopBattleVoices();
-        if (ctx?.state === "running") void ctx.suspend();
+        if (ctx?.state === "running") void ctx.suspend().catch(() => {});
       }
     });
   }
   if (!ctx) return;
-  if (ctx.state === "suspended") void ctx.resume();
+  if (ctx.state === "suspended") void ctx.resume().catch(() => onDenied?.());
 }
 
 export function setMuted(v: boolean): void {
   muted = v;
-  if (v) stopBattleVoices();
+  if (v) {
+    stopBattleVoices();
+    stopTitleMusic();
+  }
   if (master && ctx) master.gain.setTargetAtTime(v ? 0 : 0.7, ctx.currentTime, 0.02);
 }
 
@@ -323,7 +329,44 @@ export function playBattleProfileCue(options: {
 
 const SCALE = [196, 220, 247, 294, 330, 392, 440];
 
+/** Only the title's music button starts playback, never boot or scene entry. */
+export function startTitleMusic(period: RoadPeriod, onDenied?: () => void): boolean {
+  if (muted || musicTimer !== null || typeof document === "undefined" || document.hidden) return false;
+  stopTitleMusic();
+  try {
+    let requested: AudioBufferSourceNode | null = null;
+    unlockAudio(() => {
+      if (!requested || titleSource !== requested) return;
+      stopTitleMusic();
+      onDenied?.();
+    });
+    if (!ctx || !music || ctx.state === "closed") return false;
+    const samples = oldRoadLoop(period);
+    const buffer = ctx.createBuffer(1, samples.length, SCORE_RATE);
+    buffer.getChannelData(0).set(samples);
+    requested = ctx.createBufferSource();
+    titleSource = requested;
+    titleSource.buffer = buffer;
+    titleSource.loop = true;
+    titleSource.connect(music);
+    titleSource.start();
+    return true;
+  } catch {
+    // A denied Web Audio context must not prevent entering the game.
+    stopTitleMusic();
+    return false;
+  }
+}
+
+export function stopTitleMusic(): void {
+  if (!titleSource) return;
+  try { titleSource.stop(); } catch { /* never started */ }
+  titleSource.disconnect();
+  titleSource = null;
+}
+
 export function startMusic(): void {
+  stopTitleMusic();
   if (!ctx || !music || musicTimer != null || !musicOn) return;
   const tick = () => {
     if (!ctx || !music || muted || ctx.state !== "running") {
@@ -362,6 +405,7 @@ export function startMusic(): void {
 }
 
 export function stopMusic(): void {
+  stopTitleMusic();
   if (musicTimer != null) {
     clearTimeout(musicTimer);
     musicTimer = null;

@@ -280,6 +280,8 @@ test("each 160 ms step holds one lead foot through midpoint and alternates only 
       for (const offset of [20, 40, 60, 80, 100, 120, 140, 160]) {
         frame(ts + offset);
         assert.equal(game.walkFrame, offset >= 40 && offset < 120 ? lead : 0, key + " at " + offset);
+        const expected = [1, 1, 2, 2, 3, 3, 4, 4][offset / 20 - 1]!;
+        assert.equal(game.walkPhase, (expected + (lead === 1 ? 0 : 4)) % 8);
         assert.equal(game.px, startX + (x * TILE - startX) * offset / 160);
         assert.equal(game.py, startY + (y * TILE - startY) * offset / 160);
         assert.equal(game.moving, offset < 160);
