@@ -14,6 +14,7 @@ import {
   SPECIES,
 	STARTING_GOLD,
 } from "./content.ts";
+import { paintTreasure } from "./render/treasure.ts";
 import { MAPS } from "./maps.ts";
 import { bramblePortraitKey, resolveNpcPortrait, type PortraitKey } from "./portraits.ts";
 import { CROWNPOOL_REMATCH } from "./world/crownpool-rematch.ts";
@@ -224,7 +225,9 @@ const ROOT_MENU_SECTIONS = {
 } as const;
 type RootMenuDestination = keyof typeof ROOT_MENU_SECTIONS;
 
+type ChestReveal = { id: string; item: string; count: number; startedAt: number };
 type Dialog = {
+	treasure?: ChestReveal;
 	kind?: DialogView["kind"];
 	speaker: string;
 	pages: string[];
@@ -545,6 +548,7 @@ export class ReliquaryGame {
 			dialog: this.dialog ? {
 				revision: this.dialogRevision,
 				kind: this.dialog.kind,
+				...(this.dialog.treasure ? { treasure: { item: this.dialog.treasure.item, count: this.dialog.treasure.count } } : {}),
 				speaker: this.dialog.speaker,
 				text: this.dialog.pages[this.dialog.index] ?? "",
 				page: this.dialog.index + 1,
@@ -2411,10 +2415,16 @@ export class ReliquaryGame {
 				this.openFieldNote("chest", "Already looted.");
 				return;
 			}
+			// Leave an unopened chest intact if the full stack will not fit.
+			if ((this.inventory[loot.item] ?? 0) > Number.MAX_SAFE_INTEGER - loot.count) {
+				this.openFieldNote("chest", "Your pack is full. Make room and try again.");
+				return;
+			}
 			this.flags[id] = true;
-			this.give(loot.item, loot.count);
-			sfxPlay.confirm();
-			this.openFieldNote("chest", `Inside: ${ITEMS[loot.item]?.name ?? loot.item} ×${loot.count}.`);
+			const count = this.give(loot.item, loot.count);
+			sfxPlay.treasure();
+			this.openFieldNote("chest", `Inside: ${ITEMS[loot.item]?.name ?? loot.item} ×${count}.`,
+				{ id, item: loot.item, count, startedAt: this.lastTs });
 			this.persist();
 			return;
 		}
@@ -2781,14 +2791,14 @@ export class ReliquaryGame {
 	private get readingFieldNote(): boolean {
 		return this.dialog?.kind === "sign" || this.dialog?.kind === "chest";
 	}
-	private openFieldNote(kind: "sign" | "chest", text: string): void {
+	private openFieldNote(kind: "sign" | "chest", text: string, treasure?: ChestReveal): void {
 		this.openDialog(kind === "sign" ? "Sign" : "", [text], undefined, null, undefined, undefined, undefined,
-			isElderhallCandidateBuild() ? kind : undefined);
+			isElderhallCandidateBuild() ? kind : undefined, treasure);
 	}
-	openDialog(speaker: string, pages: string[], onDone?: () => void, npc?: DialogSpeaker | null, doneLabel?: string, speciesId?: string, onCancel?: (atLastPage: boolean) => void, kind?: Dialog["kind"]): void {
+	openDialog(speaker: string, pages: string[], onDone?: () => void, npc?: DialogSpeaker | null, doneLabel?: string, speciesId?: string, onCancel?: (atLastPage: boolean) => void, kind?: Dialog["kind"], treasure?: ChestReveal): void {
 		this.dialogRevision += 1;
 		this.dialog = {
-			kind,
+			kind, treasure,
 			speaker,
 			pages,
 			index: 0,
@@ -4828,9 +4838,27 @@ export class ReliquaryGame {
 			? strideCel(rowan, DIRS[this.dir].name, phase) : undefined)
 			?? poseFrame(this.images, "rowan", DIRS[this.dir].name, playerFrame));
 		const playerImage = walk || this.images[`player_${DIRS[this.dir].name}${playerFrame}`] || this.images.player_down0;
-		// Completed props (opened chests, defeated bosses) share one predicate
-		// with collision and interaction: they must not keep looking actionable.
+		// Draw the spent chest as scenery only. Keep opened tiles walkable
+		// and out of interaction targeting, including after a save reload.
+		let reveal: (() => void) | undefined;
+		for (const o of m.objects) {
+			const id = o.interact;
+			if (!id || !CHEST_LOOT[id]) continue;
+			const x = o.x * TILE - renderCamX;
+			const y = (o.y + o.h - 1) * TILE - renderCamY;
+			if (x + TILE < 0 || y + TILE < 0 || x > this.cw() || y > this.ch() + TILE) continue;
+			const active = this.dialog?.treasure;
+			if (active?.id === id) {
+				const elapsed = this.reducedMotion ? Infinity : this.lastTs - active.startedAt;
+				reveal = () => paintTreasure(ctx, x, y, elapsed, active.item);
+			} else {
+				const opened = this.flags[id];
+				list.push({ id: o.id, y: (o.y + o.h) * TILE - (opened ? 1 : 0), priority: 0,
+					draw: () => paintTreasure(ctx, x, y, opened ? Infinity : null) });
+			}
+		}
 		for (const o of visibleObjects(m.objects, this.flags)) {
+			if (o.interact && CHEST_LOOT[o.interact]) continue;
 			if (o.id === HOLLOWMERE_LANTERN_OBJECT_ID && !drawing?.objects.has(o.id)) {
 				const x = (o.x + 0.5) * TILE;
 				const y = (o.y + o.h) * TILE;
@@ -5070,6 +5098,7 @@ export class ReliquaryGame {
 		if (!drawing?.objects.has(HOLLOWMERE_LANTERN_OBJECT_ID)) {
 			list.find((sprite) => sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID)?.draw();
 		}
+		reveal?.();
 	}
 	setBattleHudBounds(statusBottom: number | null, commandTop: number | null): void {
 		this.battleStatusBottomRatio = statusBottom;
