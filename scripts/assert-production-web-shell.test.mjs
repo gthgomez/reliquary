@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { check as checkPoseClearance } from "./check-pose-clearance.mjs";
 import { approvedElderhallDigests, assertElderhallArtifact, elderhallArtifactDigest } from "./elderhall-release.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -154,13 +155,27 @@ test("production rebuild honors the release record and rejects incomplete Elderh
   assert.throws(() => assertElderhallArtifact(staticDir, 2, sourcePack), /Unexpected Elderhall implementation/);
 
   // The release record wins over an accidentally inherited preview override.
-  const production = build({ VERCEL_ENV: "production", RELIQUARY_ELDERHALL_CANDIDATE: "1" });
+  for (const ref of ["", "main", "release/next"]) {
+    const blocked = build({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: ref });
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /require the production branch/);
+  }
+  const production = build({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "production", RELIQUARY_ELDERHALL_CANDIDATE: "1" });
   const release = JSON.parse(readFileSync(join(root, "scripts/elderhall-release.json"), "utf8"));
   if (release.revision === 5 && (await approvedElderhallDigests(sourcePack)).worldSha256 !== release.approval.worldSha256) {
     // Geometry is verified before Vite can even emit an unapproved runtime.
     assert.equal(production.status, 1);
     assert.match(production.stderr, /Elderhall or Binding Grove differs from the pinned world/);
     assert.ok(production.stderr.includes(release.approval.worldSha256));
+    return;
+  }
+  // A public development build can have verified geometry but pending release rights.
+  try {
+    checkPoseClearance(root, "production");
+  } catch (error) {
+    assert.match(error.message, /^Missing clearance for /);
+    assert.equal(production.status, 1);
+    assert.ok(production.stderr.includes(error.message), production.stderr);
     return;
   }
   if (release.revision === 5 && candidateDigest !== release.approval.artifactSha256) {
