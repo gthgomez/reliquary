@@ -21,7 +21,7 @@ import { startStaticServer, launchQaChrome, waitForGameBoot, worldMap } from "./
 const targetUrl = process.env.RELIQUARY_PERF_URL;
 const staticRoot = targetUrl ? null : resolve(process.env.RELIQUARY_STATIC_ROOT ?? ".vercel/output/static");
 const ciMode = process.env.RELIQUARY_PERF_CI === "1";
-const loops = Number(process.env.RELIQUARY_PERF_LOOPS ?? 0);
+const loops = Number(process.env.RELIQUARY_PERF_LOOPS ?? (ciMode ? 3 : 0));
 assert.ok(Number.isSafeInteger(loops) && loops >= 0, "RELIQUARY_PERF_LOOPS must be a nonnegative integer");
 const repeats = Number(process.env.RELIQUARY_PERF_REPEATS ?? 1);
 const outputPath = resolve(process.env.RELIQUARY_PERF_OUT ?? "/workspace/shared/downloads/reliquary/startup-performance.json");
@@ -398,7 +398,7 @@ try {
         playableBytes: newGame.playableRequests.encodedBytes, savedPosition: newGame.savedPosition,
         distantAssetCount: newGame.distantRequestsBeforeStart.length, pendingAtStart: newGame.titleRequests.pendingCount,
         adjacentTransitionMs: newGame.adjacentTransition.elapsedMs,
-        saveAcknowledgedMs: newGame.adjacentTransition.saveAcknowledgedMs, inputEvents: newGame.runtime.inputs.length }));
+        saveAcknowledgedMs: newGame.adjacentTransition.saveAcknowledgedMs, retention: newGame.retention, inputEvents: newGame.runtime.inputs.length }));
       const result = await run(profile, emulation, i, "cold");
       results.push(result);
       console.log(JSON.stringify({ event: "startup-performance", profile, iteration: i, coldTitleMs: result.gameBootMs,
