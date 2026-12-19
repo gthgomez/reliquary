@@ -2725,7 +2725,7 @@ export class ReliquaryGame {
 		if (!beast) return;
 		const speciesName = SPECIES[beast.speciesId]?.name ?? beast.nickname;
 		const welcome = this.chronicle.totals.captures === 2 && this.flags.party_exp_share !== false
-			? `${beast.nickname} joins you! Living reserves earn EXP. Use Party to switch in battle.`
+			? `${beast.nickname} accepts the compact. Give them a name or keep theirs. Reserves earn EXP. Use Party to switch.`
 			: `${beast.nickname} accepts the compact. Give them a name, or leave ${speciesName}.`;
 		this.openDialog("", [welcome], () => {
 			this.showNamePrompt(beast, "tame");
