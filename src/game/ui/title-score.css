@@ -1,0 +1,25 @@
+.title-opening .title-score {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: max(0.5rem, env(safe-area-inset-top));
+  inset-inline-end: max(0.5rem, env(safe-area-inset-right));
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: #ffdf99;
+  touch-action: manipulation;
+}
+.title-opening .title-score[hidden] {
+  display: none;
+}
+.title-opening .title-score svg {
+  display: block;
+  margin: auto;
+  filter: drop-shadow(0 1px 1px #160e07) drop-shadow(0 1px 4px #160e07);
+}
+.title-opening .title-score[aria-pressed="true"] {
+  color: #fff0c2;
+}
