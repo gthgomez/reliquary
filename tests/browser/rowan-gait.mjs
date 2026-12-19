@@ -120,6 +120,7 @@ try {
           window.freeze = () => {
             paused = true;
           };
+          window.alignClock = () => window.advance(7528.3 - time);
           window.advance = (ms) => {
             time += ms;
             const batch = queue;
@@ -136,6 +137,9 @@ try {
       await page.waitForTimeout(650);
       await page.evaluate(() => window.freeze());
       await page.waitForTimeout(100);
+      // Cross 8192 ms mid-step. Fractional rAF timestamps can make a 20 ms
+      // interval just short of the phase boundary on Windows.
+      await page.evaluate(() => window.alignClock());
       for (const hz of [50, 30, 60, 90, 120])
         for (const [dir, key] of [
           ["right", "ArrowRight"],

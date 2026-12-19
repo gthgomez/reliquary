@@ -1648,7 +1648,10 @@ export class ReliquaryGame {
 		if (this.moving) {
 			this.moveT += dt * 1e3;
 			const stride = this.flags.traversal_haste ? getMovementMultiplier(this.chronicle) : 1;
-			const t = Math.min(1, this.moveT * stride / WALK_MS);
+			// Fractional rAF deltas can leave an exact pose or landing boundary
+			// a fraction of a nanosecond short. Keep the accumulator unrounded.
+			const elapsedMs = Math.round(this.moveT * stride * 1e6) / 1e6;
+			const t = Math.min(1, elapsedMs / WALK_MS);
 			this.px = this.fromX + (this.toX - this.fromX) * t;
 			this.py = this.fromY + (this.toY - this.fromY) * t;
 			// Rowan's frames 0 and 2 are identical standing poses. Hold one
