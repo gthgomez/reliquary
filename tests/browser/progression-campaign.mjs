@@ -19,7 +19,7 @@ const makeCompanion = (id, level) => {
 };
 const rat = { ...makeCompanion("gutterrat", 11), exp: 360, uid: "campaign-gutterrat" };
 const save = {
-  version: 4, worldRevision: 5, playerName: "Rowan", mapId: "briar_road", x: 4, y: 22, dir: 2,
+  version: 4, worldRevision: 5, playerName: "Rowan", mapId: "briar_road", x: 4, y: 18, dir: 2,
   gold: 230, playTime: 0, party: [rat, makeCompanion("briarling", 8), makeCompanion("emberkit", 7)],
   box: [], inventory: { common_sigil: 8, tonic: 3 }, flags: { starter: true },
   seen: { gutterrat: true, briarling: true, emberkit: true },

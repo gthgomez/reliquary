@@ -111,10 +111,11 @@ async function pact(page, record) {
 
 async function combat(page, record) {
   // Control the encounter and combat draws only after restoring the exact IVs.
+  // Walk beyond the level-two verge for the established level-three Shade challenge.
   await page.evaluate(() => { Math.random = () => 0.99; });
-  await walk(page, "briar_road", record, { x: 10, y: 22 }, true);
+  await walk(page, "briar_road", record, { x: 10, y: 18 }, true);
   await page.evaluate(() => { Math.random = () => 0.01; });
-  await walk(page, "briar_road", { x: 10, y: 22 }, { x: 4, y: 22 }, true);
+  await walk(page, "briar_road", { x: 10, y: 18 }, { x: 7, y: 18 }, true);
   const command = page.locator('[data-battle-phase="command"].battle-controls');
   for (const [turn, hp] of [25, 20, 14, 8].entries()) {
     await command.waitFor();
@@ -132,7 +133,7 @@ async function combat(page, record) {
   const reward = page.locator(".rq-progression-panel");
   await reward.waitFor();
   assert.match(await reward.innerText(), /\b17 Crowns\b/);
-  assert.match(await reward.innerText(), /\+33 EXP\b/);
+  assert.match(await reward.innerText(), /\+49 EXP\b/);
   await reward.getByRole("button", { name: "Continue", exact: true }).tap();
   await worldMap(page, "briar_road").waitFor();
   const before = await save(page);
@@ -148,8 +149,9 @@ async function combat(page, record) {
   assert.deepEqual(after.inventory, before.inventory);
   assert.equal(after.gold, record.gold + 17);
   assert.equal(after.party[0].uid, record.party[0].uid);
-  assert.equal(after.party[0].exp, 33);
-  assert.equal(after.party[0].hp, 8);
+  // Level five earns floor(33 × 1.5) and recovers 5 HP after the last strike.
+  assert.equal(after.party[0].exp, 49);
+  assert.equal(after.party[0].hp, 13);
   report.result = { hp: after.party[0].hp, gold: after.gold, exp: after.party[0].exp };
 }
 
