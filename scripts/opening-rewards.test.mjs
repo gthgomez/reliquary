@@ -1,11 +1,11 @@
-// Run with node --test src/game/opening-rewards.test.mjs. Exercise both the live driver and the legacy comparison path.
+// Run with node --test scripts/opening-rewards.test.mjs. Exercise both the live driver and the legacy comparison path.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ReliquaryGame } from "./engine.ts";
-import { makeBeast } from "./content.ts";
-import { MAPS } from "./maps.ts";
-import { serializeSave, parseSave } from "./save.ts";
-import { distributeDraftBattleExp } from "./systems/battle-rewards.ts";
+import { ReliquaryGame } from "../src/game/engine.ts";
+import { makeBeast } from "../src/game/content.ts";
+import { MAPS } from "../src/game/maps.ts";
+import { serializeSave, parseSave } from "../src/game/save.ts";
+import { distributeDraftBattleExp } from "../src/game/systems/battle-rewards.ts";
 
 globalThis.requestAnimationFrame ??= () => 0;
 

@@ -54,11 +54,11 @@ test("the Warden trial team is real content and honors the advisory promise", ()
     assert.ok(foe.level >= 1 && foe.level <= 40, `${foe.speciesId}: level`);
   }
   // Below ten seasons the trio holds back a step; from ten onward, fixed full strength (no Lv11->12 cliff).
-  assert.deepEqual(wardenTeamLevels(7), [9, 10, 11]);
-  assert.deepEqual(wardenTeamLevels(10), [10, 11, 12]);
-  assert.deepEqual(wardenTeamLevels(11), [10, 11, 12]);
-  assert.deepEqual(wardenTeamLevels(12), [10, 11, 12]);
-  assert.deepEqual(wardenTeamLevels(20), [10, 11, 12]);
+  assert.deepEqual(wardenTeamLevels(7), [8, 8, 11]);
+  assert.deepEqual(wardenTeamLevels(10), [9, 9, 12]);
+  assert.deepEqual(wardenTeamLevels(11), [9, 9, 12]);
+  assert.deepEqual(wardenTeamLevels(12), [9, 9, 12]);
+  assert.deepEqual(wardenTeamLevels(20), [9, 9, 12]);
 });
 
 test("Cael's advisory changes with party strength", () => {

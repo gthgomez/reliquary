@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { currentStats, makeBeast, SKILLS, expToNext } from "./content.ts";
-import { MAPS } from "./maps.ts";
-import { encounterAt } from "./world/encounters.ts";
-import { awardBattleGrowth } from "./systems/battle-rewards.ts";
-import { applyEvolution, evolutionTarget } from "./systems/progression.ts";
-import { selectFoePlan } from "./systems/battle-ai.ts";
-import { resolveSkillUse } from "./systems/battle-engine.ts";
-import { captureChance } from "./systems/capture.ts";
-import { createScenario, createSeededRandom, playEncounter } from "../../scripts/battle-scenarios.mjs";
+import { currentStats, makeBeast, SKILLS, expToNext } from "../src/game/content.ts";
+import { MAPS } from "../src/game/maps.ts";
+import { encounterAt } from "../src/game/world/encounters.ts";
+import { awardBattleGrowth } from "../src/game/systems/battle-rewards.ts";
+import { applyEvolution, evolutionTarget } from "../src/game/systems/progression.ts";
+import { selectFoePlan } from "../src/game/systems/battle-ai.ts";
+import { resolveSkillUse } from "../src/game/systems/battle-engine.ts";
+import { captureChance } from "../src/game/systems/capture.ts";
+import { createScenario, createSeededRandom, playEncounter } from "./battle-scenarios.mjs";
 
 const beast = (id, level) => makeBeast(id, level, {random: createSeededRandom(17)});
 

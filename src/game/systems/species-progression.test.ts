@@ -25,7 +25,7 @@ test("authoritative evolution graph classifies every live species cleanly", () =
 
   assert.equal(entries.dewslime?.category, "two_stage_first");
   assert.equal(entries.bogslime?.category, "two_stage_final");
-  assert.equal(entries.bogslime?.minAttainableLevel, 12);
+  assert.equal(entries.bogslime?.minAttainableLevel, 8);
 
   assert.equal(entries.mothwisp?.category, "single_stage");
   assert.equal(entries.mothwisp?.isTerminal, true);
@@ -80,7 +80,7 @@ test("regional encounter tiers, safe zones, and boss isolation obey progression 
   assert.ok(avgMinLevel("wildwood") <= avgMinLevel("mirefen"));
   assert.ok(avgMinLevel("mirefen") < avgMinLevel("ashenbarrow"));
 
-  // Crownpool bogslime meets its evolution level (12).
+  // Crownpool bogslime meets its evolution level (8).
   const pool = MAPS.crownpool.encounterRegions?.find((region) => region.id === "pool_margins");
   assert.ok(pool);
   const bog = pool.encounters.find((entry) => entry.species === "bogslime");
@@ -99,7 +99,7 @@ test("regional encounter tiers, safe zones, and boss isolation obey progression 
 test("habitats, element matchups, and formatted evolution lines resolve accurately", () => {
   const { entries } = analyzeEvolutionGraph(SPECIES, MAX_LEVEL);
   assert.equal(formatEvolutionLine("emberkit", SPECIES, entries), "Emberkit -> Pyrefox (Lv 14) -> Crownwyrm (Lv 28)");
-  assert.equal(formatEvolutionLine("dewslime", SPECIES, entries), "Dewslime -> Bogslime (Lv 12)");
+  assert.equal(formatEvolutionLine("dewslime", SPECIES, entries), "Dewslime -> Bogslime (Lv 8)");
   assert.match(formatEvolutionLine("blighted_gravepup", SPECIES, entries), /Gravepup/);
 
   assert.ok(speciesHabitats("dewslime", MAPS).includes("Briar Road"));

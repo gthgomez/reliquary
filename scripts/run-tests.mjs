@@ -31,6 +31,7 @@ const files = args.has("--all")
       "src/lib/auth/preview.test.ts",
     ]
     .flatMap((path) => path.endsWith(".test.ts") ? [path] : testFiles(path));
+if (!args.has("--all")) files.push("scripts/opening-journey.test.mjs", "scripts/opening-rewards.test.mjs");
 const testArgs = files.map((path) => relative(root, join(root, path)));
 const result = spawnSync(process.execPath, ["--experimental-strip-types", "--test", ...testArgs], {
   cwd: root,
