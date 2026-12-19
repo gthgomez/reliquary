@@ -73,14 +73,19 @@ try {
     await button("Continue").click();
     await button("Menu").click();
     await button("Settings").click();
-    assert.equal(await preference().isDisabled(), true);
+    assert.equal(await preference().isDisabled(), false);
+    assert.equal(await preference().getAttribute("aria-pressed"), "true");
+    await preference().click();
+    assert.equal(await preference().getAttribute("aria-pressed"), "false");
     await closeSettings();
 
     await page.keyboard.press("KeyZ");
     await button("Challenge").click();
     const first = await win();
     assert.equal(first.flags.defeated_slime_king, true);
+    assert.equal(first.flags.party_exp_share, false);
     assert.equal(first.party[1].exp, 0);
+    assert.ok(!first.progressionReward.experience.some((award) => award.uid === fixture.party[1].uid));
     assert.equal(first.gold, 260);
     result.battles.push({ kind: "story", gold: first.gold, reserveExp: first.party[1].exp });
 
@@ -88,6 +93,7 @@ try {
     await button("Menu").click();
     await button("Settings").click();
     assert.equal(await preference().isDisabled(), false);
+    assert.equal(await preference().getAttribute("aria-pressed"), "false");
     await preference().click();
     assert.equal(await preference().getAttribute("aria-pressed"), "true");
     await shot("party-exp-sharing");
@@ -154,4 +160,4 @@ try {
   server.close();
   await writeFile(join(output, "report.json"), JSON.stringify(result, null, 2) + "\n");
 }
-console.log("[crownpool-rematch] story milestone, EXP-sharing opt-in, rematches and exactly-once reward passed");
+console.log("[crownpool-rematch] story milestone, early EXP-sharing opt-out and reactivation, rematches and exactly-once reward passed");

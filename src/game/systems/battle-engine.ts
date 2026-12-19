@@ -205,6 +205,14 @@ export function basicStrike(b: Beast): Skill {
 type FoeTactic = { skill: string; firstRound: number; interval?: number };
 
 const FOE_TACTICS: Record<string, FoeTactic> = {
+
+  dewslime: { skill: "soak", firstRound: 1 },
+  mothwisp: { skill: "gleam", firstRound: 1 },
+  galeskip: { skill: "gust", firstRound: 1 },
+  pebblet: { skill: "ram", firstRound: 1 },
+  ironnewt: { skill: "ram", firstRound: 1 },
+  chapelite: { skill: "gleam", firstRound: 1 },
+  keepdrake: { skill: "ironbite", firstRound: 2, interval: 3 },
   cairnmaw: { skill: "cairn-breath", firstRound: 1, interval: 3 },
   vesperion: { skill: "star-decree", firstRound: 2, interval: 3 },
 };
@@ -225,6 +233,7 @@ const ENCOUNTER_TACTICS: Record<string, Record<string, FoeTactic>> = {
 };
 
 function foeTactic(foe: Beast, encounterId?: string): FoeTactic | undefined {
+  if (foe.speciesId === "gutterrat" && foe.level === 2) return { skill: "nip", firstRound: 1 };
   return (encounterId ? ENCOUNTER_TACTICS[encounterId]?.[foe.speciesId] : undefined) ?? FOE_TACTICS[foe.speciesId];
 }
 

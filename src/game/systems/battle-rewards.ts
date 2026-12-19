@@ -80,12 +80,6 @@ export function computeDefeatRecovery(gold: number): DefeatRecoveryInfo {
   };
 }
 
-export function canSharePartyExperience(flags: Record<string, boolean>): boolean {
-  return Object.values(FIXED_ENCOUNTERS).some(
-    (encounter) => encounter.kind === "boss" && flags[encounter.onceFlag],
-  );
-}
-
 export function refreshBeastLineageStats(beast: Beast, chronicle: ChronicleState): void {
   const previous = currentStats(beast);
   setLineageStatBonus(beast, getLineageCompanionBonus(chronicle, getRootLineageId(beast.speciesId)));
@@ -202,16 +196,32 @@ export function recordDraftBoundBeast(draft: BattleSettlementDraft, beast: Beast
 }
 
 export function distributeDraftBattleExp(
-  draft: BattleSettlementDraft,
+  draft: Pick<BattleSettlementDraft, "party" | "box" | "caught" | "playerIndex" | "participants" | "flags" | "battleExp">,
   foe: Beast,
-  shareMultiplier: number,
+  outcome: "victory" | "bound",
 ): void {
   const sp = SPECIES[foe.speciesId];
   if (!sp) return;
+  // Both battle drivers call this before storing a capture. Older saves may lack a Codex entry.
+  const repeat = outcome === "bound" && (draft.caught[foe.speciesId] ||
+    [...draft.party, ...draft.box].some((beast) =>
+      beast.speciesId === foe.speciesId || beast.evolutionHistory?.includes(foe.speciesId)));
+  const shareMultiplier = outcome === "victory" ? 1 : repeat ? 0.75 : 1.25;
   const baseXp = Math.max(1, Math.floor((sp.expYield * foe.level * shareMultiplier) / 5));
   const active = draft.party[draft.playerIndex];
   const participants = new Set(draft.participants);
   if (active?.uid) participants.add(active.uid);
+  // No catch-up from farming weak enemies or parking a high-level beast in reserve.
+  const strongestParticipant = Math.max(0, ...draft.party
+    .filter((beast) => beast.hp > 0 && participants.has(beast.uid))
+    .map((beast) => beast.level));
+  const target = Math.min(foe.level, strongestParticipant);
+  const grant = (beast: Beast, share: number) => {
+    const gap = Math.max(0, Math.min(5, target - beast.level));
+    const adjusted = Math.floor(share * (10 + gap) / 10);
+    draft.battleExp.set(beast.uid, (draft.battleExp.get(beast.uid) ?? 0) + adjusted);
+  };
+  const reserves: Beast[] = [];
   const recipients: { beast: Beast; weight: number }[] = [];
   for (let i = 0; i < draft.party.length; i += 1) {
     const beast = draft.party[i]!;
@@ -219,10 +229,7 @@ export function distributeDraftBattleExp(
     const isActive = i === draft.playerIndex;
     const participated = participants.has(beast.uid);
     if (!isActive && !participated) {
-      if (draft.flags.party_exp_share && canSharePartyExperience(draft.flags)) {
-        const reserveXp = Math.max(1, Math.floor(baseXp / 3));
-        draft.battleExp.set(beast.uid, (draft.battleExp.get(beast.uid) ?? 0) + reserveXp);
-      }
+      if (draft.flags.party_exp_share !== false) reserves.push(beast);
       continue;
     }
     recipients.push({ beast, weight: isActive ? 1.5 : 1 });
@@ -237,12 +244,25 @@ export function distributeDraftBattleExp(
     const share = recipients.length === 1
       ? baseXp
       : Math.max(1, Math.round((pool * weight) / totalWeight));
-    draft.battleExp.set(beast.uid, (draft.battleExp.get(beast.uid) ?? 0) + share);
+    grant(beast, share);
   }
+  // Keep participants first in the reward presentation.
+  for (const beast of reserves) grant(beast, Math.max(1, Math.floor(baseXp * 3 / 10)));
 }
 
 export function findDraftCreature(draft: BattleSettlementDraft, uid: string): Beast | undefined {
   return draft.party.find((b) => b.uid === uid) ?? draft.box.find((b) => b.uid === uid);
+}
+
+/** Opening growth applies to both drivers at settlement, never to paid training or bosses. */
+export function awardBattleGrowth(beast: Beast, amount: number, wild: boolean): ExperienceAward {
+  const reward = awardExperience(beast, wild && beast.level < 10 ? Math.floor(amount * 1.5) : amount);
+  if (wild && beast.hp > 0 && beast.level <= 12) {
+    const stats = currentStats(beast);
+    beast.hp = Math.min(stats.hp, beast.hp + Math.ceil(stats.hp / 5));
+    beast.mp = Math.min(stats.mp, beast.mp + Math.ceil(stats.mp / 5));
+  }
+  return reward;
 }
 
 export function settleDraftBattleReward(
@@ -273,7 +293,7 @@ export function settleDraftBattleReward(
     const beast = findDraftCreature(draft, uid);
     if (!beast) continue;
     if (draft.participants.includes(uid)) awardBond(beast, outcome === "bound" ? 2 : 3);
-    const reward = awardExperience(beast, amount);
+    const reward = awardBattleGrowth(beast, amount, draft.kind === "wild");
     experience.push(reward);
   }
   const discoveries = Object.keys(draft.caught).filter(

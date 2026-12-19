@@ -111,7 +111,11 @@ export function computeBattleLayout(
       ? "stable"
       : "estimate";
 
-  const groundY = Math.min(Math.round(ch * metrics.ground + spare), uiReserveTop - 12);
+  // On short landscape screens the measured dock can spare the full
+  // safety gap while leaving enlarged status text clear of both sprites.
+  const groundY = presentation === "compact-landscape" && options?.commandTopLimit != null
+    ? uiReserveTop - SPRITE_UI_GAP
+    : Math.min(Math.round(ch * metrics.ground + spare), uiReserveTop - 12);
   const playerHeight = Math.round(ch * metrics.playerHeight);
   const foeHeight = Math.round(ch * metrics.foeHeight);
   const playerCx = Math.round(cw * metrics.playerCx);

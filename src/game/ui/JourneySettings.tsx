@@ -10,7 +10,7 @@ export function JourneySettings({ game, snap, onImportActivate }: {
   snap: Snapshot;
   onImportActivate?: () => void;
 }) {
-  const share = Boolean(snap.flags.party_exp_share);
+  const share = snap.flags.party_exp_share !== false;
   const haste = Boolean(snap.flags.traversal_haste);
   const movement = getMovementMultiplier(snap.chronicle);
   const canShareExperience = game.canSharePartyExperience();
@@ -61,8 +61,8 @@ export function JourneySettings({ game, snap, onImportActivate }: {
         >
           <strong>Party EXP sharing</strong>
           <small>{canShareExperience
-            ? (share ? "On · Living reserves earn one third of the base award" : "Off · Participants earn EXP")
-            : "Defeat a story boss to unlock"}</small>
+            ? (share ? "On · Living reserves earn 30% EXP plus catch-up" : "Off · Participants earn EXP")
+            : "Bind another companion to share EXP"}</small>
         </button>
         {snap.journeySeed !== null ? <p className="sheet-sub">Encounter seed {snap.journeySeed.toLocaleString()}</p> : null}
       </section>

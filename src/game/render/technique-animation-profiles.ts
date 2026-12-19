@@ -2421,6 +2421,59 @@ export const TECHNIQUE_ANIMATION_PROFILES: Readonly<Record<string, TechniqueAnim
       "instant": "ordered receipts, no motion or combat sfx"
     }
   },
+  "flickerspark": {
+    "id": "flickerspark",
+    "name": "Flickerspark",
+    "registry": "SKILLS",
+    "affinity": "lightning",
+    "kind": "spell",
+    "family": "vertical",
+    "anchors": {
+      "origin": "target.top",
+      "target": "target.body",
+      "mirrorBySide": true,
+      "clip": "corridor",
+      "feet": "alpha-registered"
+    },
+    "timing": {
+      "announceMs": 0,
+      "releaseMs": 145,
+      "impactMs": 288,
+      "recoveryStartMs": 348,
+      "endMs": 600
+    },
+    "visual": {
+      "primitive": "lightning-fork",
+      "count": 2,
+      "travel": "descent",
+      "ease": "ease-in",
+      "amplitudeCorridor": 0.05,
+      "miss": "land beside",
+      "recoilCorridor": 0.035,
+      "recoilCapCssPx": 10
+    },
+    "sound": {
+      "cue": "static-crack",
+      "frequencyHz": 686,
+      "durationMs": 206,
+      "gain": 0.09,
+      "launch": "fx-windup-low",
+      "hitPhase": "impact",
+      "miss": "fx-whiff"
+    },
+    "reducedMotion": {
+      "travel": false,
+      "screenShake": false,
+      "primitive": "lightning-fork",
+      "placement": "target",
+      "visibleMs": 160,
+      "missPrimitive": "hollow arc at edge"
+    },
+    "speed": {
+      "fastScale": 0.45,
+      "instant": "ordered receipts, no motion or combat sfx"
+    }
+  },
   "stormprong": {
     "id": "stormprong",
     "name": "Stormprong",

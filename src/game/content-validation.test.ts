@@ -129,7 +129,7 @@ test("wild encounter tables reject below-threshold evolutions and legendaries un
   const briar = MAPS.briar_road!;
   const illegalEvolved = {
     ...briar,
-    encounters: [...briar.encounters, { species: "bogslime", min: 9, max: 11, w: 1 }],
+    encounters: [...briar.encounters, { species: "bogslime", min: 5, max: 7, w: 1 }],
   };
   assert.ok(
     validateContent(tablesWith({ MAPS: { ...MAPS, briar_road: illegalEvolved } })).some((line) =>
@@ -143,8 +143,8 @@ test("wild encounter tables reject below-threshold evolutions and legendaries un
       { species: "dewslime", min: 3, max: 5, w: 50 },
       {
         species: "bogslime",
-        min: 9,
-        max: 11,
+        min: 5,
+        max: 7,
         w: 1,
         exceptionalUnderLevel: { reason: "Rare mutated ooze", maxShare: 0.01 },
       },
@@ -162,8 +162,8 @@ test("wild encounter tables reject below-threshold evolutions and legendaries un
       { species: "dewslime", min: 3, max: 5, w: 199 },
       {
         species: "bogslime",
-        min: 9,
-        max: 11,
+        min: 5,
+        max: 7,
         w: 1,
         exceptionalUnderLevel: { reason: "Extreme storm surge from Crownpool", maxShare: 0.01 },
       },
@@ -186,7 +186,7 @@ test("wild encounter tables reject below-threshold evolutions and legendaries un
     ...briar,
     encounters: [
       { species: "dewslime", min: 3, max: 5, w: 98.4 },
-      { species: "bogslime", min: 9, max: 11, w: 0.8, exceptionalUnderLevel: { reason: "Storm surge", maxShare: 0.01 } },
+      { species: "bogslime", min: 5, max: 7, w: 0.8, exceptionalUnderLevel: { reason: "Storm surge", maxShare: 0.01 } },
       { species: "gravegnaw", min: 9, max: 11, w: 0.8, exceptionalUnderLevel: { reason: "Stray", maxShare: 0.01 } },
     ],
   };

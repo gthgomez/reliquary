@@ -1136,7 +1136,7 @@ export class BattleSession {
 
         if (succeed) {
           bindSucceeded = true;
-          distributeDraftBattleExp(draft, foe, 0.5);
+          distributeDraftBattleExp(draft, foe, "bound");
           const goldBefore = draft.gold;
           const inventoryBefore = { ...draft.inventory };
           // Captured copy is stored & healed in party/box, leaving presented stage foe HP intact.
@@ -1638,7 +1638,7 @@ export class BattleSession {
       const koEb = new EventBuilder(koId, draft.turn);
       koEb.addImpact({ kind: "ko", actor: foeRef });
       recordDraftFoeDefeat(draft, foe);
-      distributeDraftBattleExp(draft, foe, 1);
+      distributeDraftBattleExp(draft, foe, "victory");
 
       const nextFoeIdx = draft.foes.findIndex((f, i) => i > draft.foeIndex && f.hp > 0);
       if (nextFoeIdx >= 0) {

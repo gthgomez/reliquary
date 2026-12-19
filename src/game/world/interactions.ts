@@ -79,8 +79,8 @@ export const SIGN_TEXTS: Record<string, string> = {
 	sign_grove_inner: "Choose with care. A first pact is a first name.",
 	sign_inn: "THE QUIET LANTERN — warm beds, a whole lantern, fifteen crowns.",
 	sign_shop: "CALDER'S SUNDRIES — tonics, sigils, and road gear. Ask for Calder.",
-	sign_briar: "Keep to the path after dusk. The grass remembers hunger.",
-	sign_wildwood: "WILDWOOD — Ashenbarrow in the stone. Thornkeep beyond the trees.",
+	sign_briar: "Young beasts shelter west of here. At half health or less, a level 5 or younger Road beast has at least an 80% chance to bind.",
+	sign_wildwood: "WILDWOOD — Thornkeep to the north. Galeskip hunts along this edge. Its sparks crack Steel, especially after Soak.",
 	sign_mire: "MIREFEN — watch your step. The peat is older than the keep.",
 	sign_keep: "THORNKEEP — Warden Cael holds the first Mark.",
 	sign_cairn_exit: "ASHENBARROW — follow the passage south to return.",
@@ -341,8 +341,8 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 			}
 			if (!flags.trial) {
 				return [
-					"Good. A pact is a name you intend to keep.",
-					"Bind what you can on Briar Road. When you are ready, take the Wildwood north to Thornkeep. Warden Cael will test the compact.",
+					"Good. A pact is a name you intend to keep. Young companions gain extra EXP below level ten and recover after wild battles through level twelve.",
+					"Bind a Dewslime on Briar Road. At level eight it can grow into Bogslime. Then take the Wildwood north to Thornkeep for Warden Cael’s trial.",
 				];
 			}
 			return [
@@ -400,7 +400,7 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	cael_trial: { kind: "action", action: "warden" },
 	keep_guard: {
 		kind: "lines",
-		pages: () => ["Hall's through the east cottage. Cael doesn't like small talk."],
+		pages: () => ["Hall's through the east cottage. I saw a Galeskip rattle Cael’s armor with Flickerspark. Find one near the south edge of Wildwood."],
 	},
 	goblin_trader: {
 		kind: "lines",
@@ -416,11 +416,11 @@ export function knownTalkIds(): Set<string> {
 /**
  * The Warden trial team, as the content promises it: a party below the
  * advised level meets a lighter trio (the advisory "this goes lighter" is
- * real), a prepared party meets the full 12/13/15 line.
+ * real), a prepared party meets the full 9/9/12 line.
  */
 export const WARDEN_TRIAL_TEAM: { speciesId: string; level: number }[] = [
-  { speciesId: "ironnewt", level: 10 },
-  { speciesId: "chapelite", level: 11 },
+  { speciesId: "ironnewt", level: 9 },
+  { speciesId: "chapelite", level: 9 },
   { speciesId: "keepdrake", level: 12 },
 ];
 
@@ -431,13 +431,13 @@ export function wardenTeamLevels(strongestLevel: number): number[] {
 
 /** Cael's advisory pages, kept here so the content stays in the content layer. */
 export function wardenPages(ctx: DialogContext, approach: "square" | "hall"): string[] {
-	const pages = ["Warden Cael. I keep Thornkeep's road."];
+	const pages = ["Warden Cael. I keep Thornkeep's road. Bring three rested companions around level ten. Watch for Ironbite and Brace before it lands."];
 	if (ctx.strongestLevel < 10) {
 		pages.push(
 			`Your beast has weathered ${ctx.strongestLevel} season${ctx.strongestLevel === 1 ? "" : "s"}. Below ten, my three ease off; from ten, full strength. As you like — three of mine against yours: Iron. Chapel. Drake.`,
 		);
 	} else {
-		pages.push("Show me the compact is not a hobby. Three of mine against yours — Iron. Chapel. Drake. Bind or break.");
+		pages.push("Three of mine against yours — Iron. Chapel. Drake. All wear Steel. Fire or Lightning will test their armor. Try Flickerspark after Soak.");
 	}
 	pages.push(approach === "square"
 		? "We'll put your pact to the test inside Warden's Hall."
