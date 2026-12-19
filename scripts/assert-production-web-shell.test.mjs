@@ -154,13 +154,22 @@ test("production rebuild honors the release record and rejects incomplete Elderh
   writeFileSync(workerPath, worker);
   assert.throws(() => assertElderhallArtifact(staticDir, 2, sourcePack), /Unexpected Elderhall implementation/);
 
-  // The release record wins over an accidentally inherited preview override.
-  for (const ref of ["", "main", "release/next"]) {
-    const blocked = build({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: ref });
+  const sha = "a".repeat(40);
+  const main = { VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main", VERCEL_GIT_COMMIT_SHA: sha };
+  for (const ref of ["", "production", "release/next", "main-dev"]) {
+    const blocked = build({ ...main, VERCEL_GIT_COMMIT_REF: ref });
     assert.equal(blocked.status, 1);
-    assert.match(blocked.stderr, /require the production branch/);
+    assert.match(blocked.stderr, /require the main branch/);
   }
-  const production = build({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "production", RELIQUARY_ELDERHALL_CANDIDATE: "1" });
+  for (const invalid of ["", "abcdef", "z".repeat(40)]) {
+    const blocked = build({ ...main, VERCEL_GIT_COMMIT_SHA: invalid });
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /require a Git commit SHA/);
+  }
+  const probes = build({ ...main, VITE_RELIQUARY_BROWSER_TEST: "1" });
+  assert.equal(probes.status, 1);
+  assert.match(probes.stderr, /cannot enable browser-test controls/);
+  const production = build({ ...main, RELIQUARY_ELDERHALL_CANDIDATE: "1" });
   const release = JSON.parse(readFileSync(join(root, "scripts/elderhall-release.json"), "utf8"));
   if (release.revision === 5 && (await approvedElderhallDigests(sourcePack)).worldSha256 !== release.approval.worldSha256) {
     // Geometry is verified before Vite can even emit an unapproved runtime.
@@ -178,13 +187,11 @@ test("production rebuild honors the release record and rejects incomplete Elderh
     assert.ok(production.stderr.includes(error.message), production.stderr);
     return;
   }
-  if (release.revision === 5 && candidateDigest !== release.approval.artifactSha256) {
-    // A PR may build a new review artifact, but cannot silently promote it.
-    assert.equal(production.status, 1, `${production.stdout}\n${production.stderr}`);
-    assert.match(production.stderr, /Elderhall runtime artifact differs from the accepted build/);
-    return;
-  }
   assert.equal(production.status, 0, `${production.stdout}\n${production.stderr}`);
+  if (release.revision === 5) {
+    assert.equal(elderhallArtifactDigest(staticDir), candidateDigest);
+    assert.ok(production.stdout.includes(`main ${sha} artifact sha256 ${candidateDigest}`));
+  }
   const after = bundlePath();
   assertElderhallArtifact(staticDir, release.revision, sourcePack);
   if (before !== after) assert.equal(existsSync(before), false, "old candidate bundle was removed");

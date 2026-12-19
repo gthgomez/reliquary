@@ -136,7 +136,7 @@ export async function approvedElderhallDigests(sourcePack) {
   return { manifestSha256: sha256(manifest), worldSha256: sha256(JSON.stringify(worlds)), portraitsSha256: portraits.sha256 };
 }
 
-// Keep the production approval record unchanged. Review builds still verify
+// Review builds use a separate geometry pin so proposed changes can verify
 // exact world geometry, art and portraits, including the new solid cells.
 export function worldDigestForBuild(approval, env, localCandidate = false) {
   const review = reviewArtifactMode(env, localCandidate);

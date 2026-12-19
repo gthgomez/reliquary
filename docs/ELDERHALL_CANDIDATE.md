@@ -1,5 +1,7 @@
 # Elderhall environment candidate
 
+This is a historical record. For current deployment and rollback steps, see [Publish from main](POSE_CLEARANCE.md#publish-from-main).
+
 This document records the Elderhall candidate and its release requirements.
 Pack 0.4.0 uses new, original pixel drawings for the cottage, guild hall, shop,
 roofed well, tree and gate. The source script draws on blank canvases from the

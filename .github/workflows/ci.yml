@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, production]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -17,7 +17,7 @@ jobs:
   # Check the PR merge ref before integration and revalidate the actual push.
   clearance:
     name: Distribution clearance
-    if: github.base_ref == 'main' || github.ref == 'refs/heads/main' || github.base_ref == 'production' || github.ref == 'refs/heads/production'
+    if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -39,10 +39,10 @@ jobs:
       - name: Verify repository distribution
         run: node scripts/check-pose-clearance.mjs public-repository
       - name: Qualify the proposed production artifact
-        if: github.base_ref == 'production' || github.ref == 'refs/heads/production'
         env:
           VERCEL_ENV: production
-          VERCEL_GIT_COMMIT_REF: production
+          VERCEL_GIT_COMMIT_REF: main
+          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
         run: |
           npm ci
           npm run build:web

@@ -16,8 +16,12 @@ const reviewMode = reviewArtifactMode(process.env, localCandidate);
 if ((process.env.VERCEL_ENV || process.env.VERCEL) && process.env.VITE_RELIQUARY_BROWSER_TEST === "1") {
   throw new Error("Vercel deployments cannot enable browser-test controls");
 }
-if (process.env.VERCEL_ENV === "production" && process.env.VERCEL_GIT_COMMIT_REF !== "production") {
-  throw new Error("Vercel production builds require the production branch");
+const production = process.env.VERCEL_ENV === "production";
+if (production && process.env.VERCEL_GIT_COMMIT_REF !== "main") {
+  throw new Error("Vercel production builds require the main branch");
+}
+if (production && !/^[0-9a-f]{40}$/.test(process.env.VERCEL_GIT_COMMIT_SHA ?? "")) {
+  throw new Error("Vercel production builds require a Git commit SHA");
 }
 if (release.revision === 5) {
   await assertApprovedElderhall(sourcePack, release.approval, worldDigestForBuild(release.approval, process.env, localCandidate));
@@ -107,7 +111,12 @@ if (releaseBuild) {
 }
 if (release.revision === 5 && process.env.VITE_RELIQUARY_BROWSER_TEST !== "1") {
   const actual = elderhallArtifactDigest(staticDir);
-  assertReleaseArtifactDigest(actual, release.approval.artifactSha256, reviewMode);
+  // Main authorizes the new runtime. Standalone releases still need the recorded digest.
+  if (production) {
+    console.log(`[build:web] main ${process.env.VERCEL_GIT_COMMIT_SHA} artifact sha256 ${actual}`);
+  } else {
+    assertReleaseArtifactDigest(actual, release.approval.artifactSha256, reviewMode);
+  }
   if (reviewMode) console.log(`[build:web] ${reviewMode} review artifact sha256 ${actual} (not production approval)`);
 }
 console.log(`[build:web] complete (Elderhall revision ${worldRevision})`);
