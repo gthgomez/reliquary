@@ -1,0 +1,66 @@
+.old-road {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+  --road-focus: 50%;
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  .old-road { --road-focus: 58%; }
+}
+.old-road-sky {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#51253714, transparent 36%, #28170b18);
+}
+.old-road[data-period="day"] .old-road-sky {
+  background: linear-gradient(#87c6e952, #faebbf22 28%, transparent 56%, #0819130d);
+}
+.old-road[data-period="night"] .old-road-sky {
+  background: linear-gradient(#0a1534c9, #19284a91 40%, #08142688 76%, #080f20ac);
+}
+/* Match object-fit: cover against the title container, even in a short
+   landscape window. On browsers without container units keep the sky only. */
+.old-road-paint { display: none; }
+@supports (width: 1cqw) {
+  .old-road-paint {
+    display: block;
+    position: absolute;
+    width: max(100cqw, 100cqh * 16 / 9);
+    height: max(100cqh, 100cqw * 9 / 16);
+    left: var(--road-focus);
+    top: 50%;
+    transform: translate(calc(-1 * var(--road-focus)), -50%);
+  }
+}
+.old-road-mist { filter: blur(4px); }
+.old-road-lantern { opacity: .65; }
+.old-road-water { opacity: .38; }
+.old-road-mote { opacity: .75; }
+@media (prefers-reduced-motion: no-preference) {
+  .old-road-mist { animation: road-haze 32s ease-in-out infinite alternate; }
+  .old-road-lantern { animation: road-lamp 3.6s ease-in-out infinite alternate; }
+  .old-road-water { animation: road-glints 5s ease-in-out infinite alternate; }
+  .old-road-mote { animation: road-ember 11s ease-in-out infinite; }
+  .old-road-mote:nth-child(odd) { animation-duration: 14s; }
+  .old-road[data-paused="true"] * { animation-play-state: paused; }
+}
+@keyframes road-haze {
+  from { transform: translateX(-20px); opacity: .55; }
+  to { transform: translateX(24px); opacity: 1; }
+}
+@keyframes road-lamp {
+  from { opacity: .38; }
+  to { opacity: .88; }
+}
+@keyframes road-glints {
+  from { opacity: .15; transform: translateX(-2px); }
+  to { opacity: .55; transform: translateX(3px); }
+}
+@keyframes road-ember {
+  0%, 100% { opacity: 0; transform: translate(0, 6px); }
+  36% { opacity: .88; transform: translate(6px, -2px); }
+  68% { opacity: .45; transform: translate(-3px, -7px); }
+  92% { opacity: 0; transform: translate(5px, -13px); }
+}

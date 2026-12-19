@@ -1,5 +1,54 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("./fonts/CormorantGaramond_400Regular_Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("./fonts/CormorantGaramond_700Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("./fonts/DMSans_400Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("./fonts/DMSans_700Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --road-display: "Cormorant Garamond", Georgia, serif;
+  --road-reading: "DM Sans", "Segoe UI", system-ui, sans-serif;
+}
+
+/* Narrative typography stays separate from the compact battle HUD. */
+.game-root :is(.dialog-scene, .first-pact-confirmation, .name-prompt, .world-interaction-hint,
+    .location-arrival-description, .rq-chronicle, .journey-dialog, .title-opening, .overlay-panel-body > .sheet-sub) {
+  font-family: var(--road-reading);
+}
+.game-root :is(.dialog-scene .dialog-name, .first-pact-confirmation h2,
+    .location-arrival-banner, .location-arrival-name, .rq-chronicle h3, .journey-dialog h2,
+    .title-word, .title-kicker, .overlay-panel-head h2) {
+  font-family: var(--road-display);
+  font-weight: 700;
+}
+.game-root .dialog-scene .dialog-role {
+  font-family: var(--road-reading);
+}
+
 @theme {
   --color-ink: #14110e;
   --color-ink-2: #1c1814;
@@ -137,79 +186,140 @@
 .title-opening .title-bg {
   object-position: center;
 }
+/* Old Road. Keep both wordmark and menu in flow during recovery or text zoom. */
 .title-opening .title-veil {
   background:
-    radial-gradient(
-      ellipse 58% 31% at 50% 57%,
-      color-mix(in oklab, var(--color-ink) 58%, transparent) 0%,
-      color-mix(in oklab, var(--color-ink) 32%, transparent) 52%,
-      transparent 100%
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--color-ink) 12%, transparent) 0%,
-      transparent 34%,
-      color-mix(in oklab, var(--color-ink) 14%, transparent) 100%
-    );
+    linear-gradient(to bottom, #110e093d, transparent 46%, #100e0922 55%, #070b09b8 88%, #070a0766),
+    radial-gradient(ellipse 65% 19% at 50% 33%, #130d0a59, transparent);
   pointer-events: none;
 }
 .title-opening .title-copy {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   width: min(880px, 100%);
+  min-height: 100%;
   max-width: 100%;
   margin-block: auto;
-  padding: 1rem 0;
+  padding-block: max(52px, 23dvh) max(env(safe-area-inset-bottom), 12dvh);
+  container-type: inline-size;
   text-align: center;
+  text-shadow: 0 2px 3px #180f09, 0 2px 12px #000;
 }
 .title-opening .title-word {
-  font-family: "Palatino Linotype", Palatino, Georgia, serif;
-  color: #f0be70;
-  font-size: clamp(2.5rem, 8.6vw, 7.8rem);
-  letter-spacing: 0.015em;
-  line-height: 1;
+  font-family: var(--road-display);
+  font-weight: 700;
+  color: #ffda92;
+  font-size: min(12.3vw, 12dvh, 7rem);
+  text-transform: uppercase;
+  letter-spacing: .045em;
+  line-height: 1.1;
   margin: 0;
-  text-shadow: 0 2px 1px rgb(31 19 8 / 92%), 0 5px 24px rgb(0 0 0 / 90%);
+  text-shadow: 0 2px 2px #180f09, 0 2px 12px #000;
+}
+.road-seal {
+  flex: none;
+  max-width: 62%;
+  color: #ffd489;
+  margin-block: .42rem;
+  filter: drop-shadow(0 1px 3px #21180a);
 }
 .title-opening .title-tag {
-  color: #f2d9a8;
-  font-family: "Palatino Linotype", Palatino, Georgia, serif;
-  font-size: clamp(1.05rem, 2.1vw, 1.45rem);
-  letter-spacing: 0.035em;
-  line-height: 1.45;
-  max-width: 48ch;
-  margin: 0.85rem auto 0.35rem;
-  text-shadow: 0 2px 10px rgb(0 0 0 / 94%);
-}
-.title-opening .title-actions {
-  align-items: center;
-  justify-content: center;
-  gap: 0.85rem;
+  color: #fff1d6;
+  font: italic 400 clamp(1.18rem, 5.45vw, 1.6rem)/1.24 var(--road-display);
+  text-wrap: balance;
+  max-width: 100%;
   margin: 0;
 }
-.title-opening .title-actions > button {
-  flex: 0 1 auto;
-  min-width: min(14rem, 100%);
-  max-width: 100%;
+.title-opening .title-scene-readiness {
+  margin-block-start: auto;
+  width: 100%;
+}
+.title-opening .title-copy > .title-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  width: min(100%, 22rem);
+  gap: 0;
+  margin: 0 auto;
+}
+.title-opening .title-copy > .title-actions > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: min(.82em, 4vw);
+  width: 100%;
   min-height: 56px;
-  padding: 0.9rem 1.45rem;
-  font-family: "Palatino Linotype", Palatino, Georgia, serif;
-  font-size: clamp(1rem, 1.7vw, 1.35rem);
-  letter-spacing: 0.02em;
+  padding: .35rem .1rem;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: #fff3dc;
+  font: 700 clamp(1.25rem, 2.7vmin, 1.55rem)/1.25 var(--road-display);
+  letter-spacing: .09em;
+  text-shadow: 0 2px 3px #080600, 0 0 9px #000, 0 1px 16px #000;
+  overflow-wrap: anywhere;
 }
-.title-opening .title-actions > button:disabled {
-  opacity: 0.65;
+.title-opening .title-copy > .title-actions > button:disabled {
+  opacity: .68;
 }
-.title-opening .title-actions > .btn-primary {
-  border: 1px solid #f1d194;
-  background: linear-gradient(135deg, #f1cf8b, #c9873c);
-  color: #24170d;
-  box-shadow: 0 5px 22px rgb(0 0 0 / 42%);
-  font-weight: 600;
+/* Paired diamonds keep the selected label optically centered. */
+.title-opening .title-actions > button::before,
+.title-opening .title-actions > button::after {
+  content: "";
+  display: inline-block;
+  width: .32em;
+  height: .32em;
+  flex: none;
+  transform: rotate(45deg);
+  background: currentColor;
+  box-shadow: 1px 1px 4px #21130a;
+  visibility: hidden;
 }
-.title-opening .title-actions > .btn-ghost {
-  border: 1px solid rgb(222 161 77 / 88%);
-  background: rgb(17 15 12 / 68%);
-  color: #f2d9a8;
-  backdrop-filter: blur(6px);
+.title-opening .title-copy > .title-actions:not(:has(button:is(:focus-visible, :active))) > .btn-primary:enabled,
+.title-opening .title-copy > .title-actions > button:enabled:is(:focus-visible, :active) {
+  color: #ffda90;
+  &::before, &::after { visibility: visible; }
+}
+@media (hover: hover) {
+  .title-opening .title-copy > .title-actions > button:enabled:hover {
+    color: #fff7cb;
+    text-decoration: underline;
+    text-underline-offset: .24em;
+  }
+}
+/* Let the optional offline link occupy the foot of the painting without
+   displacing the menu when a download finishes. Errors stay in flow. */
+.title-opening .title-offline-progress button {
+  backdrop-filter: none;
+  min-height: 44px;
+  padding: .2rem .5rem;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: 400 .875rem/1.35 var(--road-reading);
+  color: #f6e6c9;
+  text-shadow: 0 2px 3px #100c08, 0 1px 8px #000;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+@media (min-height: 560px) {
+  .title-opening .title-offline-progress {
+    margin-bottom: -52px;
+    margin-top: 8px;
+  }
+}
+@container (width < 14rem) {
+  .title-opening .title-copy > .title-actions > button {
+    letter-spacing: .02em;
+    padding-block: .12em;
+  }
+  .title-opening .title-actions > button::before,
+  .title-opening .title-actions > button::after { display: none; }
+  .title-opening .title-tag { font-size: 1rem; }
+  .title-opening .title-scene-readiness:has(.sr-only) { min-block-size: 8px; }
 }
 .title-opening button:focus-visible {
   outline: 3px solid #fff1c9;
@@ -266,7 +376,7 @@
 }
 .title-opening .title-save-recovery button {
   min-height: 44px;
-  font-family: "Palatino Linotype", Palatino, Georgia, serif;
+  font-family: var(--road-reading);
   border: 1px solid rgb(222 161 77 / 88%);
   background: rgb(17 15 12 / 68%);
   color: #f2d9a8;
@@ -364,14 +474,13 @@
     padding-block: 0.5rem;
   }
   .title-opening .title-copy {
-    padding-block: 0.55rem;
+    padding-block: 12px 4px;
+    justify-content: center;
   }
-  .title-opening .title-word {
-    font-size: clamp(2.5rem, 14vh, 4rem);
-  }
-  .title-opening .title-tag {
-    margin: 0.2rem auto 0.8rem;
-  }
+  .title-opening .title-word { font-size: min(11vw, 12dvh); }
+  .title-opening .road-seal { margin: 0; height: 16px; }
+  .title-opening .title-tag { font-size: 1.15rem; }
+  .title-opening .title-scene-readiness { margin-top: 0; }
   .title-opening .title-confirm {
     padding: 0.65rem 0.85rem;
   }
@@ -394,22 +503,6 @@
   .title-opening .title-bg {
     object-position: 58% center;
   }
-  .title-opening .title-copy {
-    padding-block: 1.2rem;
-  }
-  .title-opening .title-word {
-    font-size: min(14vw, clamp(2.4rem, 12vw, 4rem));
-  }
-  .title-opening .title-tag {
-    max-width: 31ch;
-    margin: 0.6rem auto 0.3rem;
-  }
-  .title-opening .title-copy > .title-actions {
-    display: grid;
-    width: min(100%, 18rem);
-    margin-inline: auto;
-    gap: 0.6rem;
-  }
   .title-opening:has(.title-confirm) .title-confirm .title-actions {
     flex-direction: column;
     align-items: stretch;
@@ -418,11 +511,6 @@
     flex: 0 1 auto;
     min-width: 0;
     width: 100%;
-  }
-}
-@media (min-aspect-ratio: 4 / 3) and (min-height: 600px) {
-  .title-opening .title-copy {
-    transform: translateY(5vh);
   }
 }
 .boot .title-copy {
@@ -1755,7 +1843,7 @@
     padding: 0.75rem 0.85rem 1rem;
   }
   .dialog-text {
-    font-size: 0.95rem;
+    font-size: 1rem;
   }
   .top-stack {
     top: 0.4rem;

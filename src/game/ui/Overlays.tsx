@@ -31,6 +31,8 @@ import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
 import { BRIAR_SURVEY, briarSurvey } from "../world/briar-habitats.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
 import { CompanionDetailOverlay, CompanionManagementPanel, type StorageView } from "./components/CompanionPanels.tsx";
+import { TitleScore } from "./TitleScore.tsx";
+import { OldRoadScene } from "./OldRoadScene.tsx";
 import { JourneySettings } from "./JourneySettings.tsx";
 import { LanternMenu } from "./LanternMenu.tsx";
 
@@ -75,9 +77,14 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           if (source) setTitleSource(source);
         });
       }} onLoad={(event) => { event.currentTarget.style.visibility = ""; }} />
+      <OldRoadScene road={game.titleRoad} />
       <div className="title-veil" aria-hidden="true" />
       <div className="title-copy" inert={showJourneys}>
         <h1 className="title-word">Reliquary</h1>
+        <svg className="road-seal" aria-hidden="true" width="184" height="22" viewBox="0 0 184 22" fill="currentColor">
+          <path d="M0 11L70 10L79 11L70 12ZM184 11L114 10L105 11L114 12Z M92 1L95 8L103 11L95 14L92 21L89 14L81 11L89 8Z" />
+          <path d="M92 7L94 11L92 15L90 11Z" fill="#634223" />
+        </svg>
         <p className="title-tag">Bind the wild. Keep the old roads.</p>
         <SceneArtProgress
           art={art}
@@ -86,7 +93,15 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           entry
         />
         {!showJourneys ? (
-          <div className="title-actions">
+          <div className="title-actions" onKeyDown={(event) => {
+            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+            const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"));
+            if (!options.length) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const index = options.indexOf(event.target as HTMLButtonElement);
+            options[(index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length]?.focus();
+          }}>
             {snap.hasSave ? <button type="button" className="btn-primary" onClick={() => game.continueGame()} disabled={!continueReady}>
               Continue
             </button> : <button type="button" className="btn-primary" onClick={() => game.startNew()} disabled={!newReady || game.hasNewerSave || game.hasArchivedSave}>
@@ -119,6 +134,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           </div>
         ) : null}
       </div>
+      <TitleScore key={game.titleRoad.period} period={game.titleRoad.period} inert={showJourneys} />
       {showJourneys ? (
         <div ref={journeyRef} className="journey-dialog" role="dialog" aria-modal="true" aria-label="Journeys"
           onKeyDown={(event) => {

@@ -25,6 +25,7 @@ import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted, playBat
 import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
+import { oldRoad } from "./ui/old-road.ts";
 import { strideCel, stridePhase } from "./render/rowan-gait.ts";
 import { actionPose, registeredAtlas, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
 import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
@@ -418,6 +419,7 @@ export class ReliquaryGame {
 	private readonly random: RandomSource;
 	private bootToken = 0;
 	private art: AssetScheduler | null = null;
+	titleRoad = oldRoad(null);
 	private titleArt: TitleArt | null = null;
 	private transition: SceneTransition | null = null;
 	private lastPrefetch = "";
@@ -673,6 +675,7 @@ export class ReliquaryGame {
 		const art = this.art;
 		if (!art || this.mode !== "title") return Promise.resolve(false);
 		const keys = this.saveSceneArt(save);
+		this.titleRoad = oldRoad(save);
 		const previous = this.titleArt;
 		this.titleArt = { mapId: save?.mapId ?? "home", kind: save ? "saved" : "new", keys };
 		art.cancel(previous?.keys.filter((key) => !keys.includes(key)) ?? []);
