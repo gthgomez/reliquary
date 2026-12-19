@@ -3171,8 +3171,8 @@ export class ReliquaryGame {
 		let opening = `A wild ${SPECIES[speciesId].name} steps from the ${this.map().battleBg}.`;
 		if (this.flags.starter && this.mapId === "briar_road" && this.chronicle.totals.captures <= 1) {
 			const wins = this.chronicle.totals.defeats;
-			if (wins === 0) opening = `Wild ${SPECIES[speciesId].name}! Try Strike or choose a technique in Skills.`;
-			else if (wins <= 3) opening = `Wild ${SPECIES[speciesId].name}! Try Bind at half health to grow your team.`;
+			if (wins === 0) opening = `Wild ${SPECIES[speciesId].name}! Try Strike.`;
+			else if (wins <= 3) opening = `Wild ${SPECIES[speciesId].name}! Try Bind at ½ HP.`;
 		}
 		const paletteSeed = this.journeySeed === null ?
 			`${this.mapId}:${this.tx}:${this.ty}:${this.chronicle.totals.sightings}` :
