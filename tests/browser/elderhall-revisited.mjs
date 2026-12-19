@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { MAPS } from "../../src/game/maps.ts";
+import { packagedMaps } from "./packaged-maps.mjs";
 import { withElderhallRevisited } from "../../src/game/world/elderhall-revisited.ts";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
 import { measureTargetVisibility, startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
@@ -13,6 +13,7 @@ const { server, baseUrl } = await startStaticServer();
 const evidence = { captures: [], steps: [] };
 
 try {
+  const MAPS = await packagedMaps(baseUrl);
   await withBrowser(async (page) => {
     const name = (text) => page.getByRole("button", { name: text, exact: true });
     const errors = [];

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 // Independent of the game's map data. Change only after reviewing the new master and placement.
 const defaultMaxGapMs = 250;
-const master = "2424f6023e96436eed9df608662cf2fa72fe107330e349ed69f0dad0a785bd35";
+const master = "3f01c89de9ba3bf3abee5117fef9a681edf781659e4fbb21ac44619afd992eb2";
 
 export async function observeGrove(page) {
   await page.evaluate(() => {
@@ -15,8 +15,10 @@ export async function observeGrove(page) {
     window.__groveRegression = state;
     proto.drawImage = function (image, ...args) {
       const result = draw.call(this, image, ...args);
-      if (image instanceof HTMLImageElement && image.naturalWidth === 160 && image.naturalHeight === 48) {
+      if (image instanceof HTMLImageElement && image.naturalWidth === 512 && image.naturalHeight === 448 && args.length === 4 && args[2] === 512 && args[3] === 448) {
         state.terrain = this.canvas;
+        // Capture the base before the renderer adds the separate underlay.
+        state.pixels = this.getImageData(0, 0, 512, 448).data;
         state.placement = { destination: args.slice(-4), smoothing: this.imageSmoothingEnabled };
       } else if (image === state.terrain && this.canvas.classList.contains("game-canvas") && args[3] > 1) {
         state.fractional ||= !args.every(Number.isInteger);
@@ -30,9 +32,9 @@ export async function observeGrove(page) {
 
 export function checkGrove(sample, maxGap = defaultMaxGapMs) {
   assert.ok(Number.isFinite(maxGap) && maxGap > 0, "invalid Grove frame budget");
-  assert.deepEqual(sample.placement, { destination: [96, 152, 320, 96], smoothing: false }, "ritual ground placement");
-  assert.equal(sample.checked, 9016, "opaque ritual coverage");
-  assert.equal(sample.wrong, 0, "ritual pixel mismatch");
+  assert.deepEqual(sample.placement, { destination: [0, 0, 512, 448], smoothing: false }, "Grove ground placement");
+  assert.equal(sample.checked, 229376, "opaque Grove coverage");
+  assert.equal(sample.wrong, 0, "Grove pixel mismatch");
   assert.equal(sample.fractional, false, "fractional terrain crop");
   const { frames } = sample;
   assert.ok(frames.length >= 3 && new Set(frames.map(([, x]) => x)).size > 1, "expected actual Grove camera pan");
@@ -43,31 +45,30 @@ export function checkGrove(sample, maxGap = defaultMaxGapMs) {
 }
 
 export async function finishGrove(page) {
-  const response = await page.request.get(new URL("/game/props/grove-ritual.png", page.url()).href);
+  const response = await page.request.get(new URL("/game/art/grove.webp", page.url()).href);
   const bytes = await response.body();
   assert.equal(createHash("sha256").update(bytes).digest("hex"), master, "unreviewed Grove art");
   const sample = await page.evaluate(async (png) => {
     const state = window.__groveRegression;
     state.stop();
     delete window.__groveRegression;
-    if (!state.terrain) throw new Error("Missing ritual ground draw");
+    if (!state.terrain) throw new Error("Missing Grove ground draw");
     const image = new Image();
-    image.src = "data:image/png;base64," + png;
+    image.src = "data:image/webp;base64," + png;
     await image.decode();
     const ref = document.createElement("canvas");
-    ref.width = 160;
-    ref.height = 48;
+    ref.width = 512;
+    ref.height = 448;
     const ctx = ref.getContext("2d");
     ctx.drawImage(image, 0, 0);
-    const source = ctx.getImageData(0, 0, 160, 48).data;
-    const actual = state.terrain.getContext("2d").getImageData(96, 152, 320, 96).data;
+    const source = ctx.getImageData(0, 0, 512, 448).data;
+    const actual = state.pixels;
     let checked = 0, wrong = 0;
-    for (let y = 0; y < 96; y++) for (let x = 0; x < 320; x++) {
-      const i = ((y >> 1) * 160 + (x >> 1)) * 4;
-      if (source[i + 3] !== 255) continue; // translucent pixels depend on underlying grass
-      const j = (y * 320 + x) * 4;
+    for (let i = 0; i < source.length; i += 4) {
+      if (source[i + 3] !== 255) continue;
       checked++;
-      if (source.subarray(i, i + 4).some((value, c) => value !== actual[j + c])) wrong++;
+      if (source[i] !== actual[i] || source[i+1] !== actual[i+1] ||
+          source[i+2] !== actual[i+2] || actual[i+3] !== 255) wrong++;
     }
     return { checked, wrong, placement: state.placement, frames: state.frames, fractional: state.fractional };
   }, bytes.toString("base64"));

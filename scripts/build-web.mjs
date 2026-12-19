@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { copyElderhallCandidate } from "./elderhall-pack.mjs";
 import { copyElderhallPortraits } from "./elderhall-portraits.mjs";
-import { assertApprovedElderhall, assertElderhallArtifact, assertReleaseArtifactDigest, elderhallArtifactDigest, reviewArtifactMode, selectElderhallWorld } from "./elderhall-release.mjs";
+import { worldDigestForBuild, assertApprovedElderhall, assertElderhallArtifact, assertReleaseArtifactDigest, elderhallArtifactDigest, reviewArtifactMode, selectElderhallWorld } from "./elderhall-release.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const release = JSON.parse(readFileSync(join(root, "scripts/elderhall-release.json"), "utf8"));
@@ -16,8 +16,11 @@ const reviewMode = reviewArtifactMode(process.env, localCandidate);
 if ((process.env.VERCEL_ENV || process.env.VERCEL) && process.env.VITE_RELIQUARY_BROWSER_TEST === "1") {
   throw new Error("Vercel deployments cannot enable browser-test controls");
 }
+if (process.env.VERCEL_ENV === "production" && process.env.VERCEL_GIT_COMMIT_REF !== "production") {
+  throw new Error("Vercel production builds require the production branch");
+}
 if (release.revision === 5) {
-  await assertApprovedElderhall(sourcePack, release.approval);
+  await assertApprovedElderhall(sourcePack, release.approval, worldDigestForBuild(release.approval, process.env, localCandidate));
 }
 
 function run(cmd, args, env = {}) {
@@ -29,6 +32,10 @@ function run(cmd, args, env = {}) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
+const releaseBuild = !reviewMode && process.env.VITE_RELIQUARY_BROWSER_TEST !== "1";
+if (releaseBuild) {
+  run(process.execPath, [join(root, "scripts/check-pose-clearance.mjs"), "production"]);
+}
 run(process.execPath, [join(root, "scripts/generate-reliquary-icons.mjs")]);
 // Release creature art is authored, hashed, and immutable; fail before any
 // sprite processing if provenance or runtime bytes drifted.
@@ -84,7 +91,7 @@ rmSync(join(staticDir, "game/ui/panel.png"), { force: true });
 if (candidateBuild) {
   copyElderhallCandidate(sourcePack, join(staticDir, "game/elderhall"));
   copyElderhallPortraits(join(root, "assets/elderhall-portraits"), join(staticDir, "game/elderhall/portraits"), root);
-  console.log(`[elderhall] revision 5 assets included (${release.revision === 5 ? "approved release" : "qualification"})`);
+  console.log(`[elderhall] revision 5 assets included (${releaseBuild && release.revision === 5 ? "release candidate" : "qualification"})`);
 }
 
 run(process.execPath, [join(root, "scripts/build-pwa.mjs")]);
@@ -95,6 +102,9 @@ if (!existsSync(indexShell)) {
 }
 
 assertElderhallArtifact(staticDir, worldRevision, sourcePack);
+if (releaseBuild) {
+  run(process.execPath, [join(root, "scripts/check-pose-clearance.mjs"), "production", "--built"]);
+}
 if (release.revision === 5 && process.env.VITE_RELIQUARY_BROWSER_TEST !== "1") {
   const actual = elderhallArtifactDigest(staticDir);
   assertReleaseArtifactDigest(actual, release.approval.artifactSha256, reviewMode);

@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { MAPS } from "../../src/game/maps.ts";
 import { faceDirection, walkTo } from "../../scripts/natural-journey-controls.mjs";
-import { imageMatchesResource, measureTargetVisibility, openLantern, startStaticServer, waitForGameBoot, withBrowser, worldMap } from "./helpers.mjs";
+import { imageMatchesPose, imageMatchesResource, measureTargetVisibility, openLantern, startStaticServer, waitForGameBoot, withBrowser, worldMap } from "./helpers.mjs";
 
 const matrix = [
   [320, 568], [360, 740], [390, 667], [390, 844], [412, 915],
@@ -186,6 +186,7 @@ async function exercise(width, height, textScale = 1) {
       const checkGroveFrame = !baseline && portrait && height >= 800;
       const readWorldFrame = async () => ({
         canvas: await page.locator(".game-canvas").boundingBox(),
+        pixels: await page.locator(".game-canvas").evaluate(c => [c.width, c.height]),
         south: await page.getByRole("button", { name: "South", exact: true }).boundingBox(),
       });
       const elderhallFrame = checkGroveFrame ? await readWorldFrame() : null;
@@ -212,10 +213,17 @@ async function exercise(width, height, textScale = 1) {
         await worldMap(page, "grove").waitFor();
         const groveFrame = await readWorldFrame();
         const groveHeight = MAPS.grove.ground.length;
-        assert.ok(Math.abs(groveFrame.canvas.height - groveFrame.canvas.width * groveHeight / 10) < 1,
+        const columns = buildsCandidate ? 11 : 10;
+        assert.deepEqual(groveFrame.pixels, [32 * columns, 32 * groveHeight], "the portrait Grove shows every row");
+        assert.equal(elderhallFrame.pixels[0], 32 * columns, "the warp preserves tile density");
+        assert.ok(Math.abs(groveFrame.canvas.height - groveFrame.canvas.width * groveHeight / columns) < 1,
           `the Grove canvas ends at its map edge: ${JSON.stringify(groveFrame)}`);
         assert.equal(groveFrame.canvas.width, elderhallFrame.canvas.width, "the warp keeps the world scale");
-        assert.equal(groveFrame.canvas.y, elderhallFrame.canvas.y, "the warp keeps the world anchored");
+        assert.equal(groveFrame.canvas.x, elderhallFrame.canvas.x, "the warp keeps the horizontal anchor");
+        // Short paintings have illustrated bands on both sides of the center.
+        // The original world is instead anchored to the top of the stage.
+        const anchor = ({ canvas }) => canvas.y + (buildsCandidate ? canvas.height / 2 : 0);
+        assert.equal(anchor(groveFrame), anchor(elderhallFrame), "the warp keeps the world anchored");
         assert.deepEqual(groveFrame.south, elderhallFrame.south, "the warp keeps the D-pad under the player's thumb");
         await capture("04b-grove-arrival");
       }
@@ -235,7 +243,8 @@ async function exercise(width, height, textScale = 1) {
         if (!baseline) {
           const sprite = page.locator(".dialog img.dialog-species");
           await sprite.waitFor();
-          assert.ok(await imageMatchesResource(sprite, `/game/sprites/${species}.png`), `${species} sprite loaded`);
+          assert.ok(buildsCandidate ? await imageMatchesPose(sprite, species)
+            : await imageMatchesResource(sprite, `/game/sprites/${species}.png`), `${species} sprite loaded`);
         }
         await capture(`05-starter-${species}`);
         if (!baseline) {
@@ -251,6 +260,10 @@ async function exercise(width, height, textScale = 1) {
           await page.keyboard.press("KeyX");
           assert.equal(await page.locator(".dialog").count(), 0, "Back then Cancel returns to the grove");
           const lantern = await openLantern(page);
+          if (checkGroveFrame && buildsCandidate) {
+            assert.deepEqual(await page.locator(".game-canvas").evaluate(c => [c.width, c.height]),
+              [352, MAPS.grove.ground.length * 32], "the Lantern keeps the Grove at its painted bounds");
+          }
           await lantern.getByRole("button", { name: "Save", exact: true }).click();
           assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("reliquary.save.v3")).party.length), 0,
             "declining the offered pact leaves the party unchanged");

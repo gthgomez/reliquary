@@ -207,7 +207,10 @@ function PartyPanel({
             >
               <span className="rq-party-portrait"><PortraitCrest speciesId={b.speciesId} alt="" size="sm" /></span>
               <span className="rq-party-main">
-                <span className="rq-party-head"><strong>{b.nickname}</strong><small>Lv {b.level} · {species.name}</small></span>
+                <span className="rq-party-head">
+                  <strong>{b.nickname}</strong>
+                  <small>Lv {b.level}{b.nickname === species.name ? "" : ` · ${species.name}`}</small>
+                </span>
                 <span className="rq-party-meta"><ElementCrests elements={species.elements} />{index === 0 ? <ReliquaryBadge tone="gold">Lead</ReliquaryBadge> : null}<ReliquaryBadge>{RARITIES[species.rarity]}</ReliquaryBadge>{evolutionTarget(b) ? <ReliquaryBadge tone="gold">Evolution ready</ReliquaryBadge> : null}{b.pendingSkills?.length ? <ReliquaryBadge tone="bronze">Skill ready</ReliquaryBadge> : null}{status ? <ReliquaryBadge tone="warning">{status}</ReliquaryBadge> : null}</span>
                 <span className="rq-party-resources">
                   <span>HP {formatCombatNumber(b.hp)}/{formatCombatNumber(stats.hp)}</span>
@@ -371,6 +374,7 @@ export function CompanionManagementPanel({ game, snap, storageView, onStorageVie
   return (
     <OverlayPanel
       key={inStorage ? "storage" : "party"}
+      page="party"
       wide
       title={inStorage ? "Creature storage" : "Party"}
       subtitle={inStorage ? undefined : `Lead walks first in battle. Training costs ${PRACTICE_COST} cr and grants ${PRACTICE_LORE} EXP.`}

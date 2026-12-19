@@ -54,6 +54,20 @@ try {
       { x: 12, y: 10, width: 8, height: 16 }, 0.45, 30);
     const fade = { center: pixel(sceneCtx, 16, 17), outside: pixel(sceneCtx, 6, 6), base: pixel(sceneCtx, 16, 34) };
 
+    // A painted overhang reveals ground next to the player's head. At
+    // the same x coordinate the base must still conceal the feet.
+    const plate = makeCanvas(120, 100), over = plate.getContext("2d");
+    over.fillStyle = "#284d30";
+    over.fillRect(0, 0, 120, 100);
+    over.drawImage(actor, 46, 30, 28, 40);
+    paintPropWithLocalFade(over, roof, { x: 0, y: 0, width: 120, height: 100 },
+      { x: 46, y: 30, width: 28, height: 40 }, .01, 58,
+      { x: 0, y: 0, width: 30, height: 30 }, "painting");
+    const edge = {
+      face: pixel(over, 60, 36), ground: pixel(over, 40, 36), coat: pixel(over, 60, 54),
+      boots: pixel(over, 60, 60), rim: pixel(over, 12, 36),
+    };
+
     const tree = makeCanvas(100, 100);
     const treeCtx = tree.getContext("2d");
     treeCtx.fillStyle = "#b6b52a";
@@ -126,7 +140,7 @@ try {
     }
     URL.revokeObjectURL(url);
     URL.revokeObjectURL(cameraUrl);
-    return { before, after, fade, treeBefore, treeAfter, mismatches };
+    return { before, after, fade, edge, treeBefore, treeAfter, mismatches };
   }, { moduleCode: code, cameraCode: transformCode });
   assert.notDeepEqual(samples.after.covered, samples.before.covered, "hidden actor pixels receive a visible cue");
   const cueContrast = Math.hypot(...samples.after.covered.slice(0, 3).map((channel, index) => channel - samples.after.post[index]));
@@ -140,6 +154,11 @@ try {
   assert.notDeepEqual(samples.fade.center, [160, 64, 32, 255], "the overlap is locally softened");
   assert.deepEqual(samples.fade.outside, [160, 64, 32, 255], "unrelated roof pixels remain opaque");
   assert.deepEqual(samples.fade.base, [160, 64, 32, 255], "the grounded portion stays opaque");
+  assert.ok(samples.edge.face[2] >= 155, "painted roof clears the face");
+  assert.ok(samples.edge.ground[0] < 45, "ground visible alongside the face");
+  assert.ok(samples.edge.coat[2] > 32 && samples.edge.coat[2] < 155, "shingles cross the lower coat");
+  assert.deepEqual(samples.edge.boots, [160, 64, 32, 255], "solid shingles cover the boots");
+  assert.deepEqual(samples.edge.rim, samples.edge.boots, "the roof remains opaque outside the local reveal");
   assert.notDeepEqual(samples.treeAfter.side, samples.treeBefore.side, "lower side foliage reveals the obscured actor");
   assert.deepEqual(samples.treeAfter.trunk, samples.treeBefore.trunk, "the tree trunk stays opaque");
   assert.deepEqual(samples.treeAfter.base, samples.treeBefore.base, "the tree base stays opaque");

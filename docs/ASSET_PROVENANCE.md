@@ -427,3 +427,84 @@ Run `python scripts/draw-ashvale-moths.py --check` to verify the runtime PNGs.
 | --- | --- |
 | `sootmantle.png` | `2c3d85281f5582434d0eeec9266a7e9c69c6943e3b872312a6c748e718905f0e` |
 | `bellmantle.png` | `6fc29d5b47685c75b584ef8de8ff7c43ede9cc41733fc4fdf4c2338fb0272613` |
+
+## Hollowmere scene and pose study
+
+The December 2026 study combines original text-directed image generation,
+revisions of this campaign’s own drawings, authored pixel work and
+deterministic AGES brushes for composition, surfaces, illumination,
+silhouette cleanup, registration and export.
+The project brief supplied the places, characters and gameplay constraints.
+The reference collection informed visual decisions by inspection. No
+reference pixels, extracted game sprites from other titles, private
+reference sheets, prompts or source declarations belong in the runtime.
+
+* `public/game/art` contains a floor and a transparent layer sheet for
+  each of 26 resolved maps. The gate fixtures, valve, parapets, damaged
+  stair treads, standing lamps, stock, hearth and foliage come from the
+  same original art process. The second oak master supplies the long
+  branch and owlet. Original fern and stonecrop cuts interrupt the root
+  line. The spring, sedge, field journal, stove, brass balance and
+  copper still use the same process. Later studies supplied the beech
+  canopy and approach stones, the boarded wayhouse and gate, shed plates
+  and roots in Ashenbarrow and the cart cloth and damp stones on Briar
+  Road. Two further original ImageGen studies supplied the camp mats,
+  blanket and garland, three fossils, reeds, shells and fungus. These
+  cuts are set into the ground, with AGES light masks following glass,
+  stone, water and fire. The camp also has a revised pool of light for
+  dusk. A separate original study of layered limestone, wrapped roots
+  and chestnut leaves frames the spring at Crownpool. The fossil sits
+  above the original stream. A revision of the gate approach preserves
+  Elderhall’s daytime pixels. A separate lossless surface adds the
+  reflected panes on the cobbles and blue light on the leaves.
+  The receipt in
+  [art-digests.json](../assets/living-world/art-digests.json) binds each
+  set to its map snapshot, reviewed geometry annotations and scene pack.
+* `public/game/poses` holds registered walking, expression, creature,
+  encounter and inventory drawings. The eighteenth sheet holds six
+  original chapter scenes for Lantern, Party, Pack, Chronicle, the species
+  index and the shop. The nineteenth holds seven ten-frame wave sequences.
+  AGES paints the crests and their shadows from original shoreline masks,
+  palettes and seed values, then registers them to the matching cells.
+  The twentieth sheet holds twelve original sixteen-frame sequences.
+  AGES draws rain, leaves and embers from hand-placed contacts within
+  64 × 64 masks. The artist's script adds broken reflections, curling
+  flame tips and steam at the lip of the pot. They share the registration
+  of the source drawing. The twenty-first sheet follows sixteen
+  currents across seven maps, including two distinct reflection paths
+  at Meridian Well. Broken rings gather the violet of the west crystals.
+  The east channel carries a line of scattered turquoise. Crownpool uses
+  a new original cascade, spray, limestone shelf and shallow water study
+  at the eastern fork, over the same mapped bank. The foam, small
+  falling droplets and reflected
+  light follow original masks and timing curves. No part of the
+  backdrop enters the sheet. Dewslime and Hollowowl each have a
+  four-frame reaction at the seep or perch in the field sheets. The
+  [pose ledger](../assets/living-world/pose-digests.json) preserves the
+  originating package digest and its **PREVIEW_ONLY** disposition.
+  The underlying license evidence is declared and unverified.
+  Two ImageGen revisions use earlier original project sheets as inputs.
+  The first reworks Briarling’s crown and gestures from the Grove study.
+  The second reworks Blighted Gravepup and Ashforged Ironnewt from the
+  earth battle study. The other actors keep their registered drawings.
+  Three new enamel marks use a separate written brief. The private records
+  trace the original inputs and the replacement rows to the two exports.
+* `public/game/landscapes` has 15 painted battle settings. The floor
+  contact and crop are selected in `src/game/render/landscape.ts`.
+  [Plate receipts](../assets/living-world/landscapes-digests.json) record
+  dimensions, file hashes and decoded RGBA hashes.
+* `public/game/surround` contains 26 tree, cave and room extensions and
+  foregrounds. The moon, flask, shield, antlers and scales distinguish
+  five roofs. Apple blossom, willow and pine continue the edges of the
+  outdoor maps. Russet branches, marsh reeds and fir tips carry the
+  regional colors beyond the playable area. Battlements and cellar
+  fittings pair with their own approaches. Cave variants include exposed
+  minerals, aqueducts, crystals and volcanic rock.
+  The [surround ledger](../assets/living-world/surround-digests.json)
+  records those files separately.
+
+This is a review candidate. Project use and integration were requested by
+the owner. Retain the private master, recipe, source records, permissions
+and comparisons to evaluate that declaration. A successful export or
+visual review alone does not establish commercial rights or release
+approval. See [the in-game review workflow](SCENE_ART.md).

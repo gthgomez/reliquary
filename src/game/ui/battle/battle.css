@@ -152,6 +152,7 @@
   gap: 7px;
   font-size: clamp(0.72rem, 0.95vw, 0.92rem);
 }
+.battle-exp-percent { display: none; }
 .battle-bar-exp {
   height: 7px;
 }
@@ -1079,6 +1080,35 @@
     right: 2.8%;
     gap: 3%;
   }
+  /* Let the measured cards reserve the row for a warning. An absolutely
+     positioned notice would paint across both combatants at larger sizes. */
+  .battle-status-zone:has(> .battle-toast:not(.battle-toast-resumed)) {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .battle-status-zone > .battle-toast:not(.battle-toast-resumed) {
+    position: static;
+    transform: none;
+    margin: 0 auto;
+    padding: 2px .4rem;
+    font-size: .7rem;
+    line-height: 1.12;
+  }
+  /* Anchor the already-announced resume note like a footnote below the
+     party card. Leave the skyline and the encounter's focal point open.
+     Save failures and action feedback keep their more prominent slot. */
+  .battle-status-zone > .battle-toast-resumed {
+    top: 100%;
+    left: 0.35rem;
+    transform: none;
+    margin: 0;
+    max-width: 46%;
+    padding: 0.15rem 0.35rem 0.24rem;
+    border-top: 0;
+    border-radius: 0 0 0.45rem 0.45rem;
+    color: var(--bq-ivory);
+    background: var(--bq-panel-strong);
+  }
   .battle-status-card {
     width: 48.5%;
     grid-template-columns: minmax(0, 1fr);
@@ -1233,9 +1263,48 @@
     }
     .battle-owner-long { display: none; }
     .battle-owner-short { display: inline; }
-    .battle-stat-row {
-      grid-template-columns: auto minmax(0, 1fr) auto;
+    /* Let the creature have the whole heading before offering ellipsis.
+       Level and ownership share a separate line at large text sizes. */
+    .battle-status-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
     }
+    .battle-status-head, .battle-status-elements { display: contents; }
+    .battle-status-name, .battle-status-rows, .battle-status-exp, .battle-status-chip {
+      grid-column: 1 / -1;
+    }
+    .battle-status-name { border-bottom: 1px solid var(--bq-border-soft); }
+    .battle-owner-short {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: .62rem;
+    }
+    .battle-status-elements .battle-affinity {
+      grid-column: 1 / -1;
+      margin-inline-start: 0;
+      font-size: .62rem;
+    }
+    /* A second affinity shares the two cells opposite level and ownership.
+       Keep both names even if there is no space for decorative crests. */
+    .battle-status-body:has(.battle-affinity + .battle-affinity) {
+      & .battle-status-level { grid-area: 2 / 2; }
+      & .battle-owner-short {
+        grid-area: 3 / 2;
+        max-width: 2.9em;
+        white-space: nowrap;
+      }
+      & .battle-affinity {
+        grid-column: 1;
+        min-width: 0;
+      }
+      & .rq-affinity-icon { display: none; }
+    }
+    .battle-stat-row, .battle-status-exp {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 2px;
+    }
+    .battle-stat-divider { padding-inline: 0; }
     .battle-stat-icon {
       display: none;
     }
@@ -1247,6 +1316,18 @@
   }
 }
 
+/* Reserve enough room for both elements and a late-game health total,
+   including platforms with wide default digits. The card and meter
+   retain the exact experience values in their accessible names and values. */
+@media (orientation: portrait) {
+  @container battle-hud (max-width: 12em) {
+    .battle-status-name { font-size: .7rem; }
+    .battle-stat-numbers, .battle-affinity { font-family: Arial, "Liberation Sans", sans-serif; }
+    .battle-status-exp .battle-exp-count { display: none; }
+    .battle-status-exp .battle-exp-percent { display: inline; }
+  }
+}
+
 /* The smallest phones still need room for three command rows and the log. */
 @media (orientation: portrait) and (max-height: 620px) {
   .battle-controls {
@@ -1255,6 +1336,29 @@
   /* At enlarged text sizes, two rows leave room for both the action facts
      and the encounter message without moving the dock across the creatures. */
   @container battle-hud (max-width: 12em) {
+    /* Keep the announced notice above the actors. Retain the two 44px
+       rows, the selection and the log while giving the field more height. */
+    .battle-status-zone { top: .6%; }
+    .battle-status-card { padding: 2px 4px; }
+    .battle-status-body { gap: 1px; }
+    .battle-status-rows { gap: 2px; }
+    .battle-stat-row, .battle-status-exp { line-height: 1.08; }
+    .battle-controls[data-battle-phase="command"] {
+      top: min(var(--portrait-dock-start), calc(100% - 272px));
+    }
+    .battle-controls[data-battle-phase="command"] .battle-selection {
+      gap: 0 .52em;
+      padding-block: 1px;
+      line-height: 1.38;
+    }
+    .battle-controls[data-battle-phase="command"] .battle-footer-message {
+      max-block-size: 2.6em;
+      line-height: 1.14;
+    }
+    .battle-status-zone > .battle-toast:not(.battle-toast-resumed) {
+      padding-block: 1px;
+      font-size: .68rem;
+    }
     .battle-action-grid {
       --battle-command-columns: 3;
       grid-template-rows: repeat(2, 44px);
@@ -1419,4 +1523,145 @@
 .cmd-skill-name .rq-affinity-icon {
   margin-inline-end: 0.28em;
   vertical-align: -0.11em;
+}
+
+/* In a shallow landscape arena keep the two rows of 44px commands.
+   Pair the HP and MP readouts and spend spare dock height on the field. */
+@media (orientation: landscape) and (max-height: 390px) and (min-height: 320px) {
+  .battle-status-zone { top: 1.8%; }
+  .battle-controls:not([data-battle-phase="win"], [data-battle-phase="lose"]) {
+    top: clamp(52%, calc(100% - 8.5rem), 62%);
+  }
+  @container battle-hud (width > 27em) {
+    .battle-status-rows {
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .battle-stat-row {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 3px;
+    }
+    .battle-stat-row .battle-stat-icon { display: none; }
+    .battle-status-exp { font-size: .68rem; }
+  }
+  /* Enlarged text needs a full-width line for health and mana. Put the
+     experience count beside the affinity so the creatures remain visible. */
+  @container battle-hud (max-width: 27em) {
+    .battle-status-zone {
+      inset-inline: 0.6%;
+      top: 1%;
+    }
+    .battle-status-zone > .battle-toast {
+      max-width: calc(20% - 4px);
+      font-size: .64rem;
+      line-height: 1.12;
+      padding: 2px 3px;
+    }
+    /* Keep room for both current and maximum values at level 39. */
+    .battle-status-card {
+      width: 40%;
+      padding: 2px 4px;
+    }
+    .battle-stat-row { gap: 2px; }
+    .battle-stat-label { letter-spacing: normal; }
+    .battle-status-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 1px 4px;
+    }
+    .battle-status-head, .battle-status-rows, .battle-status-chip,
+    .battle-status-body:not(:has(.battle-status-exp)) .battle-status-elements {
+      grid-column: 1 / -1;
+    }
+    .battle-status-head { line-height: 1; }
+    .battle-status-name { font-size: .81rem; }
+    .battle-status-level { font-size: .62rem; }
+    .battle-status-elements { font-size: .62rem; }
+    .battle-status-elements:has(.battle-affinity + .battle-affinity) {
+      display: flex;
+      gap: .25em;
+      & .battle-affinity { margin-inline-start: 0; }
+      & .rq-affinity-icon { display: none; }
+    }
+    .battle-status-body:has(.battle-status-exp) .battle-owner-short { display: none; }
+    .battle-status-body:has(.battle-status-exp) .battle-affinity { margin-inline-start: 0; }
+    .battle-status-exp {
+      grid-row: 2;
+      grid-column: 2;
+      grid-template-columns: auto auto;
+      font-size: .62rem;
+    }
+    .battle-status-rows .battle-bar, .battle-status-exp .battle-bar {
+      display: block;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
+    .battle-stat-numbers, .battle-affinity { font-family: Arial, "Liberation Sans", sans-serif; }
+    .battle-status-elements, .battle-status-exp, .battle-stat-row { line-height: 1; }
+    .battle-status-rows { flex-wrap: wrap; row-gap: 0; }
+    .battle-status-exp .battle-exp-count { display: none; }
+    .battle-status-exp .battle-exp-percent { display: inline; }
+    .battle-status-elements:has(.battle-affinity + .battle-affinity) .battle-owner-short { display: none; }
+    .battle-status-chip {
+      padding: 0 2px;
+      letter-spacing: normal;
+      text-transform: none;
+      line-height: 1.1;
+    }
+  }
+}
+
+/* Keep the shape of the commands recognizable across the Lantern and battle.
+   Leave room for the label before spending space on the painted mark. */
+.battle-hud .battle-action-icon .rq-icon {
+  width: clamp(24px, 4.4vmin, 40px);
+  height: clamp(24px, 4.4vmin, 40px);
+  margin: 0;
+}
+.battle-hud .cmd .rq-icon { width: 20px; height: 20px; }
+.battle-action:has(.rq-icon) {
+  box-shadow: inset 0 0 0 1px #182118, inset 0 2px 0 #d3c79040, inset 0 -3px 0 #120e0c47;
+  text-shadow: 0 1px 1px #181411;
+}
+.battle-action.is-selected:has(.rq-icon) {
+  background-image: radial-gradient(circle at 10% 90%, #a47237, transparent 55%), linear-gradient(#684422, #42291b);
+  box-shadow: inset 0 0 0 1px #301e11, inset 0 0 0 2px #ffc66d59, inset 0 4px 0 #301e1160;
+}
+@container battle-hud (min-width: 21em) {
+  .battle-action:has(.rq-icon) {
+    gap: .65rem;
+    padding-inline: .85rem .45rem;
+  }
+}
+@media (orientation: portrait) and (min-height: 680px) and (max-width: 560px) {
+  @container battle-hud (min-width: 20em) {
+    .battle-hud .battle-action-icon .rq-icon { width: 34px; height: 34px; }
+    .battle-action:has(.rq-icon) { font-size: .9rem; }
+  }
+}
+@container battle-hud (max-width: 18em) {
+  .battle-hud .cmd .rq-icon { display: none; }
+}
+
+/* Reserve a readable command dock and let the painted arena use the
+   remaining height. At enlarged text sizes the original dock keeps priority. */
+@media (orientation: portrait) and (min-height: 680px) and (max-width: 560px) {
+  @container (min-width: 19em) {
+    .battle-controls {
+      --portrait-dock-start: clamp(60%, calc(100% - 16.75rem), 72%);
+    }
+    .battle-controls[data-battle-phase="command"] .battle-action {
+      padding-inline: .68rem;
+      gap: .55rem;
+      font-size: .94rem;
+    }
+    .battle-controls[data-battle-phase="command"] .battle-action-icon svg {
+      width: 1.42rem;
+      height: 1.42rem;
+    }
+    .battle-controls[data-battle-phase="command"] .battle-footer-message { font-size: .81rem; }
+  }
 }

@@ -40,7 +40,7 @@
 
 .rq-chronicle-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.6rem), 1fr));
   gap: 0.6rem;
   margin: 0;
   padding: 0.65rem 0;
@@ -71,7 +71,6 @@
 .rq-chronicle-counts, .rq-chronicle-achievements span { color: #e2dcc9; font-size: 0.83rem; }
 
 @media (min-width: 600px) {
-  .rq-chronicle-summary { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .rq-chronicle-list li { grid-template-columns: 1fr 1.35fr; }
 }
 

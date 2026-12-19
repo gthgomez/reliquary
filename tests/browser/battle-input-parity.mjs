@@ -69,7 +69,8 @@ async function checkVerticalNavigation(page, destination, screenshotName) {
   const strike = await command(page, "Strike").boundingBox();
   const below = await command(page, destination).boundingBox();
   assert.ok(strike && below, "expected both command buttons to render");
-  assert.ok(Math.abs(strike.x - below.x) <= 1 && below.y > strike.y, `${destination} must appear below Strike`);
+  assert.ok(Math.abs(strike.x - below.x) <= 1 && below.y > strike.y,
+    `${destination} must appear below Strike: ${JSON.stringify({ strike, below })}`);
 
   await page.keyboard.press("ArrowDown");
   const evidence = process.env.RELIQUARY_BROWSER_ARTIFACTS;
@@ -373,6 +374,24 @@ try {
     assert.equal(await page.locator(".battle-status-elements").count(), 2);
     await checkVerticalNavigation(page, "Bind", "battle-command-narrow-200");
     await page.setViewportSize({ width: 390, height: 844 });
+    // The short, enlarged portrait uses three columns. Wait for the actual
+    // tall grid to settle before measuring and driving its two-column layout.
+    const grid = page.locator(".battle-action-grid");
+    const readLayout = (element) => ({
+      width: innerWidth,
+      height: innerHeight,
+      columns: getComputedStyle(element).getPropertyValue("--battle-command-columns").trim(),
+    });
+    const before = await grid.evaluate(readLayout);
+    await page.waitForFunction(() => {
+      const element = document.querySelector(".battle-action-grid");
+      return innerWidth === 390 && innerHeight === 844 && element &&
+        getComputedStyle(element).getPropertyValue("--battle-command-columns").trim() === "2";
+    }, null, { timeout: 3_000 }).catch(async (error) => {
+      const after = await grid.evaluate(readLayout);
+      throw new Error(`Tall 200% battle grid did not settle: ${JSON.stringify({ before, after })}`, { cause: error });
+    });
+    console.log(`[battle-input-parity] tall 200% resize first layout ${JSON.stringify(before)}`);
     await checkVerticalNavigation(page, "Item", "battle-command-tall-portrait-200");
     console.log("[battle-input-parity] ok narrow double-text controls and focus");
   }, { textScale: 2, context: { hasTouch: true, reducedMotion: "reduce" } });

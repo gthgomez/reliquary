@@ -8,12 +8,14 @@ import type { PwaStatus } from "../../../pwa/register.ts";
 import { companionHealthCondition, type CompanionHealthCondition } from "./companion-health.ts";
 
 const REVISIT_DELAY_MS = 10_000;
+const ARRIVAL_MS = 3_000;
 type HealthEpisode = { uid: string; nickname: string; condition: CompanionHealthCondition };
 type Notice = { remainingMs: number; started?: boolean } & (
   | { kind: "arrival" | "discovery"; arrival: LocationArrival }
   | { kind: "health"; episodes: HealthEpisode[] }
   | { kind: "achievement"; achievements: ChronicleAchievement[] }
-  | { kind: "activity" | "objective" | "offline"; message: string }
+  | { kind: "objective" }
+  | { kind: "activity" | "offline"; message: string }
 );
 type NoticeState = {
   objective: Snapshot["objective"];
@@ -72,7 +74,7 @@ function collectHealth(state: NoticeState, snap: Snapshot) {
   if (episodes.length) state.pending.push({ kind: "health", episodes, remainingMs: 4_000 });
 }
 
-function collectProgress(state: NoticeState, snap: Snapshot, mapId: string, pwa: PwaStatus) {
+function collectProgress(state: NoticeState, snap: Snapshot, pwa: PwaStatus) {
   if (state.chronicle !== snap.chronicle) {
     const achievements = getChronicleAchievements(snap.chronicle);
     const unlocked = achievements.filter(({ id }) => !state.achievementIds.has(id));
@@ -85,9 +87,8 @@ function collectProgress(state: NoticeState, snap: Snapshot, mapId: string, pwa:
     state.chronicle = snap.chronicle;
   }
   if (state.objective !== snap.objective) {
-    const preview = snap.objective && objectivePreview(snap.flags, mapId);
     remove(state, state.pending.find((notice) => notice.kind === "objective"));
-    state.pending.push({ kind: "objective", message: preview ? `Objective updated. ${preview}.` : "Objective completed.", remainingMs: 3_600 });
+    state.pending.push({ kind: "objective", remainingMs: 3_600 });
     state.objective = snap.objective;
   }
   if (state.pwa !== pwa) {
@@ -111,13 +112,17 @@ function collectLocations(state: NoticeState, snap: Snapshot, eligible: boolean,
     remove(state, previous);
     const lastShown = state.arrivalsShown.get(arrival.mapId);
     const repeat = lastShown !== undefined && performance.now() - lastShown < REVISIT_DELAY_MS;
-    if (arrival.initial || (eligible && !repeat)) {
-      state.pending.push({ kind: "arrival", arrival, remainingMs: 3_000 });
+    if (arrival.mapId === mapId && (arrival.initial || (eligible && !repeat))) {
+      // Returning while an earlier discovery is queued turns that receipt
+      // into this visit's title. Give it the usual reading time only once.
+      const pending = state.pending.find((notice) => notice.kind === "discovery" && notice.arrival.mapId === mapId);
+      if (pending) pending.remainingMs = Math.max(ARRIVAL_MS, pending.remainingMs);
+      else state.pending.push({ kind: "arrival", arrival, remainingMs: ARRIVAL_MS });
     }
   }
   for (const discovery of snap.locationDiscoveries) {
     if (discovery.sequence <= state.discoverySequence) continue;
-    const ordinary = state.pending.find((notice) => notice.kind === "arrival" && notice.arrival.sequence === discovery.sequence);
+    const ordinary = state.pending.find((notice) => notice.kind === "arrival" && notice.arrival.mapId === discovery.mapId);
     remove(state, ordinary);
     state.pending.push({ kind: "discovery", arrival: discovery, remainingMs: 4_200 });
     state.discoverySequence = discovery.sequence;
@@ -135,18 +140,31 @@ function collectActivity(state: NoticeState, snap: Snapshot, eligible: boolean) 
   }
 }
 
-function nextNotice(state: NoticeState, showHealth: boolean) {
+function nextNotice(state: NoticeState, showHealth: boolean, mapId: string) {
   // One slot for each routine kind, one bounded batch for the finite achievement
   // roster, and one receipt per authored location. Battle and menus own their own feedback.
   const priorities: Notice["kind"][] = ["activity", "discovery", "arrival", "health", "achievement", "objective", "offline"];
   for (const kind of priorities) {
     if (kind === "health" && !showHealth) continue;
-    const next = state.pending.find((notice) => notice.kind === kind);
+    const next = state.pending.find((notice) => notice.kind === kind &&
+      (notice.kind !== "discovery" || notice.arrival.mapId === mapId));
     if (next) return next;
   }
+  // Save recovery can release several discoveries at once. Give the current
+  // place its title first, then acknowledge earlier visits in the Chronicle.
+  return state.pending.find((notice) => notice.kind === "discovery");
 }
 
-export function noticeMessage(notice: Exclude<Notice, { arrival: LocationArrival }>): string {
+// A save or arrival can delay an objective until the player is on another map.
+// Keep the queue timer, but resolve the direction only when displaying it.
+export function objectiveNotice(objective: Snapshot["objective"], flags: Snapshot["flags"], mapId: string) {
+  const preview = objective && objectivePreview(flags, mapId);
+  return preview ? `Objective updated. ${preview}.` : "Objective completed.";
+}
+
+type TextNotice = Exclude<Notice, { arrival: LocationArrival } | { kind: "objective" }> | { kind: "objective"; message: string };
+
+export function noticeMessage(notice: TextNotice): string {
   if (notice.kind === "achievement") {
     if (notice.achievements.length === 1) return `Chronicle unlocked ${notice.achievements[0]!.title}.`;
     // Name a short batch so a simultaneous research distinction cannot hide
@@ -170,6 +188,21 @@ export function noticeMessage(notice: Exclude<Notice, { arrival: LocationArrival
   return notice.message;
 }
 
+/** Only summarize information also available from the party, Chronicle
+ * or objective. Never replace an activity receipt or a save warning. */
+export function briefMessage(notice: TextNotice): string | undefined {
+  if (notice.kind === "achievement") {
+    const count = notice.achievements.length;
+    return count === 1 ? "Chronicle updated" : `${count} achievements unlocked`;
+  }
+  if (notice.kind === "health") {
+    const fainted = notice.episodes.filter(({ condition }) => condition === "fainted").length;
+    const low = notice.episodes.length - fainted;
+    return [fainted && `${fainted} fainted`, low && `${low} low on HP`].filter(Boolean).join(" · ");
+  }
+  if (notice.kind === "objective" && notice.message.startsWith("Objective updated.")) return "Objective updated";
+}
+
 export function useExplorationNotice(snap: Snapshot, mapId: string, pwa: PwaStatus, playable: boolean, showHealth: boolean) {
   const visible = useSyncExternalStore(subscribeVisibility, documentVisible, () => true);
   const eligible = playable && visible;
@@ -187,10 +220,10 @@ export function useExplorationNotice(snap: Snapshot, mapId: string, pwa: PwaStat
     const current = starting || !state.current ? initialize(snap, pwa) : state.current;
     state.current = current;
     collectHealth(current, snap);
-    collectProgress(current, snap, mapId, pwa);
+    collectProgress(current, snap, pwa);
     collectLocations(current, snap, eligible, mapId);
     collectActivity(current, snap, eligible);
-    setSelected(eligible ? nextNotice(current, showHealth) : undefined);
+    setSelected(eligible ? nextNotice(current, showHealth, mapId) : undefined);
   }, [snap, mapId, pwa, eligible, showHealth]);
 
   useLayoutEffect(() => {
@@ -198,18 +231,22 @@ export function useExplorationNotice(snap: Snapshot, mapId: string, pwa: PwaStat
     if (!eligible || !selected || !current) return;
     const startedAt = performance.now();
     selected.started = true;
-    if (selected.kind === "arrival" || selected.kind === "discovery") {
+    if ("arrival" in selected && selected.arrival.mapId === mapId) {
       current.arrivalsShown.set(selected.arrival.mapId, startedAt);
     }
     const expire = window.setTimeout(() => {
       remove(current, selected);
-      setSelected(nextNotice(current, showHealth));
+      setSelected(nextNotice(current, showHealth, mapId));
     }, selected.remainingMs);
     return () => {
       window.clearTimeout(expire);
       selected.remainingMs = Math.max(0, selected.remainingMs - (performance.now() - startedAt));
     };
-  }, [selected, eligible, showHealth]);
+  }, [selected, eligible, showHealth, mapId]);
 
-  return eligible && (showHealth || selected?.kind !== "health") ? selected : undefined;
+  if (!eligible || (!showHealth && selected?.kind === "health")) return undefined;
+  if (selected?.kind === "objective") {
+    return { ...selected, message: objectiveNotice(snap.objective, snap.flags, mapId) };
+  }
+  return selected;
 }

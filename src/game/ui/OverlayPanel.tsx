@@ -1,9 +1,11 @@
 import { useRef, type KeyboardEventHandler, type ReactNode } from "react";
+import { ChapterPicture, type Headpiece } from "./components/Illustration.tsx";
 import { useOverlayFocusTrap } from "./useOverlayFocusTrap.ts";
 
 type OverlayPanelProps = {
   title: string;
   titleArt?: ReactNode;
+  page?: Headpiece;
   subtitle?: string;
   children: ReactNode;
   onClose?: () => void;
@@ -19,6 +21,7 @@ type OverlayPanelProps = {
 export function OverlayPanel({
   title,
   titleArt,
+  page,
   subtitle,
   children,
   onClose,
@@ -36,6 +39,7 @@ export function OverlayPanel({
     <div
       ref={panelRef}
       className={`overlay-panel sheet${wide ? " sheet-wide" : ""}${className ? ` ${className}` : ""}`}
+      data-page={page}
       role="dialog"
       aria-modal="true"
       aria-labelledby="overlay-panel-title"
@@ -43,6 +47,7 @@ export function OverlayPanel({
     >
       <header className="overlay-panel-head">
         <h2 id="overlay-panel-title">{titleArt}{title}</h2>
+        {page && <ChapterPicture page={page} />}
       </header>
       <div
         className="overlay-panel-body"

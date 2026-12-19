@@ -137,19 +137,85 @@ test("Lantern and Party expose reserve health without replaying when the lead ch
   }
 });
 
+async function blockDiscoverySave(page) {
+  await page.evaluate((key) => {
+    const write = Storage.prototype.setItem;
+    window.rejectDiscoverySave = true;
+    Storage.prototype.setItem = function (target, value) {
+      if (window.rejectDiscoverySave && target === key) throw new DOMException("Fixture quota exhausted", "QuotaExceededError");
+      write.call(this, target, value);
+    };
+  }, saveKey);
+}
+
+async function recoverInAshenbarrow(page, baseUrl) {
+  await continueAt(page, baseUrl, { mapId: "ashenbarrow", x: 12, y: 13, dir: 3 });
+  await blockDiscoverySave(page);
+  await page.getByRole("button", { name: "Enter Cairn Vault", exact: true }).tap();
+  await page.locator('[data-world-map="cairn_vault"]').waitFor();
+  const warning = notice(page, "save");
+  await warning.waitFor();
+  await page.getByRole("button", { name: "South", exact: true }).tap();
+  await page.locator('[data-world-map="ashenbarrow"]').waitFor(timeout);
+  await page.evaluate(() => { window.rejectDiscoverySave = false; });
+  await warning.getByRole("button", { name: "Retry save", exact: true }).tap();
+  await warning.waitFor({ state: "detached", ...timeout });
+  await page.locator('.location-arrival-banner, [data-notice-kind="discovery"]').waitFor(timeout);
+  assert.equal(await page.locator('.location-arrival-banner[data-location="cairn_vault"]').count(), 0);
+  const receipt = notice(page, "discovery").getByRole("status");
+  await receipt.waitFor(timeout);
+  assert.match(await receipt.textContent(), /Chronicle.*Location discovered.*Cairn Vault/);
+  const saved = await persistent(page);
+  assert.equal(saved.mapId, "ashenbarrow");
+  assert.equal(saved.chronicle.counters["discovery:cairn_vault:location"], 1);
+  return receipt;
+}
+
+test("a recovered discovery from a previous map keeps its receipt without replacing the current title", async () => {
+  const { server, baseUrl } = await startStaticServer();
+  try {
+    await withBrowser(async (page) => {
+      const receipt = await recoverInAshenbarrow(page, baseUrl);
+      await receipt.waitFor({ state: "detached", ...timeout });
+      await menu(page).tap();
+      await page.keyboard.press("Escape");
+      assert.equal(await receipt.count(), 0);
+    }, phone);
+  } finally {
+    server.close();
+  }
+});
+
+test("returning during a recovered discovery announces the vault only once", async () => {
+  const { server, baseUrl } = await startStaticServer();
+  try {
+    await withBrowser(async (page) => {
+      const receipt = await recoverInAshenbarrow(page, baseUrl);
+      await page.getByRole("button", { name: "North", exact: true }).tap();
+      await page.getByRole("button", { name: "Enter Cairn Vault", exact: true }).tap();
+      await page.locator('[data-world-map="cairn_vault"]').waitFor(timeout);
+      await receipt.waitFor({ state: "detached", ...timeout });
+      const title = page.locator('.location-arrival-banner[data-location="cairn_vault"]');
+      const discovery = title.filter({ hasText: "Location discovered" });
+      await discovery.waitFor(timeout);
+      const duration = await discovery.evaluate((element) => parseFloat(element.style.animationDuration)
+        * (element.style.animationDuration.endsWith("ms") ? 1 : 1000));
+      assert.ok(duration >= 3_000, "a delayed receipt must still give the arrival enough reading time");
+      await discovery.waitFor({ state: "detached", ...timeout });
+      assert.equal(await title.count(), 0, "the discovery already announced the current arrival");
+      assert.equal((await persistent(page)).chronicle.counters["discovery:cairn_vault:location"], 1);
+    }, phone);
+  } finally {
+    server.close();
+  }
+});
+
 test("a sanctuary ceremony waits for save recovery and survives a Lantern interruption", async () => {
   const { server, baseUrl } = await startStaticServer();
   try {
     await withBrowser(async (page) => {
       await continueAt(page, baseUrl, { mapId: "ashenbarrow", x: 12, y: 13, dir: 3 });
-      await page.evaluate((key) => {
-        const write = Storage.prototype.setItem;
-        window.rejectDiscoverySave = true;
-        Storage.prototype.setItem = function (target, value) {
-          if (window.rejectDiscoverySave && target === key) throw new DOMException("Fixture quota exhausted", "QuotaExceededError");
-          write.call(this, target, value);
-        };
-      }, saveKey);
+      await blockDiscoverySave(page);
       await page.getByRole("button", { name: "Enter Cairn Vault", exact: true }).tap();
       await page.locator('[data-world-map="cairn_vault"]').waitFor();
       const warning = notice(page, "save");

@@ -3,6 +3,7 @@ import type { DialogView } from "../types.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { PORTRAITS, portraitSource } from "../portraits.ts";
 import { SPECIES } from "../content.ts";
+import { SpeakerPicture } from "./components/Illustration.tsx";
 import { ElementCrests } from "./components/ReliquaryPrimitives";
 import "./dialogue.css";
 
@@ -75,11 +76,12 @@ export function FirstPactConfirmation({ dialog, onAccept, onDecline }: {
   );
 }
 
-export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
+export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewStarter }: {
   dialog: DialogView;
   imageSource?: (key: string) => string | undefined;
   onAdvance: () => void;
   onBack: () => void;
+  onReviewStarter: () => void;
 }) {
   const textId = useId();
   const primary = useRef<HTMLButtonElement>(null);
@@ -89,14 +91,25 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
   const [failedPortrait, setFailedPortrait] = useState<string | null>(null);
   const candidatePortrait = isElderhallCandidateBuild() && dialog.portraitKey
     ? portraitSource(dialog.portraitKey, true) : null;
-  const portraitUrl = (dialog.portraitKey && imageSource?.(`portrait_${dialog.portraitKey}`)) || candidatePortrait || portrait?.src;
+  // Tallow has no earlier portrait to fill a reserved slot. Keep the
+  // text-only layout through both pages if he arrives before the sheet.
+  const [lamplighter] = useState(() => dialog.npcId === "tallow" ? imageSource?.("cameo_tallow") : undefined);
+  const portraitUrl = (dialog.portraitKey && imageSource?.(`portrait_${dialog.portraitKey}`)) ||
+    (dialog.npcId === "tallow" && lamplighter) || candidatePortrait || portrait?.src;
   const showPortrait = portraitUrl && portraitUrl !== failedPortrait;
   const duplicateNonCommittingClose = !dialog.commits
     && dialog.primaryLabel === "Close"
     && dialog.secondaryLabel === "Close";
   const secondaryLabel = duplicateNonCommittingClose ? null : dialog.secondaryLabel;
   const starterSpecies = dialog.speciesId && dialog.commits ? SPECIES[dialog.speciesId] : undefined;
+  const pactReflection = isElderhallCandidateBuild() && showPortrait && dialog.npcId === "rowan" && dialog.speciesId;
+  const separateHeading = starterSpecies || pactReflection;
   const starterInspection = Boolean(starterSpecies);
+  const pageCount = dialog.pageCount > 1 ? (
+    <span className="dialog-page-count" role="group" aria-label={`Page ${dialog.page} of ${dialog.pageCount}`}>
+      {dialog.page} / {dialog.pageCount}
+    </span>
+  ) : null;
   const narration = !dialog.speaker && !dialog.commits && !dialog.speciesId;
   const speciesArt = dialog.speciesId
     ? <img className="dialog-species" src={imageSource?.(`sprite_${dialog.speciesId}`) ?? `/game/sprites/${dialog.speciesId}.png`} alt="" draggable={false} />
@@ -123,9 +136,31 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
   useEffect(() => {
     if (document.activeElement === document.body) primary.current?.focus({ preventScroll: true });
   }, [dialog.revision]);
-  useEffect(() => {
-    if (content.current) content.current.scrollTop = 0;
-  }, [dialog.text]);
+  useLayoutEffect(() => {
+    const region = content.current;
+    if (!region) return;
+    region.scrollTop = 0;
+    // The copy, portrait and panel can all resize after fonts or artwork
+    // arrive. A visual cue must follow the scroll position on this page.
+    const update = () => {
+      const remaining = region.scrollHeight - region.clientHeight;
+      if (remaining < 2) {
+        delete region.dataset.reading;
+        return;
+      }
+      region.dataset.reading = region.scrollTop < remaining - 1 ? "more" : "end";
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(region);
+    for (const child of region.children) observer.observe(child);
+    region.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      region.removeEventListener("scroll", update);
+      observer.disconnect();
+      delete region.dataset.reading;
+    };
+  }, [dialog.revision, dialog.text, showPortrait]);
   const back = () => {
     onBack();
     // After Back reaches a page where the secondary action is disabled,
@@ -135,14 +170,16 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
 
   return (
     <div
-      className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && (candidatePortrait || portrait?.src?.endsWith(".png")) ? " dialog-scene-pixel" : ""}${starterInspection ? " dialog-scene-starter" : ""}${narration ? " dialog-scene-narration" : ""}`}
+      className={`dialog-scene${showPortrait ? " dialog-scene-npc" : ""}${showPortrait && (candidatePortrait || lamplighter || portrait?.src?.endsWith(".png")) ? " dialog-scene-pixel" : ""}${starterSpecies ? " dialog-scene-starter" : ""}${narration ? " dialog-scene-narration" : ""}`}
+      data-field-note={dialog.kind === "sign" || dialog.kind === "chest" ? dialog.kind : undefined}
       data-npc-id={dialog.npcId ?? undefined}
       role="dialog"
-      aria-label={dialog.speaker || "Story"}
+      aria-label={dialog.speaker || (dialog.kind === "chest" ? "Chest" : "Story")}
     >
       {showPortrait ? (
         <div className="dialog-portrait" aria-hidden="true">
-          <img src={portraitUrl} alt="" draggable={false} onError={() => setFailedPortrait(portraitUrl)} />
+          <SpeakerPicture key={dialog.portraitKey ?? dialog.npcId} speaker={dialog.portraitKey ?? "tallow"}
+            fallback={portraitUrl} onFailure={() => setFailedPortrait(portraitUrl)} />
         </div>
       ) : null}
       <div className={`dialog${showPortrait ? " dialog-panel" : ""}`} data-portrait={dialog.portraitKey ?? "none"}>
@@ -150,7 +187,10 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
           <div className="dialog-starter-heading">
             {speciesArt}
             <div>{nameplate}<ElementCrests elements={starterSpecies.elements} /></div>
+            {pageCount}
           </div>
+        ) : pactReflection ? (
+          <div className="dialog-pact-heading">{speciesArt}{nameplate}</div>
         ) : null}
         <div
           className="dialog-content"
@@ -160,9 +200,9 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
             if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) event.stopPropagation();
           }}
         >
-          {starterInspection ? null : speciesArt}
+          {separateHeading ? null : speciesArt}
           <div className="dialog-copy">
-            {starterInspection ? null : nameplate}
+            {separateHeading ? null : nameplate}
             <p className="dialog-text" id={textId} aria-live="polite" aria-atomic="true">{dialog.text}</p>
           </div>
         </div>
@@ -172,10 +212,11 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack }: {
               {secondaryLabel}
             </button>
           ) : null}
-          {dialog.pageCount > 1 ? (
-            <span className="dialog-page-count" role="group" aria-label={`Page ${dialog.page} of ${dialog.pageCount}`}>
-              {dialog.page} / {dialog.pageCount}
-            </span>
+          {starterInspection ? null : pageCount}
+          {starterInspection && dialog.last && dialog.pageCount > 1 ? (
+            <button key={`review-${dialog.revision}`} type="button" className="dialog-review" onClick={onReviewStarter}>
+              Back
+            </button>
           ) : null}
           <button key={`next-${dialog.revision}`} type="button" className="dialog-next" aria-describedby={textId} ref={primary} onClick={onAdvance}>
             {dialog.primaryLabel}

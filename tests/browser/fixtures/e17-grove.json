@@ -1,0 +1,45 @@
+{
+  "version": 12,
+  "worldRevision": 5,
+  "playerName": "Rowan",
+  "mapId": "grove",
+  "x": 4,
+  "y": 7,
+  "dir": 1,
+  "gold": 180,
+  "playTime": 9.233000000000024,
+  "party": [],
+  "box": [],
+  "inventory": {
+    "tonic": 3,
+    "common_sigil": 5,
+    "salve": 1
+  },
+  "flags": {},
+  "seen": {},
+  "caught": {},
+  "chronicle": {
+    "version": 1,
+    "lineages": {},
+    "totals": {
+      "defeats": 0,
+      "captures": 0,
+      "escapes": 0,
+      "sightings": 0,
+      "knowledge": 0
+    },
+    "counters": {
+      "discovery:elderhall:first-visit": 1,
+      "movement": 20
+    },
+    "merchants": {},
+    "merchantItems": {},
+    "displayTitle": "Wanderer"
+  },
+  "combatResearch": {
+    "schema": 1,
+    "matchups": [],
+    "reactions": []
+  },
+  "worldMinutes": 500
+}

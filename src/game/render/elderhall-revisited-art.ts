@@ -216,10 +216,12 @@ export function paintHollowmereNightWash(
   width: number,
   height: number,
   alpha: number,
+  village = false,
 ): void {
   if (alpha <= 0) return;
   ctx.save();
-  ctx.fillStyle = `rgba(12, 28, 43, ${Math.min(0.5, alpha)})`;
+  const wash = village ? "22, 40, 92" : "12, 28, 43";
+  ctx.fillStyle = `rgba(${wash}, ${Math.min(0.5, alpha)})`;
   ctx.fillRect(0, 0, width, height);
   ctx.restore();
 }

@@ -165,6 +165,50 @@ export function spawnPreview(port) {
   });
 }
 
+/** Compare every displayed pixel with an independent crop from the installed
+ * sheet. The rasterizer in the game and its cell resolver are not used here. */
+const portraits = [
+  "maren", "cael", "sela", "guard", "keep_guard",
+  "villager", "shopkeep", "keep_shop", "innkeep", "keep_innkeep",
+  "road_traveler", "fen_walker", "tallow", "goblin_trader", "rowan",
+];
+const starters = { emberkit: 0, mirewhelp: 3, briarling: 6 };
+
+// A conversation keeps the portrait chosen during its entrance. When the
+// purpose is to check specific pixels, open the conversation after decode.
+export async function waitForPoseSheet(page, sheet = "cameos") {
+  await page.waitForFunction(key =>
+    performance.getEntriesByName("reliquary:image-decode:pose_" + key).length, sheet, { timeout: 8000 });
+}
+
+export async function imageMatchesPose(locator, id, root = staticDir) {
+  const name = ({ maren2: "maren", cael_hall: "cael", sela_sanctuary: "sela" })[id] ?? id;
+  const starter = Object.hasOwn(starters, name);
+  const index = starter ? starters[name] : portraits.indexOf(name);
+  if (index < 0) throw new Error("Missing independent frame fixture for " + name);
+  const [width,height,sheet] = starter ? [180,180,"folio_dawn"] : [112,118,"cameos"];
+  const source = readFileSync(join(root, "game/poses/" + sheet + ".webp")).toString("base64");
+  // Entry can complete before optional artwork. The initial still remains
+  // playable, but a successful capture requires the intended full portrait.
+  await waitForPoseSheet(locator.page(), sheet);
+  return locator.evaluate(async (image, {width, height, index, source}) => {
+    const atlas = new Image();
+    atlas.src = "data:image/webp;base64," + source;
+    await atlas.decode();
+    await image.decode();
+    if (image.naturalWidth !== width || image.naturalHeight !== height) return false;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(atlas, -(index % 5) * width, -Math.floor(index / 5) * height);
+    const expected = canvas.toDataURL();
+    ctx.clearRect(0,0,width,height);
+    ctx.drawImage(image,0,0);
+    return canvas.toDataURL() === expected;
+  }, {width,height,index,source});
+}
+
 /** Compare the decoded response backing an image even when the source is a shared blob URL. */
 export async function imageMatchesResource(locator, path) {
   const actual = await locator.evaluate(async (image) => {

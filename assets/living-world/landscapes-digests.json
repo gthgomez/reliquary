@@ -1,0 +1,137 @@
+[
+  {
+    "file": "/game/landscapes/ashen.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "ff711f28f0c36fdc00d271482d885811add11137c43eb2157d8f17a7a5b87124",
+    "rgba": "b4dcf15ffb549d9c559f511bdea70e04f1c68a53d1050857b55ebe072166463b"
+  },
+  {
+    "file": "/game/landscapes/autumn.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "8106343bc571a0083d2410e90385d687f8adc07286fc78be85d601e3e95f00c7",
+    "rgba": "dd56ae35d008ae3dff0f799da4d08d2fa43d9534dce87fb0fdc5abcf043c7012"
+  },
+  {
+    "file": "/game/landscapes/briar.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "d8d74936ad8bbfeff811b179db6a26d63f0173ad4135f7cdcfe87b6030c6aebb",
+    "rgba": "48f747c43fef21c6989711f263ad70a5d999b9c110fc3a50e33fed1b3320fa73"
+  },
+  {
+    "file": "/game/landscapes/cairn.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "eb4cf63df413dc141fe5674f18b37bc3443d90e9e7d7295792f2c66afe840ef2",
+    "rgba": "b70a426295672932972d603d22095c9d5e3b57b84c0be300de5ec5653eb94387"
+  },
+  {
+    "file": "/game/landscapes/camp.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "5f9200f81c97d88efe9f42f4c4220f263787ec9b833fd77931e62d1155ad6e10",
+    "rgba": "c54b50bd8d79cc242e26fbca54acb39b03a44a6672af1ef8d43fdd2d12028805"
+  },
+  {
+    "file": "/game/landscapes/cellar.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "c415c8707013f03670feb595095ae99bb6d233828e096e91e27c943c9c462c31",
+    "rgba": "e8248e89e205df5110eeadeddf3b71335ccc60bb64e524c89a55fd7374a67706"
+  },
+  {
+    "file": "/game/landscapes/crownpool.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "2388cc9e9f0bbb76a5478a4e9d11539d1145d53e2beaf32eb24b0af6d652099b",
+    "rgba": "15b21d1588ab0ad2919e96a33c58d853ad2a6c23bab3b2cc327f946b3493fbb2"
+  },
+  {
+    "file": "/game/landscapes/elderhall.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "2bb6eb36929c9882871171ca7b40c68fb68d87d8bd6adc2db7cc2b7a1af4ac70",
+    "rgba": "80fe36ad540352d8738a92a30dc0d909b15afe2795e76bf2ec5a0af72c927cba"
+  },
+  {
+    "file": "/game/landscapes/heart.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "418df6721f1983347593ea632b90f39d0b2bc4c522bf645b2894b376cb3b7c9e",
+    "rgba": "1ecc2387bdee8a0367a06b775b452b6d8b2512bf8e9cee6453090724fdca6575"
+  },
+  {
+    "file": "/game/landscapes/manor.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "9b88b296e11883c571100c5f21dc37c839338c5af2ec9ea5939c0bc3ab99ec1d",
+    "rgba": "c58910b121e1e9a083e62bba8e1670deeb84d9060f9e5741d8474bb1b9a2b9a5"
+  },
+  {
+    "file": "/game/landscapes/meridian.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "ba682e5ffea7ce71e618f724c271b127a5f2ff8ee8f14d2f92d70930a9e7f8d5",
+    "rgba": "1c1f277e3037fa29dc05087de59a605ddd968da6942849c68ddd0eea50f94cdb"
+  },
+  {
+    "file": "/game/landscapes/mirefen.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "5ae95e16f8b003eca2ae4e7d9de8722e113c3c5556ae0d7925e45a680832e9e9",
+    "rgba": "32a9467898ad7eecb672d6d152d4419dbcf31eec82da25c9148ffd3f58e5139b"
+  },
+  {
+    "file": "/game/landscapes/reservoir.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "a0e87e8210874bccd93e4f26e93d249b6ea1de2acb9d17e73bf1eb8c2527c97c",
+    "rgba": "23e9b78f4954f1c6465e4cfe373e538a10225dd5727e54f299ff572e0d4a3d19"
+  },
+  {
+    "file": "/game/landscapes/warden.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "2187a7016b1bca30ad69bd6889abb37706340c31f75dddc8d26327ff91da40e7",
+    "rgba": "f2a99586e64542e57ed7ecdb54825077983108d63d0eff420755d8f091935b9f"
+  },
+  {
+    "file": "/game/landscapes/wildwood.webp",
+    "size": [
+      768,
+      512
+    ],
+    "sha256": "492a61657980c286efd7b6a2021fa61bbc27a04b2fb7ee9cd0e87ff9bc958c8f",
+    "rgba": "008d02e1c534e16dfb1b4e1c4f375d59273f750d5ad289fdd5d35c08734f8dbe"
+  }
+]

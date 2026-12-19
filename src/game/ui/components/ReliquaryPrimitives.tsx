@@ -1,3 +1,4 @@
+import { CreaturePicture } from "./Illustration.tsx";
 import type { ReactNode } from "react";
 import type { ElementId } from "../../types";
 import { ELEMENTS, ELEMENT_LIST } from "../../affinities";
@@ -79,8 +80,10 @@ export function PortraitCrest({
 }) {
   return (
     <div className={`rq-portrait rq-portrait-${size}${silhouette ? " is-silhouette" : ""}${moonlit ? " rq-portrait-moonlit" : ""}`}>
-      <img
-        src={imageSource ?? `/game/sprites/${speciesId}.png`}
+      <CreaturePicture
+        speciesId={speciesId}
+        small={size === "sm" && !silhouette}
+        fallback={imageSource}
         alt={alt}
         loading="lazy"
         width={size === "lg" ? 128 : size === "md" ? 88 : 48}

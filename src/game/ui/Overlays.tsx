@@ -1,6 +1,7 @@
+import { ItemPicture, SpeakerPicture } from "./components/Illustration.tsx";
 import { useKeyboardInteractionHint } from "./interaction-input";
 import type { WorldInteraction } from "../types";
-import type { MouseEvent, PointerEvent, RefObject } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, PointerEvent, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   companionStatBreakdown,
@@ -30,11 +31,15 @@ import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
 import { BRIAR_SURVEY, briarSurvey } from "../world/briar-habitats.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
 import { CompanionDetailOverlay, CompanionManagementPanel, type StorageView } from "./components/CompanionPanels.tsx";
+import { useTitleNavigation } from "./useTitleNavigation.ts";
+import { TitleScore } from "./TitleScore.tsx";
+import { OldRoadScene } from "./OldRoadScene.tsx";
 import { JourneySettings } from "./JourneySettings.tsx";
 import { LanternMenu } from "./LanternMenu.tsx";
 
 export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
   const [showJourneys, setShowJourneys] = useState(false);
+  const title = useTitleNavigation(showJourneys);
   const [slotId, setSlotId] = useState<JourneySlotId>(game.journeySlot);
   const [openingJourney, setOpeningJourney] = useState(false);
   const [journeyError, setJourneyError] = useState(false);
@@ -66,7 +71,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
     if (showJourneys) journeyBackRef.current?.focus({ preventScroll: true });
   }, [showJourneys]);
   return (
-    <div className="title-screen title-opening">
+    <div ref={title} className="title-screen title-opening">
       <img src={titleSource} alt="" className="title-bg" fetchPriority="high" onError={(event) => {
         if (titleSource !== TITLE_ART_URL) return;
         event.currentTarget.style.visibility = "hidden";
@@ -74,9 +79,14 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           if (source) setTitleSource(source);
         });
       }} onLoad={(event) => { event.currentTarget.style.visibility = ""; }} />
+      <OldRoadScene road={game.titleRoad} />
       <div className="title-veil" aria-hidden="true" />
       <div className="title-copy" inert={showJourneys}>
         <h1 className="title-word">Reliquary</h1>
+        <svg className="road-seal" aria-hidden="true" width="184" height="22" viewBox="0 0 184 22" fill="currentColor">
+          <path d="M0 11L70 10L79 11L70 12ZM184 11L114 10L105 11L114 12Z M92 1L95 8L103 11L95 14L92 21L89 14L81 11L89 8Z" />
+          <path d="M92 7L94 11L92 15L90 11Z" fill="#634223" />
+        </svg>
         <p className="title-tag">Bind the wild. Keep the old roads.</p>
         <SceneArtProgress
           art={art}
@@ -118,6 +128,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           </div>
         ) : null}
       </div>
+      <TitleScore key={game.titleRoad.period} period={game.titleRoad.period} inert={showJourneys} />
       {showJourneys ? (
         <div ref={journeyRef} className="journey-dialog" role="dialog" aria-modal="true" aria-label="Journeys"
           onKeyDown={(event) => {
@@ -195,6 +206,7 @@ export function DialogBox({ dialog, game }: { dialog: DialogView; game: Reliquar
     imageSource={(key) => game.imageSource(key)}
     onAdvance={() => game.activateDialogueAction(dialog.revision, "confirm")}
     onBack={() => game.activateDialogueAction(dialog.revision, "cancel")}
+    onReviewStarter={() => game.activateDialogueAction(dialog.revision, "reviewStarter")}
   />;
 }
 
@@ -254,7 +266,7 @@ export function NamePrompt({ game, prompt }: { game: ReliquaryGame; prompt: Name
         <div>
           <p id="creature-name-instructions">What will you call <strong>{prompt.speciesName}</strong>?</p>
           {prompt.kind === "starter" ? (
-            <p className="name-prompt-reward">First pact kept · +{STARTER_PACT_REWARD.sigils} common sigils · +{STARTER_PACT_REWARD.crowns} crowns</p>
+            <p className="name-prompt-reward">First pact kept · <span>+{STARTER_PACT_REWARD.sigils} common sigils ·</span> <span>+{STARTER_PACT_REWARD.crowns} crowns</span></p>
           ) : null}
         </div>
       </div>
@@ -297,6 +309,15 @@ function RenameCompanion({ game, uid, nickname }: { game: ReliquaryGame; uid: st
       <button type="button" className="btn-ghost" onClick={() => game.takeRenameSelection(uid)}>Cancel</button>
     </form>
   );
+}
+
+// The selected item or target can differ from a tabbed-to Back button.
+// Give Z the same target as Enter and Space on both Pack panels.
+function confirmPackButton(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (event.code !== "KeyZ" || !(event.target instanceof HTMLButtonElement)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) event.target.click();
 }
 
 export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
@@ -358,7 +379,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   if (!snap.menu) return null;
 
   if (snap.menu === "chronicle") {
-    return <OverlayPanel key="chronicle" title="Living Chronicle" wide onClose={() => game.cancel()} closeLabel="Back">
+    return <OverlayPanel key="chronicle" page="chronicle" title="Living Chronicle" wide onClose={() => game.cancel()} closeLabel="Back">
       <ChroniclePanel state={snap.chronicle} onStateChange={(next) => game.chooseChronicleTitle(next.displayTitle)} />
     </OverlayPanel>;
   }
@@ -493,6 +514,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
     return (
       <OverlayPanel
         key="reliquary"
+        page="reliquary"
         wide
         className="creature-codex"
         title="Reliquary"
@@ -512,10 +534,12 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
   if (snap.packTarget) {
     return (
       <OverlayPanel
+        key="itemTarget"
         title={`Use ${ITEMS[snap.packTarget.item]?.name ?? snap.packTarget.item}`}
         subtitle="Choose a companion. Nothing is spent until you pick one."
         onClose={() => game.cancel()}
         closeLabel="Back to the pack"
+        onKeyDown={confirmPackButton}
       >
         <ul className="menu-list target-list">
           {snap.packTarget.targets.map((target, i) => (
@@ -523,6 +547,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
               <button
                 type="button"
                 className={i === snap.menuIndex ? "active" : ""}
+                onFocus={() => { game.setMenuIndex(i); game.emitPublic(); }}
                 onClick={() => game.chooseMenu(i)}
               >
                 {target.nickname} <em>{target.hp}</em>
@@ -543,7 +568,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
       (id) => (snap.inventory[id] ?? 0) > 0 && ITEMS[id]?.kind === "sigil",
     );
     return (
-      <OverlayPanel title="Pack" onClose={() => game.cancel()}>
+      <OverlayPanel page="pack" title="Pack" onClose={() => game.cancel()} onKeyDown={confirmPackButton}>
         <MenuActivityStatus game={game} snap={snap} />
         <ul className="menu-list">
           {ids.map((id, i) => (
@@ -551,9 +576,10 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
               <button
                 type="button"
                 className={i === snap.menuIndex ? "active" : ""}
+                onFocus={() => { game.setMenuIndex(i); game.emitPublic(); }}
                 onClick={() => game.chooseMenu(i)}
               >
-                {ITEMS[id]?.name ?? id}
+                <span><ItemPicture id={id} />{ITEMS[id]?.name ?? id}</span>
                 <em>×{snap.inventory[id]}</em>
               </button>
             </li>
@@ -561,10 +587,35 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
           {ids.length === 0 ? <li className="empty">No usable items.</li> : null}
         </ul>
         {stones.length > 0 ? (
-          <p className="sheet-sub">
-            Binding stones:{" "}
-            {stones.map((id) => `${ITEMS[id]?.name} ×${snap.inventory[id]}`).join(" · ")}
-          </p>
+          <section
+            className="pack-stones"
+            aria-labelledby="pack-stones-title"
+            tabIndex={0}
+            onKeyDown={(event) => {
+              // This reading stop can be the only content in the Pack.
+              // Stop a pending native scroll at either edge, even when
+              // Home, Page Down and End are pressed in quick succession.
+              if (event.key === "Home" || event.key === "End") {
+                const body = event.currentTarget.closest<HTMLElement>(".overlay-panel-body");
+                if (body) {
+                  event.preventDefault();
+                  body.scrollTop = event.key === "Home" ? 0 : body.scrollHeight;
+                }
+              }
+              // Reading the counts must never activate a selected item.
+              if (["ArrowUp", "ArrowDown", "KeyW", "KeyS", "Space", "Enter", "KeyZ"].includes(event.code)) {
+                event.stopPropagation();
+              }
+            }}
+          >
+            <h3 id="pack-stones-title">Binding stones</h3>
+            <ul>
+              {stones.map(id => <li key={id}>
+                <span><ItemPicture id={id} />{ITEMS[id]?.name}</span>
+                <span>×{snap.inventory[id]}</span>
+              </li>)}
+            </ul>
+          </section>
         ) : null}
       </OverlayPanel>
     );
@@ -645,6 +696,7 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const elderhallVendor = game.mapId === "shop_in";
   const namedVendor = elderhallVendor || game.mapId === "keep_shop";
   const vendor = elderhallVendor ? "Calder" : "Chandler";
+  const speaker = elderhallVendor ? "shopkeep" : "chandler";
   const list =
     snap.shopMode === "buy"
       ? snap.shopStock
@@ -657,6 +709,7 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
 
   return (
     <OverlayPanel
+      page="shop"
       title={namedVendor ? snap.mapName : "Chandler"}
       subtitle={`${namedVendor ? `${vendor} · ` : ""}${snap.gold} crowns in purse`}
       onClose={() => game.cancel()}
@@ -664,9 +717,9 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     >
       <div className="shop-tabs">
         {isElderhallCandidateBuild() && !portraitFailed ? (
-          <img className="shop-portrait" src={game.imageSource(elderhallVendor ? "portrait_shopkeep" : "portrait_chandler") ??
-            portraitSource(elderhallVendor ? "shopkeep" : "chandler", true)} alt=""
-            width={40} height={52} onError={() => setPortraitFailed(true)} />
+          <SpeakerPicture shop key={speaker} speaker={speaker}
+            fallback={game.imageSource("portrait_" + speaker) ?? portraitSource(speaker, true)}
+            onFailure={() => setPortraitFailed(true)} />
         ) : null}
         <button
           type="button"
@@ -700,15 +753,15 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                 onClick={() => game.previewShopRow(i)}
               >
                 <span className="shop-row-main">
-                  <span className="shop-row-name">{it.name}</span>
+                  <span className="shop-row-name"><ItemPicture id={id} />{it.name}</span>
                   <span className="shop-row-desc">{it.desc}</span>
                 </span>
                 <span className="shop-row-price">
                   <em>
-                    {price} cr
+                    <span>{price} cr</span>
                     {snap.shopMode === "buy" ? ` · own ×${owned}` : ` · sell ×${owned}`}
                   </em>
-                  {unaffordable ? <span className="shop-row-note">Need {price} cr</span> : null}
+                  {unaffordable ? <span className="shop-row-note">{price - snap.gold} cr short</span> : null}
                   {base !== price ? <span className="shop-row-note">{base - price > 0 ? `Save ${base - price} cr` : `+${price - base} cr loyalty`}</span> : null}
                 </span>
               </button>
@@ -740,10 +793,14 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
       <MenuActivityStatus game={game} snap={snap} />
       {selected ? (
         <p className="sheet-sub shop-detail" aria-live="polite">
-          {selected.desc}
-          {snap.shopMode === "buy" && !canAffordBuy
-            ? ` — ${quote?.price} cr required (short ${(quote?.price ?? 0) - snap.gold}).`
-            : null}
+          <ItemPicture id={selected.id} detail />
+          <span>
+            <strong className="shop-detail-name">{selected.name}</strong>
+            {selected.desc}
+            {snap.shopMode === "buy" && !canAffordBuy
+              ? ` — ${quote?.price} cr required (short ${(quote?.price ?? 0) - snap.gold}).`
+              : null}
+          </span>
         </p>
       ) : null}
     </OverlayPanel>

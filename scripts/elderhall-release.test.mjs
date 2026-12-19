@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { assertReleaseArtifactDigest, elderhallArtifactDigest, reviewArtifactMode, selectElderhallWorld } from "./elderhall-release.mjs";
+import { worldDigestForBuild, assertReleaseArtifactDigest, elderhallArtifactDigest, reviewArtifactMode, selectElderhallWorld } from "./elderhall-release.mjs";
 
 const legacy = { revision: 2 };
 const approved = {
@@ -78,5 +78,41 @@ test("review builds qualify new bytes without authorizing their production relea
   assert.equal(reviewArtifactMode({}, true), "local");
   for (const env of [pullRequest, preview, { CI: "true" }, { VITE_RELIQUARY_BROWSER_TEST: "1" }, { VERCEL_ENV: "production" }]) {
     assert.throws(() => reviewArtifactMode(env, true), /local, probe-free/);
+  }
+});
+
+test("only candidate and test builds select the separate painted world digest", () => {
+  const { approval } = approved;
+  const candidate = worldDigestForBuild(approval, {}, true);
+  assert.notEqual(candidate, approval.worldSha256);
+  for (const env of [{ VERCEL_ENV: "preview" }, { VITE_RELIQUARY_BROWSER_TEST: "1" },
+    { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request" }]) {
+    assert.equal(worldDigestForBuild(approval, env), candidate);
+    assert.equal(worldDigestForBuild(approval, { ...env, VERCEL_ENV: "production" }), approval.worldSha256);
+  }
+  assert.equal(worldDigestForBuild(approval, {}), approval.worldSha256);
+});
+
+test("only main push CI can review an unapproved push artifact", () => {
+  const push = { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+  const { approval } = approved;
+  assert.equal(reviewArtifactMode(push), "main-ci");
+  assert.equal(worldDigestForBuild(approval, push), worldDigestForBuild(approval, {}, true));
+  assert.doesNotThrow(() => assertReleaseArtifactDigest("changed", approval.artifactSha256, reviewArtifactMode(push)));
+  for (const overrides of [
+    { GITHUB_REF: "refs/heads/production" },
+    { GITHUB_REF: "refs/tags/main" },
+    { GITHUB_REF: "refs/heads/main-dev" },
+    { GITHUB_REF: undefined },
+    { GITHUB_ACTIONS: undefined },
+    { GITHUB_EVENT_NAME: "workflow_dispatch" },
+    { VERCEL_ENV: "production" },
+    { VERCEL_ENV: "custom" },
+    { VERCEL: "1" },
+    { VITE_RELIQUARY_BROWSER_TEST: "1" },
+  ]) {
+    const mode = reviewArtifactMode({ ...push, ...overrides });
+    assert.equal(mode, null, JSON.stringify(overrides));
+    assert.throws(() => assertReleaseArtifactDigest("changed", approval.artifactSha256, mode), /differs/);
   }
 });

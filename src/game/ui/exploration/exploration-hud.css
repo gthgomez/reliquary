@@ -92,6 +92,45 @@
   line-height: 1;
 }
 
+/* The narrow HUD clips the directions to an accessible preview. Give
+   the real Objective action a visible label and a clear touch target.
+   Wrap the stats if a long value needs the full width. */
+@container (max-width: 13.75em) {
+  .exploration-hud .hud-chip {
+    padding: 4px 5px;
+    gap: 2px 4px;
+  }
+
+  .exploration-hud .hud-location {
+    flex-basis: 100%;
+  }
+
+  .exploration-hud .hud-stats {
+    display: grid;
+    gap: 0;
+  }
+
+  .exploration-hud .hud-objective-slot {
+    flex: 0 1 auto;
+  }
+
+  .exploration-hud .hud-objective-btn {
+    grid-template-columns: auto;
+    justify-content: center;
+    padding: 2px 4px;
+    background: #3a3924b8;
+    box-shadow: inset 0 0 0 1px #97805a;
+  }
+
+  .exploration-hud .hud-objective-label {
+    display: block;
+  }
+
+  .exploration-hud .hud-objective-chevron {
+    display: none;
+  }
+}
+
 .rq-party-health-warning {
   color: #ffc9a8;
   font-weight: 700;
@@ -99,7 +138,8 @@
 
 .location-arrival {
   position: absolute;
-  inset-block-start: max(0.75rem, calc(var(--ui-safe-top-px, 0) * 1px + 0.35rem));
+  container: arrival / inline-size;
+  inset-block-start: 0;
   inset-inline: 0;
   display: grid;
   justify-items: center;
@@ -107,13 +147,21 @@
   pointer-events: none;
 }
 
+/* The title already has equal side gutters for the Lantern. Keep the
+   center line where it was while the camera protects the upper corner. */
+.viewport:has(.exploration-hud[data-hud-mode="immersive"]):not(:has(.hud-chip)) .location-arrival {
+  --ui-safe-top-px: 0;
+}
+
 .location-arrival-banner {
+  margin-block-start: max(0.75rem, calc(var(--ui-safe-top-px, 0) * 1px + 0.35rem));
   display: grid;
   gap: 0.2rem;
   max-inline-size: min(30rem, calc(100% - 2 * (44px + 1rem)));
   color: var(--color-cream);
   text-align: center;
-  text-shadow: 0 1px 2px var(--color-ink), 0 2px 7px var(--color-ink);
+  text-shadow: -1px 0 1px var(--color-ink), 1px 0 1px var(--color-ink),
+    0 -1px 1px var(--color-ink), 0 1px 1px var(--color-ink), 0 2px 7px var(--color-ink);
   text-wrap: balance;
   overflow-wrap: anywhere;
   animation: location-arrival-life 3s ease-out both;
@@ -131,6 +179,32 @@
   font-size: clamp(0.875rem, 0.8rem + 0.5vmin, 1.05rem);
   font-weight: 600;
   line-height: 1.25;
+}
+
+/* On a narrow canvas at large text sizes give only the place name
+   side gutters for the Lantern. Set the lore across the whole next row. */
+@container arrival (inline-size < 17rem) {
+  .location-arrival-banner {
+    margin-block-start: calc(var(--ui-safe-top-px, 0) * 1px + 3px);
+    inline-size: 100%;
+    max-inline-size: 100%;
+    gap: 2px;
+    justify-items: center;
+  }
+  .location-arrival-name {
+    /* Center even the longest single name beside the 44px Lantern.
+       Its outer inset is .4rem, leaving .1rem on each side. */
+    max-inline-size: calc(100% - 2 * (44px + .5rem));
+    min-block-size: 58px;
+    align-content: center;
+    font-size: 1rem;
+    line-height: 1.03;
+  }
+  .location-arrival-description {
+    max-inline-size: calc(100% - 14px);
+    font-size: 0.875rem;
+    line-height: 1.08;
+  }
 }
 
 @keyframes location-arrival-life {

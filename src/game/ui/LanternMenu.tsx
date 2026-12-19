@@ -1,9 +1,11 @@
 import { currentStats, SPECIES } from "../content";
+import { LOCATION_DESCRIPTIONS } from "../maps/location-descriptions.ts";
 import { ROOT_MENU, type ReliquaryGame } from "../engine";
 import { objectiveHint, objectivePreview } from "../systems/objective.ts";
 import type { Snapshot } from "../types";
 import { worldClockLabel } from "../world/world-time.ts";
 import { SaveRecoveryStatus } from "./AppStatus";
+import { ItemPicture } from "./components/Illustration.tsx";
 import { LanternDestinationIcon, LanternIcon } from "./LanternArt.tsx";
 import { OverlayPanel } from "./OverlayPanel";
 import { PortraitCrest } from "./components/ReliquaryPrimitives.tsx";
@@ -50,7 +52,11 @@ export function LanternMenu({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           onFocus={() => { game.setMenuIndex(index); game.emitPublic(); }}
           onClick={() => game.chooseMenu(index)}
         >
-          <span className="lantern-destination-mark"><LanternDestinationIcon destination={destination} /></span>
+          <span className="lantern-destination-mark">
+            <ItemPicture id={destination === "Pack" ? "satchel" : destination.toLowerCase()}>
+              <LanternDestinationIcon destination={destination} />
+            </ItemPicture>
+          </span>
           <span className="lantern-destination-copy">
             <span className="rq-menu-title">{destination}</span>
             <em>{destinationMeta[destination]}</em>
@@ -63,8 +69,9 @@ export function LanternMenu({ game, snap }: { game: ReliquaryGame; snap: Snapsho
   return (
     <OverlayPanel
       wide
+      page="lantern"
       title="Lantern"
-      titleArt={<LanternIcon />}
+      titleArt={<ItemPicture id="lantern"><LanternIcon /></ItemPicture>}
       className="lantern-menu"
       closeLabel="Close"
       onClose={() => game.chooseMenu(ROOT_MENU.length - 1)}
@@ -102,6 +109,9 @@ export function LanternMenu({ game, snap }: { game: ReliquaryGame; snap: Snapsho
         {ROOT_MENU.slice(primaryDestinations.length, -1).map((destination) =>
           destination === "Close" ? null : renderDestination(destination))}
       </ul>
+      {LOCATION_DESCRIPTIONS[game.mapId] ? (
+        <p className="lantern-place-note">{LOCATION_DESCRIPTIONS[game.mapId]}</p>
+      ) : null}
     </OverlayPanel>
   );
 }

@@ -31,7 +31,13 @@ try {
     assert.ok(start);
     assert.equal(start.gold, 35);
 
-    await page.locator(".shop-row.unaffordable").first().click();
+    const tooDear = page.locator(".shop-row.unaffordable").first();
+    const priceLabel = tooDear.locator(".shop-row-price em > span");
+    const buyPrice = Number.parseInt(await priceLabel.innerText(), 10);
+    assert.ok(buyPrice > start.gold);
+    assert.equal(await tooDear.locator(".shop-row-note").first().innerText(), `${buyPrice - start.gold} cr short`);
+    assert.equal(await priceLabel.evaluate(node => getComputedStyle(node).textDecorationLine), "none");
+    await tooDear.click();
     const afterSelect = await page.evaluate(() => window.__reliquary?.getEconomy?.());
     assert.deepEqual(afterSelect, start, "selecting unaffordable row does not spend crowns");
 

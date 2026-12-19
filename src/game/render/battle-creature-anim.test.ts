@@ -117,3 +117,27 @@ test("idle motion is bounded; foe draw uses scaled cosmetic dy only", () => {
   assert.ok(Math.abs(idle.dy) <= 3);
   assert.ok(Math.abs(idle.dy * 0.35) <= 1.2);
 });
+
+test("entry marks stay near both feet and reduced motion fixes their positions", () => {
+  const marks = (elapsedMs: number, reducedMotion: boolean) => {
+    const blocks: number[][] = [];
+    const ctx = {
+      save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+      fillRect(...args: number[]) { blocks.push(args); },
+    } as unknown as CanvasRenderingContext2D;
+    paintBattleProfileVisual(ctx, {
+      cue: { skillId: "entry", attacker: "foe", hit: true },
+      elapsedMs, durationMs: 400, corridor, reducedMotion,
+      playerAnchor: { x: 50, y: 108, w: 60, h: 78, side: "player" },
+      foeAnchor: { x: 164, y: 82, w: 72, h: 104, side: "foe" },
+    });
+    assert.ok(blocks.some(([x]) => x! < 80) && blocks.some(([x]) => x! > 200));
+    for (const [x, y, w, h] of blocks) {
+      assert.ok(x! >= 40 && x! + w! <= 260 && y! >= 161 && y! + h! <= 180);
+      assert.ok([x, y, w, h].every(Number.isInteger));
+    }
+    return blocks;
+  };
+  assert.deepEqual(marks(10, true), marks(300, true));
+  assert.notDeepEqual(marks(10, false), marks(300, false));
+});

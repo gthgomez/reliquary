@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkUnbound, finishGrove, observeGrove } from "./grove-regression.mjs";
-import { MAPS } from "../../src/game/maps.ts";
+import { packagedMaps } from "./packaged-maps.mjs";
 import { pathFor } from "../../scripts/natural-journey-path.mjs";
 import { startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
 
@@ -170,11 +170,12 @@ async function findEncounter(page, starter) {
 
 async function winEncounter(page, starter) {
   const controls = page.locator(".battle-controls");
+  let tonics = 0;
   await controls.waitFor();
   await page.locator(".battler.foe").waitFor();
   for (let turn = 0; turn < 20; turn += 1) {
     const phase = await controls.getAttribute("data-battle-phase");
-    if (phase === "win") return;
+    if (phase === "win") return tonics;
     if (phase === "lose") throw new Error("starter lost the first wild encounter");
     if (phase !== "command") {
       await settle(page, 250);
@@ -182,8 +183,18 @@ async function winEncounter(page, starter) {
     }
     // Explore the starter's usable techniques through the same touch menus
     // as a player. Mirewhelp is stronger casting Torrent than using Strike.
-    const mana = Number(await page.locator('.battler.me [role="meter"]').nth(1).getAttribute("aria-valuenow"));
-    if (starter === "mirewhelp" && mana >= 6) {
+    // Gutterrat can Daze for three turns. Starter stats vary with the pact
+    // and a critical Strike can finish a weakened companion before it acts.
+    const card = page.locator(".battler.me");
+    const hp = Number(await card.getByRole("meter", { name: /^Health / }).getAttribute("aria-valuenow"));
+    const mana = Number(await card.getByRole("meter", { name: /^Mana / }).getAttribute("aria-valuenow"));
+    assert.ok(hp > 0, "the active starter has visible health");
+    if (hp <= 8) {
+      await page.getByRole("button", { name: "Pack", exact: true }).tap();
+      await page.locator("[data-battle-row]").filter({ hasText: /Field Tonic/ }).tap();
+      await page.getByRole("button", { name: "Use Field Tonic", exact: true }).tap();
+      tonics += 1;
+    } else if (starter === "mirewhelp" && mana >= 6) {
       await page.getByRole("button", { name: "Skills", exact: true }).tap();
       await page.locator("[data-battle-row]").filter({ hasText: /Torrent/ }).tap();
       await page.locator(".battle-submenu-apply").tap();
@@ -197,7 +208,9 @@ async function winEncounter(page, starter) {
 
 const { server, baseUrl } = await startStaticServer();
 const records = [];
+let MAPS;
 try {
+  MAPS = await packagedMaps(baseUrl);
   for (const id of runStarters) {
     await withBrowser(async (page, context) => {
       const shots = [];
@@ -230,7 +243,7 @@ try {
       await findEncounter(page, id);
       const foe = await page.locator(".battler.foe").innerText();
       await screenshot(page, id, "encounter", shots);
-      await winEncounter(page, id);
+      const tonics = await winEncounter(page, id);
       const reward = page.locator(".rq-progression-panel");
       await reward.waitFor();
       const visibleReward = await reward.innerText();
@@ -248,6 +261,10 @@ try {
         "an interrupted discovery notice can resume without recording another discovery");
       assert.equal(beforeReload.party[0].speciesId, id);
       assert.ok(beforeReload.party[0].exp > 0);
+      const earned = beforeReload.party[0].exp - afterPact.party[0].exp;
+      assert.equal(expLine.trim(), `+${earned} EXP`, "the first reward matches the saved experience gain");
+      assert.equal(beforeReload.inventory.tonic ?? 0, afterPact.inventory.tonic - tonics,
+        "only the Field Tonics used in battle leave the pack");
       await page.reload();
       await page.getByRole("button", { name: "Continue", exact: true }).tap();
       await worldMap(page, "briar_road").waitFor();
@@ -262,9 +279,10 @@ try {
       assert.equal(afterReload.party[0].uid, beforeReload.party[0].uid);
       assert.equal(afterReload.party[0].speciesId, id);
       assert.equal(afterReload.party[0].exp, beforeReload.party[0].exp);
+      assert.deepEqual(afterReload.inventory, beforeReload.inventory, "the whole pack survives reload");
       await screenshot(page, id, "after-reload", shots);
       assert.deepEqual(errors, []);
-      records.push({ id, pan, foe, visibleExp: expLine, beforeReload: beforeReload.party[0], afterReload: afterReload.party[0], shots, browser: context.browser().version() });
+      records.push({ id, pan, foe, tonics, visibleExp: expLine, beforeReload: beforeReload.party[0], afterReload: afterReload.party[0], shots, browser: context.browser().version() });
       console.log(`[natural-starters] ${id} passed (${foe})`);
     }, { context: { viewport, isMobile: true, hasTouch: true, reducedMotion: "reduce" } });
   }

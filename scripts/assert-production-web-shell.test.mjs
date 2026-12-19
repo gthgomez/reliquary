@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { basename, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { assertElderhallArtifact, elderhallArtifactDigest } from "./elderhall-release.mjs";
+import { check as checkPoseClearance } from "./check-pose-clearance.mjs";
+import { approvedElderhallDigests, assertElderhallArtifact, elderhallArtifactDigest } from "./elderhall-release.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -25,6 +26,7 @@ function buildWithNoBrowser(browserTestFlag) {
       timeout: 180_000,
       env: {
         ...process.env,
+        ...(!browserTestFlag && { VERCEL_ENV: "preview" }),
         PLAYWRIGHT_BROWSERS_PATH: browserDir,
         VITE_RELIQUARY_BROWSER_TEST: browserTestFlag,
       },
@@ -72,7 +74,7 @@ test("production build:web excludes all browser-test probe identifiers", () => {
     cwd: root,
     stdio: "inherit",
     timeout: 180_000,
-    env: { ...process.env, VITE_RELIQUARY_BROWSER_TEST: "" },
+    env: { ...process.env, VERCEL_ENV: "preview", VITE_RELIQUARY_BROWSER_TEST: "" },
   });
   assert.equal(build.status, 0);
   const assertRun = spawnSync(process.execPath, [join(root, "scripts/assert-production-web-shell.mjs")], {
@@ -110,7 +112,7 @@ test("production rebuild discards the previous browser-test bundle and cache ent
     cwd: root,
     stdio: "inherit",
     timeout: 180_000,
-    env: { ...process.env, VITE_RELIQUARY_BROWSER_TEST: "" },
+    env: { ...process.env, VERCEL_ENV: "preview", VITE_RELIQUARY_BROWSER_TEST: "" },
   });
   assert.equal(production.status, 0);
   assert.equal(existsSync(browserTestBundle), false, "previous browser-test bundle remains public");
@@ -118,7 +120,7 @@ test("production rebuild discards the previous browser-test bundle and cache ent
   assert.equal(serviceWorker.includes(basename(browserTestBundle)), false, "previous browser-test bundle remains precached");
 });
 
-test("production rebuild honors the release record and rejects incomplete Elderhall artifacts", () => {
+test("production rebuild honors the release record and rejects incomplete Elderhall artifacts", async () => {
   const staticDir = join(root, ".vercel/output/static");
   const build = (env) => spawnSync(process.execPath, [join(root, "scripts/build-web.mjs")], {
     cwd: root, encoding: "utf8", timeout: 180_000,
@@ -153,8 +155,29 @@ test("production rebuild honors the release record and rejects incomplete Elderh
   assert.throws(() => assertElderhallArtifact(staticDir, 2, sourcePack), /Unexpected Elderhall implementation/);
 
   // The release record wins over an accidentally inherited preview override.
-  const production = build({ VERCEL_ENV: "production", RELIQUARY_ELDERHALL_CANDIDATE: "1" });
+  for (const ref of ["", "main", "release/next"]) {
+    const blocked = build({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: ref });
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /require the production branch/);
+  }
+  const production = build({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "production", RELIQUARY_ELDERHALL_CANDIDATE: "1" });
   const release = JSON.parse(readFileSync(join(root, "scripts/elderhall-release.json"), "utf8"));
+  if (release.revision === 5 && (await approvedElderhallDigests(sourcePack)).worldSha256 !== release.approval.worldSha256) {
+    // Geometry is verified before Vite can even emit an unapproved runtime.
+    assert.equal(production.status, 1);
+    assert.match(production.stderr, /Elderhall or Binding Grove differs from the pinned world/);
+    assert.ok(production.stderr.includes(release.approval.worldSha256));
+    return;
+  }
+  // A public development build can have verified geometry but pending release rights.
+  try {
+    checkPoseClearance(root, "production");
+  } catch (error) {
+    assert.match(error.message, /^Missing clearance for /);
+    assert.equal(production.status, 1);
+    assert.ok(production.stderr.includes(error.message), production.stderr);
+    return;
+  }
   if (release.revision === 5 && candidateDigest !== release.approval.artifactSha256) {
     // A PR may build a new review artifact, but cannot silently promote it.
     assert.equal(production.status, 1, `${production.stdout}\n${production.stderr}`);

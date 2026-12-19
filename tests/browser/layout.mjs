@@ -16,6 +16,17 @@ async function dismissIntro(page) {
   }
 }
 
+async function waitForPortraitTown(page, tall) {
+  // The short view covers the same fraction of the stage in either camera.
+  // The tall view stops at the last of Elderhall's 18 rows.
+  await page.waitForFunction(({ tall, width }) => {
+    const canvas = document.querySelector(".game-canvas");
+    if (canvas?.width !== width) return false;
+    const ratio = canvas.height / width;
+    return tall ? canvas.height === 576 : ratio > 1.25 && ratio < 1.5;
+  }, { tall, width: process.env.VITE_ELDERHALL_CANDIDATE === "1" ? 352 : 320 });
+}
+
 async function waitForObjectiveSafeArea(page, checkPlayer) {
   await page.waitForFunction((shouldCheckPlayer) => {
     const chrome = document.querySelector(".top-stack");
@@ -82,10 +93,7 @@ try {
       if (viewport.width === 390 && (viewport.height === 844 || viewport.height === 667)) {
         // Test-only warp establishes repeatable framing; this is not journey proof.
         await page.evaluate(() => window.__controlsTest.warp("elderhall", 12, 12));
-        await page.waitForFunction((tall) => {
-          const canvas = document.querySelector(".game-canvas");
-          return canvas?.width === 320 && (tall ? canvas.height === 576 : canvas.height > 400 && canvas.height < 480);
-        }, viewport.height === 844);
+        await waitForPortraitTown(page, viewport.height === 844);
         const geometry = await page.evaluate(() => {
           const canvas = document.querySelector(".game-canvas");
           const stage = document.querySelector(".stage");
@@ -121,15 +129,12 @@ try {
           await page.evaluate(() => window.__controlsTest.warp("home", 5, 6));
           await page.waitForFunction(() => document.querySelector(".game-canvas")?.height === 288);
           await page.evaluate(() => window.__controlsTest.warp("elderhall", 12, 12));
-          await page.waitForFunction(() => document.querySelector(".game-canvas")?.height === 576);
+          await waitForPortraitTown(page, true);
           // ResizeObserver must update and then restore the exploration view.
           await page.setViewportSize({ width: 390, height: 667 });
-          await page.waitForFunction(() => {
-            const canvas = document.querySelector(".game-canvas");
-            return canvas?.width === 320 && canvas.height > 400 && canvas.height < 480;
-          });
+          await waitForPortraitTown(page, false);
           await page.setViewportSize(viewport);
-          await page.waitForFunction(() => document.querySelector(".game-canvas")?.height === 576);
+          await waitForPortraitTown(page, true);
         }
       }
       await page.waitForFunction(() => typeof window.__reliquary?.openMenu === "function");

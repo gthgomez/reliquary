@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { compositeGateActorCueColor, paintWorldPropShadow, playerHeadCanvasYForCamera, resolvePlayerDrawFootprint, resolvePlayerScreenFootprint, resolveWorldPropLayout, shouldFadePropForPlayer, worldPropCullBounds } from "./world-actors.ts";
 import type { MapObj } from "../types.ts";
 import * as worldActors from "./world-actors.ts";
+import { snapWorldCameraForPlayer, type WorldCameraSnapState } from "./world-transform.ts";
 import * as elderhallVisual from "./elderhall-visual.ts";
 
 test("a prop's visible ground contact lands on its logical footprint", () => {
@@ -26,6 +27,23 @@ test("reported player head matches the actual screen-space draw footprint", () =
   const reportedPlayerHead = playerHeadCanvasYForCamera(64, 96, 32, 12, 20);
   assert.equal(reportedPlayerHead, actualDrawHead);
   assert.equal(reportedPlayerHead, 96 + 32 - 40 - 20);
+});
+
+test("the same sprite rows stay under the camera as it tracks fractional steps", () => {
+  const cameraX: WorldCameraSnapState = {};
+  const cameraY: WorldCameraSnapState = {};
+  const centered = resolvePlayerScreenFootprint(176, 128, 32, 0, 0);
+  // Includes the 109.32 to 112.66 transition observed on the north bank.
+  for (const y of [109.32, 112.66, 116.04, 119.49, 123.51, 119.49, 116.04, 112.66, 109.32]) {
+    const x = y + 240;
+    const left = snapWorldCameraForPlayer(x, x - 176, cameraX);
+    const top = snapWorldCameraForPlayer(y, y - 128, cameraY);
+    const draw = resolvePlayerScreenFootprint(x, y, 32, left, top);
+    assert.equal(draw.y, centered.y);
+    assert.ok(Math.abs(draw.x - centered.x) < 1e-10);
+    assert.equal(draw.baseline, centered.baseline);
+    assert.equal(playerHeadCanvasYForCamera(x, y, 32, left, top), draw.y);
+  }
 });
 
 test("gate-post compositing separates sampled brown actor and wood pixels", () => {
@@ -155,4 +173,21 @@ test("new guild and shop shadows stay grounded beneath their sprite foundations"
     assert.ok(Math.abs(ellipse[1]! - 92.6) < 2, `${sprite} foundation y=${ellipse[1]}`);
     assert.equal(canvas.fillStyle, "rgba(0,0,0,0.14)");
   }
+});
+
+test("a planted boot shifts contact without moving the larger daylight shadow", () => {
+  function ellipses(stride: number) {
+    const result: number[][] = [];
+    const ctx = { beginPath() {}, fill() {}, ellipse(...v: number[]) { result.push(v); } };
+    worldActors.paintWorldActorShadow(ctx as unknown as CanvasRenderingContext2D, 0, 39, 27, "sun", stride);
+    return result;
+  }
+  const idle = ellipses(0);
+  for (const stride of [1, 2, 3]) {
+    const sample = ellipses(stride);
+    assert.deepEqual(sample[0], idle[0]);
+    assert.equal(sample[1]![1], 39);
+    assert.equal(Math.sign(sample[1]![0]! - 13.5), 2 - stride);
+  }
+  assert.deepEqual(ellipses(2), idle);
 });
