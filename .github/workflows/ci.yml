@@ -160,6 +160,21 @@ jobs:
         env:
           RELIQUARY_QA_CHANNEL: ${{ matrix.os == 'ubuntu-latest' && 'chrome' || 'msedge' }}
 
+      - name: Check artwork recovery and measure registered map assets
+        if: runner.os == 'Linux'
+        env:
+          RELIQUARY_QA_CHANNEL: chrome
+        run: |
+          npm run test:art-recovery
+          node scripts/inventory-world-art.mjs .vercel/output/static > qa-evidence/world-art/inventory.json
+      - name: Save world art evidence
+        if: runner.os == 'Linux' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: world-art-recovery
+          path: qa-evidence/world-art/
+          if-no-files-found: ignore
+
   journeys:
     name: Deep chapter journeys (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

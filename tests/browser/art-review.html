@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reliquary • Art review</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:18px;max-width:1320px;background:#101c19;color:#f8efda;font:16px/1.4 system-ui}header,nav,footer,#choices{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+small{font-size:12px;text-transform:uppercase;letter-spacing:.13em;color:#bfd7ba}h1{margin:.3em 0;font:normal clamp(24px,4vw,36px) Georgia,serif;text-transform:capitalize}
+button,textarea{border:1px solid #688477;color:inherit;background:#1b302a;border-radius:6px;padding:10px 14px;font:inherit;min-height:44px}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],#save:not(:disabled){background:#e5c784;color:#10231d}
+main{display:flex;gap:10px;justify-content:center;margin:14px 0}figure{margin:0;flex:1;min-width:0;text-align:center}figcaption{color:#e5c784;margin-bottom:6px}
+img,video{display:block;max-width:100%;max-height:54vh;margin:auto;image-rendering:pixelated}textarea{width:100%;margin:10px 0;resize:vertical}
+#choices{justify-content:center}p{text-align:center;margin:10px 0;color:#c9d8cc}footer{font-size:14px}
+@media(max-width:600px){body{padding:12px}button{padding:9px}main{gap:5px}p{font-size:14px}nav{width:100%}main.wide{flex-direction:column}main.wide img,main.wide video{max-height:30vh}}
+</style>
+<header><small>Reliquary &nbsp; / &nbsp; Art review</small><span id="progress"></span></header>
+<header><h1></h1><nav><button id="prev">Previous</button><button id="play">Play both</button><button id="next">Next</button></nav></header>
+<main></main>
+<p>Which view makes the traveler and route easier to read?</p>
+<div id="choices"></div>
+<textarea rows="2" aria-label="Notes" placeholder="What helped or got in the way?"></textarea>
+<footer><span id="answered" aria-live="polite"></span><button id="save">Export ratings</button></footer>
+<script>
+const {reviewer,groups}=/*REVIEW_DATA*/;
+const $=s=>document.querySelector(s), answers=groups[0].samples.map(({scene,viewport})=>({scene,viewport,choice:null,notes:""}));
+let i=0;
+answers.forEach(a=>a.played=[]);
+function update(){
+ const count=answers.filter(a=>a.choice).length;
+ $("#answered").textContent=count+" of "+answers.length+" rated • Export before closing";
+ $("#save").disabled=!count;
+ const ready=!groups[0].samples[i].clip || groups.every(g=>answers[i].played.includes(g.group));
+ for(const b of $("#choices").children){
+   b.setAttribute("aria-pressed",b.value===answers[i].choice);
+   b.disabled=!ready && b.value!=="unclear";
+ }
+ $("p").textContent=ready?"Which view makes the traveler and route easier to read?":"Play each clip through before choosing a view.";
+}
+function render(){
+ const a=answers[i];
+ $("h1").textContent=a.scene.replaceAll("_"," ")+" · "+a.viewport;
+ $("#progress").textContent=(i+1)+" / "+answers.length;
+ $("#prev").disabled=!i;$("#next").disabled=i===answers.length-1;
+ $("textarea").value=a.notes;
+ $("main").className=a.viewport==="portrait"?"":"wide";
+ $("main").replaceChildren();$("#choices").replaceChildren();
+ $("#play").hidden=!groups[0].samples[i].clip;
+ $("#play").textContent="Play all";
+ function option(label,value){
+   const b=document.createElement("button");b.textContent=label;b.value=value;
+   b.onclick=()=>{a.choice=value;update()};$("#choices").append(b);
+ }
+ groups.forEach(({group,samples},j)=>{
+   const {still,clip}=samples[i],label="View "+"ABC"[j];
+   const fig=document.createElement("figure"),cap=document.createElement("figcaption");
+   cap.textContent=label;
+   const media=document.createElement(clip?"video":"img");
+   if(clip){media.controls=true;media.muted=true;media.playsInline=true;media.poster=still;media.src=clip;
+     media.onended=()=>{
+       if(media.played.length===1 && media.played.start(0)<0.12 && media.played.end(0)>=media.duration-0.1 && !a.played.includes(group))a.played.push(group);
+       update();
+     };
+   }
+   else {media.src=still;media.alt=label+" in "+a.scene}
+   fig.append(cap,media);$("main").append(fig);option(label,group);
+ });
+ option("Tie","tie");option("Unclear","unclear");update();
+}
+$("#prev").onclick=()=>{i--;render()};$("#next").onclick=()=>{i++;render()};
+$("textarea").oninput=e=>answers[i].notes=e.target.value;
+$("#play").onclick=()=>document.querySelectorAll("video").forEach(v=>{v.currentTime=0;v.play()});
+$("#save").onclick=()=>{
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({reviewer,groups:groups.map(g=>g.group),answers},null,2)],{type:"application/json"}));
+ a.download="ratings-"+reviewer+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};render();
+</script></html>
