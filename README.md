@@ -145,6 +145,7 @@ separate written agreement.
 - [Asset provenance](docs/ASSET_PROVENANCE.md)
 - [Hollowmere visual bible](docs/design/VISUAL_BIBLE.md)
 - [Hollowmere scene, sprite and encounter review](docs/SCENE_ART.md)
+- [Reproduce art studies, compare builds and test offline recovery](docs/ART_WORKFLOW_QUALIFICATION.md)
 - [AGES creature and effect preview](docs/AGES_PREVIEW.md)
 - [Publication and removal status](docs/security/publication-status.md)
 - [Security and public-repository notes](docs/SECURITY.md)

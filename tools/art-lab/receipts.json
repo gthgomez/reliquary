@@ -1,0 +1,681 @@
+{
+  "99": {
+    "commit": "19be7d0047a92d583deb5cbd8c2114e680ba6dba",
+    "scripts": {
+      "draw-world-interiors.py": "72964a05fcbb45126709bf4404d2cd0d38cc663dee27d7c872075d1a8821d503",
+      "draw-world-ruins.py": "59131e0f08fec9d6524b38c5c25263078bd89b2a6a05fbe1e8a1725d5053f7e5",
+      "draw-world-settlements.py": "83522367c0d2d9bd4374d8812854beca34fef36c4d55c90733c5e1d7a724c52a",
+      "draw-world-wetlands.py": "a02b5e44adcf4e125521e502b187b871d30261474cadfeafa14027dcdd5ef871",
+      "draw-world-woodlands.py": "3c887df2c10cc8af5c145211e0508ab19bcdf9e23fb147cd92abdaf24a0db0a5"
+    },
+    "outputs": {
+      "props/world-interior-ash-grate.png": [
+        24,
+        28,
+        "084682de208b1a3370d4bc2f8113a64295b6cff60be17600f6932d2a0ffc7c7c",
+        "755f4ed080753a8b6d80788049c4d6af1011b72121d15f51347178f8a41c23db"
+      ],
+      "props/world-interior-ashvale-manor.png": [
+        240,
+        176,
+        "110b78748bbc31a0412b73b20b6c4c6f7a9cd7193ffbf9e7c581446a01bbf6ba",
+        "167d30b7ff4bafa9d828f36d21bd3a1ca72560feecc47b53da52e5e387d7b540"
+      ],
+      "props/world-interior-ashvale-mirror.png": [
+        23,
+        33,
+        "1d22eb6636b8cbbdc4d968c09108582eb29a988d12768ad9744f088b0f539d6f",
+        "09587b71a4cc8e865662835b366bb7a177492186d509db8729768f3495ee9f18"
+      ],
+      "props/world-interior-ashvale-runner-wear.png": [
+        112,
+        16,
+        "7342aac1125e1acd0c8c38580d3ba0bd0229cb985981caf5b0114b4f2743cb49",
+        "7e216279d5d04c15b06c525da0c3cbb90fb7ade3b3617a25c0a25b4314db5057"
+      ],
+      "props/world-interior-ashvale-sealed-door.png": [
+        20,
+        27,
+        "db63f360595cbbad60a430d225dd61d7acf4d77ea85cfe881b46f11c5b20dc91",
+        "e71bac225f3bfb41f3f241823b0e2fe4969f0e207c1e8e78c53e4ab619562a06"
+      ],
+      "props/world-interior-ashvale-sill.png": [
+        19,
+        14,
+        "97c83d1107ff36ac53482a38cd1ffb4cddc5cd87c16709e6b7d779870d2015c0",
+        "8f81ae38a3da6b35bdb39636490d40d57ab7c513f352660d380f43135a7c0907"
+      ],
+      "props/world-interior-bed-moss.png": [
+        24,
+        26,
+        "637f506ddd6cff1b364eba020dbfa04da5866e61254ff921c74daabb10d44f46",
+        "6380a4d3c84edddeb10118e4f68052d10c2c980bca369ec550f49c8af2abd177"
+      ],
+      "props/world-interior-bed-slate.png": [
+        24,
+        26,
+        "61d620ca645f317968897de1a7104c2032a820b9fb49432186f8b1b776dfe87b",
+        "034b2f072365af4db8b0ed168de05e744d090452d674d64bbe8b6c614d3183a1"
+      ],
+      "props/world-interior-calders-jar.png": [
+        15,
+        15,
+        "4501fc90c62000bf44b3f75eddb64326130d905ccead60ed38ede892367452cc",
+        "1cc5be3c54103e0b64276dff726cb60c56785c8d7a8cf8daeae25cee51cf14d0"
+      ],
+      "props/world-interior-calders.png": [
+        176,
+        144,
+        "1380a0cb9d04e65fc1f9795f7e6fb6039305da55e4c27bacbff8e58d2be0f1cc",
+        "ebfb8e43a94e07580f0975949049bca9b7e7c2d219e611f0ed64d199ca6d0998"
+      ],
+      "props/world-interior-chandler.png": [
+        176,
+        144,
+        "95263d62d903ea246870c72f46e7691f090fdcb4a88f0d1db7eb0456f0f8e0a7",
+        "a9e6f4499efaa4c99cd5a63eb644560a89d626172c1e01d7aa1e3d671a8767e2"
+      ],
+      "props/world-interior-chapter.png": [
+        208,
+        176,
+        "6115b908e39d1d05f3b098bfc263e87175a10034cfaa4a6676e1607de38530b1",
+        "199b3c9b02fa1acf4b90a47809af011dc972976677d67d37edd8bf5b4560c7a4"
+      ],
+      "props/world-interior-firebox.png": [
+        24,
+        28,
+        "b05ed36c415cf829da4719ad4ded732c8abcad62a79c3d86cb4cd68419302ff2",
+        "e4518174b7470ef9b03a9f63467cb6e49c884d1609f6cb06e395700f181613d0"
+      ],
+      "props/world-interior-inn-counter.png": [
+        30,
+        22,
+        "7474c8bf7d48eb91840380f4f599bed12014c158d1578ff6c4eb92e779b68f54",
+        "6642a4dbf96a65ca08d418dee79df059b4e2b6078fff7a08a081164f0c0c23f8"
+      ],
+      "props/world-interior-keep-inn.png": [
+        208,
+        160,
+        "0d52d304b5c763412d7d25cea4e8dcb6677ceaa385101fdcb57e31324b57b329",
+        "0c45079afed0f33e407611054fd836bdf5af07289f52f4ade8edd3a69c1468dc"
+      ],
+      "props/world-interior-quiet-lantern.png": [
+        208,
+        160,
+        "12915654374f1c322a83d4fd3205c84e17920e8988a82b0f5daf4117710c6be3",
+        "dae294880b996075d5ccc50e77780b273388dbbb550b086515f447c484d13411"
+      ],
+      "props/world-interior-rowan-details.png": [
+        176,
+        144,
+        "49a26fd7f7af96ea54df5af21dd1d9c237b5e1280e6f576c00871d087093ddf5",
+        "2e5e85ee711644299d1546ea46b38e0201c4c9e3aefa00890c15e81f0af2767a"
+      ],
+      "props/world-interior-shop-counter.png": [
+        30,
+        22,
+        "105834ae79e077f2a7f3e5fe9ebbbd7f0c7fbe3f503885ec3570483ace49b043",
+        "3bd853bc42034087648f5c1b6558e95a985accaf99ee15f5fe95164844a90692"
+      ],
+      "props/world-interior-warden-hall.png": [
+        224,
+        192,
+        "3c9755972bcd7df6eeb1413a80e7ab709be9eaeaa4d2f38c33ff79c0be231d94",
+        "37589c1dfec9887fb3b682f7805cd23d41fafaadbc5ee87250e1c651a0e4b814"
+      ],
+      "props/world-interior-warden-seat.png": [
+        27,
+        34,
+        "846cb94ededbb5322a8a84cce21eb28d7ae85c87bb4de0108c53d54cab313583",
+        "2b12c48c6132ffc7c7a50291f79e5e0cf84ca4784c9fcb2b577bddb3c243b450"
+      ],
+      "props/world-interior-wax-counter.png": [
+        30,
+        22,
+        "6407007dcb3ef55b219a7f31bf1e85b22f530dbb045cb45fe12575d6476d816b",
+        "372ada554a313caabedb621ac384d2bbd5ee5104168460487e186e15acd8d489"
+      ],
+      "props/world-ruin-ashenbarrow.png": [
+        576,
+        576,
+        "d0de09e9e9746cda193c6e038f07c8b054b734be72cb738e8c08541a4d45be58",
+        "621a3200cff2a410479e92d8cc091a1c59ccab074dc77c4ca97d907d358487b2"
+      ],
+      "props/world-ruin-ashvale-gate-canopy.png": [
+        32,
+        73,
+        "979ea31f5dfc3dcc739fb8d47731d45e58d8de4a54dd3240d4db0abae743f73f",
+        "ab5b57f7526572561bda389f60df2dbebc17c2a6493cf81f3641c5973b68332e"
+      ],
+      "props/world-ruin-cairn-hearth-canopy.png": [
+        126,
+        92,
+        "0c2a211b695d163cc501ef050ddb9f73ee2e8c0bb6d61bbfec6cb13ac413ff28",
+        "785f45463182921490ca72607d36e72d735e674316158e5338e2c802dcf02227"
+      ],
+      "props/world-ruin-cairn-vault.png": [
+        480,
+        384,
+        "c405f15533a56c292a47ba3d1cbf155df6725282859eeefaadf3ecc957679bd3",
+        "13089e7cfb50ebd6a5db2a6861045d80bdc0e60923727fc6221b0c0edb737091"
+      ],
+      "props/world-ruin-cellar-coffer.png": [
+        39,
+        32,
+        "fc9b227bba91c6725b36ff7a03213b869a37a3c907fba68b3edeeec9f7eb2d36",
+        "35497b6264bea9a583089ec7ad2c5030106b33a54634423509ea9078a95011e6"
+      ],
+      "props/world-ruin-elderhall-cellar.png": [
+        448,
+        384,
+        "44a482dd664abbe63de11974e53c4c2b72e5744dc9351b85b9b5e753e45fd969",
+        "37586150842ea6ac364c4869c476d20f0d557de8c0cacb75c79165b676a1e774"
+      ],
+      "props/world-ruin-gallery-keeper-canopy.png": [
+        38,
+        50,
+        "bf8631aaf07f56c5f4353854dc6e1a0c73f74a8f5f6c072f9bc97c646df2f7ff",
+        "c1cd6900c2517d02f4ee90700de16445c7a707a90ca46b6bb6c781051a045f6c"
+      ],
+      "props/world-ruin-gallery-stayer-canopy.png": [
+        38,
+        50,
+        "911b030a840807f317a1d589148def3f23fb17e772637d952850d8bb9904898c",
+        "e375ec29172a827522a1993ec39f0f1dec4951d41d2dfffe501046f65d017714"
+      ],
+      "props/world-ruin-gallery-traveler-canopy.png": [
+        38,
+        50,
+        "b04e9407d2384e302e4249200e5ca81615d95d5fd85da86bbed8184906508332",
+        "47cf6923bf493a68e331ab58ee2238ead93f75bb14dac6493998d8bfb1063da1"
+      ],
+      "props/world-ruin-hollowmere-underway.png": [
+        480,
+        352,
+        "869c4662da45d9397947cbd82d66471e5d5cf844f88bbd1adfbdcc947e7cfbb2",
+        "38bd5da0d9fb739ddbf41e4a04ca92ed8d950c7d267c4ab36a546ecb15c7dc6a"
+      ],
+      "props/world-ruin-quiet-bell-canopy.png": [
+        56,
+        61,
+        "a02c6ee3e23021ad058baf6c8f591d9c3e54372227b4a2001d542945d61faf34",
+        "ff27da942333e8d8a4b828f6e7f28b9fda1bf15e752d9a8dd7397a31205b0c29"
+      ],
+      "props/world-ruin-westroad-heart.png": [
+        416,
+        352,
+        "0a764a38bde01ca29c5fc62e00deda57d739af2aef6977094e074d5f47a4d5e3",
+        "d9a0e97974286c67c829ccf19cdb5fe26f04a7f009f241192a5356f3bff9681a"
+      ],
+      "props/world-ruin-westroad-wayhouse-canopy.png": [
+        120,
+        106,
+        "63b5852abab6b2169428bb9085489502ff8f44f39f5dacfc6c6fe30ee91df6ed",
+        "c94b5459c3f868146cf40ffc339e22be1054449bdfa1fb426895276a35c8d953"
+      ],
+      "props/world-ruin-westroad.png": [
+        576,
+        320,
+        "42d711791b5929288aa7c98da75f825d63e28d535cea0ae860e774708cfac594",
+        "19193fa68576eb83d0b7f6b0bf490c8ffb189c8023b26fd9088ccfd1309eb77c"
+      ],
+      "props/world-settlement-elderhall-ground.png": [
+        384,
+        288,
+        "1c074ba8659ff1943120f9378c37143ff75f0a8d0031521ca6dd8a7dbdab2ed1",
+        "6669a430b1c9b59ce3a97633217db61248064df182307c8f209a8e0a15f2d219"
+      ],
+      "props/world-settlement-hedge-canopy.png": [
+        112,
+        124,
+        "956dc3f4e2e97ee05fe7bc741cb662688532499e1fb70c5e334ebc0838449f2e",
+        "535241a0acf148f7771a9efffeaa1c1fff544a2d28175d69a6ff0a3288b33559"
+      ],
+      "props/world-settlement-keep-canopy.png": [
+        112,
+        124,
+        "a70f7551c1717da3977a3fdc3ba4d29c0f866964db409d1df5d4daed2a668ec2",
+        "86e7605dfa2d49a95b70d41cd4878143031cadb5db0bc75e3fcdfa9e392933bb"
+      ],
+      "props/world-settlement-keep-hall-canopy.png": [
+        96,
+        128,
+        "02f5a88874f5983b8a56c6ad19112bd32d0afe2f5e74d63d284e1ee694b4db4c",
+        "4def8aacfb2733cf4059967d9f6871985f786059d8be60b6ef0c5083e7a7bccb"
+      ],
+      "props/world-settlement-oak-canopy.png": [
+        112,
+        124,
+        "312f04f6a39df9fbd1c6bb57c35baca6a846c14fcba6c6f5d3e8c29175337831",
+        "017a2902292e2a3f6803f5466a32465e83d35a0fb8b07053d75729e3129bb6ff"
+      ],
+      "props/world-settlement-thornkeep-ground.png": [
+        352,
+        256,
+        "abf483ecf84034be494f5b5bbf529bfd852d0e5b64c1ce8937a2e5edcd959157",
+        "85535d245b2b5b0a76df98e1c32cb4838170e2715771c3848b2201e155ac847d"
+      ],
+      "props/world-wetland-crown-shrine.png": [
+        64,
+        59,
+        "26983bedc9bc1a7785409b4619b5a04aef107e74a0edb86b66096e3c6344f1e1",
+        "75c91a1b666a14e36779a1a0821fc0d268f6acdb48cff2a5e9450562ebd3b5a9"
+      ],
+      "props/world-wetland-crownpool.png": [
+        320,
+        288,
+        "383523fa131e246f2c13ca768066306f033037de4c57e81ac32d596a8e44358e",
+        "092506f0fbe17dd14b67412c0669dcaeea6baf806d8661335beb07271795b6e5"
+      ],
+      "props/world-wetland-intake-gate.png": [
+        42,
+        39,
+        "bd2124b0b6633938356f6aef2f0c31fb6a876dc425e7e74e349d70d10f2a7020",
+        "3d4f8be9693d847db7a576cd72b008a4b58376cddedb671b3799b241f8fef450"
+      ],
+      "props/world-wetland-meridian-orrery.png": [
+        62,
+        54,
+        "0fe92c5fe5e19e04b7668498325cc858b926ca679f0acde1709e91d6a2d10c7e",
+        "9126045c4b087a7935813d8dc439c5dee04f4fa5bcf905d958da682e4575f359"
+      ],
+      "props/world-wetland-meridian-well.png": [
+        240,
+        192,
+        "747233e4edcd40dd6e3e0c3f4dbc452bfd4f62a49cbbceddf3ded5740031029a",
+        "d8530febf4acada89e43404b15ec38b8c02d82e87cf21521173dbde42972cfaf"
+      ],
+      "props/world-wetland-mirefen.png": [
+        320,
+        288,
+        "d907cc96d66cbeb1dda63f82fd4e73f5d08ba2bd1a7e5113712490a67be8571f",
+        "3a779041c2cdc66f3a81cf854409c109ddc3a447cb70d626ac3828f1df407bbe"
+      ],
+      "props/world-wetland-reedcrypt-intake.png": [
+        240,
+        224,
+        "2b23b9aca9a41618359bc44cc2f3efda4b7131f2034fa05c19cf977fe7b8cb74",
+        "155f969493de2f3064a03387911efddbf40b3f02c7b5a29b4b3dcf55e083277a"
+      ],
+      "props/world-wetland-reedcrypt-reservoir.png": [
+        240,
+        208,
+        "ee1de768c60e2cc95fbf79b5d3d1c7a1c55a9f7e1d3a61e7d2084c496b84455e",
+        "55d25c1f57888d6bea0e1d0cce770efe43f4e12646233a8c442d8685291ec3c8"
+      ],
+      "props/world-wetland-watch-basin.png": [
+        40,
+        37,
+        "9ed88c817be597971c3de37001b7622e080d28c50b296ecf1c5483d6154262ba",
+        "2b34d2f4a56b997025e95db0404b72266f5d818fb92e062a14ef0a7ad6292f71"
+      ],
+      "props/world-wetland-willow-1.png": [
+        76,
+        72,
+        "1a13ab2fe817a15894a2f867242df27a5396032253ea21039e5fa9c9945bcb73",
+        "22199df42b0738b9daa9c10b7bf1e99e0910bea8e11a0845d845c0f174d029ab"
+      ],
+      "props/world-wetland-willow-2.png": [
+        76,
+        72,
+        "e820441e7f17ddc98c12a829ec9de489f89f324aa08f80b588cd9dfae3fcea7e",
+        "41b7f5535f0b74b8bfedb8d7a2bcbea1cbbfcfc0b6bee75bdacfded7d0571c06"
+      ],
+      "props/world-woodland-barrow-mouth.png": [
+        56,
+        41,
+        "6f795e277dd90c16a66c3a40394e5833878bd0c9c7a9e8424f6d814b308e4bde",
+        "84aa950b5c55bf90b71a3949772f6c91d5d900cc275ea9e6fb962837030a460d"
+      ],
+      "props/world-woodland-birch-canopy.png": [
+        62,
+        65,
+        "5dd9f549533cb9dac6e3d2abf1c0693ba910559e4c5eabf759c2cc6c5d38cfda",
+        "2399db7d3b60d07e81d1d33c867da547d7c244c0056e42903d091973fcb86aaa"
+      ],
+      "props/world-woodland-birch-west-canopy.png": [
+        62,
+        65,
+        "3cd7a6fed382f90c491c1bfbb8586e7f47311fdcfa81330f89d765a3954dfe44",
+        "69d7edc835faeb20df9cc2aa38733e57d8b287ae885a03c7fa9742f6e993384c"
+      ],
+      "props/world-woodland-briar-verges.png": [
+        320,
+        448,
+        "12cec4aa7ad6b44cee1f7ef09f3a7e94d13c74ebb479e64db34b75fdd4cbcd6d",
+        "4dbc7703bcd334e6275fffd8f8a4b68cbbe4a1e64895de17ed89d763eb625d52"
+      ],
+      "props/world-woodland-camp-floor.png": [
+        288,
+        256,
+        "8c7d7b37aa7a4882249c6dd7153db0a5657db5ce980955ff3e8130b2aab7e291",
+        "85c740ce2007aa014f71abc3585773891d7b9c00fb46b7af7b67e23b3cc0e60b"
+      ],
+      "props/world-woodland-camp-tent.png": [
+        56,
+        43,
+        "90001c92bbbd21e565f7ea6b406f79f4527cfbeda25e2d5939608c3d83f483ac",
+        "a08986d922bfdd4d01bb71bbc15342fde1aa2e3b079232b041d9aa6048e84448"
+      ],
+      "props/world-woodland-campfire.png": [
+        26,
+        30,
+        "fda2193d8fc8d878553b745cb8ea83bebfa2b0865354df9062146f98753e60f3",
+        "fdb9a253ea53b3246ae5c090eec4a16d60722fad878b6cde7c553378c2bb27cd"
+      ],
+      "props/world-woodland-cart.png": [
+        46,
+        34,
+        "0a0fb4b25caea779550e68d82bc581802b267639a32198aa36a3787bec35a978",
+        "2ef16d4bf1e9adb77904dcdfbbdcc295319ad239f24d35c8c407dd581ef14d6b"
+      ],
+      "props/world-woodland-cedar-canopy.png": [
+        56,
+        70,
+        "84922059ebde6de074689bf2807e5f555075d191a9ab5960b4db1bf837a0acaf",
+        "0e22b7f2cb12f860b1ab933454c615fa3c8317a0ebc4c71ece4a9e1535dce165"
+      ],
+      "props/world-woodland-gold-canopy.png": [
+        62,
+        65,
+        "d3d4f08d0e6ba7a3ba4597d9003b237b581dc4971726f8c9926d6c70de207e47",
+        "d9afd0030d4801e36548545c8e53e9a3a35232769950eeb0a8d929c33338405a"
+      ],
+      "props/world-woodland-grove-floor.png": [
+        256,
+        224,
+        "4593a31211cd764cc9f3c4837089c2d70eb2edef34cec3f49f53e7ab523a291d",
+        "9776a5b15789c246e20bda1b23e307d1794c86cf2c0602fe903eba887475afdb"
+      ],
+      "props/world-woodland-manor-gatehouse.png": [
+        88,
+        66,
+        "24b490cd2cf44168a7d9e8f5548692ca4b07bcb30326ef298e703a6d3917ad8a",
+        "7f65a96bf0718e70327229ea51f94078dc5bcfcec43fcc9b6bbfc5d79065a96d"
+      ],
+      "props/world-woodland-oak-canopy.png": [
+        62,
+        65,
+        "0648a1c86f0367b055658e74930e60cca7b143195e695be7eaea10d30cc36150",
+        "6f1d9a1694252d6c3838c0d62418ade198ed632e2189919d6b38ffb2bd6e0dad"
+      ],
+      "props/world-woodland-pact-oak-canopy.png": [
+        126,
+        106,
+        "e545198ecc15f3a33707457b75ff7d22a2fee5f4675efe635d4bc23687a9abfc",
+        "4510cfdf7b0f2422f5f8e4dfd3eb470aff0a5ab3abc17ad104b55974f44fb2a4"
+      ],
+      "props/world-woodland-russet-canopy.png": [
+        62,
+        65,
+        "79ef67b895e7908bc3a24c3c0559161642d401b9887f6f1da03f8cafe1b15edb",
+        "43f8c9d0c66fb676cef619fd584b02d8efd5c615242c92463e6f661e8349d2c5"
+      ],
+      "props/world-woodland-sanctuary-floor.png": [
+        320,
+        256,
+        "96fde91bd9ff42ebdb0490d70faf0dc92e4fa7a7c51f87b8732b1ee17c21298f",
+        "25db104c3baccf09be0bfdd78a81bd7d76c868e1aa5346c9a16c5e1fa121b8ee"
+      ],
+      "props/world-woodland-sanctuary-lantern.png": [
+        24,
+        34,
+        "5dcbdab6c35162c3b26c6c0978485feeed770cfa2278cfbd3189a34eadf5bf16",
+        "89e0135292c170288781e3f603dc3ff3ba0b3eeeea63fa7eb656cd62d0d59c63"
+      ],
+      "props/world-woodland-wildwood-floor.png": [
+        352,
+        352,
+        "8de9cd1be7a63b689171502b7feab19d504b70294a0b7dd86d15ca600b5b6e63",
+        "28a64a4bd32dd90121396aa2159f811533292a97ea4736cf6e214a9b60048350"
+      ],
+      "props/world-woodland-wildwood-oak-canopy.png": [
+        126,
+        106,
+        "4ce2f3e1946ab6941d7a92a8b0c4e6aabe6d2da463205b36c003d26c4ee1b287",
+        "e324069b3fac55fd8c51338cd971d5b07a73a7d251cd682fe356c850e987c358"
+      ]
+    }
+  },
+  "100": {
+    "commit": "ae6155a8051ac7222fa4790ef7085245e248ad31",
+    "scripts": {
+      "draw-supplemental-scene-art.py": "2e1600b41776703bbd2f67ac9ed6dd427380155afee691d1fb625ebd44d18edb"
+    },
+    "outputs": {
+      "props/supplemental-grove-floor.png": [
+        256,
+        224,
+        "bad717322acbdc5e83b0f29c616d7876f1ffbb071343b64f369e9a3c1147b64e",
+        "6e6378c084cb3c511ed0d07b666bbec6d8f673f4c1d68303e5417ed875abb39e"
+      ],
+      "props/supplemental-grove-tree.png": [
+        152,
+        80,
+        "48c49ceb2e8e85ae739b85cbe6d51eaba3ba3077bdd9bc02f28f992e8f551f63",
+        "17f17d92bf86b4a7c2efe83760c6c68cd5ba7b9f50938cba6a5fd20527232cc8"
+      ],
+      "props/supplemental-mirefen-floor.png": [
+        320,
+        288,
+        "c5a24f77905c6e539ee4feab73a18780fdc44d294e3900518302cdf3034c1daf",
+        "f5f60a0bc503c788bb47717f547f1375dfa59f9bec7ed8a6e6ef024971214cfe"
+      ],
+      "props/supplemental-mirefen-gauge.png": [
+        44,
+        42,
+        "db6f1a1f4fea6386531c51aceb5f0f677dfe9ab44eaad9fbafe1e92a7f9edc00",
+        "8a8c3348d3797bf9ccab1d43bd046209a8df98ec6b8a99f37145b027d4c9a908"
+      ]
+    }
+  },
+  "101": {
+    "commit": "8f1b538cdab412caf76a36f0dd4e7a12da6f861c",
+    "scripts": {
+      "draw-ages-ground.py": "d6b2daf2cef82439d3e09aabf2526b1495c822c4a1077cedb714657e62c53231",
+      "draw-ages-landmarks.py": "1771c0e2241809ac25d6d4dd587db33fb8e24082e0283a5a6fea83b544d8fc72"
+    },
+    "outputs": {
+      "props/ages-crownpool-shrine.png": [
+        40,
+        48,
+        "c3297220a44d13e851a889b48d3868f45379b9fbdc0f8e36b456d2299332ddf9",
+        "47a7b76f6c3acca0cdebe7d31883ff215caac349058feb8fe48007630504e2fe"
+      ],
+      "props/ages-elderhall-chapterhouse.png": [
+        64,
+        64,
+        "81342865ef2971170ff199c021d7044055325648fb780ed1669a4055ae0a36dd",
+        "e6443378806ca32b07c0a576b0f210730baf44deb8740d0c2cefe34becc11b3c"
+      ],
+      "props/ages-grove-ancient-oak.png": [
+        120,
+        80,
+        "16b291e01978cb45a0ed652a7442d5c64656b8801e17c1a057205b04237a7bc3",
+        "f185853e943f6d0503b3e217c316accaa4bbb3d72c3a3479d5b96cc07e859484"
+      ],
+      "props/ages-grove-ritual-court.png": [
+        160,
+        48,
+        "25970009cb1f99ce9ff960082d2ff6cefdb0b76e3377370d2fda7d37beb5c16f",
+        "208edb4e66d2b64a839f55717e1d26140e20edba8e7992ae60f879ccd8b1f56e"
+      ],
+      "props/ages-mirefen-sedge.png": [
+        32,
+        32,
+        "97949a654b247f55449f54e06ec60c3ccce8f0e6eb063712b86986ba48ecbfa6",
+        "fa372f010b6c3a0e70481e3e4d0fe055e7c3149ddf9aa7e48f719a93170669c0"
+      ],
+      "props/ages-wildwood-oak.png": [
+        120,
+        80,
+        "4d6659366b03dd894e245991aac3f0820a4789eb0c455a3c810a4e038bde170e",
+        "eae92a689dfa43b11d8578af07ae95854ed724d508c7956acd7bc518c05c8dc3"
+      ],
+      "scenes/ashvale_manor.png": [
+        480,
+        352,
+        "472510ead2f2b3f4d2fe24edea45f1ade0c2a960865b9b7e54536c93031f8c3a",
+        "abb54d71ca4feca9c398a19cbd4d091dbd4999c738562fff13873a59358b9adb"
+      ],
+      "scenes/autumn_sanctuary.png": [
+        640,
+        512,
+        "227811e1c5e492035f29c738fd8acf578551ddc455ee603fb1f2865412c325c9",
+        "2609f952b38caa95b929c99b872240a93d41fb9c75173996d1720cf77ee02e50"
+      ],
+      "scenes/briar_road.png": [
+        640,
+        896,
+        "91f08f7bdee670127afd3b24701764b461dda53c18407c84211c73864d8f9ba3",
+        "0b1548544abefa7bca5643cf53a5aea3afc7c3ad1885ba18416c4c787bbf6194"
+      ],
+      "scenes/crownpool.png": [
+        640,
+        576,
+        "cd6953d9164b97ca86e7dc9cbc97e6a1909d024df0813fe51e82b8e64e2c88f3",
+        "5f7005e69b750f516b1f2e8cf7433c4555b4632290696043bc23978f670a23de"
+      ],
+      "scenes/elderhall.png": [
+        768,
+        576,
+        "3d0156cf49fc217f23f87464cf0c6b1cbd330f368cb324bb46021cc7be26a03a",
+        "ad31fe7efe91973f6ee940d89915c0fcfa5c2cd5eaf63c945fac9efb454353a5"
+      ],
+      "scenes/grove.png": [
+        512,
+        448,
+        "70af0a11ff3e0b7913468db4925ae44395966bbc90847235c2ef36cf316a57e0",
+        "7549d79682e4fcf65e4149bf11bdb116f291409669aa9272911fc89fb22bbca9"
+      ],
+      "scenes/hollowmere_underway.png": [
+        480,
+        352,
+        "37c86f78959c7a931beffd778bb708af4c04225da6e69a92eebd95948c0cee60",
+        "27f99c46f9a9573760cf21ca2d456bf32e253792398011032ab598d94e242f6a"
+      ],
+      "scenes/mirefen.png": [
+        640,
+        576,
+        "a7fa74952d7d7cc4397f4d3a41d560dfac01c60ee82d17594ae91babe4fc2315",
+        "c73483e79f4c44930a8f79640daaf971d98661768dfba70ccf4afd6fee119769"
+      ],
+      "scenes/reedcrypt_intake.png": [
+        480,
+        448,
+        "61f1929a101f35de411a54250381fbf0eb3e98cf2442faf529bd5b308584b162",
+        "6b4378729cf4bffa2cc45320f823cf5440b549b93ebb4abe8e3bb191f233ff89"
+      ],
+      "scenes/reedcrypt_reservoir.png": [
+        480,
+        416,
+        "93ab73e5468604bdfe89c493208c27b314481e0d1fb728bc55f3e6589d19c0ef",
+        "fc4ca9b9e3e1fac1463798276739c9d2561e5531a57f231a9c9fdcf83ed7a004"
+      ],
+      "scenes/wildwood.png": [
+        704,
+        704,
+        "097610edd84c746ff04b48852228b06549418e68859e38e75f523e480752f938",
+        "12125b68b0c6b9ed0781d02070360a7a355e982c4875e8d803dea27ce7889442"
+      ]
+    }
+  },
+  "102": {
+    "commit": "74c97dee83c4c229c9438a8bf9ffaafa381ab65c",
+    "scripts": {
+      "draw-ages-ground.py": "cfdfd2d5bcac429c81f2b1d0f12b98de2d50305239ceb0920cad1a3b61bdf611"
+    },
+    "outputs": {
+      "scenes/ashenbarrow.png": [
+        576,
+        576,
+        "0ec6d6592e623b82670f7b88e32187cc8ced5897e9d38b07de223b9a26fe88f6",
+        "5529f802c47e70727f05964a8af19cf658ad9b76702d4994ace16cc6b657429b"
+      ],
+      "scenes/briar_camp.png": [
+        576,
+        512,
+        "c5d994245a5b22d40e6017d4a265333d6104581df8abdb9a6969671f3b622313",
+        "1c12b123165169f667619662076f9aec590c01e8c55200f95e0b123e4d7f2b5e"
+      ],
+      "scenes/cairn_vault.png": [
+        480,
+        384,
+        "e97d691f61bdd1be09cf696dee6980d10e3a72f619754d0a6703f1e6c67cf719",
+        "8c20809839fb46d1bf942b52a57b5d95e1d970b162a7c922322bc2cdf2399897"
+      ],
+      "scenes/elderhall_cellar.png": [
+        448,
+        384,
+        "6a209dcf7dd9cf4b77915d3781d02bb5bc663bc9b9982947e016bf5c0473ef1f",
+        "56b3b498694d1d353d6e2a4d0be9cef8b3d2eb83bda4f82a43e24b753e4e6d7d"
+      ],
+      "scenes/guild_in.png": [
+        416,
+        352,
+        "57b9feee04c51b1622bd73d5eb0dc3f673aefb435a1ad4e068e22bb4dd07066d",
+        "793e298ce1f48a5e09f85536d54a96efb45496cf615fc615918467f723949c92"
+      ],
+      "scenes/home.png": [
+        352,
+        288,
+        "c1f00c23103b6dc436fbc92c6729ee11291759b65e2a56ef98dc3141a2a8a6a1",
+        "4d4553170cc24cd90b0eaa33f3034be79c0b428af504e4fc85b54945d1c68b94"
+      ],
+      "scenes/inn_in.png": [
+        416,
+        320,
+        "06a5950b4cfc3bd7cad48ae06c1ef7c29d71d543046cb147ea7dfff9b9a21c72",
+        "7c68f7503d6e60b375821dec14deb7ed990ff433f9c4617cf6c525219edb0e7c"
+      ],
+      "scenes/keep_inn.png": [
+        416,
+        320,
+        "1998e874bdcf71f61e97634021fd7104da32a8689dd06937c14ca373a3fd5107",
+        "562358e16170ac81f440427709b3f6c6e54dcc1e9f54f2e7da51fee3ecb3c0d2"
+      ],
+      "scenes/keep_shop.png": [
+        352,
+        288,
+        "332210d1f8f84a4cefd6b96f877e450b6300d7cd999dee78bba1ecfbf9c1983e",
+        "efc1630dad94711899db67d3b4f6edf54a715b7aa9cdebbb1a23e994c2cf354f"
+      ],
+      "scenes/meridian_well.png": [
+        480,
+        384,
+        "3617d60ea6d068a057cbc4c5e680579a152a34dc026c1e663c98ee17aaf8250b",
+        "c9af3e7fd2a6214f35c7ee045bcee99aedcc782d49252b0613000d5d0c7ce663"
+      ],
+      "scenes/shop_in.png": [
+        352,
+        288,
+        "6129bd0ee89e99684dc75f490eb1dfbca1050ac53a5054c6eeb951d6de86712a",
+        "f749061f3427b01d0209198d29a8053d75e1d55cb9c894283b4616af26596e26"
+      ],
+      "scenes/thornkeep.png": [
+        704,
+        512,
+        "f048474d62e8ff275936e1cc7f5b212030a8c014d47ca6a7900731a814b59930",
+        "a15a95bc6d38b6a121921ca519dafaf46c33bce505cb45c68f86e30deb665a1f"
+      ],
+      "scenes/warden_hall.png": [
+        448,
+        384,
+        "dd47f6a7f1a518fd4d7278cadb338fd8e5eb7a7abb9003df26594264b88597df",
+        "b0e6e6f791bf928ab192b268ba10007bd216ca82ee0f0e25583b78755c30e851"
+      ],
+      "scenes/westroad.png": [
+        576,
+        320,
+        "1c3ff119d5a98633d74c762206828e88e3b5b609c1f848fe57ec0dcb084d6543",
+        "675e29a11316fa21b9fa85fe1e8a36d301dcf1b190240d1ceaafb568d9b7c978"
+      ],
+      "scenes/westroad_heart.png": [
+        416,
+        352,
+        "c8e56c6a4b6b09760b74492388c8f16ea3ad410e12641c34b08f7b4f3134e782",
+        "3d804f053384f736dad605700093eaee9eedc2028851c9a1b1f3d0da2c14b4ce"
+      ]
+    }
+  }
+}
