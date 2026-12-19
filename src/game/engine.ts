@@ -25,7 +25,9 @@ import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted, playBat
 import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
-import { actionPose, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
+import { oldRoad } from "./ui/old-road.ts";
+import { strideCel, stridePhase } from "./render/rowan-gait.ts";
+import { actionPose, registeredAtlas, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
 import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
@@ -307,6 +309,8 @@ export class ReliquaryGame {
 	toY = 0;
 	moveT = 0;
 	walkFrame = 0;
+	private leadFoot: 1 | 3 = 1;
+	walkPhase = 0;
 	gold = STARTING_GOLD;
 	playTime = 0;
 	party: Beast[] = [];
@@ -415,6 +419,7 @@ export class ReliquaryGame {
 	private readonly random: RandomSource;
 	private bootToken = 0;
 	private art: AssetScheduler | null = null;
+	titleRoad = oldRoad(null);
 	private titleArt: TitleArt | null = null;
 	private transition: SceneTransition | null = null;
 	private lastPrefetch = "";
@@ -670,6 +675,7 @@ export class ReliquaryGame {
 		const art = this.art;
 		if (!art || this.mode !== "title") return Promise.resolve(false);
 		const keys = this.saveSceneArt(save);
+		this.titleRoad = oldRoad(save);
 		const previous = this.titleArt;
 		this.titleArt = { mapId: save?.mapId ?? "home", kind: save ? "saved" : "new", keys };
 		art.cancel(previous?.keys.filter((key) => !keys.includes(key)) ?? []);
@@ -1221,6 +1227,9 @@ export class ReliquaryGame {
 		this.menu = null;
 		this.namePrompt = null;
 		this.moving = false;
+		this.leadFoot = 1;
+		this.walkPhase = 0;
+		this.walkFrame = 0;
 		this.encounterLock = false;
 		this.mode = "world";
 		this.presentLocationArrival(true);
@@ -1642,11 +1651,18 @@ export class ReliquaryGame {
 		if (this.moving) {
 			this.moveT += dt * 1e3;
 			const stride = this.flags.traversal_haste ? getMovementMultiplier(this.chronicle) : 1;
-			const t = Math.min(1, this.moveT * stride / WALK_MS);
+			// Fractional rAF deltas can leave an exact pose or landing boundary
+			// a fraction of a nanosecond short. Keep the accumulator unrounded.
+			const elapsedMs = Math.round(this.moveT * stride * 1e6) / 1e6;
+			const t = Math.min(1, elapsedMs / WALK_MS);
 			this.px = this.fromX + (this.toX - this.fromX) * t;
 			this.py = this.fromY + (this.toY - this.fromY) * t;
-			this.walkFrame = Math.floor(t * 4) % 4;
+			// Rowan's frames 0 and 2 are identical standing poses. Hold one
+			// extension over the middle half of a tile, then alternate at landing.
+			this.walkPhase = stridePhase(t, this.leadFoot);
+			this.walkFrame = t >= .25 && t < .75 ? this.leadFoot : 0;
 			if (t >= 1) {
+				this.leadFoot = this.leadFoot === 1 ? 3 : 1;
 				this.moving = false;
 				this.tx = Math.round(this.toX / TILE);
 				this.ty = Math.round(this.toY / TILE);
@@ -1660,6 +1676,7 @@ export class ReliquaryGame {
 		this.pendingKeyStep = null;
 		if (d == null) {
 			this.blockedStep = null;
+			this.walkPhase = 0;
 			this.walkFrame = 0;
 			this.clearAutoEnterLatch();
 			return;
@@ -1684,6 +1701,7 @@ export class ReliquaryGame {
 			}
 		}
 		if (this.occupied(nx, ny)) {
+			this.walkPhase = 0;
 			const blocked = `${this.mapId}:${nx}:${ny}`;
 			if (this.blockedStep !== blocked) {
 				this.blockedStep = blocked;
@@ -1695,6 +1713,8 @@ export class ReliquaryGame {
 		this.blockedStep = null;
 		this.moving = true;
 		this.moveT = 0;
+		this.walkPhase = stridePhase(0, this.leadFoot);
+		this.walkFrame = 0;
 		this.fromX = this.px;
 		this.fromY = this.py;
 		this.toX = nx * TILE;
@@ -1774,6 +1794,9 @@ export class ReliquaryGame {
 		this.py = y * TILE;
 		this.dir = dir;
 		this.moving = false;
+		this.leadFoot = 1;
+		this.walkPhase = 0;
+		this.walkFrame = 0;
 		if (changedLocation) {
 			const departure = brambleDepartureFlag(previousMapId, this.flags);
 			if (departure) this.flags[departure] = true;
@@ -4805,7 +4828,13 @@ export class ReliquaryGame {
 		const playerFoot = resolvePlayerDrawFootprint(this.px, this.py, TILE);
 		const contactLight = nightAlpha === 0 && surroundFor(m.id) === "canopy" ? "sun" : "diffuse";
 		const playerFrame = this.moving ? this.walkFrame : 0;
-		const walk = drawing && poseFrame(this.images, "rowan", DIRS[this.dir].name, playerFrame);
+		const rowan = this.images.pose_rowan;
+		// Preserve the passing pose on the landing tick of a held walk.
+		const continuing = this.walkPhase === 4 && !this.dialog && !this.menu && this.wantDir() === this.dir;
+		const phase = this.moving || continuing ? this.walkPhase : 0;
+		const walk = drawing && ((phase && rowan && registeredAtlas(rowan, "rowan")
+			? strideCel(rowan, DIRS[this.dir].name, phase) : undefined)
+			?? poseFrame(this.images, "rowan", DIRS[this.dir].name, playerFrame));
 		const playerImage = walk || this.images[`player_${DIRS[this.dir].name}${playerFrame}`] || this.images.player_down0;
 		// Completed props (opened chests, defeated bosses) share one predicate
 		// with collision and interaction: they must not keep looking actionable.

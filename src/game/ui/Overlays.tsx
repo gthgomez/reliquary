@@ -31,11 +31,15 @@ import { ChroniclePanel } from "./components/ChroniclePanel.tsx";
 import { BRIAR_SURVEY, briarSurvey } from "../world/briar-habitats.ts";
 import { BestiaryPanel } from "./components/BestiaryPanel.tsx";
 import { CompanionDetailOverlay, CompanionManagementPanel, type StorageView } from "./components/CompanionPanels.tsx";
+import { useTitleNavigation } from "./useTitleNavigation.ts";
+import { TitleScore } from "./TitleScore.tsx";
+import { OldRoadScene } from "./OldRoadScene.tsx";
 import { JourneySettings } from "./JourneySettings.tsx";
 import { LanternMenu } from "./LanternMenu.tsx";
 
 export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapshot }) {
   const [showJourneys, setShowJourneys] = useState(false);
+  const title = useTitleNavigation(showJourneys);
   const [slotId, setSlotId] = useState<JourneySlotId>(game.journeySlot);
   const [openingJourney, setOpeningJourney] = useState(false);
   const [journeyError, setJourneyError] = useState(false);
@@ -67,7 +71,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
     if (showJourneys) journeyBackRef.current?.focus({ preventScroll: true });
   }, [showJourneys]);
   return (
-    <div className="title-screen title-opening">
+    <div ref={title} className="title-screen title-opening">
       <img src={titleSource} alt="" className="title-bg" fetchPriority="high" onError={(event) => {
         if (titleSource !== TITLE_ART_URL) return;
         event.currentTarget.style.visibility = "hidden";
@@ -75,9 +79,14 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           if (source) setTitleSource(source);
         });
       }} onLoad={(event) => { event.currentTarget.style.visibility = ""; }} />
+      <OldRoadScene road={game.titleRoad} />
       <div className="title-veil" aria-hidden="true" />
       <div className="title-copy" inert={showJourneys}>
         <h1 className="title-word">Reliquary</h1>
+        <svg className="road-seal" aria-hidden="true" width="184" height="22" viewBox="0 0 184 22" fill="currentColor">
+          <path d="M0 11L70 10L79 11L70 12ZM184 11L114 10L105 11L114 12Z M92 1L95 8L103 11L95 14L92 21L89 14L81 11L89 8Z" />
+          <path d="M92 7L94 11L92 15L90 11Z" fill="#634223" />
+        </svg>
         <p className="title-tag">Bind the wild. Keep the old roads.</p>
         <SceneArtProgress
           art={art}
@@ -119,6 +128,7 @@ export function TitleScreen({ game, snap }: { game: ReliquaryGame; snap: Snapsho
           </div>
         ) : null}
       </div>
+      <TitleScore key={game.titleRoad.period} period={game.titleRoad.period} inert={showJourneys} />
       {showJourneys ? (
         <div ref={journeyRef} className="journey-dialog" role="dialog" aria-modal="true" aria-label="Journeys"
           onKeyDown={(event) => {
