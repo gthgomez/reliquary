@@ -36,14 +36,15 @@ export function reviewArtifactMode(env, localCandidate = false) {
     return env.VERCEL_ENV === "preview" && !probes ? "vercel-preview" : null;
   }
   if (env.VERCEL) return null;
-  if (env.GITHUB_ACTIONS === "true" && env.GITHUB_EVENT_NAME === "pull_request" && !probes) {
-    return "pull-request";
+  if (env.GITHUB_ACTIONS === "true" && !probes) {
+    if (env.GITHUB_EVENT_NAME === "pull_request") return "pull-request";
+    if (env.GITHUB_EVENT_NAME === "push" && env.GITHUB_REF === "refs/heads/main") return "main-ci";
   }
   return null;
 }
 
 export function assertReleaseArtifactDigest(actual, accepted, mode) {
-  if (mode === "local" || mode === "vercel-preview" || mode === "pull-request") return;
+  if (mode === "local" || mode === "vercel-preview" || mode === "pull-request" || mode === "main-ci") return;
   if (actual !== accepted) {
     throw new Error(`Elderhall runtime artifact differs from the accepted build (${actual})`);
   }

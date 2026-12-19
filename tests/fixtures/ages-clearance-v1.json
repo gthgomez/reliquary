@@ -1,0 +1,46 @@
+{
+  "schema": "ages.clearance.v1",
+  "project": "test-project",
+  "decisions": [
+    {
+      "asset": "alpha",
+      "package": "0c13062d0f5db579d8cce5c4fad5e1820fb525d5d6ffdc8dcf3b19a5fa63c28a",
+      "sha256": "dd497223ea79388c2c16ec7d3fbd4e99be0b5dde4453cacc1ee0351f22e30faa",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "test-reviewer",
+      "evidence": "0371b3ce928774df8a63246e6a7c5538b478c1de8ac23b21548e0ad12a0de054",
+      "at": "2026-01-01T00:00:00Z"
+    },
+    {
+      "asset": "alpha",
+      "package": "0c13062d0f5db579d8cce5c4fad5e1820fb525d5d6ffdc8dcf3b19a5fa63c28a",
+      "sha256": "dd497223ea79388c2c16ec7d3fbd4e99be0b5dde4453cacc1ee0351f22e30faa",
+      "scope": "public-repository",
+      "decision": "approved",
+      "reviewer": "test-reviewer",
+      "evidence": "bb9cfc97059156f42c5ab18266b503a35cb166657fab4e0c571cb3c8167832c4",
+      "at": "2026-01-01T00:00:01Z"
+    },
+    {
+      "asset": "alpha",
+      "package": "0c13062d0f5db579d8cce5c4fad5e1820fb525d5d6ffdc8dcf3b19a5fa63c28a",
+      "sha256": "dd497223ea79388c2c16ec7d3fbd4e99be0b5dde4453cacc1ee0351f22e30faa",
+      "scope": "production",
+      "decision": "revoked",
+      "reviewer": "test-reviewer",
+      "evidence": "5a5e13b5edcc8ddde1a68e548d64495d83aa2ca7ff6e92c680cde3cbd42b2a3a",
+      "at": "2026-01-01T00:00:02Z"
+    },
+    {
+      "asset": "beta",
+      "package": "922702ada89ef7793601e447d9aba5ff8d6de0a70413b6b5bf097e8f5eefd82e",
+      "sha256": "bf832d5aed18ab75d46ff839ffc399fb3056f986c1d1c5a63a26da47acdf2b93",
+      "scope": "commercial",
+      "decision": "approved",
+      "reviewer": "test-reviewer",
+      "evidence": "dcf78eac3cd25e7acd49cd8eac765a1e8f305516c40a178ef049db2441c6ee22",
+      "at": "2026-01-01T00:00:03Z"
+    }
+  ]
+}

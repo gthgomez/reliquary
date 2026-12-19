@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, production]
   pull_request:
 
 permissions:
@@ -13,6 +13,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Keep the clearance result independent of gameplay and compatibility results.
+  # Check the PR merge ref before integration and revalidate the actual push.
+  clearance:
+    name: Distribution clearance
+    if: github.base_ref == 'main' || github.ref == 'refs/heads/main' || github.base_ref == 'production' || github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Read the existing clearance history
+        if: github.event_name == 'pull_request' || !github.event.created
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.before }}
+          path: .clearance-base
+          persist-credentials: false
+          sparse-checkout: assets/living-world
+      - name: Preserve earlier decisions and revocations
+        if: github.event_name == 'pull_request' || !github.event.created
+        run: node scripts/check-pose-clearance.mjs --history .clearance-base
+      - name: Verify repository distribution
+        run: node scripts/check-pose-clearance.mjs public-repository
+      - name: Qualify the proposed production artifact
+        if: github.base_ref == 'production' || github.ref == 'refs/heads/production'
+        env:
+          VERCEL_ENV: production
+          VERCEL_GIT_COMMIT_REF: production
+        run: |
+          npm ci
+          npm run build:web
+
   verify:
     name: Verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

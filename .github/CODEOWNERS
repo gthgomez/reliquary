@@ -1,0 +1,9 @@
+# Changes to evidence and enforcement require project owner review.
+/.github/CODEOWNERS @gthgomez
+/.github/workflows/ci.yml @gthgomez
+/assets/living-world/pose-clearance.json @gthgomez
+/assets/living-world/pose-digests.json @gthgomez
+/scripts/check-pose-clearance.mjs @gthgomez
+/scripts/build-web.mjs @gthgomez
+/scripts/elderhall-release.* @gthgomez
+/vercel.json @gthgomez
