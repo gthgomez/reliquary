@@ -307,6 +307,7 @@ export class ReliquaryGame {
 	toY = 0;
 	moveT = 0;
 	walkFrame = 0;
+	private leadFoot: 1 | 3 = 1;
 	gold = STARTING_GOLD;
 	playTime = 0;
 	party: Beast[] = [];
@@ -1645,8 +1646,11 @@ export class ReliquaryGame {
 			const t = Math.min(1, this.moveT * stride / WALK_MS);
 			this.px = this.fromX + (this.toX - this.fromX) * t;
 			this.py = this.fromY + (this.toY - this.fromY) * t;
-			this.walkFrame = Math.floor(t * 4) % 4;
+			// Rowan's frames 0 and 2 are identical standing poses. Hold one
+			// extension over the middle half of a tile, then alternate at landing.
+			this.walkFrame = t >= .25 && t < .75 ? this.leadFoot : 0;
 			if (t >= 1) {
+				this.leadFoot = this.leadFoot === 1 ? 3 : 1;
 				this.moving = false;
 				this.tx = Math.round(this.toX / TILE);
 				this.ty = Math.round(this.toY / TILE);
@@ -1695,6 +1699,7 @@ export class ReliquaryGame {
 		this.blockedStep = null;
 		this.moving = true;
 		this.moveT = 0;
+		this.walkFrame = 0;
 		this.fromX = this.px;
 		this.fromY = this.py;
 		this.toX = nx * TILE;

@@ -266,3 +266,36 @@ test("leaving each interior returns to its revision's painted door approach", as
     }
   });
 });
+
+test("each 160 ms step holds one lead foot through midpoint and alternates only on landing", async () => {
+  await withGame((game, frame) => {
+    stand(game, "home", 4, 6);
+    let ts = 16;
+    const step = (key: string, x: number, y: number, lead: number) => {
+      const startX = game.px, startY = game.py;
+      game.setKeys([key]);
+      frame(ts);
+      game.setKeys([]);
+      assert.equal(game.walkFrame, 0);
+      for (const offset of [20, 40, 60, 80, 100, 120, 140, 160]) {
+        frame(ts + offset);
+        assert.equal(game.walkFrame, offset >= 40 && offset < 120 ? lead : 0, key + " at " + offset);
+        assert.equal(game.px, startX + (x * TILE - startX) * offset / 160);
+        assert.equal(game.py, startY + (y * TILE - startY) * offset / 160);
+        assert.equal(game.moving, offset < 160);
+      }
+      assert.deepEqual([game.tx, game.ty], [x, y]);
+      ts += 176;
+    };
+    step("KeyD", 5, 6, 1);
+    step("KeyD", 6, 6, 3);
+    step("KeyS", 6, 7, 1);
+    game.setKeys(["KeyS"]); // Solid south wall. No phantom foot change.
+    frame(ts);
+    assert.equal(game.moving, false);
+    assert.equal(game.walkFrame, 0);
+    ts += 16;
+    step("KeyA", 5, 7, 3);
+    step("KeyW", 5, 6, 1);
+  });
+});
