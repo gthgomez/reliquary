@@ -186,3 +186,16 @@ test("preview paint for the player is placed in the mirrored local space", () =>
   // Feet sit at the local origin after the ground-anchored fit.
   assert.deepEqual(paint, [[-half, -SQUARE_LAYOUT.player.targetHeight, SQUARE_LAYOUT.player.size, SQUARE_LAYOUT.player.size]]);
 });
+
+test("doubled text on a 568×320 phone leaves room for both monsters", () => {
+  const scale = 308 / 352;
+  const layout = computeBattleLayout(640, 352, null, {
+    presentation: "compact-landscape",
+    statusBottom: 110 / scale,
+    commandTopLimit: 160 / scale,
+  });
+  assert.ok(layout.spriteLimits);
+  assert.ok(layout.spriteLimits.height * scale >= 34);
+  assert.ok(layout.groundY * scale < 158);
+  assert.ok((layout.groundY - layout.spriteLimits.height) * scale > 110);
+});
