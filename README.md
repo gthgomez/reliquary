@@ -9,7 +9,37 @@ Mirefen, Ashenbarrow, Thornkeep, creature progression/evolution, elemental
 battles, binding, party and box storage, items, shops, NPC dialogue, saves, and
 keyboard/touch controls.
 
-**Status:** active prototype / gameplay foundation hardening.
+**Status:** playable prototype · ongoing HD-2D art and animation development.
+
+**[Play the current public build](https://reliquary-dusky.vercel.app/)** · [Art development gallery](docs/showcase/ART_DEVELOPMENT.md) · [Creature bestiary showcase](docs/showcase/CREATURES.md)
+
+## Explore Hollowmere
+
+![Elderhall at daylight, actual game renderer with painted timber buildings and cobbled streets](docs/showcase/art-2026-12/elderhall-desktop.webp)
+
+| Binding Grove | Crownpool |
+| --- | --- |
+| ![The ancient oak and first companion circle](docs/showcase/art-2026-12/grove-desktop.webp) | ![Water, stonework and the Crownpool shrine](docs/showcase/art-2026-12/crownpool-desktop.webp) |
+
+Captured on December 24 from the local web review build of [`6b4e2bab`](https://github.com/gthgomez/reliquary/commit/6b4e2bab478be761be730ad4f2511fc194227e9b) using the actual game renderer, prepared map saves and ordinary movement. These are screenshots, not concept art.
+
+## In development: the next visual chapter
+
+### Rowan — from painted sprite to dimensional character
+
+![Rowan standing study 11: painted reference A, previous sculpt G and new candidate H in four views](docs/showcase/art-2026-12/rowan-study-11.png)
+
+Rowan's experimental Blender workflow is exploring a freely rotatable character with painted pixel-art shading, distinct hair shapes, readable cloth and consistent silhouettes. H is a standing model candidate, not a finished rig or a replacement for the playable sprite.
+
+### Atmosphere and combat effects
+
+| Original evening | Focused moonlight candidate |
+| --- | --- |
+| ![Binding Grove, original at 19:00](docs/showcase/art-2026-12/grove-night-base.webp) | ![Binding Grove, focused moonlight at 19:00](docs/showcase/art-2026-12/grove-night-candidate.webp) |
+
+![Rootgrasp impact comparison: original effect and a grounded root retake](docs/showcase/art-2026-12/rootgrasp-impact.jpg)
+
+The rendering candidates preserve the painted environment and combat rules while concentrating light on the ritual clearing and making Rootgrasp's impact more legible. The [art development gallery](docs/showcase/ART_DEVELOPMENT.md) separates actual gameplay, isolated studies, verification and release status.
 
 ## Watch a Pactwarden's first journey
 
@@ -47,8 +77,7 @@ from the gameplay screenshots above.
 [Browse all 21 creatures, their elements and lore →](docs/showcase/CREATURES.md)
 
 **Current limits:** this is an active prototype. The video demonstrates an
-opening session, not a complete playthrough or every evolution. There is no
-hosted playable demo linked yet. Gameplay uses local browser saves. Existing art
+opening session at an earlier revision, not a complete playthrough or every evolution. See the current public build above. Gameplay uses local browser saves. Existing art
 source/authorship records remain unresolved; see [asset provenance](docs/ASSET_PROVENANCE.md).
 
 ## Playing and saving
