@@ -43,6 +43,13 @@ async function visible(target) {
 async function swipe(page, scroller) {
   const { x, y, width, height } = await scroller.boundingBox();
   const cdp = await page.context().newCDPSession(page);
+  // A positive scrollTop can still be a fling. The next tap would stop it
+  // instead of reaching the purchase button on some touch backends.
+  const gesture = await scroller.evaluateHandle(el => {
+    const state = { ended: false };
+    el.addEventListener("scrollend", () => { state.ended = true; }, { once: true });
+    return state;
+  });
   try {
     for (let i = 0; i <= 8; i++) {
       await cdp.send("Input.dispatchTouchEvent", {
@@ -51,8 +58,10 @@ async function swipe(page, scroller) {
       });
     }
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await page.waitForFunction(el => el.scrollTop > 0, await scroller.elementHandle());
+    await page.waitForFunction(state => state.ended, gesture);
+    assert.ok(await scroller.evaluate(el => el.scrollTop > 0));
   } finally {
+    await gesture.dispose();
     await cdp.detach();
   }
 }
@@ -140,6 +149,8 @@ async function shop(page) {
   await visible(page.locator(".shop-purse"));
   assert.deepEqual(await save(page), start);
   await commit.tap();
+  // One tap only. Wait for the rendered purchase before checking its save.
+  await page.getByText("Purse 88 cr", { exact: true }).waitFor();
   const bought = await save(page);
   assert.equal(bought.gold, start.gold - 20);
   assert.deepEqual(bought.inventory, { ...start.inventory, tonic: start.inventory.tonic + 1 });
