@@ -311,10 +311,14 @@ function RenameCompanion({ game, uid, nickname }: { game: ReliquaryGame; uid: st
   );
 }
 
-// The selected item or target can differ from a tabbed-to Back button.
-// Give Z the same target as Enter and Space on both Pack panels.
-function confirmPackButton(event: ReactKeyboardEvent<HTMLDivElement>) {
-  if (event.code !== "KeyZ" || !(event.target instanceof HTMLButtonElement)) return;
+// Give Z the same target as Enter and Space. Selecting a row, switching
+// shop modes or leaving the shop must never confirm a trade.
+function confirmFocusedButton(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (!(event.target instanceof HTMLButtonElement)) {
+    if (["Enter", "Space", "KeyZ"].includes(event.code)) event.stopPropagation();
+    return;
+  }
+  if (event.code !== "KeyZ") return;
   event.preventDefault();
   event.stopPropagation();
   if (!event.repeat) event.target.click();
@@ -539,7 +543,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
         subtitle="Choose a companion. Nothing is spent until you pick one."
         onClose={() => game.cancel()}
         closeLabel="Back to the pack"
-        onKeyDown={confirmPackButton}
+        onKeyDown={confirmFocusedButton}
       >
         <ul className="menu-list target-list">
           {snap.packTarget.targets.map((target, i) => (
@@ -568,7 +572,7 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
       (id) => (snap.inventory[id] ?? 0) > 0 && ITEMS[id]?.kind === "sigil",
     );
     return (
-      <OverlayPanel page="pack" title="Pack" onClose={() => game.cancel()} onKeyDown={confirmPackButton}>
+      <OverlayPanel page="pack" title="Pack" onClose={() => game.cancel()} onKeyDown={confirmFocusedButton}>
         <MenuActivityStatus game={game} snap={snap} />
         <ul className="menu-list">
           {ids.map((id, i) => (
@@ -714,15 +718,43 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
       subtitle={`${namedVendor ? `${vendor} · ` : ""}${snap.gold} crowns in purse`}
       onClose={() => game.cancel()}
       closeLabel="Leave"
+      onKeyDown={confirmFocusedButton}
+      footer={<>
+        <MenuActivityStatus game={game} snap={snap} />
+        {selected && quote ? (
+          <>
+            <div id="shop-selection" className="shop-detail" aria-live="polite" aria-atomic="true">
+              <ItemPicture id={selected.id} detail />
+              <span>
+                <strong className="shop-detail-name">{selected.name}</strong>
+                <span className="shop-purse">Purse {snap.gold} cr</span>
+                <span className="shop-owned"> · Own ×{snap.inventory[selected.id] ?? 0}</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn-primary shop-buy-btn"
+              aria-describedby="shop-selection"
+              disabled={!canAffordBuy}
+              onClick={() => game.shopConfirm()}
+            >
+              {snap.shopMode === "sell" ? `Sell for ${quote.price} cr`
+                : canAffordBuy ? `Buy for ${quote.price} cr` : `Need ${quote.price} cr`}
+            </button>
+          </>
+        ) : <p className="sheet-sub">Nothing to sell.</p>}
+      </>}
     >
-      <div className="shop-tabs">
+      <div className="shop-tabs" role="group" aria-label="Shop mode">
         {isElderhallCandidateBuild() && !portraitFailed ? (
           <SpeakerPicture shop key={speaker} speaker={speaker}
             fallback={game.imageSource("portrait_" + speaker) ?? portraitSource(speaker, true)}
             onFailure={() => setPortraitFailed(true)} />
         ) : null}
+        <span className="shop-mode">Mode</span>
         <button
           type="button"
+          aria-pressed={snap.shopMode === "buy"}
           className={snap.shopMode === "buy" ? "active" : ""}
           onClick={() => game.setShopTab("buy")}
         >
@@ -730,6 +762,7 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         </button>
         <button
           type="button"
+          aria-pressed={snap.shopMode === "sell"}
           className={snap.shopMode === "sell" ? "active" : ""}
           onClick={() => game.setShopTab("sell")}
         >
@@ -750,6 +783,7 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                 type="button"
                 className={`shop-row${i === snap.shopIndex ? " active" : ""}${unaffordable ? " unaffordable" : ""}${affordable ? " affordable" : ""}`}
                 aria-pressed={i === snap.shopIndex}
+                onFocus={() => game.setMenuIndex(i)}
                 onClick={() => game.previewShopRow(i)}
               >
                 <span className="shop-row-main">
@@ -769,40 +803,6 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
           );
         })}
       </ul>
-      {quote && snap.shopMode === "buy" ? (
-        <button
-          type="button"
-          className="btn-primary shop-buy-btn"
-          disabled={!canAffordBuy}
-          onClick={() => game.shopConfirm()}
-        >
-          {canAffordBuy
-            ? `Buy for ${quote.price} cr`
-            : `Need ${quote.price} cr (${snap.gold} in purse)`}
-        </button>
-      ) : null}
-      {quote && snap.shopMode === "sell" ? (
-        <button
-          type="button"
-          className="btn-primary shop-buy-btn"
-          onClick={() => game.shopConfirm()}
-        >
-          {`Sell for ${quote.price} cr`}
-        </button>
-      ) : null}
-      <MenuActivityStatus game={game} snap={snap} />
-      {selected ? (
-        <p className="sheet-sub shop-detail" aria-live="polite">
-          <ItemPicture id={selected.id} detail />
-          <span>
-            <strong className="shop-detail-name">{selected.name}</strong>
-            {selected.desc}
-            {snap.shopMode === "buy" && !canAffordBuy
-              ? ` — ${quote?.price} cr required (short ${(quote?.price ?? 0) - snap.gold}).`
-              : null}
-          </span>
-        </p>
-      ) : null}
     </OverlayPanel>
   );
 }
@@ -912,7 +912,10 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
       hold(code, event.pointerId, false);
     },
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
-      if (event.detail === 0) requestSingleStep(code);
+      // Some touch browsers emit a zero-detail click after pointerup. That
+      // tap already owns a step. Keyboard and assistive clicks have no pointer.
+      const source = event.nativeEvent;
+      if (event.detail === 0 && !("pointerType" in source && source.pointerType)) requestSingleStep(code);
     },
   });
   if (dialog?.kind === "first-pact-confirmation") return null;

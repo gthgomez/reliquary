@@ -315,6 +315,19 @@
 .battle-controls-actions:empty {
   display: none;
 }
+.battle-controls-actions.wake-choices {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px;
+}
+.battle-hud .battle-controls-actions.wake-choices button {
+  margin: 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 4px;
+  font-size: min(1rem, 5.4vw, 21px);
+  line-height: 1.2;
+}
 
 .battle-action-grid {
   --battle-command-columns: 3;
@@ -590,6 +603,92 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Keep the pager outside the swipe area. Three 44px rows fit in the
+   portrait dock with a narrow gap, so short lists need no extra chrome. */
+.battle-controls-body:has(> .cmd-skills) {
+  display: grid;
+  container: skill-list / size;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+@container skill-list (height < 7rem) {
+  .battle-panel-title { display: none; }
+}
+.battle-hud .cmd-skills {
+  grid-area: 2 / 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bq-border) transparent;
+}
+.battle-hud .cmd-skill-pages {
+  grid-area: 2 / 2;
+  margin-inline-start: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: max(44px, 4.8em);
+  padding: 0 4px;
+  font: .8rem/1.1 var(--font-sans);
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+.cmd-skill-pages strong { color: var(--bq-accent); }
+.battle-hud .cmd-skill-pages:focus-visible { outline-offset: -4px; }
+@container skill-list (height < 4rem) or (width < 18rem) {
+  .battle-hud .cmd-skill-pages { font-size: .7rem; line-height: 1.04; }
+}
+.battle-controls:has(.cmd-skills, .cmd-party[data-forced]) .battle-selection {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.battle-controls-body:has(.cmd-skills, .cmd-party[data-forced]) {
+  flex-basis: 0;
+  min-height: max(54px, 1.95rem);
+}
+.battle-controls:has(.cmd-skills, .cmd-party[data-forced]) .battle-controls-actions button {
+  padding-block: 0;
+  line-height: 1.15;
+}
+/* Shallow windows above the phone breakpoint also need room for one full
+   row. Move the footer beside it without raising the dock over the arena. */
+@media (orientation: landscape) and (min-height: 521px) and (max-height: 680px) {
+  .battle-controls:has(.cmd-skills, .cmd-party[data-forced]) {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(126px, 32%);
+    & .battle-footer {
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: space-between;
+      border: 0;
+      border-inline-start: 1px solid var(--bq-border-soft);
+      padding: 4px;
+    }
+    & .battle-footer-message { overflow: auto; min-height: 0; }
+    & .battle-key-hints { display: none; }
+    & .battle-controls-actions button { padding-inline: 8px; font-size: .86rem; }
+  }
+}
+@container battle-hud (max-width: 18em) {
+  .battle-controls:has(.cmd-party[data-forced]) .battle-controls-actions button {
+    padding-inline: 8px;
+    font-size: .86rem;
+  }
+  .battle-hud .cmd-skills button { padding-inline: 4px; }
+  .battle-hud .cmd-skills .cmd-skill-main {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    line-height: 1.1;
+    font-size: .7rem;
+  }
+  .battle-hud .cmd-skills em { font-size: .62rem; white-space: normal; }
+}
 .battle-hud .cmd-skills button.skill-unaffordable {
   border-left: 3px solid #ffd76e;
   background: linear-gradient(180deg, rgba(70, 62, 24, 0.5), rgba(20, 24, 30, 0.92));
@@ -631,6 +730,29 @@
   font-size: 0.74rem;
   color: var(--bq-muted);
   font-variant-numeric: tabular-nums;
+}
+/* Keep names beside their health when the viewport is too short to show
+   two rows. A clipped "Fainted" alone can look like the selected name's status. */
+.battle-hud .cmd-party[data-forced] { gap: 2px; }
+.battle-hud .cmd-party[data-forced] button.cmd-party-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding-block: 2px;
+  gap: 4px;
+}
+.cmd-party[data-forced] .cmd-party-meta { line-height: 1.1; }
+@media (orientation: portrait) {
+  @container battle-hud (width < 18em) {
+    .battle-status-chip.battle-intent { text-transform: none; letter-spacing: normal; line-height: 1.12; }
+    .battle-controls-body:has(.cmd-skills, .cmd-party[data-forced]) { min-height: 2.8rem; }
+    .battle-hud .cmd-party[data-forced] button.cmd-party-row {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+    }
+  }
 }
 
 /* ---- Footer ------------------------------------------------------------ */
@@ -1065,9 +1187,8 @@
       min-height: 44px;
       padding: 0 8px;
     }
-    .cmd-party-meta {
-      display: none;
-    }
+    .cmd-party:not([data-forced]) .cmd-party-meta { display: none; }
+    .cmd-party-meta { font-size: .62rem; }
   }
 }
 

@@ -4,6 +4,22 @@ import { creatureIdentity } from "./progression.ts";
 import { STATUS_NAMES } from "./status.ts";
 import { AFFINITY_REACTIONS, type ElementalReactionId } from "./affinity-reactions.ts";
 
+export function recoverySummary({ recovery }: ExperienceAward): string {
+  if (!recovery) return "";
+  const { hp, mp, status, turns } = recovery;
+  return [
+    hp && `+${hp} HP`,
+    mp && `+${mp} MP`,
+    status && `${STATUS_NAMES[status]} · ${turns} ${turns === 1 ? "turn" : "turns"} left`,
+  ].filter(Boolean).join(" · ");
+}
+
+function experienceMessage(award: ExperienceAward): string | null {
+  const summary = recoverySummary(award);
+  if (!award.amount && !summary) return null;
+  return `Your ${award.nickname} gained ${award.amount} EXP.${summary ? " " + summary : ""}`;
+}
+
 export type Combatant = CreatureIdentity & { side: "player" | "foe"; title: string };
 export function combatant(beast: Beast, side: Combatant["side"], trainer?: string): Combatant {
   return { ...creatureIdentity(beast), side, title: side === "player" ? "Your" : trainer ? `${trainer}’s` : "Wild" };
@@ -53,7 +69,7 @@ export function combatEventMessage(event: CombatEvent): string | null {
     case "defeat": return `${combatantName(event.actor)} was defeated.`;
     case "bind-attempt": return `You cast ${event.sigil} at ${combatantName(event.target)}.`;
     case "bind-result": return event.success ? `${combatantName(event.target)} accepted the compact.` : `${combatantName(event.target)} broke the sigil.`;
-    case "experience": return event.award.amount ? `Your ${event.award.nickname} gained ${event.award.amount} EXP.` : null;
+    case "experience": return experienceMessage(event.award);
     case "level": return `Your ${event.growth.nickname} reached Lv ${event.growth.newLevel}.`;
     case "skill-learned": return `Your ${event.creature.nickname} learned ${SKILLS[event.skillId]!.name}.`;
     case "evolution-ready": return `Your ${event.creature.nickname} is Evolution Ready.`;
@@ -188,7 +204,7 @@ export function publicCombatEventMessage(event: PublicCombatEvent): string | nul
     case "intent-retracted":
       return `${event.skillName} lost · ${event.reason === "mana" ? "insufficient mana" : event.reason === "status" ? "the battle changed" : "interrupted"}.`;
     case "experience":
-      return event.award.amount ? `Your ${event.award.nickname} gained ${event.award.amount} EXP.` : null;
+      return experienceMessage(event.award);
     case "level":
       return `Your ${event.growth.nickname} reached Lv ${event.growth.newLevel}.`;
     case "skill-learned":

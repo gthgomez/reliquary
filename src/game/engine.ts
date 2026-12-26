@@ -30,7 +30,7 @@ import { oldRoad } from "./ui/old-road.ts";
 import { fieldPortrait, fieldStride, playerPose, residentPose } from "./render/field-cast.ts";
 import { strideCel, stridePhase } from "./render/rowan-gait.ts";
 import { actionPose, registeredAtlas, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
-import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
+import { alignRoomExterior, partBoughs, paintNorthEdge, paintCottagePath, paintBriarWell, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
@@ -98,7 +98,7 @@ import { chapterRouteRows, drawChapterRouteMaterial, drawWoodlandMaterial, drawW
 import { snapWorldCameraForPlayer, type WorldCameraSnapState } from "./render/world-transform.ts";
 import { compareWorldDepth, paintActorBehindPost, paintPropWithLocalFade, paintWorldActorShadow, paintWorldPropShadow, PLAYER_HEIGHT_TILES, playerHeadCanvasYForCamera, resolvePlayerDrawFootprint, resolvePlayerScreenFootprint, resolveWorldPropLayout, shouldFadePropForPlayer, worldPropCullBounds, worldPropOverhang } from "./render/world-actors.ts";
 import { elderhallCandidateObject, elderhallGateRenderRegions, elderhallTerrainAtlas, paintCandidateGateFallback, paintCandidateBenchFallback, paintCandidateTerrainJunctions } from "./render/elderhall-visual.ts";
-import { awardBattleGrowth, distributeDraftBattleExp } from "./systems/battle-rewards.ts";
+import { awardBattleGrowth, computeDefeatRecovery, distributeDraftBattleExp } from "./systems/battle-rewards.ts";
 import { captureChance, storeCapturedBeast } from "./systems/capture.ts";
 import { healBeast, playerActsFirst, skillHitChance, spendSkillMp } from "./systems/combat.ts";
 import { applySkillEvents, basicStrike, chooseFoeSkill, plannedFoeSkill, resolveSkillUse } from "./systems/battle-engine.ts";
@@ -245,6 +245,7 @@ type Dialog = {
 
 function dialogSecondaryLabel(dialog: Dialog): DialogView["secondaryLabel"] {
 	if (dialog.kind === "first-pact-confirmation") return "No";
+	if (dialog.kind === "capture-name") return "Keep name";
 	const last = dialog.index === dialog.pages.length - 1;
 	if (dialog.onDone && (dialog.index === 0 || last)) return "Cancel";
 	if (dialog.pages.length === 1) return "Close";
@@ -1247,7 +1248,7 @@ export class ReliquaryGame {
 			...(notice ? [notice] : []),
 			"A lantern ticks on the sill. Morning in Elderhall smells of peat and bread.",
 			"You are Rowan, newly sworn Pactwarden. The Crown of Binding cracked a generation ago — beasts walk feral on the old roads.",
-			`Move with arrows or the D-pad. Face something nearby to reveal its action. Exit south, then go west to Binding Grove. Elder Maren ${marenLandmark(isElderhallCandidateBuild())} can help.`
+			`Move with arrows or the D-pad. Face something nearby to reveal its action. Exit south, then go west to Binding Grove. Turn north between tree and cottage. Elder Maren ${marenLandmark(isElderhallCandidateBuild())} can help.`
 		]);
 		this.prepareNearby();
 	}
@@ -1343,7 +1344,17 @@ export class ReliquaryGame {
 			...(Object.keys(this.habitats).length ? { habitats: this.habitats } : {}),
 			...(Object.keys(this.records).length ? { records: this.records } : {}),
 			...(Object.keys(this.milestones).length ? { milestones: this.milestones } : {}),
-			...(this.progressionReward ? { progressionReward: this.progressionReward } : {}),
+			// The live recovery breakdown is presentation only. Older v12 clients
+			// reject unknown award fields and could fall back to an earlier save.
+			...(this.progressionReward ? { progressionReward: {
+				...this.progressionReward,
+				experience: this.progressionReward.experience.map(award => {
+					if (!award.recovery) return award;
+					const saved = { ...award };
+					delete saved.recovery;
+					return saved;
+				}),
+			} } : {}),
 			...(this.evolutionPresentation ? { evolutionPresentation: this.evolutionPresentation } : {}),
 		};
 	}
@@ -2462,9 +2473,11 @@ export class ReliquaryGame {
 	private runSpecialInteraction(special: SpecialInteraction): void {
 		if (special.kind === "shrine") {
 			this.party.forEach(healFull);
+			this.flags.restedThornkeep = this.mapId === "thornkeep";
 			const saved = this.persist();
 			if (saved) sfxPlay.save();
-			this.openDialog("Shrine", [saved ? "The old compact holds. Your beasts are whole. The lantern is written." : "Your beasts are whole, but the lantern could not be written. Keep this window open and retry saving."]);
+			const hint = this.flags.restedThornkeep && !this.flags.trial ? " Lose to Cael and you can wake here or in Elderhall." : "";
+			this.openDialog("Shrine", [saved ? "The old compact holds. Your beasts are whole. The lantern is written." + hint : "Your beasts are whole, but the lantern could not be written. Keep this window open and retry saving."]);
 			return;
 		}
 		if (special.kind === "rest") {
@@ -2741,13 +2754,12 @@ export class ReliquaryGame {
 	private offerCapturedName(uid: string): void {
 		const beast = this.party.concat(this.box).find((item) => item.uid === uid);
 		if (!beast) return;
-		const speciesName = SPECIES[beast.speciesId]?.name ?? beast.nickname;
 		const welcome = this.chronicle.totals.captures === 2 && this.flags.party_exp_share !== false
 			? `${beast.nickname} accepts the compact. Give them a name or keep theirs. Reserves earn EXP. Use Party to switch.`
-			: `${beast.nickname} accepts the compact. Give them a name, or leave ${speciesName}.`;
+			: `${beast.nickname} accepts the compact. Give them a name or keep theirs.`;
 		this.openDialog("", [welcome], () => {
 			this.showNamePrompt(beast, "tame");
-		}, undefined, "Give a name", undefined, () => this.settleNameOffer("tame", uid));
+		}, undefined, "Give a name", undefined, () => this.settleNameOffer("tame", uid), "capture-name");
 	}
 	private give(id: string, n: number): number {
 		const previous = this.inventory[id] ?? 0;
@@ -3054,8 +3066,8 @@ export class ReliquaryGame {
 			}
 		} else if (next === "forced-switch") {
 			b.phase = "party";
-			b.menuIndex = 0;
-			this.menuIndex = 0;
+			// The session only offers a forced switch when a healthy reserve exists.
+			b.menuIndex = this.menuIndex = this.party.findIndex(beast => beast.hp > 0);
 		} else if (next === "defeat") {
 			b.phase = "lose";
 		} else {
@@ -3144,7 +3156,10 @@ export class ReliquaryGame {
 			this.battle.escaped = outcome.outcomeKind === "fled";
 			this.battle.wakeApplied = outcome.outcomeKind === "defeat";
 		}
-		if (outcome.recovery) this.applyWarp(outcome.recovery.destination, 12, 14, 0, false, false);
+		if (outcome.recovery) {
+			const { destination } = outcome.recovery;
+			this.applyWarp(destination, ...this.wakePoint(destination), false, false);
+		}
 		if (outcome.unrecordedResearch) {
 			const notice = "Research journal full. Earlier entries are safe. Some new observations could not be recorded.";
 			this.logBattle(notice);
@@ -4272,28 +4287,39 @@ export class ReliquaryGame {
 	}
 
 	defeatRecovery() {
-		const destination = "elderhall";
-		const goldAfter = Math.max(0, Math.floor(this.gold * .85));
-		return { destination, name: MAPS[destination]!.name, goldAfter, crownsLost: this.gold - goldAfter };
+		return computeDefeatRecovery(this.gold);
 	}
 
-	private whiteOut(): void {
+	canWakeAtShrine(): boolean {
+		const b = this.battle;
+		return b?.phase === "lose" && b.kind === "trial" && !b.wakeApplied && !!this.flags.restedThornkeep;
+	}
+
+	wakeAtShrine(): void {
+		if (this.canWakeAtShrine() && !this.transition) this.whiteOut(true);
+	}
+
+	private wakePoint(destination: "elderhall" | "thornkeep"): [number, number, Dir] {
+		return destination === "thornkeep" ? [8, 9, 3] : [12, 14, 0];
+	}
+
+	private whiteOut(atShrine = false): void {
 		const session = this.battleSession;
 		if (this.battle?.wakeApplied) {
 			if (this.progressionSaved || this.saveSessionOnly) this.finishWake();
 			return;
 		}
+		const recovery = computeDefeatRecovery(this.gold, atShrine ? "thornkeep" : "elderhall");
 		if (session) {
-			const map = this.map(this.defeatRecovery().destination);
+			const map = this.map(recovery.destination);
 			this.enterWhenReady(sceneAssetKeys(map, this.flags), map.name, () => {
 				if (this.battleSession !== session) return;
-				session.applyDefeatWake();
+				session.applyDefeatWake(atShrine);
 				this.applySessionSettlement(session);
 				if (this.progressionSaved || this.saveSessionOnly) this.finishWake();
 			}, false, sceneEntranceArtKeys(map));
 			return;
 		}
-		const recovery = this.defeatRecovery();
 		this.pendingCaptureNameUid = null;
 		this.recordChronicle({ type: "battleLost", committed: true });
 		this.party.forEach(healFull);
@@ -4304,8 +4330,8 @@ export class ReliquaryGame {
 		this.battleFleeConfirm = false;
 		this.mode = "world";
 		this.encounterLock = false;
-		this.warp(recovery.destination, 12, 14, 0, () => {
-			this.openDialog("", ["You wake in Elderhall. The lantern is dim, but it is still yours."]);
+		this.warp(recovery.destination, ...this.wakePoint(recovery.destination), () => {
+			this.openDialog("", [`You wake in ${recovery.name}. The lantern is dim, but it is still yours.`]);
 			this.commitBattleResearch();
 			this.persist();
 		});
@@ -4318,7 +4344,7 @@ export class ReliquaryGame {
 		this.battleFleeConfirm = false;
 		this.mode = "world";
 		this.encounterLock = false;
-		this.openDialog("", ["You wake in Elderhall. The lantern is dim, but it is still yours."]);
+		this.openDialog("", [`You wake in ${this.map().name}. The lantern is dim, but it is still yours.`]);
 		this.prepareNearby();
 	}
 	private after(sec: number, fn: () => void): void {
@@ -4679,6 +4705,7 @@ export class ReliquaryGame {
 			if (validPainting) {
 				finishFloor = () => {
 					ground.drawImage(painting, 0, 0, canvas.width, canvas.height);
+					if (drawing && m.id === "elderhall") paintCottagePath(ground);
 					if (drawing && sheet) for (const layer of drawing.under) paintPlaced(ground, sheet, layer);
 				};
 			} else if (elderhallCandidate && (m.id === "elderhall" || m.id === "grove") && candidateDirtAtlas && candidateGrassAtlas) {
@@ -4873,6 +4900,7 @@ export class ReliquaryGame {
 			}
 		}
 		for (const o of visibleObjects(m.objects, this.flags)) {
+			if (drawing && o.id === "briar_well") continue;
 			if (o.interact && CHEST_LOOT[o.interact]) continue;
 			if (o.id === HOLLOWMERE_LANTERN_OBJECT_ID && !drawing?.objects.has(o.id)) {
 				const x = (o.x + 0.5) * TILE;
@@ -4957,6 +4985,7 @@ export class ReliquaryGame {
 					if (img) {
 						if (replacement) {
 							paintPlaced(ctx, img, replacement, renderCamX, renderCamY, faded ? playerFoot : undefined,
+								m.id === "elderhall" && (o.id === "t17" || o.id === "t18") ? "verge" :
 								o.sprite === "tree" ? "branches" : "painting", playerImage);
 							if (!this.reducedMotion && !faded) {
 								paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes, o.id);
@@ -5100,6 +5129,7 @@ export class ReliquaryGame {
 			}
 		}
 		if (drawing && sheet) {
+			if (m.id === "briar_road") paintBriarWell(ctx, this.terrain.canvas, renderCamX, renderCamY, playerFoot);
 			for (const layer of drawing.front) paintPlaced(ctx, sheet, layer, renderCamX, renderCamY, playerFoot, "branches", playerImage);
 		}
 		if (nightAlpha > 0) {

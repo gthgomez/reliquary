@@ -66,6 +66,13 @@ test("Cael's advisory changes with party strength", () => {
   const ready = wardenPages({ flags: { starter: true }, strongestLevel: 14 }, "square");
   assert.ok(weak.some((line) => line.includes("Below ten, my three ease off")), weak.join(" | "));
   assert.ok(ready.every((line) => !line.includes("weathered")), ready.join(" | "));
+  for (const strongestLevel of [7, 10, 14]) {
+    for (const approach of ["square", "hall"] as const) {
+      const advice = wardenPages({ flags: { starter: true }, strongestLevel }, approach).join(" ");
+      assert.match(advice, /Metal.*Fire or Lightning.*Flickerspark after Soak/);
+      assert.doesNotMatch(advice, /Steel/);
+    }
+  }
 });
 
 test("Cael establishes the trial location from either approach", () => {

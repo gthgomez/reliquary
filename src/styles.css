@@ -1551,9 +1551,13 @@
 .shop-list button.affordable em {
   color: color-mix(in oklab, var(--color-forest) 55%, var(--color-copper));
 }
+.shop-mode {
+  font: .82rem var(--font-sans);
+  color: var(--rq-muted);
+}
 .shop-buy-btn {
-  width: 100%;
-  margin-bottom: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .shop-buy-btn:disabled {
   opacity: 0.85;
@@ -1569,9 +1573,6 @@
   letter-spacing: 0.04em;
   border-radius: var(--radius-sm);
   opacity: 1;
-}
-.shop-detail {
-  margin-bottom: 0;
 }
 
 .ui-scrim {
@@ -2035,7 +2036,7 @@
     height: max(11.5rem, calc(18.5rem - 112px));
     max-height: min(15rem, 57dvh);
   }
-  .game-root.is-cottage .dialog-scene:not(.dialog-scene-npc) .dialog-content {
+  .game-root.is-cottage .dialog-scene:not(.dialog-scene-npc) .dialog-reading {
     flex: 1 1 auto;
   }
   .game-root.is-cottage .dialog-scene:not(.dialog-scene-npc) .dialog-actions {
@@ -3689,15 +3690,59 @@ button:disabled {
 .lantern-destination-mark .rq-icon { width: 28px; height: 28px; margin: 0; }
 .lantern-support .rq-icon { width: 22px; height: 22px; }
 .lantern-menu h2 .rq-icon { width: 32px; height: 32px; }
-.shop-detail:has(.rq-product) {
+/* Leave the selection, price and purse together while browsing stock.
+   Place status above the controls so a receipt cannot move a trade target. */
+.overlay-panel[data-page="shop"] { container: shop / inline-size; }
+.overlay-panel[data-page="shop"] .overlay-panel-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  padding: 8px 14px 10px;
+}
+.overlay-panel[data-page="shop"] .overlay-panel-foot button {
+  padding: 5px 8px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.overlay-panel[data-page="shop"] .menu-activity {
+  grid-column: 1 / -1;
+  margin: 0;
+  max-height: 24dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  touch-action: pan-y;
+}
+.overlay-panel[data-page="shop"] .menu-activity:empty { display: none; }
+.shop-detail {
   display: flex;
   align-items: center;
-  padding: .45rem;
-  background: var(--rq-panel-strong);
-  border-inline-start: 2px solid var(--rq-border);
+  grid-column: 1 / -1;
+  padding-inline: 6px;
+  color: var(--rq-muted);
+  font: .82rem/1.25 var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
-.shop-detail-name { display: block; color: var(--rq-text); }
+.shop-detail .rq-product { width: 44px; height: 44px; margin-inline-end: 8px; }
+.shop-detail-name { display: block; color: var(--rq-text); font-size: .95rem; }
+.shop-purse { color: var(--rq-accent); }
 .shop-detail > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-height: 660px) {
+  .overlay-panel[data-page="shop"] .overlay-panel-head h2 {
+    padding-block: 6px 4px;
+    margin: 0;
+    line-height: 1.15;
+  }
+  .overlay-panel[data-page="shop"] .shop-tabs button { padding-block: 5px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 550px) {
+  .overlay-panel[data-page="shop"] .overlay-panel-foot {
+    grid-template-columns: minmax(0, 1fr) minmax(0, .72fr) auto;
+  }
+  .shop-detail { grid-column: 1; padding: 0; }
+}
+@container shop (width < 12rem) {
+  .shop-mode { display: none; }
+}
 .shop-tabs .shop-portrait { object-fit: contain; }
 .shop-list:has(.rq-icon) .shop-row-main { flex-basis: min(100%, 10rem); }
 .shop-list:has(.rq-icon) .shop-row-price { max-width: 100%; align-self: center; }
@@ -3768,6 +3813,32 @@ button:disabled {
   .overlay-panel[data-page="party"] .overlay-panel-body > nav + p.menu-activity {
     grid-column: 2;
     align-self: center;
+  }
+}
+/* Large text in a small panel takes priority over repeated stock details.
+   A row still shows the owned count, description and item illustration. */
+@container shop (width < 18rem) {
+  .shop-detail { padding: 0; line-height: 1.18; }
+  .shop-detail-name { font-size: .88rem; }
+  .shop-detail .rq-product, .shop-owned { display: none; }
+  .overlay-panel[data-page="shop"] .overlay-panel-foot > button {
+    font-size: .85rem;
+    padding-inline: 5px;
+    letter-spacing: normal;
+  }
+  .overlay-panel[data-page="shop"] .menu-activity {
+    font-size: .8rem;
+    padding: 3px 6px;
+    line-height: 1.15;
+  }
+  .overlay-panel[data-page="shop"] .overlay-panel-body > .sheet-sub:first-child { display: none; }
+  .overlay-panel[data-page="shop"] .overlay-panel-body > .shop-tabs {
+    grid-column: 1 / -1;
+    margin-block-end: 6px;
+  }
+  @media (max-height: 440px) {
+    .overlay-panel[data-page="shop"] .shop-row { padding-block: 4px; }
+    .overlay-panel[data-page="shop"] .shop-row-desc { line-height: 1.2; }
   }
 }
 .rq-chronicle-title-select:has(.rq-icon) {

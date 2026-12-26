@@ -88,6 +88,18 @@ try {
     await page.waitForTimeout(220);
     assert.equal((await page.evaluate(() => window.__controlsTest.getPos())).x, 12, "assistive click requests one step");
 
+    // Chromium can deliver a zero-detail touch click just after a tap starts
+    // moving. Exercise both the real tap and a late click during its stride.
+    await page.evaluate(() => window.__controlsTest.warp("elderhall", 9, 13));
+    await east.tap();
+    await east.evaluate(async button => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      button.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerType: "touch", detail: 0 }));
+    });
+    await page.waitForFunction(() => window.__controlsTest.getPos().x === 10);
+    await page.waitForTimeout(400);
+    assert.equal((await page.evaluate(() => window.__controlsTest.getPos())).x, 10, "one tap cannot enqueue a second step");
+
     // Starter confirmation exercises the later-page Back and Cancel paths
     // using the same compact A/B touch controls.
     await page.evaluate(() => window.__controlsTest.warp("grove", 4, 7));

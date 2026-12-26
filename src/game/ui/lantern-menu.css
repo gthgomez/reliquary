@@ -11,8 +11,9 @@
 }
 
 .lantern-menu .lantern-objective {
-  margin: 0.5rem 0 0;
-  padding: 0.5rem 0 0;
+  margin: 0;
+  padding: 0.65rem;
+  overflow-wrap: anywhere;
   border: 0;
   border-block-start: 1px solid var(--rq-border-soft);
   border-radius: 0;
@@ -96,6 +97,7 @@
 }
 
 .lantern-menu .menu-list button:focus-visible,
+.lantern-menu .lantern-objective h3:focus-visible,
 .lantern-menu .overlay-panel-close:focus-visible {
   outline: 2px solid #ffe5a5;
   outline-offset: -2px;
@@ -249,6 +251,19 @@
    Journey details follow the actions. Their headings remain in the document. */
 .lantern-menu {
   container: lantern / inline-size;
+}
+/* A wider location font must not push the lead onto a new row. Reserve
+   the second title line on both short and long names, without truncating. */
+@container lantern (width >= 20em) {
+  .lantern-menu .rq-lantern-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .lantern-menu .lantern-place > strong {
+    min-block-size: 2lh;
+    align-content: center;
+  }
+  .lantern-menu .lantern-place:only-child { grid-column: 1 / -1; }
 }
 @container lantern (width < 20em) {
   .lantern-menu .overlay-panel-body {

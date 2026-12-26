@@ -225,7 +225,7 @@ const travelerMasks = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
  * of the coat. Never erase the layer or expose grass through a wall. */
 export function paintOccludedTraveler(
   ctx: CanvasRenderingContext2D, frame: CanvasImageSource, sheet: CanvasImageSource,
-  prop: DrawRect, actor: DrawRect, bottom: number, source: DrawRect, foliage: boolean,
+  prop: DrawRect, actor: DrawRect, bottom: number, source: DrawRect, foliage: boolean, revealAlpha = .53,
 ): void {
   // Work in actor space, even when this foreground spans a whole map.
   const x = Math.floor(actor.x) - 1;
@@ -257,7 +257,7 @@ export function paintOccludedTraveler(
   mask.drawImage(frame, left, top, actor.width, actor.height);
   if (foliage) {
     mask.globalCompositeOperation = "source-over";
-    mask.globalAlpha = .53;
+    mask.globalAlpha = revealAlpha;
     mask.drawImage(frame, left, top, actor.width, actor.height);
   }
   // Only tint pixels hidden by the exact atlas cut. Transparent gaps

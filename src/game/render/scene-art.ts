@@ -108,7 +108,7 @@ export function readyDrawing(id: string, images: Record<string, HTMLImageElement
 }
 
 export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, placement: Placed,
-  cameraX = 0, cameraY = 0, actor?: Foot, reveal: "painting" | "branches" = "painting",
+  cameraX = 0, cameraY = 0, actor?: Foot, reveal: "painting" | "branches" | "verge" = "painting",
   traveler?: CanvasImageSource): void {
   const { source, visual } = placement;
   const dx = visual.x - cameraX, dy = visual.y - cameraY;
@@ -117,9 +117,44 @@ export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageEleme
   // Leave the actual layer intact, including branches over solid trunks.
   if (!actor || !traveler || !shouldFadePropForPlayer({ ...visual, baseline: Infinity }, actor)) return;
   const player = { ...actor, x: actor.x - cameraX, y: actor.y - cameraY };
-  const limit = overhangRevealBottom(dy + visual.height, player, placement.roof);
+  // Along the cottage verge only leaves overlap the path, never solid wood.
+  const limit = reveal === "verge" ? player.y + player.height : overhangRevealBottom(dy + visual.height, player, placement.roof);
   paintOccludedTraveler(ctx, traveler, sheet, { ...visual, x: dx, y: dy }, player, limit, source,
-    !placement.roof && reveal === "branches");
+    !placement.roof && reveal !== "painting", reveal === "verge" ? .84 : .53);
+}
+
+/** Bake a narrow, broken strip of sunlit grass through the one-tile gap.
+ * Pixel positions belong to the 768 × 576 Elderhall painting. */
+export function paintCottagePath(ctx: CanvasRenderingContext2D): void {
+  ctx.save();
+  for (let i = 0; i <= 14; i++) {
+    const x = i < 11 ? 79 + Math.round(3 * Math.sin(i)) : 84 + (i - 11) * 12;
+    const y = i < 11 ? 355 + i * 13 : 492 + Math.round(3 * Math.sin(i));
+    const light = ctx.createRadialGradient(x, y, 0, x, y, 21);
+    light.addColorStop(0, "rgba(235,198,104,.33)");
+    light.addColorStop(1, "rgba(235,198,104,0)");
+    ctx.fillStyle = light;
+    ctx.fillRect(x - 21, y - 21, 42, 42);
+    for (let j = 0; j < 14; j++) {
+      ctx.fillStyle = j % 3 ? "rgba(240,207,115,.50)" : "rgba(114,71,39,.40)";
+      ctx.fillRect(x + ((j * 13 + i * 7) % 23) - 11, y + ((j * j + i) % 15) - 7, 2 + j % 4, 1 + j % 2);
+    }
+  }
+  ctx.restore();
+}
+
+/** The roof is baked into the 640 × 896 floor. Put its eaves and two posts
+ * back in front of a traveler on the north tile, leaving the sides open. */
+export function paintBriarWell(ctx: CanvasRenderingContext2D, floor: CanvasImageSource,
+  cameraX: number, cameraY: number, actor: Foot): void {
+  if (actor.x >= 133 || actor.x + actor.width <= 91 || actor.y >= 354 || actor.y + actor.height <= 326) return;
+  const strip = (x: number, y: number, w: number, h: number) =>
+    ctx.drawImage(floor, x, y, w, h, x - cameraX, y - cameraY, w, h);
+  strip(96, 326, 34, 6);
+  strip(94, 332, 37, 5);
+  strip(91, 337, 42, 5);
+  strip(97, 342, 4, 12);
+  strip(122, 342, 4, 12);
 }
 
 export function overhangRevealBottom(bottom: number, player: Pick<Foot, "y" | "height">, roof = false) {

@@ -93,13 +93,6 @@ export function LanternMenu({ game, snap }: { game: ReliquaryGame; snap: Snapsho
             </div>
           ) : null}
         </div>
-        {snap.objective ? (
-          <section className="lantern-objective" aria-label="Current objective">
-            <h3>{objectivePreview(snap.flags, game.mapId) ?? "Current objective"}</h3>
-            <p className="sheet-sub">{snap.objective}</p>
-            {routeHint ? <p className="sheet-sub">{routeHint}</p> : null}
-          </section>
-        ) : null}
       </div>
       <SaveRecoveryStatus game={game} snap={snap} onlyIssues />
       <ul className="menu-list lantern-primary" aria-label="Adventuring">
@@ -109,6 +102,21 @@ export function LanternMenu({ game, snap }: { game: ReliquaryGame; snap: Snapsho
         {ROOT_MENU.slice(primaryDestinations.length, -1).map((destination) =>
           destination === "Close" ? null : renderDestination(destination))}
       </ul>
+      {snap.objective ? (
+        <section className="lantern-objective" aria-label="Current objective">
+          <h3
+            tabIndex={0}
+            onKeyDown={(event) => {
+              // Let the reader scroll past the tools without using one.
+              if (["ArrowUp", "ArrowDown", "KeyW", "KeyS", "Space", "Enter", "KeyZ"].includes(event.code)) {
+                event.stopPropagation();
+              }
+            }}
+          >{objectivePreview(snap.flags, game.mapId) ?? "Current objective"}</h3>
+          <p className="sheet-sub">{snap.objective}</p>
+          {routeHint ? <p className="sheet-sub">{routeHint}</p> : null}
+        </section>
+      ) : null}
       {LOCATION_DESCRIPTIONS[game.mapId] ? (
         <p className="lantern-place-note">{LOCATION_DESCRIPTIONS[game.mapId]}</p>
       ) : null}

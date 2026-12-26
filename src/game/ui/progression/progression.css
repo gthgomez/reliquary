@@ -16,6 +16,26 @@
   flex-wrap: wrap;
 }
 .rq-progression-actions { flex: none; justify-content: flex-end; }
+.rq-evolution-choice {
+  flex-basis: 100%;
+  color: #f2d392;
+  font-size: .9rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.rq-exp-reward-name, .rq-reward-ready { overflow-wrap: anywhere; }
+.rq-progression-actions:has(.rq-evolution-choice) { gap: 4px 8px; }
+.rq-progression-actions:has(.rq-evolution-choice) button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px;
+  font-size: .9rem;
+  line-height: 1.15;
+}
+.rq-progression-actions:has(.rq-evolution-choice) button:focus-visible { outline-offset: -4px; }
+@media (max-height: 430px), (max-width: 360px) {
+  .rq-progression-actions:has(.rq-evolution-choice) :is(button, .rq-evolution-choice) { font-size: .8rem; }
+}
 .rq-progression-actions button, .rq-progression-save button, .rq-reward-ready button { min-height: 44px; }
 .rq-reward-experience { list-style: none; margin: 0; padding: 0; }
 .rq-exp-reward { padding: .4rem 0; border-block-start: 1px solid #d9bd7c45; }

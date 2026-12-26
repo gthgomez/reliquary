@@ -153,6 +153,7 @@ function waitForController(sw: ServiceWorkerContainer, registration: ServiceWork
     const installing = registration.installing;
     const finish = (error?: Error) => {
       clearTimeout(timeout);
+      window.removeEventListener("offline", onDisconnect);
       sw.removeEventListener("controllerchange", onControl);
       installing?.removeEventListener("statechange", onState);
       if (error) reject(error);
@@ -162,7 +163,17 @@ function waitForController(sw: ServiceWorkerContainer, registration: ServiceWork
     const onState = () => {
       if (installing?.state === "redundant") finish(new Error("offline installation failed"));
     };
-    const timeout = setTimeout(() => finish(new Error("offline installation timed out")), SW_READY_MS);
+    const onDisconnect = () => finish(new Error("offline installation interrupted"));
+    const expired = () => finish(new Error("offline installation timed out"));
+    let timeout = setTimeout(() => {
+      // A first install can still be caching the chapter at the first deadline.
+      // Allow one more window while it is active, never report ready on time alone.
+      const worker = registration.installing ?? registration.waiting ?? registration.active ?? installing;
+      if (worker && ["installing", "installed", "activating"].includes(worker.state) && navigator.onLine) {
+        timeout = setTimeout(expired, SW_READY_MS);
+      } else expired();
+    }, SW_READY_MS);
+    window.addEventListener("offline", onDisconnect);
     sw.addEventListener("controllerchange", onControl);
     installing?.addEventListener("statechange", onState);
     onControl();

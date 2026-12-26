@@ -5,7 +5,7 @@ export const LOCATION_DESCRIPTIONS: Readonly<Partial<Record<string, string>>> = 
   inn_in: "A warm bed and a lantern for the road.",
   shop_in: "Tonics, sigils, and supplies for the road.",
   guild_in: "The local chapter keeps its records here.",
-  briar_road: "Tall grass borders the road out of Elderhall.",
+  briar_road: "Watch wildlife safely. Walk in tall grass for battles.",
   wildwood: "Old paths wind through the trees toward Thornkeep.",
   mirefen: "The peat here is older than the keep.",
   ashenbarrow: "Ore veins run through the old stone passages.",

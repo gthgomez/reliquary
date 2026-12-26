@@ -176,7 +176,7 @@
   margin: 0;
   font-size: 1.12rem;
 }
-.dialog-scene-starter .dialog-content {
+.dialog-scene-starter .dialog-reading {
   flex: 1 1 auto;
 }
 .dialog-scene-starter .dialog-actions {
@@ -382,9 +382,9 @@
   }
   :is(.dialog-scene-pixel, .dialog-scene-npc:is([data-npc-id="maren"], [data-npc-id="maren2"])) {
     .dialog-panel {
-      height: min(13rem, 52dvh);
+      height: min(16.25rem, 52dvh);
     }
-    .dialog-content {
+    .dialog-reading {
       flex: 1 1 auto;
     }
     .dialog-actions:has(.dialog-page-count) {
@@ -433,7 +433,7 @@
     flex-direction: column-reverse;
   }
   .dialog-scene-npc {
-    grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, clamp(58%, 14rem, 73%));
     gap: 0.5rem;
     padding: 0.5rem;
   }
@@ -693,7 +693,7 @@
     & .dialog-name { font-size: 1rem; }
     & .dialog-actions button { min-inline-size: min(6.5rem, 100%); }
   }
-  & .dialog-content { flex: 1 1 auto; }
+  & .dialog-reading { flex: 1 1 auto; }
   & .dialog-starter-heading .dialog-species { width: min(22vw, 10dvh, 104px); }
   & .dialog-actions button { min-height: clamp(44px, 2.9em, 48px); }
   @container conversation (width < 17rem) {
@@ -747,6 +747,18 @@
     padding: 10px 12px;
     gap: 6px;
   }
+  .game-root[data-surround] .dialog-panel .dialog-nameplate {
+    margin-bottom: 6px;
+    line-height: 1.15;
+  }
+  .game-root[data-surround] .dialog-panel .dialog-name {
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: 1rem;
+  }
+  .game-root[data-surround] .dialog-panel .dialog-role {
+    letter-spacing: .04em;
+  }
   .game-root[data-surround] .dialog-scene .dialog-starter-heading {
     gap: 6px;
     padding-bottom: 4px;
@@ -780,15 +792,23 @@
     grid-template-columns: minmax(44px, 1fr) minmax(44px, .85fr) minmax(0, 1.65fr);
     column-gap: 5px;
   }
-  @container (max-width: 15rem) {
-    .game-root[data-surround] .dialog-scene-starter .dialog-actions {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
   .game-root[data-surround] .dialog-scene-starter .dialog-actions button:is(.dialog-back,.dialog-review,.dialog-next) {
     inline-size: 100%;
     block-size: max(48px, 2.68em);
     margin-inline: 0;
+  }
+  @container (max-width: 15rem) {
+    /* Two rows give each label its own line. Reserve the rest of the
+       card for reading and keep the counter clear of the element crest. */
+    .game-root[data-surround] .dialog-scene-starter .dialog-actions {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      & button:is(.dialog-back,.dialog-review,.dialog-next) { block-size: max(48px, 1.75em); }
+    }
+    .game-root[data-surround] .dialog-scene-starter .dialog-starter-heading {
+      grid-template-columns: max-content minmax(0, 1fr);
+      & .dialog-page-count { font-size: .85rem; padding-inline: 0; }
+      & .dialog-species { max-inline-size: 42px; justify-self: center; }
+    }
   }
   .game-root[data-surround] .dialog-scene .dialog-actions:has(.dialog-back) .dialog-page-count {
     position: absolute;
@@ -886,34 +906,57 @@
       block-size: 100%;
       block-size: max(min(1lh, 100%), round(down, 100%, 1lh));
     }
+    @media (orientation: landscape) and (max-height: 360px) {
+      @container (max-width: 15rem) {
+        & .dialog-content { line-height: 1.2; }
+      }
+    }
     & .dialog-text { font-size: inherit; line-height: inherit; }
   }
 }
 
-/* Put the continuation mark beside the copy. It follows a touch or
-   keyboard scroll without moving either action or covering the final line. */
-.dialog-scene .dialog-content[data-reading] {
-  padding-inline-end: 18px;
+/* Keep the cue beside the scrollport, outside both the scrolling copy and
+   the action row. The gutter stays put at the end so the last line cannot
+   reflow underneath the touch target. */
+.dialog-reading {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  gap: 6px;
+}
+.dialog-reading .dialog-content {
+  min-width: 0;
+  flex: 1 1 auto;
   scrollbar-width: thin;
   scrollbar-color: #715137 #dac7a3;
+  overflow-wrap: anywhere;
 }
-.dialog-content[data-reading] + .dialog-actions {
-  position: relative;
+.dialog-scroll {
+  display: none;
+  order: 1;
+  flex: 0 0 44px;
+  align-self: flex-end;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #876542;
+  border-radius: 50%;
+  background: #ffefd0;
+  color: #674327;
+  place-items: center;
 }
-.dialog-content[data-reading="more"] + .dialog-actions::before {
+.dialog-reading:has([data-reading]) .dialog-scroll { display: grid; }
+.dialog-reading:has([data-reading="end"]) .dialog-scroll { visibility: hidden; }
+.dialog-scroll::after {
   content: "";
-  position: absolute;
-  inset-inline-end: 5px;
-  bottom: calc(100% + 13px);
-  inline-size: 10px;
-  block-size: 10px;
-  transform: rotate(45deg);
-  border-right: 3px solid #674327;
-  border-bottom: 3px solid #674327;
-  pointer-events: none;
+  inline-size: 11px;
+  block-size: 11px;
+  transform: translateY(-2px) rotate(45deg);
+  border-right: 3px solid;
+  border-bottom: 3px solid;
 }
-@media (forced-colors: active) {
-  .dialog-content[data-reading] + .dialog-actions::before { border-color: CanvasText; }
+.dialog-scroll:focus-visible {
+  outline: 2px solid #68452f;
+  outline-offset: 1px;
 }
 
 /* Short readings borrow the empty control strip. Keep an explicit Close
@@ -954,6 +997,7 @@
   background: #263e34;
   color: #fff3d6;
 }
+.dialog-scene[data-field-note] .dialog-reading { align-self: stretch; }
 .dialog-scene[data-field-note] .dialog-content {
   min-width: 0;
   max-height: none;

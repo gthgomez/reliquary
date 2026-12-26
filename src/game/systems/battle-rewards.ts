@@ -55,7 +55,7 @@ export interface BattleSettlementDraft {
 }
 
 export interface DefeatRecoveryInfo {
-  destination: string;
+  destination: "elderhall" | "thornkeep";
   name: string;
   goldAfter: number;
   crownsLost: number;
@@ -69,8 +69,7 @@ export function nameOfferFlag(kind: "starter" | "tame", uid: string): string {
   return `name_offer_${kind}:${uid}`;
 }
 
-export function computeDefeatRecovery(gold: number): DefeatRecoveryInfo {
-  const destination = "elderhall";
+export function computeDefeatRecovery(gold: number, destination: DefeatRecoveryInfo["destination"] = "elderhall"): DefeatRecoveryInfo {
   const goldAfter = Math.max(0, Math.floor(gold * 0.85));
   return {
     destination,
@@ -257,10 +256,15 @@ export function findDraftCreature(draft: BattleSettlementDraft, uid: string): Be
 /** Opening growth applies to both drivers at settlement, never to paid training or bosses. */
 export function awardBattleGrowth(beast: Beast, amount: number, wild: boolean): ExperienceAward {
   const reward = awardExperience(beast, wild && beast.level < 10 ? Math.floor(amount * 1.5) : amount);
+  // Level gains already applied. Only report the extra rest actually received.
+  const { hp, mp, status, statusTurns } = beast;
   if (wild && beast.hp > 0 && beast.level <= 12) {
     const stats = currentStats(beast);
     beast.hp = Math.min(stats.hp, beast.hp + Math.ceil(stats.hp / 5));
     beast.mp = Math.min(stats.mp, beast.mp + Math.ceil(stats.mp / 5));
+  }
+  if (beast.hp > 0 && (status || beast.hp > hp || beast.mp > mp)) {
+    reward.recovery = { hp: beast.hp - hp, mp: beast.mp - mp, status, turns: status ? statusTurns : 0 };
   }
   return reward;
 }
@@ -344,8 +348,9 @@ export function settleVictoryOutcome(draft: BattleSettlementDraft, foe: Beast): 
   return settleDraftBattleReward(draft, "victory", foe, draft.gold - goldBefore, grantedItems);
 }
 
-export function applyDefeatWakeToDraft(draft: BattleSettlementDraft): DefeatRecoveryInfo {
-  const recovery = computeDefeatRecovery(draft.gold);
+export function applyDefeatWakeToDraft(draft: BattleSettlementDraft, atShrine = false): DefeatRecoveryInfo {
+  const shrine = atShrine && draft.kind === "trial" && draft.flags.restedThornkeep;
+  const recovery = computeDefeatRecovery(draft.gold, shrine ? "thornkeep" : "elderhall");
   draft.pendingCaptureNameUid = null;
   applyDraftChronicle(draft, { type: "battleLost", committed: true });
   draft.party.forEach(healFull);

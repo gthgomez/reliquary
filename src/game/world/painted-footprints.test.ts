@@ -11,8 +11,13 @@ import { reachableTiles } from "./reachability.ts";
 test("S25 routes distinguish walls, roots and their walkable overhangs", () => {
   const town = makeElderhallCandidate(elderhallBase);
   const forest = withPaintedFootprints(MAPS.wildwood!);
+  const road = withPaintedFootprints(MAPS.briar_road!);
+  assert.equal(withPaintedFootprints(road), road);
+  assert.equal(isOccupied(town, {}, 1, 13), true);
+  for (let y = 15; y >= 9; y--) assert.equal(isOccupied(town, {}, 2, y), false);
   assert.equal(withPaintedFootprints(town), town);
   for (const [map, blocked, open] of [
+    [road, [[3, 11]], [[3, 10], [3, 12], [2, 11], [4, 11]]],
     [
       town,
       [
@@ -121,7 +126,7 @@ test("every formerly legal cell blocked by the v5 art update can resume and roun
         recovered++;
       }
     }
-    assert.equal(recovered, 206);
+    assert.equal(recovered, 207);
   `,
     ],
     { env: { ...process.env, VITE_ELDERHALL_CANDIDATE: "1" } },
