@@ -103,6 +103,12 @@ function beep(freq: number, dur: number, type: OscillatorType, gain = 0.2, detun
 }
 
 export const sfxPlay = {
+  treasure: () => {
+    beep(170, 0.065, "triangle", 0.14);
+    beep(587, 0.2, "sine", 0.11, 0, 0.17);
+    beep(880, 0.26, "sine", 0.09, 0, 0.29);
+    beep(1175, 0.45, "sine", 0.07, 0, 0.43);
+  },
   confirm: () => beep(520, 0.06, "square", 0.12),
   cancel: () => beep(220, 0.08, "square", 0.1),
   menu: () => beep(390, 0.04, "square", 0.08),

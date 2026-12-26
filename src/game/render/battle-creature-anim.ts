@@ -417,7 +417,90 @@ export function paintBattleProfileVisual(
   ctx.lineWidth = 2.2;
   ctx.globalAlpha = clamp(1 - Math.abs(t - 0.5) * 1.35, 0.22, 0.92);
 
-  drawFamilyShape(ctx, spec, profile.family, origin, target, focus, count, attackDir, cue.hit, reducedMotion, t);
+  if (profile.id === "rootgrasp") {
+    paintGroundRoots(ctx, cue.hit, reducedMotion, t * profile.timing.endMs,
+      origin, target, corridor, profile.timing);
+  } else {
+    drawFamilyShape(ctx, spec, profile.family, origin, target, focus, count, attackDir, cue.hit, reducedMotion, t);
+  }
+  ctx.restore();
+}
+
+/** One grounded, bounded visual. Paint consumes the existing cue clock;
+ * never alter the combat event, RNG, save, damage, MP or phase. */
+function paintGroundRoots(
+  ctx: CanvasRenderingContext2D,
+  hit: boolean, reduced: boolean, ms: number,
+  origin: { x: number; y: number }, target: { x: number; y: number },
+  corridor: { x: number; y: number; w: number; h: number },
+  timing: { releaseMs: number; impactMs: number; recoveryStartMs: number; endMs: number },
+): void {
+  if (ms >= timing.endMs) return;
+  const dir = target.x >= origin.x ? 1 : -1;
+  const y = Math.min(origin.y, target.y, corridor.y + corridor.h - 9);
+  const scale = Math.min(1.25, Math.max(.72, corridor.w / 240));
+  const stop = target.x - dir * Math.min(Math.abs(target.x-origin.x)*.46, 20*scale);
+  const safe = target.x - dir * Math.min(Math.abs(target.x-origin.x)*.46, 16);
+  const root = (x:number, height:number, width:number, lean:number, bright:boolean) => {
+    const peakX=x+lean, peakY=y-height;
+    ctx.lineCap="round"; ctx.lineJoin="round";
+    ctx.beginPath();ctx.moveTo(x-width,y+1);
+    ctx.quadraticCurveTo(x-width*.28,y-height*.65,peakX,peakY);
+    ctx.quadraticCurveTo(peakX-lean*.1,y-height*.27,x+width,y+1);
+    ctx.closePath();
+    ctx.fillStyle=bright?"#7c8345":"#534b2b";ctx.fill();
+    ctx.strokeStyle="#32281c";ctx.lineWidth=2.4*scale;ctx.stroke();
+    ctx.strokeStyle=bright?"#b7c96e":"#859253";ctx.lineWidth=.85*scale;ctx.stroke();
+    ctx.fillStyle=bright?"#e9ce82":"#a7b85b";
+    ctx.fillRect(Math.round(peakX)-1,Math.round(peakY)-1,2,2);
+  };
+  ctx.save();
+  ctx.globalAlpha=1;
+  if(reduced){
+    // One static local cue; negative is an offset hollow arc, not contact.
+    if(ms>=timing.impactMs && ms<Math.min(timing.endMs,timing.impactMs+190)){
+      if(hit){root(target.x,17*scale,6*scale,0,true);ctx.strokeStyle="#e0c780";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(target.x-6,y-3);ctx.lineTo(target.x+6,y-3);ctx.stroke()}
+      else {ctx.strokeStyle="#d9cf9b";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(target.x-dir*18,y-7,4,3,0,Math.PI,Math.PI*2);ctx.stroke()}
+    }
+    ctx.restore();return;
+  }
+  if(ms<timing.releaseMs){
+    const ramp=Math.max(0,ms/timing.releaseMs);
+    ctx.globalAlpha=.35+.5*ramp;
+    ctx.fillStyle="#b5cb75";ctx.fillRect(Math.round(origin.x)-2,Math.round(y)-3,4,3);
+    root(origin.x,5+6*ramp,4,dir*2,false);
+    ctx.restore();return;
+  }
+  const travel=clamp((ms-timing.releaseMs)/(timing.impactMs-timing.releaseMs),0,1);
+  // No target overlap before resolution, or on a miss. Contact is gated by
+  // the actual resolved hit, not by proximity or extra animation timer.
+  const end=ms>=timing.impactMs&&hit?target.x:hit?safe:stop;
+  const lead=origin.x+(end-origin.x)*easeOut(travel);
+  const fade=ms<timing.recoveryStartMs?1:clamp((timing.endMs-ms)/(timing.endMs-timing.recoveryStartMs),0,1);
+  ctx.globalAlpha=.9*fade;
+  ctx.strokeStyle="#332c21";ctx.lineWidth=5*scale;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(origin.x,y+1);
+  ctx.quadraticCurveTo((origin.x+lead)/2,y-7*scale,lead,y+1);ctx.stroke();
+  ctx.strokeStyle="#81914b";ctx.lineWidth=1.4*scale;ctx.stroke();
+  for(let i=0;i<2;i++){
+    const q=(i+.7)/2.8;if(q>travel)continue;
+    const x=origin.x+(end-origin.x)*q;
+    const limit=ms<timing.impactMs||!hit?Math.max(0,Math.abs(target.x-x)-14):99;
+    const width=Math.min((4+i*.7)*scale,limit);
+    if(width<1)continue;
+    const grow=clamp((travel-q)*5,0,1);
+    root(x,(12+i*3)*scale*grow,width,-dir*(5+i*2),false);
+  }
+  if(ms>=timing.impactMs&&hit){
+    const rise=clamp((ms-timing.impactMs)/22+.5,0,1);
+    ctx.fillStyle="rgba(212,198,104,0.19)";
+    ctx.beginPath();ctx.ellipse(target.x,y-2,15*scale,4*scale,0,0,Math.PI*2);ctx.fill();
+    root(target.x-5*scale,24*scale*rise,6*scale,-dir*8,true);
+    root(target.x+5*scale,17*scale*rise,5*scale,dir*7,true);
+    ctx.strokeStyle="#edda96";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(target.x-7,y-3);ctx.lineTo(target.x+7,y-3);ctx.stroke();
+  }else if(ms>=timing.impactMs){
+    ctx.strokeStyle="#c7bd89";ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(stop,y-4,4,3,0,Math.PI,Math.PI*2);ctx.stroke();
+  }
   ctx.restore();
 }
 
