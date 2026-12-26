@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { expToNext, ITEMS, MAX_LEVEL, SKILLS, SPECIES, STAT_KEYS } from "../../content.ts";
+import { recoverySummary } from "../../systems/combat-events.ts";
 import type { BattleReward, BattleSpeed, ExperienceAward, LevelGrowth, Stats } from "../../types.ts";
 import { ItemPicture } from "../components/Illustration.tsx";
 import { PortraitCrest } from "../components/ReliquaryPrimitives.tsx";
@@ -33,6 +34,7 @@ function ExperienceRow({ award, speed, onEvolve }: {
   onEvolve?: () => void;
 }) {
   const [frame, setFrame] = useState(0);
+  const readyId = useId();
   const last = award.levels.length * 2 + 1;
   const final = frame >= last || speed === "instant";
 
@@ -65,6 +67,7 @@ function ExperienceRow({ award, speed, onEvolve }: {
             <span style={{ width: `${level === MAX_LEVEL ? 100 : Math.min(100, exp / threshold * 100)}%` }} />
           </div>
           <small>{award.level === MAX_LEVEL ? "Maximum level" : `${award.exp} / ${expToNext(award.level)} EXP · ${expToNext(award.level) - award.exp} to next level`}</small>
+          {award.recovery && <p className="rq-progression-highlight"><small>{recoverySummary(award)}</small></p>}
         </div>
       </div>
       {first && lastGrowth && (
@@ -79,8 +82,8 @@ function ExperienceRow({ award, speed, onEvolve }: {
       )}
       {award.learnedSkills.length > 0 && <p className="rq-progression-highlight">Learned {award.learnedSkills.map((id) => SKILLS[id]?.name ?? id).join(", ")}</p>}
       {award.evolutionReady && <div className="rq-reward-ready">
-        <strong>Evolution Ready</strong>
-        {onEvolve && <button type="button" className="btn-small" onClick={onEvolve}>Evolve now</button>}
+        <strong id={readyId}>{onEvolve ? <><bdi>{award.nickname}</bdi> is ready to evolve.</> : "Evolution Ready"}</strong>
+        {onEvolve && <button type="button" className="btn-small" aria-describedby={readyId} onClick={onEvolve}>Evolve now</button>}
       </div>}
     </li>
   );
@@ -128,6 +131,7 @@ export function BattleRewardPanel({ reward, speed, saved, readOnly, conflict, se
 }) {
   const panelRef = useRef<HTMLElement>(null);
   const continueRef = useRef<HTMLButtonElement>(null);
+  const evolutionId = useId();
   useOverlayFocusTrap(panelRef, trapFocus);
   const awaitingRecovery = !saved && !sessionOnly && Boolean(onContinueSessionOnly);
   useEffect(() => {
@@ -145,7 +149,7 @@ export function BattleRewardPanel({ reward, speed, saved, readOnly, conflict, se
         if (event.key !== "Escape" && event.key.toLowerCase() !== "h") event.stopPropagation();
       } : undefined}>
       <header><h2>{title}</h2>
-        {opponent && <p>{opponent} {reward.outcome === "bound" ? "joined you." : "was defeated."}</p>}
+        {opponent && <p>{reward.outcome === "bound" ? `${opponent} joined you.` : `The opposing ${opponent} was defeated.`}</p>}
         <div className="rq-reward-loot">
           {reward.gold > 0 && <strong><ItemPicture id="gold" />{reward.gold} Crowns</strong>}
           {Object.entries(reward.items).map(([id, qty]) => <span key={id}><ItemPicture id={id} />{qty} × {ITEMS[id]?.name ?? id}</span>)}
@@ -168,10 +172,13 @@ export function BattleRewardPanel({ reward, speed, saved, readOnly, conflict, se
     </div>
     <footer className="rq-progression-actions">
       {compact ? historyButton : null}
-      {immediateEvolution && <button type="button" className="btn-primary"
-        onClick={() => onEvolve?.(immediateEvolution.uid)}>Evolve now</button>}
+      {immediateEvolution && <>
+        <strong className="rq-evolution-choice" id={evolutionId}>Evolve <bdi>{immediateEvolution.nickname}</bdi>?</strong>
+        <button type="button" className="btn-primary" aria-describedby={evolutionId}
+          onClick={() => onEvolve?.(immediateEvolution.uid)}>Evolve now</button>
+      </>}
       <button ref={continueRef} className={eligible.length ? "btn-small battle-continue" : "btn-primary battle-continue"}
-        type="button" disabled={awaitingRecovery} onClick={onContinue}>
+        type="button" aria-describedby={immediateEvolution ? evolutionId : undefined} disabled={awaitingRecovery} onClick={onContinue}>
         {eligible.length ? "Evolve later" : "Continue"}
       </button>
     </footer>

@@ -271,6 +271,8 @@ const briar_road: MapDef = {
     tree("b9", 0, 16), tree("b10", 18, 16), tree("b11", 0, 22), tree("b12", 18, 22),
     tree("b13", 0, 26), tree("b14", 2, 26), tree("b15", 16, 26), tree("b16", 18, 26),
     prop("bsign", "sign", 12, 24, "sign_briar"),
+    // The original decoration gained a solid base in the painted map.
+    { ...prop("briar_well", "well", 3, 11), solid: false },
     prop("rock1", "boulder", 7, 12),
     prop("rock2", "boulder", 14, 6),
     prop("fence1", "boulder", 8, 10),
@@ -324,7 +326,6 @@ const briar_road: MapDef = {
     { sprite: "shrub", x: 17, y: 14, w: 1, h: 1, layer: "ground" },
     { sprite: "barrel", x: 14, y: 11, w: 1, h: 1, layer: "ground" },
     { sprite: "crate", x: 15, y: 12, w: 1, h: 1, layer: "ground" },
-    { sprite: "well", x: 3, y: 11, w: 1, h: 1, layer: "ground" },
     { sprite: "tree", x: 1, y: 7, w: 2, h: 2, layer: "canopy" },
     { sprite: "tree", x: 16, y: 3, w: 2, h: 2, layer: "canopy" },
   ],

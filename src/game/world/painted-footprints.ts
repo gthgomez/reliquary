@@ -34,8 +34,9 @@ const previous = new WeakMap<MapObj, MapObj>();
 export function withPaintedFootprints(map: MapDef): MapDef {
   const objects = map.objects.map((obj) => {
     const collision = paintedCollision(map.id, obj);
-    if (!collision) return obj;
-    const updated = { ...obj, collision };
+    const well = map.id === "briar_road" && obj.id === "briar_well" && !obj.solid;
+    if (!collision && !well) return obj;
+    const updated = well ? { ...obj, solid: true } : { ...obj, collision };
     previous.set(updated, obj);
     return updated;
   });

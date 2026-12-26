@@ -142,6 +142,7 @@ export interface LevelGrowth extends CreatureIdentity {
 }
 
 export interface ExperienceAward extends CreatureIdentity {
+  recovery?: { hp: number; mp: number; status: StatusId | null; turns: number };
   previousLevel: number;
   previousExp: number;
   level: number;
@@ -436,7 +437,7 @@ export interface GameSave {
 export interface DialogView {
   /** Changes when the rendered page changes or the dialogue is replaced. */
   revision: number;
-  kind?: "first-pact-confirmation" | "sign" | "chest";
+  kind?: "first-pact-confirmation" | "capture-name" | "sign" | "chest";
   /** Presentation only. Inventory and the chest flag settle before this view. */
   treasure?: { item: string; count: number };
   speaker: string;
@@ -455,7 +456,7 @@ export interface DialogView {
    */
   doneLabel: string | null;
   primaryLabel: string;
-  secondaryLabel: "Back" | "Close" | "Cancel" | "No" | null;
+  secondaryLabel: "Back" | "Close" | "Cancel" | "No" | "Keep name" | null;
   /** The shipped sprite used when inspecting a companion. */
   speciesId: string | null;
   /**

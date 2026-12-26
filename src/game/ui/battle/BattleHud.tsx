@@ -251,6 +251,18 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
       }
       return;
     }
+    if (key === "z" && event.target instanceof HTMLButtonElement &&
+        (b.phase === "lose" || b.phase === "win" || (SUBMENU_PHASES.has(b.phase) && !event.target.hasAttribute("data-battle-row")))) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) event.target.click();
+      return;
+    }
+    if (b.phase === "lose" && event.target instanceof HTMLElement &&
+        event.target.classList.contains("battle-controls-body") && ["arrowdown", "arrowup", "pageup", "pagedown"].includes(key)) {
+      event.stopPropagation();
+      return;
+    }
     if (event.target instanceof HTMLSelectElement && key !== "escape") {
       event.stopPropagation();
       return;
@@ -342,6 +354,8 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     terminalReward.experience.every((award) => !award.levels.length && !award.evolutionReady && !award.learnedSkills.length);
   const panelHeading = submenu ? battlePanelHeading(phase) : null;
   const recovery = phase === "lose" && !b.wakeApplied ? game.defeatRecovery() : null;
+  const shrine = recovery && game.canWakeAtShrine();
+  const cost = recovery?.crownsLost ? `You lose ${recovery.crownsLost} ${recovery.crownsLost === 1 ? "crown" : "crowns"}.` : "You keep all your crowns.";
   const settled = phase === "win" || Boolean(b.wakeApplied);
   const readingDetails = reading === "details";
   const expandedReading = recapOpen || readingDetails;
@@ -359,7 +373,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         <div className={`battle-dock-main${terminalReward ? " is-terminal" : ""}`}>
           <section className="battle-command-panel" aria-label="Battle actions">
             {commandPhase || submenu ? <BattleSelection details={details} submenu={submenu} /> : null}
-            <div className="battle-controls-body">
+            <div className="battle-controls-body" tabIndex={recovery ? 0 : undefined}>
               {panelHeading ? <p className="battle-panel-title">{panelHeading}</p> : null}
               {commandPhase ? (
                 <BattleActionGrid
@@ -421,11 +435,11 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                 />
               ) : showContinue ? (
                 <div className="battle-outcome">
-                  <h2>{b.wakeApplied ? "Awake in Elderhall" : recovery ? "Defeat" : b.escaped ? "Escaped" : "Victory"}</h2>
-                  <p aria-live="polite">{b.wakeApplied ? "Your party has recovered." : message}</p>
+                  <h2>{b.wakeApplied ? `Awake in ${snap.mapName}` : recovery ? "Defeat" : b.escaped ? "Escaped" : "Victory"}</h2>
+                  <p aria-live="polite">{shrine ? cost : b.wakeApplied ? "Your party has recovered." : message}</p>
                   {recovery ? (
-                    <p>Return to {recovery.name}. Your party regains full HP and MP, and conditions clear.{" "}
-                      {recovery.crownsLost ? `You lose ${recovery.crownsLost} ${recovery.crownsLost === 1 ? "crown" : "crowns"}.` : "You keep all your crowns."}</p>
+                    <p>{shrine ? "Choose where to wake." : `Return to ${recovery.name}.`} Your party regains full HP and MP, and conditions clear.{" "}
+                      {!shrine && cost}</p>
                   ) : null}
                   {settled && <ProgressionSaveStatus saved={snap.progressionSaved} readOnly={!game.canWriteSave}
                     conflict={snap.saveIssue === "conflict"} sessionOnly={snap.saveSessionOnly}
@@ -435,7 +449,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
               ) : null}
             </div>
 
-            <div className="battle-controls-actions">
+            <div className={shrine ? "battle-controls-actions wake-choices" : "battle-controls-actions"}>
               {submenu ? (
                 <button
                   type="button"
@@ -466,10 +480,12 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
               ) : null}
               {showContinue && !terminalReward ? (
                 <>
-                  <button type="button" className="btn-ghost battle-details-toggle" aria-expanded={recapOpen} aria-controls="battle-recap-panel" aria-label="Battle log" onClick={openRecap}>Battle history</button>
+                  <button type="button" className="btn-ghost battle-details-toggle" aria-expanded={recapOpen} aria-controls="battle-recap-panel" aria-label="Battle log" onClick={openRecap}>{shrine ? "Log" : "Battle history"}</button>
+                  {shrine && <button type="button" className="btn-ghost" aria-label="Wake in Thornkeep" onClick={() => game.wakeAtShrine()}>Thornkeep</button>}
                   <button type="button" className="btn-primary battle-continue"
+                    aria-label={shrine ? "Wake in Elderhall" : undefined}
                     disabled={settled && !snap.progressionSaved && !snap.saveSessionOnly} onClick={() => game.confirm()}>
-                    {recovery ? `Wake in ${recovery.name}` : b.escaped ? "Leave" : "Continue"}
+                    {recovery ? shrine ? recovery.name : `Wake in ${recovery.name}` : b.escaped ? "Leave" : "Continue"}
                   </button>
                 </>
               ) : null}

@@ -11,8 +11,9 @@
 }
 
 .lantern-menu .lantern-objective {
-  margin: 0.5rem 0 0;
-  padding: 0.5rem 0 0;
+  margin: 0;
+  padding: 0.65rem;
+  overflow-wrap: anywhere;
   border: 0;
   border-block-start: 1px solid var(--rq-border-soft);
   border-radius: 0;
@@ -96,6 +97,7 @@
 }
 
 .lantern-menu .menu-list button:focus-visible,
+.lantern-menu .lantern-objective h3:focus-visible,
 .lantern-menu .overlay-panel-close:focus-visible {
   outline: 2px solid #ffe5a5;
   outline-offset: -2px;

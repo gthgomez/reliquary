@@ -100,7 +100,9 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewSt
   const textId = useId();
   const primary = useRef<HTMLButtonElement>(null);
   const secondary = useRef<HTMLButtonElement>(null);
+  const readingId = useId();
   const content = useRef<HTMLDivElement>(null);
+  const scrollButton = useRef<HTMLButtonElement>(null);
   const portrait = dialog.portraitKey ? PORTRAITS[dialog.portraitKey] : null;
   const [failedPortrait, setFailedPortrait] = useState<string | null>(null);
   const candidatePortrait = isElderhallCandidateBuild() && dialog.portraitKey
@@ -158,11 +160,12 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewSt
     // arrive. A visual cue must follow the scroll position on this page.
     const update = () => {
       const remaining = region.scrollHeight - region.clientHeight;
-      if (remaining < 2) {
-        delete region.dataset.reading;
-        return;
+      const more = region.scrollTop < remaining - 1;
+      if (!more && document.activeElement === scrollButton.current) {
+        region.focus({ preventScroll: true });
       }
-      region.dataset.reading = region.scrollTop < remaining - 1 ? "more" : "end";
+      if (remaining < 2) delete region.dataset.reading;
+      else region.dataset.reading = more ? "more" : "end";
     };
     const observer = new ResizeObserver(update);
     observer.observe(region);
@@ -175,6 +178,11 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewSt
       delete region.dataset.reading;
     };
   }, [dialog.revision, dialog.text, showPortrait]);
+  const scrollPage = (direction: number) => {
+    const region = content.current;
+    // Overlap the previous view so that a line cut at the edge is readable.
+    if (region) region.scrollTop += direction * region.clientHeight * 0.75;
+  };
   const back = () => {
     onBack();
     // After Back reaches a page where the secondary action is disabled,
@@ -196,7 +204,31 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewSt
             fallback={portraitUrl} onFailure={() => setFailedPortrait(portraitUrl)} />
         </div>
       ) : null}
-      <div className={`dialog${showPortrait ? " dialog-panel" : ""}`} data-portrait={dialog.portraitKey ?? "none"}>
+      <div
+        className={`dialog${showPortrait ? " dialog-panel" : ""}`}
+        data-portrait={dialog.portraitKey ?? "none"}
+        onKeyDown={(event) => {
+          // The game confirm shortcut must follow the actual focused control,
+          // including the scroll button and non-committing options.
+          if (event.code === "KeyZ" && event.target instanceof HTMLButtonElement) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) event.target.click();
+            return;
+          }
+          const region = content.current;
+          if (!region?.dataset.reading) return;
+          switch (event.key) {
+            case "PageDown": scrollPage(1); break;
+            case "PageUp": scrollPage(-1); break;
+            case "Home": region.scrollTop = 0; break;
+            case "End": region.scrollTop = region.scrollHeight; break;
+            default: return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      >
         {starterSpecies ? (
           <div className="dialog-starter-heading">
             {speciesArt}
@@ -206,19 +238,31 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewSt
         ) : pactReflection ? (
           <div className="dialog-pact-heading">{speciesArt}{nameplate}</div>
         ) : null}
-        <div
-          className="dialog-content"
-          ref={content}
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) event.stopPropagation();
-          }}
-        >
-          {dialog.treasure ? <RewardIcon key={dialog.revision} item={dialog.treasure.item} /> : null}
-          {separateHeading ? null : speciesArt}
-          <div className="dialog-copy">
-            {separateHeading ? null : nameplate}
-            <p className="dialog-text" id={textId} aria-live="polite" aria-atomic="true">{dialog.text}</p>
+        <div className="dialog-reading">
+          <button
+            ref={scrollButton}
+            className="dialog-scroll"
+            type="button"
+            aria-label="Scroll dialogue down"
+            aria-controls={readingId}
+            onClick={() => scrollPage(1)}
+          />
+          <div
+            className="dialog-content"
+            id={readingId}
+            ref={content}
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (["ArrowUp", "ArrowDown", " "].includes(event.key)) event.stopPropagation();
+              if (event.code === "KeyZ" || event.key === "Enter") event.stopPropagation();
+            }}
+          >
+            {dialog.treasure ? <RewardIcon key={dialog.revision} item={dialog.treasure.item} /> : null}
+            {separateHeading ? null : speciesArt}
+            <div className="dialog-copy">
+              {separateHeading ? null : nameplate}
+              <p className="dialog-text" id={textId} aria-live="polite" aria-atomic="true">{dialog.text}</p>
+            </div>
           </div>
         </div>
         <div className="dialog-actions">

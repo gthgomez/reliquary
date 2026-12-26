@@ -80,7 +80,7 @@ export const SIGN_TEXTS: Record<string, string> = {
 	sign_inn: "THE QUIET LANTERN — warm beds, a whole lantern, fifteen crowns.",
 	sign_shop: "CALDER'S SUNDRIES — tonics, sigils, and road gear. Ask for Calder.",
 	sign_briar: "Young beasts shelter west of here. At half health or less, a level 5 or younger Road beast has at least an 80% chance to bind.",
-	sign_wildwood: "WILDWOOD — Thornkeep to the north. Galeskip hunts along this edge. Its sparks crack Steel, especially after Soak.",
+	sign_wildwood: "WILDWOOD — Thornkeep to the north. Galeskip hunts along this edge. Its sparks crack Metal, especially after Soak.",
 	sign_mire: "MIREFEN — watch your step. The peat is older than the keep.",
 	sign_keep: "THORNKEEP — Warden Cael holds the first Mark.",
 	sign_cairn_exit: "ASHENBARROW — follow the passage south to return.",
@@ -342,7 +342,7 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 			if (!flags.trial) {
 				return [
 					"Good. A pact is a name you intend to keep. Young companions gain extra EXP below level ten and recover after wild battles through level twelve.",
-					"Bind a Dewslime on Briar Road. At level eight it can grow into Bogslime. Then take the Wildwood north to Thornkeep for Warden Cael’s trial.",
+					"Bind a Dewslime in Briar Road’s tall grass. At level eight it can grow into Bogslime. Then take the Wildwood north to Thornkeep for Warden Cael’s trial.",
 				];
 			}
 			return [
@@ -432,12 +432,13 @@ export function wardenTeamLevels(strongestLevel: number): number[] {
 /** Cael's advisory pages, kept here so the content stays in the content layer. */
 export function wardenPages(ctx: DialogContext, approach: "square" | "hall"): string[] {
 	const pages = ["Warden Cael. I keep Thornkeep's road. Bring three rested companions around level ten. Watch for Ironbite and Brace before it lands."];
+	const counter = "All wear Metal. Use Fire or Lightning. Try Flickerspark after Soak.";
 	if (ctx.strongestLevel < 10) {
 		pages.push(
-			`Your beast has weathered ${ctx.strongestLevel} season${ctx.strongestLevel === 1 ? "" : "s"}. Below ten, my three ease off; from ten, full strength. As you like — three of mine against yours: Iron. Chapel. Drake.`,
+			`${counter} Your beast has weathered ${ctx.strongestLevel} season${ctx.strongestLevel === 1 ? "" : "s"}. Below ten, my three ease off — from ten, full strength. Iron. Chapel. Drake.`,
 		);
 	} else {
-		pages.push("Three of mine against yours — Iron. Chapel. Drake. All wear Steel. Fire or Lightning will test their armor. Try Flickerspark after Soak.");
+		pages.push(`Three of mine against yours — Iron. Chapel. Drake. ${counter}`);
 	}
 	pages.push(approach === "square"
 		? "We'll put your pact to the test inside Warden's Hall."

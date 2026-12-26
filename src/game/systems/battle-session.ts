@@ -817,8 +817,8 @@ export class BattleSession {
   }
 
   /** Apply defeat Wake recovery to the draft (explicit user Wake only). */
-  applyDefeatWake(): DefeatRecoveryInfo {
-    const recovery = applyDefeatWakeToDraft(this.draft);
+  applyDefeatWake(atShrine = false): DefeatRecoveryInfo {
+    const recovery = applyDefeatWakeToDraft(this.draft, atShrine);
     this.draft.recovery = recovery;
     return recovery;
   }

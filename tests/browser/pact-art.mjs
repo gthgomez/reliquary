@@ -58,13 +58,16 @@ async function route(browser, url, species) {
         : panel.querySelector(".dialog-pact-heading") ? "reflect" : null;
       const lines = text.getBoundingClientRect().height / line;
       const footer = panel.querySelector(".dialog-actions").getBoundingClientRect().top;
-      const actions = [...panel.querySelectorAll("button")].map(button => {
+      const actions = [...panel.querySelectorAll("button")].filter(button =>
+        !button.matches(".dialog-scroll") || button.checkVisibility({ visibilityProperty: true })).map(button => {
         const b = button.getBoundingClientRect();
         const visible = b.top >= rect.top-1 && b.bottom <= Math.min(innerHeight,rect.bottom)+1
           && b.left >= -1 && b.right <= innerWidth+1 && b.width >= 44 && b.height >= 44;
         return {label:button.textContent,visible};
       });
       const cue = () => {
+        const button = panel.querySelector(".dialog-scroll");
+        if (button) return button.checkVisibility({ visibilityProperty: true });
         const mark = getComputedStyle(panel.querySelector(".dialog-actions"), "::before");
         return mark.content !== "none" && parseFloat(mark.borderBottomWidth) > 0;
       };
