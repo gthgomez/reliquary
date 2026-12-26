@@ -43,13 +43,6 @@ async function visible(target) {
 async function swipe(page, scroller) {
   const { x, y, width, height } = await scroller.boundingBox();
   const cdp = await page.context().newCDPSession(page);
-  // A positive scrollTop can still be a fling. The next tap would stop it
-  // instead of reaching the purchase button on some touch backends.
-  const gesture = await scroller.evaluateHandle(el => {
-    const state = { ended: false };
-    el.addEventListener("scrollend", () => { state.ended = true; }, { once: true });
-    return state;
-  });
   try {
     for (let i = 0; i <= 8; i++) {
       await cdp.send("Input.dispatchTouchEvent", {
@@ -57,11 +50,12 @@ async function swipe(page, scroller) {
         touchPoints: [{ x: x + width / 2, y: y + height * (.85 - i * .085) }],
       });
     }
+    // Finish the drag with a stationary finger. A fling can consume the next
+    // tap, and Windows Chromium can omit scrollend at a scroll boundary.
+    await page.waitForTimeout(180);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await page.waitForFunction(state => state.ended, gesture);
-    assert.ok(await scroller.evaluate(el => el.scrollTop > 0));
+    await page.waitForFunction(el => el.scrollTop > 0, await scroller.elementHandle());
   } finally {
-    await gesture.dispose();
     await cdp.detach();
   }
 }
