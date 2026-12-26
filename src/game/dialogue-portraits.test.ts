@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bootWithTestArtwork } from "./test-artwork.ts";
 import { ReliquaryGame } from "./engine.ts";
+import { isElderhallCandidateBuild } from "./build-flags.ts";
+import { MAPS } from "./maps.ts";
 import { makeBeast } from "./content.ts";
 
 /**
@@ -77,9 +79,10 @@ function talk(
 test("interact threads the placed NPC identity into dialog state", async () => {
   await withGame((game) => {
     game.mode = "world";
-    // Elder Maren stands at elderhall (7, 9); stand one tile below, facing up.
-    game.tx = 7;
-    game.ty = 10;
+    const maren = MAPS.elderhall!.npcs.find(npc => npc.id === "maren")!;
+    assert.deepEqual([maren.x, maren.y], isElderhallCandidateBuild() ? [13, 10] : [7, 9]);
+    game.tx = maren.x;
+    game.ty = maren.y + 1;
     game.dir = 3;
     game.confirm();
     const d = game.getSnapshot().dialog;
@@ -257,8 +260,9 @@ test("starter pact follow-up is Rowan addressing the chosen creature", async () 
     const after = game.getSnapshot().dialog;
     assert.ok(after, "Rowan speaks to the chosen creature after naming");
     assert.equal(after!.speaker, "Rowan");
-    assert.equal(after!.npcId, null);
-    assert.equal(after!.portraitKey, null);
+    const reflection = isElderhallCandidateBuild() ? "rowan" : null;
+    assert.equal(after!.npcId, reflection);
+    assert.equal(after!.portraitKey, reflection);
     assert.equal(after!.speciesId, "emberkit");
     assert.match(after!.text, /Cinder/);
     assert.equal(game.flags.starter, true);

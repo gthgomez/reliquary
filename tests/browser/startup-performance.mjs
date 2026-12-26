@@ -3,12 +3,14 @@
  * explicitly supplied URL. No app test flags or private runtime hooks are used.
  *
  *   RELIQUARY_STATIC_ROOT=/path/to/build node tests/browser/startup-performance.mjs
+ *   RELIQUARY_PERF_LOOPS=5 RELIQUARY_STATIC_ROOT=/path/to/build node tests/browser/startup-performance.mjs
  *   RELIQUARY_PERF_URL=https://... RELIQUARY_PERF_PROFILE=broadband node ...
  *   RELIQUARY_PERF_CI=1 RELIQUARY_STATIC_ROOT=/path/to/build node ...
  *
  * Emits concise JSON progress to stdout and a complete waterfall report to
  * RELIQUARY_PERF_OUT (default /workspace/shared/downloads/reliquary/startup-performance.json).
  */
+import { backtrack, installImageLedger, measureDoor, saveAfterArrival } from "./transition-probes.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -19,6 +21,8 @@ import { startStaticServer, launchQaChrome, waitForGameBoot, worldMap } from "./
 const targetUrl = process.env.RELIQUARY_PERF_URL;
 const staticRoot = targetUrl ? null : resolve(process.env.RELIQUARY_STATIC_ROOT ?? ".vercel/output/static");
 const ciMode = process.env.RELIQUARY_PERF_CI === "1";
+const loops = Number(process.env.RELIQUARY_PERF_LOOPS ?? (ciMode ? 3 : 0));
+assert.ok(Number.isSafeInteger(loops) && loops >= 0, "RELIQUARY_PERF_LOOPS must be a nonnegative integer");
 const repeats = Number(process.env.RELIQUARY_PERF_REPEATS ?? 1);
 const outputPath = resolve(process.env.RELIQUARY_PERF_OUT ?? "/workspace/shared/downloads/reliquary/startup-performance.json");
 const profiles = {
@@ -265,6 +269,7 @@ async function runNewGame(profileName, profile, iteration) {
     serviceWorkers: "block",
   });
   const page = await context.newPage();
+  if (loops) await page.addInitScript(installImageLedger);
   const session = await context.newCDPSession(page);
   await session.send("Network.enable");
   await session.send("Performance.enable");
@@ -359,31 +364,19 @@ async function runNewGame(profileName, profile, iteration) {
       await page.keyboard.press(key, { delay: 85 });
       await page.waitForTimeout(180);
     }
-    const transitionStart = Date.now();
-    await page.keyboard.press("ArrowDown", { delay: 85 });
-    const elderhall = worldMap(page, "elderhall");
-    await waitForPlayableWorld(page, "elderhall", 45_000);
-    await page.getByRole("button", { name: "Menu", exact: true }).click();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await page.getByText("The lantern is written.", { exact: true }).waitFor({ timeout: 10_000 });
-    const adjacentTransition = {
-      to: await elderhall.getAttribute("data-world-map"),
-      elapsedMs: Date.now() - transitionStart,
-      savedPosition: await page.evaluate(() => {
-        const save = JSON.parse(localStorage.getItem("reliquary.save.v3") ?? "null");
-        return save && { mapId: save.mapId, x: save.x, y: save.y };
-      }),
-    };
-    assert.equal(adjacentTransition.savedPosition.mapId, "elderhall", "ordinary door movement saves the adjacent map transition");
+    const timing = await measureDoor(page, "ArrowDown", "elderhall");
     const finalView = await page.screenshot();
     assert.notDeepEqual(initialView, finalView, "the ordinary movement journey changes the visible game scene");
+    const adjacentTransition = { ...timing, ...await saveAfterArrival(page) };
+    assert.equal(adjacentTransition.savedPosition?.mapId, "elderhall", "ordinary door movement saves the adjacent map transition");
+    const retention = loops ? await backtrack(page, loops) : null;
     assert.equal(errors.length, 0, `page errors: ${errors.join(" | ")}`);
     return {
       profile: profileName, iteration, mode: "new-game", url: baseUrl, viewport: page.viewportSize(),
       networkProfile: profile, serviceWorkers: "blocked", startActionableMs, firstPlayableMs, introDismissalMs, introPages,
       titleRequests, distantRequestsBeforeStart, startBoundaryMetrics, playableRequests, firstPlayableMetrics,
       titleResources, playableResources,
-      interactionText, savedPosition, adjacentTransition,
+      interactionText, savedPosition, adjacentTransition, retention,
       runtime: await page.evaluate(() => ({ longTasks: window.__startupPerf.longTasks, inputs: window.__startupPerf.inputs })),
       errors,
     };
@@ -404,7 +397,8 @@ try {
         introDismissalMs: newGame.introDismissalMs, startBytes: newGame.titleRequests.encodedBytes,
         playableBytes: newGame.playableRequests.encodedBytes, savedPosition: newGame.savedPosition,
         distantAssetCount: newGame.distantRequestsBeforeStart.length, pendingAtStart: newGame.titleRequests.pendingCount,
-        adjacentTransitionMs: newGame.adjacentTransition.elapsedMs, inputEvents: newGame.runtime.inputs.length }));
+        adjacentTransitionMs: newGame.adjacentTransition.elapsedMs,
+        saveAcknowledgedMs: newGame.adjacentTransition.saveAcknowledgedMs, retention: newGame.retention, inputEvents: newGame.runtime.inputs.length }));
       const result = await run(profile, emulation, i, "cold");
       results.push(result);
       console.log(JSON.stringify({ event: "startup-performance", profile, iteration: i, coldTitleMs: result.gameBootMs,
@@ -433,6 +427,7 @@ try {
     selectedProfiles,
     repeats,
     nearbyOnlyRequired: requireNearbyOnly,
+    retentionLoops: loops,
     results,
   };
   await mkdir(dirname(outputPath), { recursive: true });

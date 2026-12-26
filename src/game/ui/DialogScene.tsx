@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { paintReward } from "../render/treasure.ts";
 import type { DialogView } from "../types.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { PORTRAITS, portraitSource } from "../portraits.ts";
@@ -74,6 +75,19 @@ export function FirstPactConfirmation({ dialog, onAccept, onDecline }: {
       </div>
     </dialog>
   );
+}
+
+function RewardIcon({ item }: { item: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 16, 16);
+    paintReward(ctx, item);
+  }, [item]);
+  return <span aria-hidden="true" className="reward-icon" data-reward={item}>
+    <canvas ref={ref} width={16} height={16} />
+  </span>;
 }
 
 export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewStarter }: {
@@ -200,6 +214,7 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewSt
             if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) event.stopPropagation();
           }}
         >
+          {dialog.treasure ? <RewardIcon key={dialog.revision} item={dialog.treasure.item} /> : null}
           {separateHeading ? null : speciesArt}
           <div className="dialog-copy">
             {separateHeading ? null : nameplate}

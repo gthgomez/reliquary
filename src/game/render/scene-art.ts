@@ -1,3 +1,4 @@
+import { paintGroveEvening } from "./grove-lighting.ts";
 import { drawings } from "./scene-art.generated.ts";
 import { paintOccludedTraveler, shouldFadePropForPlayer, type resolvePlayerDrawFootprint } from "./world-actors.ts";
 
@@ -281,6 +282,10 @@ export function paintSceneLights(ctx: CanvasRenderingContext2D, map: string,
   if (light) {
     protectActors(light, figures, 1);
     ctx.drawImage(light.canvas, 0, 0);
+  }
+  if (map === "grove" && night > 0) {
+    const surface = lightSurface(ctx.canvas);
+    if (surface) paintGroveEvening(ctx, surface, map, true, cameraX, cameraY, night, figures);
   }
 }
 
