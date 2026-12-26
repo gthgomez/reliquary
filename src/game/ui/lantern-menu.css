@@ -252,6 +252,19 @@
 .lantern-menu {
   container: lantern / inline-size;
 }
+/* A wider location font must not push the lead onto a new row. Reserve
+   the second title line on both short and long names, without truncating. */
+@container lantern (width >= 20em) {
+  .lantern-menu .rq-lantern-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .lantern-menu .lantern-place > strong {
+    min-block-size: 2lh;
+    align-content: center;
+  }
+  .lantern-menu .lantern-place:only-child { grid-column: 1 / -1; }
+}
 @container lantern (width < 20em) {
   .lantern-menu .overlay-panel-body {
     display: flex;

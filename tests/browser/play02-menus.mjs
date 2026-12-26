@@ -65,7 +65,14 @@ async function lantern(page) {
     await button(page, "Menu").tap();
     const goal = page.getByRole("region", { name: "Current objective" });
     await visible(goal);
+    await page.evaluate(() => document.fonts.ready);
     const text = await goal.innerText();
+    const title = page.locator(".lantern-place > strong");
+    const beforeTitle = await page.locator(".lantern-primary").boundingBox();
+    // Exercise a wider two-line place title even on runners with narrow fonts.
+    await title.evaluate(el => { el.style.fontFamily = "monospace"; });
+    assert.equal((await page.locator(".lantern-primary").boundingBox()).y, beforeTitle.y);
+    await title.evaluate(el => { el.style.removeProperty("font-family"); });
     const actions = await page.locator(".lantern-menu .menu-list button").evaluateAll(buttons => buttons.map(el => {
       const { x, y, width, height } = el.getBoundingClientRect();
       return [x + width / 2, y + height / 2];

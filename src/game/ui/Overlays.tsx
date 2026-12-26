@@ -912,7 +912,10 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
       hold(code, event.pointerId, false);
     },
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
-      if (event.detail === 0) requestSingleStep(code);
+      // Some touch browsers emit a zero-detail click after pointerup. That
+      // tap already owns a step. Keyboard and assistive clicks have no pointer.
+      const source = event.nativeEvent;
+      if (event.detail === 0 && !("pointerType" in source && source.pointerType)) requestSingleStep(code);
     },
   });
   if (dialog?.kind === "first-pact-confirmation") return null;
