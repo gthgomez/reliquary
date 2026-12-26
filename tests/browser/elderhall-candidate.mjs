@@ -195,7 +195,10 @@ async function captureDialogue(page, viewport, npcId, fallback = false) {
   await page.evaluate(({ mapId, x, y }) => window.__controlsTest.warp(mapId, x, y),
     { mapId: map.id, x: npc.x + approach.dx, y: npc.y + approach.dy });
   await faceDirection(page, approach.key, approach.yaw);
-  if (!fallback) await waitForPoseSheet(page);
+  if (!fallback) {
+    await waitForPoseSheet(page);
+    if (["maren", "maren2", "cael", "cael_hall"].includes(npcId)) await waitForPoseSheet(page, "castFaces");
+  }
   await page.keyboard.press("KeyZ");
   const vendor = npc.talk === "shopkeep";
   const dialog = page.getByRole("dialog", { name: vendor ? map.name : npc.name, exact: true });
@@ -342,20 +345,22 @@ async function run() {
         await context.close();
       }
     }
-    // Re-run with the sheet unavailable, preserving the original portrait
+    // Re-run with both sheets unavailable, preserving the original portrait
     // identity, intrinsic size, dialogue navigation and layout assertions.
     const viewport = VIEWPORTS.find(v => v.width === 390 && v.height === 844);
     const fallback = await browser.newContext({ viewport: { width: 390, height: 844 },
       isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block" });
     try {
       const page = await fallback.newPage();
-      let refused = 0;
-      await page.route("**/game/poses/cameos.webp*", route => { refused++; return route.abort(); });
+      const refused = new Set();
+      for (const sheet of ["cameos", "castFaces"]) {
+        await page.route(`**/game/poses/${sheet}.webp*`, route => { refused.add(sheet); return route.abort(); });
+      }
       await enterVillage(page, { url: report.url, assetUrls: CANDIDATE_URLS });
       report.fallbacks = [];
       for (const id of DIALOGUE_NPCS) report.fallbacks.push(await captureDialogue(page,viewport,id,true));
       assert.equal(report.fallbacks.length, DIALOGUE_NPCS.length);
-      assert.ok(refused > 0, "the portrait fallback was exercised");
+      assert.deepEqual([...refused].sort(), ["cameos", "castFaces"], "both portrait fallbacks were exercised");
     } finally {
       await fallback.close();
     }

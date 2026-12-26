@@ -173,6 +173,8 @@ const portraits = [
   "road_traveler", "fen_walker", "tallow", "goblin_trader", "rowan",
 ];
 const starters = { emberkit: 0, mirewhelp: 3, briarling: 6 };
+// Independent of the generated clip registry. The three faces share a single row.
+const castFaces = { rowan: 0, maren: 1, cael: 2 };
 
 // A conversation keeps the portrait chosen during its entrance. When the
 // purpose is to check specific pixels, open the conversation after decode.
@@ -184,9 +186,10 @@ export async function waitForPoseSheet(page, sheet = "cameos") {
 export async function imageMatchesPose(locator, id, root = staticDir) {
   const name = ({ maren2: "maren", cael_hall: "cael", sela_sanctuary: "sela" })[id] ?? id;
   const starter = Object.hasOwn(starters, name);
-  const index = starter ? starters[name] : portraits.indexOf(name);
+  const cast = Object.hasOwn(castFaces, name);
+  const index = starter ? starters[name] : cast ? castFaces[name] : portraits.indexOf(name);
   if (index < 0) throw new Error("Missing independent frame fixture for " + name);
-  const [width,height,sheet] = starter ? [180,180,"folio_dawn"] : [112,118,"cameos"];
+  const [width,height,sheet] = starter ? [180,180,"folio_dawn"] : [112,118,cast ? "castFaces" : "cameos"];
   const source = readFileSync(join(root, "game/poses/" + sheet + ".webp")).toString("base64");
   // Entry can complete before optional artwork. The initial still remains
   // playable, but a successful capture requires the intended full portrait.

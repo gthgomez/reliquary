@@ -126,6 +126,7 @@ try {
   const atMaren = await walk(elderhall, village, approach);
   assert.deepEqual([atMaren.x, atMaren.y], [approach.x, approach.y]);
   await waitForPoseSheet(page);
+  await waitForPoseSheet(page, "castFaces");
   await page.keyboard.press("KeyS", { delay: 85 });
   await page.keyboard.press("KeyZ");
   const marenDialogue = page.getByRole("dialog", { name: "Elder Maren", exact: true });

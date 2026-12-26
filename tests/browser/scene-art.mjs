@@ -404,7 +404,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     const motion = ripple ? "ripples" : current ? "currents" : air ? "seasons" : null;
     const miss = !reduced && mode === "candidate" && motion && process.env.SCENE_ART_DRY === "1";
     if (motion) {
-      await page.addInitScript(observeCells, { sheet: studies[motion], floor: drawings[id].size, actor: studies.rowan, current });
+      await page.addInitScript(observeCells, { sheet: studies[motion], floor: drawings[id].size, actor: studies.rowanJ, current });
       if (reduced) {
         sample.animatedRequests = [];
         page.on("request", r => {
@@ -424,7 +424,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     if (checkTitle) {
       // Read the actual destination on the final canvas, independent of
       // camera rounding, aspect ratio, and any HUD corrections.
-      await page.addInitScript(({ size, clips, cell, kin, gate, sheet, residents, lamp, hall }) => {
+      await page.addInitScript(({ size, clips, cell, kin, gate, sheet, residents, newcomers, lamp, hall }) => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         const frames = Object.values(clips).flat();
         const rowan = new WeakSet(), companions = new WeakMap(), guard = new WeakSet();
@@ -440,6 +440,8 @@ async function run(browser, url, preset, [view, width, height, touch]) {
             town.add(out);
             if (residents.clips.guard.some(([x, y]) => x === args[0] && y === args[1])) guard.add(out);
           }
+          if (hall && args.length === 8 && newcomers.some(a => image.naturalWidth === a.size[0]
+              && image.naturalHeight === a.size[1] && out.width === a.cell[0] && out.height === a.cell[1])) town.add(out);
           if (kin && args.length === 8 && image.naturalWidth === kin.size[0] && image.naturalHeight === kin.size[1]
               && out.width === kin.cell[0] && out.height === kin.cell[1]) {
             for (const species of ["emberkit", "briarling", "mirewhelp"]) {
@@ -483,7 +485,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           return draw.call(this, image, ...args);
         };
       }, {
-        ...studies.rowan, kin: pactView ? studies.grovekin : null, residents: studies.township,
+        ...studies.rowanJ, kin: pactView ? studies.grovekin : null, residents: studies.township, newcomers: [studies.elderMaren, studies.wardenCael],
         gate: atGate && drawings[id].layers.find(layer => layer.object === "north_gate_candidate"),
         sheet: drawings[id].sheet, lamp: lampChange && drawings[id].lightSheet,
         hall: (lampChange || audience) && drawings[id].size,
@@ -492,13 +494,14 @@ async function run(browser, url, preset, [view, width, height, touch]) {
     if (checkLight) {
       const { sheet, layers } = drawings[id];
       const source = layers.find(layer => layer.effect === "vesper").source;
-      const { size, cell } = studies.rowan;
+      const { size, cell } = studies.rowanJ;
       // A non-idle crop can only be shown during movement. Check the
       // scenery layer, the exact Rowan crop and the final visible draw in
       // that order, excluding the grade and stationary companion masks.
-      // Walking cels assemble subregions of the registered sheet. The idle pose uses one full cell.
+      // Full cells are cached for both walk and idle. Identify the specific walk rectangles.
+      const moving = Object.entries(studies.rowanJ.clips).filter(([k]) => k.startsWith("walk_") || k.startsWith("run_")).flatMap(([, clip]) => clip);
       const { size: groveSheet, cell: groveCell, clips: { briarling } } = studies.grovekin;
-      await page.addInitScript(({ sheet, source, size, cell, groveSheet, groveCell, briarling }) => {
+      await page.addInitScript(({ sheet, source, size, cell, moving, groveSheet, groveCell, briarling }) => {
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         const walker = new WeakMap(), passes = new WeakMap();
         const kin = new WeakSet(), grade = new WeakMap();
@@ -506,7 +509,8 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           const out = this.canvas;
           if (args.length === 8 && image.naturalWidth === size[0] && image.naturalHeight === size[1]
               && out.width === cell[0] && out.height === cell[1]
-              && (args[2] < cell[0] || args[3] < cell[1])) {
+              && args[2] === cell[0] && args[3] === cell[1]
+              && moving.some(([x, y]) => args[0] === x && args[1] === y)) {
             walker.set(out, args.slice(0, 2));
           }
           // The scheduler decodes object URLs. Identify the sheet and the
@@ -557,7 +561,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           }
           passes.set(out, { pixels, stride: walker.get(image) });
         };
-      }, { sheet, source, size, cell, groveSheet, groveCell, briarling });
+      }, { sheet, source, size, cell, moving, groveSheet, groveCell, briarling });
     }
     async function checkHearth(minute) {
       // Wait for the optional file on both sides of the boundary so a
@@ -734,7 +738,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
           return e ? Math.round(e.startTime + e.duration - first) : null;
         };
         return {
-          firstFrameMs: Math.round(first), paintingMs: Math.max(...keys.map(at)), playerMs: at("pose_rowan"),
+          firstFrameMs: Math.round(first), paintingMs: Math.max(...keys.map(at)), playerMs: at("pose_rowanJ"),
           lightVisible, lightMs: lightKey ? at(lightKey) : null
         };
       }, { keys: layers, lightKey, lightVisible });
@@ -751,7 +755,7 @@ async function run(browser, url, preset, [view, width, height, touch]) {
       // Wait for the full player pose and record longer than a leaf cycle
       // before the first movement. Missing and static sheets draw nothing.
       if (!reduced && !miss && mode === "candidate") {
-        await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:pose_rowan").length);
+        await page.waitForFunction(() => performance.getEntriesByName("reliquary:image-decode:pose_rowanJ").length);
         await page.evaluate(() => {
           window.paintedCells.length = 0;
           window.samplingInk = true;

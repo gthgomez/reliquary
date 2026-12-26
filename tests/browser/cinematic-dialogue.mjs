@@ -241,7 +241,7 @@ try {
         // arrives. Release it mid-sentence, then visit her again at the guild.
         const slowPortrait = candidateElderhall && v.width === 360 && !v.classic;
         const sheet = Promise.withResolvers();
-        if (slowPortrait) await page.route("**/game/poses/cameos.webp*", async route => {
+        if (slowPortrait) await page.route("**/game/poses/{castFaces,cameos}.webp*", async route => {
           await sheet.promise;
           await route.continue();
         });
@@ -296,6 +296,7 @@ try {
             sheet.resolve();
           }
           await waitForPoseSheet(page);
+          await waitForPoseSheet(page, "castFaces");
         }
         assert.equal(await page.locator(".hud").evaluate((el) => el.inert), true, "hidden portrait-dialogue HUD is inert");
         if (v.reduced)
@@ -579,6 +580,10 @@ try {
 
         await speak(page, "thornkeep", 11, 7);
         assert.equal(await page.locator(".dialog").getAttribute("data-portrait"), "warden-cael");
+        if (candidateElderhall) {
+          assert.ok(await imageMatchesPose(page.locator(".dialog-portrait img"), "cael"),
+            "Cael's conversation displays the Warden's portrait");
+        }
         await page.locator(".dialog-next").click();
         const cael = await checkLayout(page, `${prefix}-cael-long`, true);
         assert.match(

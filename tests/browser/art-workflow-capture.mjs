@@ -242,6 +242,7 @@ try {
         sample.start = await checkpoint(page, tap);
         assert.deepEqual(sample.start, coords(save), "active save differs from the fixed scene state");
         const art = ["art_" + scene.id, "art_" + scene.id + "-layers", "pose_rowan"];
+        if (files.some(entry => entry.name === "rowanJ.webp")) art.push("pose_rowanJ");
         await page.waitForFunction(keys => keys.every(key =>
           performance.getEntriesByName("reliquary:image-decode:" + key).length), art);
         await waitForQuiet(page);

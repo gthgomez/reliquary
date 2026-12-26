@@ -9,6 +9,8 @@ Mirefen, Ashenbarrow, Thornkeep, creature progression/evolution, elemental
 battles, binding, party and box storage, items, shops, NPC dialogue, saves, and
 keyboard/touch controls.
 
+Rowan uses the Study 13 walk, run, idle and reach animations. Elder Maren and Warden Cael turn to greet Rowan. The [character workflow](docs/CHARACTER_WORKFLOW.md) explains how to test each character, portrait and fallback.
+
 **Status:** playable prototype · ongoing HD-2D art and animation development.
 
 **[Play the current public build](https://reliquary-dusky.vercel.app/)** · [Art development gallery](docs/showcase/ART_DEVELOPMENT.md) · [Creature bestiary showcase](docs/showcase/CREATURES.md)
@@ -29,7 +31,7 @@ Captured on December 24 from the local web review build of [`6b4e2bab`](https://
 
 ![Rowan standing study 11: painted reference A, previous sculpt G and new candidate H in four views](docs/showcase/art-2026-12/rowan-study-11.png)
 
-Rowan's experimental Blender workflow is exploring a freely rotatable character with painted pixel-art shading, distinct hair shapes, readable cloth and consistent silhouettes. H is a standing model candidate, not a finished rig or a replacement for the playable sprite.
+The image above shows Study 11. The playable Rowan comes from Study 13. Its four directions preserve G's face and use A as the reference for the open cloak and gold trim. The game draws the finished sprites at 27 × 40 pixels and keeps the earlier gait available if the new sheet cannot load.
 
 ### Atmosphere and combat effects
 

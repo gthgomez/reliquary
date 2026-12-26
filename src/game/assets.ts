@@ -1,5 +1,6 @@
 import { elderhallNightEncounters } from "./world/world-time.ts";
 import { landscapeKeys, registerLandscapes } from "./render/landscape.ts";
+import { fieldCastKeys } from "./render/field-cast.ts";
 import { familyKeys, registerPoseImages } from "./render/pose-art.ts";
 import { hasAtmosphere, hasCurrents } from "./render/atmosphere.ts";
 import { hasShoreRipples } from "./render/shore-ripples.ts";
@@ -158,7 +159,11 @@ export function sceneAssetKeys(map: MapDef, flags: Record<string, boolean>, comp
  * being prepared. Never include these in the playable readiness predicate. */
 export function sceneEntranceArtKeys(map: MapDef, includeLights = true): string[] {
   if (!isElderhallCandidateBuild()) return [];
-  const keys = [...drawingKeys(map.id, includeLights), "pose_rowan"];
+  // Cold dialogue can arrive before speculative detail. Warm the small
+  // portrait sheet alongside the cast, without delaying scene entry.
+  const cast = fieldCastKeys(map);
+  const portraits = cast.length > 1 || map.id === "grove" ? ["pose_castFaces"] : [];
+  const keys = [...drawingKeys(map.id, includeLights), ...portraits, ...cast, "pose_rowan"];
   if (map.npcs.length) keys.push("pose_township");
   if (map.id === "grove") keys.push("pose_grovekin");
   else keys.push(...familyKeys("field", map.objects.map(o => o.sprite)));
@@ -186,6 +191,7 @@ export function sceneNpcDetailKeys(map: MapDef, flags: Record<string, boolean>, 
   const keys = new Set<string>();
   // The ending can be owed on reload even in a room without residents.
   const illustrated = isElderhallCandidateBuild();
+  if (illustrated && (map.npcs.length || map.id === "grove" || flags.ending)) keys.add("pose_castFaces");
   if (illustrated && flags.ending && !flags.ending_seen) keys.add("pose_cameos");
   for (const npc of map.npcs) {
     if (!isNpcPresent(npc, flags)) continue;

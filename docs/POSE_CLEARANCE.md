@@ -2,6 +2,8 @@
 
 The owner confirmed the first 21 finished WebP sheets were made with AGES and ChatGPT using owned or permitted inputs and authorized their inclusion in this public repository on 18 December 2026. This covers those exact finished files. The subsequent [public game release decision](MAIN_RELEASE.md) covers website use. Private inputs and commercial permissions remain separate. The source kits were not independently inspected. The original entries identify the private owner record. The production entries hash the public decision file with LF endings.
 
+The [Study 13 decision](MAIN_RELEASE.md#study-13--december-26-2026) added four finished sheets on December 26. Those eight appended repository and production entries refer to the digest of the private decision record. Preserve the original 42 entries and all later decisions.
+
 ## Record a decision
 
 Keep the original AGES preview receipt and the package digest intact. Use the governed AGES admission and export process for new production assets. Inspect the original inputs and applicable permission for the requested use. Store private evidence outside this repository. After an authorized review, append a decision in assets/living-world/pose-clearance.json using the AGES ages.clearance.v1 format. Bind the project, asset stem, package digest, exact output SHA-256, one scope, reviewer ID, private evidence digest and UTC timestamp. Decisions for the same tuple must be strictly chronological. Append a revoked decision to withdraw permission. Recheck changes to either the package or the file. Never edit out a revocation.

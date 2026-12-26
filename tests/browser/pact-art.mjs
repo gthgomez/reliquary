@@ -328,7 +328,7 @@ async function route(browser, url, species) {
     if (!baseline) {
       await page.waitForFunction(list => list.every(key =>
         performance.getEntriesByName("reliquary:image-decode:"+key).length),
-        ["art_elderhall","art_elderhall-layers","art_grove","art_grove-layers","pose_rowan"]);
+        ["art_elderhall","art_elderhall-layers","art_grove","art_grove-layers","pose_rowan","pose_rowanJ","pose_elderMaren","pose_castFaces"]);
     }
     sample.cached = await page.evaluate(async paths => {
       const set = new Set();

@@ -2,6 +2,8 @@
 
 Use this workflow to compare a proposed change with an existing build, reproduce an older art study or diagnose unavailable artwork. Keep the current renderer and production release record intact.
 
+For character changes, first follow the [character workflow](CHARACTER_WORKFLOW.md). Keep the same reference, role, foot anchor and gameplay scale across both builds.
+
 ## Check one build
 
 Use the pinned Node version and Chromium. Set RELIQUARY_QA_CHROMIUM to a browser executable if the default channel is unavailable. From the game root, run the following in order.

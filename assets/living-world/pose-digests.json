@@ -1,5 +1,5 @@
 {
-  "catalog": "77963aa3bc2f26bdc1009982aed1d519a333badadbae9b9ba8555c8d94978147",
+  "catalog": "8eeaef0b1f72a8f3c1d11802da25e25766e33448433bb1e129209817c57cdf7e",
   "files": {
     "battle_air": {
       "bytes": 316418,
@@ -229,6 +229,50 @@
       "size": [
         224,
         160
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "rowanJ": {
+      "bytes": 227086,
+      "package": "5d0fed15b6f267af18c7640430c690587fdf7ffc7f75765d35c882f9875e9171",
+      "rgba": "35de8c1a39b98af484ca9ac48058f5277c9f3dd6d0f8948a346ef36983ab1031",
+      "sha256": "508e5dad1c7665ff149db911b0990b253ef5567e9ac7578b1d4cac2eb40ad16f",
+      "size": [
+        432,
+        720
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "elderMaren": {
+      "bytes": 161840,
+      "package": "a4e2d7f4e3675b809434e525ffbdc1061e0916d4fd4ee2d4104722936b711d24",
+      "rgba": "cb9846426e2ca2fc026dd049359bc9f270f782dfc34808e179027cf4b14cb06f",
+      "sha256": "47cf1a3b8342602b6d180d757df3af9571ad55891404cd0c6a7d1e0b5fcf3a9f",
+      "size": [
+        512,
+        320
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "wardenCael": {
+      "bytes": 155150,
+      "package": "f9d587866eb14f3e0a2ca41e8ccdea7c46687bb569e8ce3f353889b5d8fba38b",
+      "rgba": "a831b9ac2650e99f2731ebf2266f53cc00a6bddcd157d8d4708032bf436e2d6d",
+      "sha256": "ef20388c16b02fda234caaca18c263506405f7d90823bd202bf099a1fde6119c",
+      "size": [
+        512,
+        320
+      ],
+      "status": "PREVIEW_ONLY"
+    },
+    "castFaces": {
+      "bytes": 11094,
+      "package": "eb3982fa901690d37d1fa9c9b5624e0e4706e8d77a6e4a4841abe942674292c0",
+      "rgba": "dcda7d5ccbe3504fed97b9718163a5517a8aea4607c1bf347c5366eeb5d5665c",
+      "sha256": "6bf66bb53938e7983e948c78f1fda4cbd05272f1a28e06f4836370a74e81be0f",
+      "size": [
+        336,
+        118
       ],
       "status": "PREVIEW_ONLY"
     }

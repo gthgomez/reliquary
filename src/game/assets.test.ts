@@ -34,7 +34,8 @@ test("the Grove can load live art without making it a condition of entry", () =>
     const map = MAPS[id]!;
     const expected = isElderhallCandidateBuild()
       ? [`art_${id}`, `art_${id}-layers`, ...(id === "elderhall" ? ["art_elderhall-lights"] : []),
-        "pose_rowan", ...cast, ...backdrops, "pose_goods", "pose_marks", "pose_headpieces", ...effects, ...fallback]
+        ...(["elderhall", "grove"].includes(id) ? ["pose_castFaces"] : []),
+        "pose_rowanJ", ...(id === "elderhall" ? ["pose_elderMaren"] : []), "pose_rowan", ...cast, ...backdrops, "pose_goods", "pose_marks", "pose_headpieces", ...effects, ...fallback]
       : fallback;
     assert.deepEqual(sceneOptionalArtKeys(map), expected, id);
     const required = new Set(sceneAssetKeys(map, {}));
@@ -42,7 +43,7 @@ test("the Grove can load live art without making it a condition of entry", () =>
   };
   if (isElderhallCandidateBuild()) {
     const day = sceneEntranceArtKeys(MAPS.elderhall!, false);
-    assert.deepEqual(day, ["art_elderhall", "art_elderhall-layers", "pose_rowan", "pose_township"]);
+    assert.deepEqual(day, ["art_elderhall", "art_elderhall-layers", "pose_castFaces", "pose_rowanJ", "pose_elderMaren", "pose_rowan", "pose_township"]);
     assert.ok(sceneEntranceArtKeys(MAPS.elderhall!).includes("art_elderhall-lights"));
     assert.deepEqual(sceneEntranceArtKeys(MAPS.grove!, false), sceneEntranceArtKeys(MAPS.grove!));
   }
