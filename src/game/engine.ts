@@ -27,6 +27,7 @@ import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { oldRoad } from "./ui/old-road.ts";
+import { fieldPortrait, fieldStride, playerPose, residentPose } from "./render/field-cast.ts";
 import { strideCel, stridePhase } from "./render/rowan-gait.ts";
 import { actionPose, registeredAtlas, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
 import { alignRoomExterior, partBoughs, paintNorthEdge, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
@@ -314,6 +315,8 @@ export class ReliquaryGame {
 	moveT = 0;
 	walkFrame = 0;
 	private leadFoot: 1 | 3 = 1;
+	private fieldCycle: number | null = null;
+	private dialogueStartedAt = 0;
 	walkPhase = 0;
 	gold = STARTING_GOLD;
 	playTime = 0;
@@ -650,7 +653,7 @@ export class ReliquaryGame {
 			return creatureUrl(this.images, key.slice(7), true) ?? this.art?.source(key);
 		}
 		if (key.startsWith("cameo_") && isElderhallCandidateBuild()) {
-			return portraitLook(this.images, key.slice(6));
+			return fieldPortrait(this.images, key.slice(6)) ?? portraitLook(this.images, key.slice(6));
 		}
 		return this.art?.source(key);
 	}
@@ -1233,6 +1236,7 @@ export class ReliquaryGame {
 		this.namePrompt = null;
 		this.moving = false;
 		this.leadFoot = 1;
+		this.fieldCycle = null;
 		this.walkPhase = 0;
 		this.walkFrame = 0;
 		this.encounterLock = false;
@@ -1664,6 +1668,7 @@ export class ReliquaryGame {
 			this.py = this.fromY + (this.toY - this.fromY) * t;
 			// Rowan's frames 0 and 2 are identical standing poses. Hold one
 			// extension over the middle half of a tile, then alternate at landing.
+			this.fieldCycle = fieldStride(t, this.leadFoot);
 			this.walkPhase = stridePhase(t, this.leadFoot);
 			this.walkFrame = t >= .25 && t < .75 ? this.leadFoot : 0;
 			if (t >= 1) {
@@ -1677,6 +1682,7 @@ export class ReliquaryGame {
 			}
 			return;
 		}
+		this.fieldCycle = null;
 		const d = this.wantDir() ?? this.pendingKeyStep;
 		this.pendingKeyStep = null;
 		if (d == null) {
@@ -1718,6 +1724,7 @@ export class ReliquaryGame {
 		this.blockedStep = null;
 		this.moving = true;
 		this.moveT = 0;
+		this.fieldCycle = fieldStride(0, this.leadFoot);
 		this.walkPhase = stridePhase(0, this.leadFoot);
 		this.walkFrame = 0;
 		this.fromX = this.px;
@@ -1806,6 +1813,7 @@ export class ReliquaryGame {
 		this.dir = dir;
 		this.moving = false;
 		this.leadFoot = 1;
+		this.fieldCycle = null;
 		this.walkPhase = 0;
 		this.walkFrame = 0;
 		if (changedLocation) {
@@ -2797,6 +2805,7 @@ export class ReliquaryGame {
 	}
 	openDialog(speaker: string, pages: string[], onDone?: () => void, npc?: DialogSpeaker | null, doneLabel?: string, speciesId?: string, onCancel?: (atLastPage: boolean) => void, kind?: Dialog["kind"], treasure?: ChestReveal): void {
 		this.dialogRevision += 1;
+		this.dialogueStartedAt = this.lastTs;
 		this.dialog = {
 			kind, treasure,
 			speaker,
@@ -4834,7 +4843,13 @@ export class ReliquaryGame {
 		// Preserve the passing pose on the landing tick of a held walk.
 		const continuing = this.walkPhase === 4 && !this.dialog && !this.menu && this.wantDir() === this.dir;
 		const phase = this.moving || continuing ? this.walkPhase : 0;
-		const walk = drawing && ((phase && rowan && registeredAtlas(rowan, "rowan")
+		// Keep the same crop for the actor, the light mask and the canopy cutout.
+		const crossing = this.moving || (!this.dialog && !this.menu && this.wantDir() === this.dir);
+		const cue = this.dialog ? this.lastTs - this.dialogueStartedAt : undefined;
+		const reach = this.dialog?.kind === "chest" || this.dialog?.kind === "sign" ? cue : undefined;
+		const walk = drawing && (playerPose(this.images, DIRS[this.dir].name, this.lastTs,
+			crossing ? this.fieldCycle : null, !!this.flags.traversal_haste, this.reducedMotion, reach)
+			?? (phase && rowan && registeredAtlas(rowan, "rowan")
 			? strideCel(rowan, DIRS[this.dir].name, phase) : undefined)
 			?? poseFrame(this.images, "rowan", DIRS[this.dir].name, playerFrame));
 		const playerImage = walk || this.images[`player_${DIRS[this.dir].name}${playerFrame}`] || this.images.player_down0;
@@ -4988,7 +5003,10 @@ export class ReliquaryGame {
 					const { w, h } = bounds;
 					const dx = bounds.x - renderCamX;
 					const dy = bounds.y - renderCamY;
-					const identity = drawing && !profile && townPose(this.images, n.id, this.lastTs, this.reducedMotion);
+					const identity = drawing && !profile && (
+						residentPose(this.images, n.id, this.lastTs, this.reducedMotion, this.tx - n.x, this.ty - n.y,
+							this.dialog?.npcId === n.id ? cue : undefined)
+						?? townPose(this.images, n.id, this.lastTs, this.reducedMotion));
 					const img = identity || this.images[`npc_${n.sprite}`];
 					const atlas = profile && this.images[`npc_atlas_${n.sprite}`];
 					if (!img && !atlas) return;

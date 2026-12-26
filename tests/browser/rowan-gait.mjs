@@ -1,11 +1,13 @@
 // Probe-free regression for the standing flash recorded on the S25 Ultra.
-// Compare actual drawn cells against the eight-phase sheet. The walk must
+// Compare actual drawn cells against both the fallback and Study 13. The walk must
 // progress through different poses even when the camera follows the actor.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { startStaticServer, withBrowser, worldMap } from "./helpers.mjs";
 
+import { studies } from "../../src/game/render/pose-art.generated.ts";
+const current = "data:image/webp;base64," + readFileSync("public/game/poses/rowanJ.webp").toString("base64");
 const source = stripTypeScriptTypes(readFileSync("src/game/render/rowan-stride.ts", "utf8"));
 const image =
   "data:image/webp;base64," + readFileSync("public/game/poses/rowan.webp").toString("base64");
@@ -14,8 +16,9 @@ const fixture = JSON.parse(readFileSync("tests/browser/fixtures/e17-briar.json")
 const { server, baseUrl } = await startStaticServer();
 
 try {
-  await withBrowser(
+  for (const active of [false, true]) await withBrowser(
     async (page) => {
+      if (!active) await page.route("**/game/poses/rowanJ.webp*", route => route.abort());
       const atlas = await page.evaluate(
         async ({ source, image, directions }) => {
           const { drawRowanStride } = await import(
@@ -63,7 +66,7 @@ try {
         { source, image, directions },
       );
       const output = process.env.ROWAN_EXPORT;
-      if (output) {
+      if (output && !active) {
         writeFileSync(output + ".png", Buffer.from(atlas.png, "base64"));
         writeFileSync(output + ".json", JSON.stringify(atlas.manifest));
       }
@@ -79,6 +82,29 @@ try {
         assert.notEqual(poses[2], poses[6], dir + " must alternate feet");
         for (const i of [1, 2, 3, 5, 6, 7])
           assert.notEqual(poses[i], poses[0], dir + " flashed idle at " + i);
+      }
+      if (active) {
+        atlas.pixels = await page.evaluate(async ({ current, layout, directions }) => {
+          const sheet = new Image();
+          sheet.src = current;
+          await sheet.decode();
+          const cel = document.createElement("canvas");
+          [cel.width, cel.height] = layout.cell;
+          const ctx = cel.getContext("2d");
+          const result = {};
+          for (const dir of directions) {
+            for (const action of ["idle", "walk"]) {
+              const key = action === "walk" ? dir : "idle_" + dir;
+              result[key] = layout.clips[action + "_" + dir].map(([x, y]) => {
+                ctx.clearRect(0, 0, 27, 40);
+                ctx.drawImage(sheet, x, y, 27, 40, 0, 0, 27, 40);
+                return cel.toDataURL();
+              });
+            }
+          }
+          return result;
+        }, { current, layout: studies.rowanJ, directions });
+        for (const dir of directions) assert.equal(new Set(atlas.pixels[dir]).size, 24);
       }
       await page.addInitScript(
         ({ save, pixels }) => {
@@ -162,6 +188,19 @@ try {
             2 * (Math.ceil(0.16 * hz) + 1),
             "one recognized player image per frame",
           );
+          if (active) {
+            // Movement quantizes total elapsed time to nanoseconds before
+            // computing displacement. At 30 Hz the first sample is 33,333,333 ns,
+            // just before the 2.5-frame boundary. Keep both feet exact.
+            const stepNs = 160_000_000;
+            const expected = [0, 1].flatMap(foot =>
+              Array.from({ length: Math.ceil(0.16 * hz) + 1 }, (_, i) => {
+                const elapsedNs = Math.min(stepNs, Math.round(i * 1_000_000_000 / hz));
+                return dir + ((12 * foot + Math.round(12 * elapsedNs / stepNs)) % 24);
+              }));
+            assert.deepEqual(frames, expected, dir + " walk must never flash idle");
+            continue;
+          }
           const changes = frames.filter((pose, i) => i === 0 || pose !== frames[i - 1]);
           assert.deepEqual(
             changes,

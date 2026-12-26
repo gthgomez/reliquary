@@ -421,6 +421,86 @@
       "reviewer": "gthgomez",
       "evidence": "4844d4d8113e725c0f3177d0ea49cc0deab133afe1106502eee4dd3424d89572",
       "at": "2026-12-19T06:26:02Z"
+    },
+    {
+      "asset": "rowanJ",
+      "package": "5d0fed15b6f267af18c7640430c690587fdf7ffc7f75765d35c882f9875e9171",
+      "sha256": "508e5dad1c7665ff149db911b0990b253ef5567e9ac7578b1d4cac2eb40ad16f",
+      "scope": "public-repository",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "edcd6e1daf10ab9d85949468bb6662479e497897af392b4600d887b5eddbc0be",
+      "at": "2026-12-26T16:46:50Z"
+    },
+    {
+      "asset": "elderMaren",
+      "package": "a4e2d7f4e3675b809434e525ffbdc1061e0916d4fd4ee2d4104722936b711d24",
+      "sha256": "47cf1a3b8342602b6d180d757df3af9571ad55891404cd0c6a7d1e0b5fcf3a9f",
+      "scope": "public-repository",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "edcd6e1daf10ab9d85949468bb6662479e497897af392b4600d887b5eddbc0be",
+      "at": "2026-12-26T16:46:50Z"
+    },
+    {
+      "asset": "wardenCael",
+      "package": "f9d587866eb14f3e0a2ca41e8ccdea7c46687bb569e8ce3f353889b5d8fba38b",
+      "sha256": "ef20388c16b02fda234caaca18c263506405f7d90823bd202bf099a1fde6119c",
+      "scope": "public-repository",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "edcd6e1daf10ab9d85949468bb6662479e497897af392b4600d887b5eddbc0be",
+      "at": "2026-12-26T16:46:50Z"
+    },
+    {
+      "asset": "castFaces",
+      "package": "eb3982fa901690d37d1fa9c9b5624e0e4706e8d77a6e4a4841abe942674292c0",
+      "sha256": "6bf66bb53938e7983e948c78f1fda4cbd05272f1a28e06f4836370a74e81be0f",
+      "scope": "public-repository",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "edcd6e1daf10ab9d85949468bb6662479e497897af392b4600d887b5eddbc0be",
+      "at": "2026-12-26T16:46:50Z"
+    },
+    {
+      "asset": "rowanJ",
+      "package": "5d0fed15b6f267af18c7640430c690587fdf7ffc7f75765d35c882f9875e9171",
+      "sha256": "508e5dad1c7665ff149db911b0990b253ef5567e9ac7578b1d4cac2eb40ad16f",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "edcd6e1daf10ab9d85949468bb6662479e497897af392b4600d887b5eddbc0be",
+      "at": "2026-12-26T16:46:50Z"
+    },
+    {
+      "asset": "elderMaren",
+      "package": "a4e2d7f4e3675b809434e525ffbdc1061e0916d4fd4ee2d4104722936b711d24",
+      "sha256": "47cf1a3b8342602b6d180d757df3af9571ad55891404cd0c6a7d1e0b5fcf3a9f",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "edcd6e1daf10ab9d85949468bb6662479e497897af392b4600d887b5eddbc0be",
+      "at": "2026-12-26T16:46:50Z"
+    },
+    {
+      "asset": "wardenCael",
+      "package": "f9d587866eb14f3e0a2ca41e8ccdea7c46687bb569e8ce3f353889b5d8fba38b",
+      "sha256": "ef20388c16b02fda234caaca18c263506405f7d90823bd202bf099a1fde6119c",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "edcd6e1daf10ab9d85949468bb6662479e497897af392b4600d887b5eddbc0be",
+      "at": "2026-12-26T16:46:50Z"
+    },
+    {
+      "asset": "castFaces",
+      "package": "eb3982fa901690d37d1fa9c9b5624e0e4706e8d77a6e4a4841abe942674292c0",
+      "sha256": "6bf66bb53938e7983e948c78f1fda4cbd05272f1a28e06f4836370a74e81be0f",
+      "scope": "production",
+      "decision": "approved",
+      "reviewer": "gthgomez",
+      "evidence": "edcd6e1daf10ab9d85949468bb6662479e497897af392b4600d887b5eddbc0be",
+      "at": "2026-12-26T16:46:50Z"
     }
   ]
 }

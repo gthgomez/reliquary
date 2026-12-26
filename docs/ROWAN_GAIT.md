@@ -4,6 +4,10 @@ In a 7.32 second recording, the left-facing bridge walk showed a standing pose b
 
 The four source cells have equal 40 ms durations. The first and third have identical pixels in all directions. The #109 runtime compressed a complete cycle into a single 160 ms tile. #110 corrected the cadence but retained the 10-pixel silhouette jump. The original scene tests checked layer placement and lighting. They could pass an entire walk with poor limb motion.
 
+## Study 13 field motion
+
+The new sheet supplies 24 walk and 16 run cels for each direction. Select a frame by distance travelled across two tiles, including the landing frame. Reduced motion holds the idle pose and omits decorative gestures while preserving travel cues. The gait browser test also blocks rowanJ.webp to exercise the previous eight-phase path. See the [character workflow](CHARACTER_WORKFLOW.md) for the native-size review.
+
 ## Required checks
 
 1. Keep the two earlier playback orders as negative controls. Do not replace them when new art lands.
