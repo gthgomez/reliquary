@@ -1,3 +1,4 @@
+import { paintPactDetails } from "./render/pact-details.ts";
 import {
   currentStats,
   setLineageStatBonus,
@@ -4706,6 +4707,7 @@ export class ReliquaryGame {
 				finishFloor = () => {
 					ground.drawImage(painting, 0, 0, canvas.width, canvas.height);
 					if (drawing && m.id === "elderhall") paintCottagePath(ground);
+					if (drawing && sheet) paintPactDetails(ground, m.id);
 					if (drawing && sheet) for (const layer of drawing.under) paintPlaced(ground, sheet, layer);
 				};
 			} else if (elderhallCandidate && (m.id === "elderhall" || m.id === "grove") && candidateDirtAtlas && candidateGrassAtlas) {
