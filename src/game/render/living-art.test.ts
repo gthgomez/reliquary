@@ -194,7 +194,7 @@ test("west road in camp holds the tent peak and both feet on the first approach"
     assert.ok(top >= 0 && top < tent.y, "retain the top of the painted tent");
     assert.ok(top + h >= 10 * 32, "leave a full tile beyond the player's boots");
   }
-  for (const width of [352,384,512]) {
+  for (const width of [352,384,480,512]) {
     let previous = 0;
     for (let x = 0; x <= 17*32; ++x) {
       const left = clearingCameraX(x,width,18*32,32,9);
@@ -218,6 +218,19 @@ test("the river fills the north margin without reversing travel or shifting the 
   }
   assert.equal(springHeadroom(3 * 32, 288, 32), 24);
   assert.equal(springHeadroom(5 * 32, 288, 32), 0);
+});
+
+test("desktop keeps the grove path centered and the gate in view down to the cottage", () => {
+  const left = clearingCameraX(8 * 32, 480, 512, 32, 8.5);
+  assert.equal(8.5 * 32 - left, 240);
+  const gate = registerDrawing("elderhall", drawings.elderhall!).objects.get("north_gate_candidate")!.visual;
+  let last = 0;
+  for (let y = 9 * 32; y <= 13 * 32; y++) {
+    const top = y + 16 - 208 - elderhallLookAhead(736,416,32,y);
+    assert.ok(top <= gate.y - 8 && top + 416 >= y + 80);
+    if (last) assert.ok(top >= last && top - last <= 1);
+    last = top;
+  }
 });
 
 test("both wide cameras retain the gate ridge, the square and the approach to the well", () => {
@@ -355,7 +368,7 @@ test("trial scenery follows actual encounters and the foreground always covers t
 });
 
 test("the view includes all three companions from entry through the ring, with continuous camera travel", () => {
-  for (const width of [352,384,512]) {
+  for (const width of [352,384,480,512]) {
     let previous = 0;
     for (let player = 0; player <= 15*32; ++player) {
       const view = clearingCameraX(player,width,16*32,32,8.5);
