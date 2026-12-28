@@ -1,3 +1,4 @@
+import { clipFrames } from "./pose-cells.ts";
 import { resolveAnimationProfile } from "./technique-animation-profiles.ts";
 import { studies } from "./pose-art.generated.ts";
 import { PORTRAITS, type PortraitKey } from "../portraits.ts";
@@ -11,7 +12,6 @@ export type Atlas = {
 };
 
 type Images = Readonly<Record<string, HTMLImageElement>>;
-const cells = new WeakMap<HTMLImageElement, Map<number, HTMLCanvasElement>>();
 const urls = new WeakMap<HTMLCanvasElement, string>();
 
 export function registerPoseImages(add: (key: string, url: string) => void): void {
@@ -51,8 +51,7 @@ export function poseFrame(images: Images, sheet: string, state: string, index = 
   const [x, y] = frame;
   const [w, h] = atlas.cell;
   const key = y * source.naturalWidth + x;
-  let cache = cells.get(source);
-  if (!cache) cells.set(source, (cache = new Map()));
+  const cache = clipFrames(source, sheet, state);
   const found = cache.get(key);
   if (found) return found;
   const canvas = source.ownerDocument.createElement("canvas");

@@ -31,6 +31,8 @@ import { fieldPortrait, fieldStride, playerPose, residentPose } from "./render/f
 import { strideCel, stridePhase } from "./render/rowan-gait.ts";
 import { actionPose, registeredAtlas, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
 import { alignRoomExterior, partBoughs, paintNorthEdge, paintCottagePath, paintBriarWell, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
+import { retroSettings } from "./retro-profile.ts";
+import { FieldDetail } from "./render/field-detail.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
@@ -451,6 +453,9 @@ export class ReliquaryGame {
 	private battleIdlePhase = 0;
 	battlePreview: BattlePreview | null = null;
 	private readonly ripples = new ShoreRipples();
+	private readonly retro = retroSettings(typeof window === "undefined" ? "" : window.location?.search);
+	private readonly detail = this.retro.adaptive
+		? new FieldDetail() : undefined;
 	private reducedMotion = false;
 	private motionPreference?: MediaQueryList;
 	private onMotionPreference = (event: MediaQueryListEvent): void => {
@@ -741,14 +746,10 @@ export class ReliquaryGame {
 		this.lastPrefetch = signature;
 		const workingSet = [...encounters, ...keys, ...npcDetails, ...optional];
 		this.art.retainSpeculation(workingSet);
-		if (isElderhallCandidateBuild()) {
-			// The current scene and its two closest exits are warm. Discard
-			// distant paintings from memory, leaving the offline cache intact.
-			const keep = new Set(workingSet);
-			const distant = Object.keys(this.images).filter(key =>
-				(key.startsWith("art_") || key.startsWith("plate_") ||
-					key === "pose_ripples" || key === "pose_seasons" || key === "pose_currents") && !keep.has(key));
-			for (const key of this.art.releaseOptional(distant)) delete this.images[key];
+		// Protect every alias for required or anticipated scenes. Only
+		// speculative resources may be discarded, never the offline cache.
+		for (const key of this.art.releaseScene(Object.keys(this.images), required, workingSet, isElderhallCandidateBuild())) {
+			delete this.images[key];
 		}
 		// On the first step out of the cottage the destination is certain.
 		// Start its painting ahead of the Pack and the village fallback.
@@ -826,7 +827,7 @@ export class ReliquaryGame {
 			}
 			const keys = (this.transition ?? this.titleArt)?.keys;
 			if (keys && phase !== "loading" && this.art.diagnostics(keys).some((asset) => asset.url === url)) this.emit();
-		}, loadImage);
+		}, loadImage, undefined, this.retro);
 		this.emit();
 		this.raf = requestAnimationFrame(this.loop);
 		this.bindInput();
@@ -896,6 +897,7 @@ export class ReliquaryGame {
 		this.releaseMovement();
 		this.injected = null;
 		this.lastTs = 0;
+		this.detail?.reset();
 		this.ripples.clear();
 		this.animWait = 0;
 		this.animFn = null;
@@ -1070,6 +1072,7 @@ export class ReliquaryGame {
 	}
 	private installProbe(): void {
 		this.probe = {
+			assetMemory: () => this.art ? { ...this.art.memoryProfile(), ambient: this.detail?.ambient ?? true } : null,
 			getYaw: () => YAW[this.dir],
 			getSpeed: () => this.moving ? 1 : this.mode === "world" && this.wantDir() != null ? .5 : 0,
 			setKeys: (codes) => this.setKeys(codes),
@@ -1629,6 +1632,12 @@ export class ReliquaryGame {
 	private loop = (ts: number): void => {
 		if (this.lifecycle !== "booted") return;
 		const dt = Math.min(.1, this.lastTs ? (ts - this.lastTs) / 1e3 : .016);
+		if (this.detail) {
+			if (this.mode === "world" && !this.transition && !this.reducedMotion &&
+				(typeof document === "undefined" || document.visibilityState !== "hidden")) {
+				this.detail.beginFrame(this.lastTs ? ts - this.lastTs : 0);
+			} else this.detail.reset();
+		}
 		this.lastTs = ts;
 		if (this.mode !== "title" && this.mode !== "boot") this.playTime += dt;
 		if (this.toastT > 0) {
@@ -4840,8 +4849,10 @@ export class ReliquaryGame {
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
 		if (drawing && !this.reducedMotion) {
-			paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
-			paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes);
+			if (this.detail?.ambient !== false) {
+				paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
+				paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes);
+			}
 			this.ripples.paint(ctx, this.images, m, renderCamX, renderCamY, this.lastTs);
 		} else this.ripples.clear();
 		if (drawing && gathering) {
@@ -5032,7 +5043,14 @@ export class ReliquaryGame {
 					const { w, h } = bounds;
 					const dx = bounds.x - renderCamX;
 					const dy = bounds.y - renderCamY;
-					const identity = drawing && !profile && (
+					// Visibility has already culled offscreen actors. Only cache idle
+					// appearance. Presence, collision and interactions remain authoritative.
+					const sampleIdle = <T>(resolve: () => T): T => this.detail
+						? this.detail.sample(n, this.lastTs, Math.max(Math.abs(this.tx - n.x), Math.abs(this.ty - n.y)),
+							this.reducedMotion || this.dialog?.npcId === n.id ||
+							(this.npcGesture?.npcId === n.id && this.lastTs < this.npcGesture.endsAt), resolve)
+						: resolve();
+					const identity = drawing && !profile && sampleIdle(() =>
 						residentPose(this.images, n.id, this.lastTs, this.reducedMotion, this.tx - n.x, this.ty - n.y,
 							this.dialog?.npcId === n.id ? cue : undefined)
 						?? townPose(this.images, n.id, this.lastTs, this.reducedMotion));
@@ -5047,7 +5065,7 @@ export class ReliquaryGame {
 						const cue = dialog ?? gesture;
 						const clip = dialog ? "talk" : n.animation ?? "idle";
 						const sample = cue ? npcAnimationFrame(profile, cue.clip, this.lastTs - cue.startedAt, this.reducedMotion) : null;
-						const frame = sample ?? npcAnimationFrame(profile, clip, this.lastTs, this.reducedMotion);
+						const frame = sample ?? sampleIdle(() => npcAnimationFrame(profile, clip, this.lastTs, this.reducedMotion));
 						if (frame || !img) {
 							const cell = frame?.frame ?? profile.stillFrame;
 							const crop = [(cell % profile.columns) * w, Math.floor(cell / profile.columns) * h, w, h] as const;

@@ -1,3 +1,5 @@
+import { retroSettings } from "./retro-profile.ts";
+import { configureCrops, poseCropBytes } from "./render/pose-cells.ts";
 import type { AssetEntry } from "./assets.ts";
 
 export const AssetPriority = {
@@ -11,7 +13,7 @@ export type AssetPriority = (typeof AssetPriority)[keyof typeof AssetPriority];
 type Failure = "missing" | "http" | "timeout" | "decode" | "integrity" | "network" | "offline" | "cancelled";
 type Phase = "queued" | "loading" | "recovering" | "ready" | "failed";
 export type AssetDiagnostic = { url: string; phase: Phase; attempts: number; reason?: Failure; status?: number };
-type Result = { image: HTMLImageElement; source: string } | { reason: Failure; status?: number };
+type Result = { image: HTMLImageElement; source: string; encodedBytes?: number } | { reason: Failure; status?: number };
 export type LoadImage = (entry: AssetEntry, priority: AssetPriority, fresh: boolean, signal: AbortSignal) => Promise<Result>;
 type RecordState = {
   asset: AssetEntry;
@@ -19,6 +21,7 @@ type RecordState = {
   phase: Phase;
   attempts: number;
   result?: Result;
+  decodedBytes: number;
   lastError?: { reason: Failure; status?: number };
   promise: Promise<Result>;
   resolve: (result: Result) => void;
@@ -72,7 +75,7 @@ async function loadImage(asset: AssetEntry, priority: AssetPriority, fresh: bool
     await image.decode();
     if (signal.aborted) return CANCELLED;
     performance.measure(`reliquary:image-decode:${asset.key}`, { start: started, end: performance.now() });
-    return { image, source };
+    return { image, source, encodedBytes: blob.size };
   } catch {
     discard();
     return { reason: "decode" };
@@ -86,6 +89,11 @@ export class AssetScheduler {
   private readonly entries: Map<string, AssetEntry>;
   private readonly records = new Map<string, RecordState>();
   private readonly running = new Set<RecordState>();
+  private readonly settings: ReturnType<typeof retroSettings>;
+  private loads = 0;
+  private releases = 0;
+  private decodedBytes = 0;
+  private peakDecodedBytes = 0;
   private disposed = false;
   private pumpPending = false;
   private readonly onChange: (asset: AssetDiagnostic) => void;
@@ -97,11 +105,13 @@ export class AssetScheduler {
     onChange: (asset: AssetDiagnostic) => void,
     load: LoadImage = loadImage,
     deadline = REQUEST_DEADLINE_MS,
+    settings = retroSettings(),
   ) {
     this.entries = new Map(inventory.map((asset) => [asset.key, asset]));
     this.onChange = onChange;
     this.load = load;
     this.deadline = deadline;
+    this.settings = settings;
   }
 
   private entry(key: string): AssetEntry {
@@ -150,10 +160,66 @@ export class AssetScheduler {
     }
     let resolve!: RecordState["resolve"];
     const promise = new Promise<Result>((complete) => { resolve = complete; });
-    const record: RecordState = { asset, priority, phase: "queued", attempts: 0, promise, resolve, fresh: Boolean(previous) || retry };
+    const record: RecordState = { asset, priority, decodedBytes: 0, phase: "queued", attempts: 0, promise, resolve, fresh: Boolean(previous) || retry };
     this.records.set(asset.url, record);
     this.schedule();
     return promise;
+  }
+
+  /** Pixel payload estimates, not a browser or GPU allocation counter.
+   * Count each decoded URL once, with all its aliases. The high-water mark
+   * covers source images only; crop bytes are sampled from the current cache. */
+  memoryProfile() {
+    const aliases = new Map<string, string[]>();
+    for (const { key, url } of this.entries.values()) {
+      if (!aliases.has(url)) aliases.set(url, []);
+      aliases.get(url)!.push(key);
+    }
+    let cropBytes = 0;
+    let knownEncodedBytes = 0;
+    let unknownEncodedCount = 0;
+    const resources = [];
+    for (const [url, record] of this.records) {
+      if (!record.result || !("image" in record.result)) continue;
+      const { image, encodedBytes } = record.result;
+      if (encodedBytes === undefined) unknownEncodedCount++;
+      else knownEncodedBytes += encodedBytes;
+      const crops = poseCropBytes(image);
+      cropBytes += crops;
+      resources.push({
+        url, encodedBytes, keys: aliases.get(url)!, width: image.naturalWidth, height: image.naturalHeight,
+        decodedBytes: record.decodedBytes, cropBytes: crops, priority: record.priority,
+      });
+    }
+    return {
+      ...this.settings, loads: this.loads, releases: this.releases,
+      decodedBytes: this.decodedBytes, peakDecodedBytes: this.peakDecodedBytes, cropBytes,
+      knownEncodedBytes, unknownEncodedCount,
+      estimatedBytes: this.decodedBytes + cropBytes,
+      resources: resources.sort((a, b) => (b.decodedBytes + b.cropBytes) - (a.decodedBytes + a.cropBytes)),
+    };
+  }
+
+  /** The original game releases selected scenery only on candidate builds.
+   * PSP and hybrid also release stale optional actor and environment layers. */
+  releaseScene(loaded: readonly string[], required: readonly string[], nearby: readonly string[], candidate: boolean) {
+    if (this.settings.sceneEviction) return this.releaseDistant(loaded, [...required, ...nearby]);
+    if (!candidate) return [];
+    const keep = new Set(nearby);
+    return this.releaseOptional(loaded.filter(key =>
+      (key.startsWith("art_") || key.startsWith("plate_") ||
+        key === "pose_ripples" || key === "pose_seasons" || key === "pose_currents") && !keep.has(key)));
+  }
+
+  /** The caller supplies the current scene, nearby maps and expected battles.
+   * Retire animation atlases and optional map layers outside that window.
+   * Leave player fallbacks, UI, and all promoted/required resources alone. */
+  releaseDistant(loadedKeys: readonly string[], keepKeys: readonly string[]): string[] {
+    const keep = new Set(keepKeys);
+    return this.releaseOptional(loadedKeys.filter(key =>
+      this.entries.has(key) && !keep.has(key) &&
+      (/^(art_|plate_|pose_|npc_atlas_|surround_)/.test(key) ||
+        key.endsWith("_live_ground") || key === "prop_grove-live-oak")));
   }
 
   /** Drop obsolete speculative work while preserving shared and loaded assets. */
@@ -178,7 +244,9 @@ export class AssetScheduler {
       const record = this.records.get(url);
       if (!record?.result || record.priority >= AssetPriority.Scene) continue;
       if ("source" in record.result) URL.revokeObjectURL(record.result.source);
+      this.decodedBytes -= record.decodedBytes;
       this.records.delete(url);
+      if ("image" in record.result) this.releases++;
       released.add(url);
     }
     return keys.filter(key => released.has(this.entry(key).url));
@@ -194,6 +262,7 @@ export class AssetScheduler {
 
   dispose(): void {
     this.disposed = true;
+    this.decodedBytes = 0;
     for (const [url, record] of this.records) {
       if (record.result && "source" in record.result) URL.revokeObjectURL(record.result.source);
       this.abandon(url, record);
@@ -253,6 +322,7 @@ export class AssetScheduler {
       }, { once: true });
     });
     this.publish(record);
+    if (!controller.signal.aborted) this.loads++;
     const result = await Promise.race([
       aborted,
       controller.signal.aborted ? aborted : this.load(record.asset, record.priority, record.fresh || record.attempts > 1, controller.signal).catch(() => ({ reason: "network" as const })),
@@ -262,6 +332,11 @@ export class AssetScheduler {
     record.controller = undefined;
     if (this.records.get(record.asset.url) === record) {
       if ("image" in result) {
+        configureCrops(result.image, this.settings.boundedCrops);
+        const { naturalWidth, naturalHeight } = result.image;
+        record.decodedBytes = (naturalWidth || 0) * (naturalHeight || 0) * 4;
+        this.decodedBytes += record.decodedBytes;
+        this.peakDecodedBytes = Math.max(this.peakDecodedBytes, this.decodedBytes);
         record.lastError = undefined;
         record.phase = "ready";
         record.result = result;

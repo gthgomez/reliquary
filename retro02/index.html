@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111c1a">
+  <title>Elderhall • Field trials</title>
+  <link rel="stylesheet" href="field.css">
+</head>
+<body>
+  <header>
+    <div class="mast"><span class="crest" aria-hidden="true">✥</span><h1>Elderhall</h1><span class="edition">AGES &nbsp; / &nbsp; FIELD TRIAL 02</span></div>
+    <nav aria-label="Rendering profile">
+      <a href="?retro=baseline">Baseline</a><a href="?retro=ds">DS</a><a href="?retro=psp">PSP</a><a href="?retro=mobile">Mobile</a><a href="?retro=hybrid">Hybrid</a>
+    </nav>
+  </header>
+  <main>
+    <section id="stage" aria-label="Game">
+      <canvas id="field" tabindex="0" aria-label="Elderhall. Move with arrow keys or WASD and interact with Z."></canvas>
+      <p id="wait" role="status">Preparing Elderhall…</p>
+      <button id="dialog" hidden></button>
+    </section>
+    <aside>
+      <div class="note"><strong id="profile"></strong><span id="summary"></span></div>
+      <div class="readings">
+        <div><small>Tile</small><output id="tile">—</output></div>
+        <div title="Estimated decoded source pixels plus cached pose canvases"><small>Art est.</small><output id="memory">—</output></div>
+        <div><small>FPS</small><output id="fps">—</output></div>
+      </div>
+      <div class="controls">
+        <div class="pad" role="group" aria-label="Walk">
+          <button aria-label="Up" data-dir="Up">↑</button>
+          <button aria-label="Left" data-dir="Left">←</button>
+          <button aria-label="Down" data-dir="Down">↓</button>
+          <button aria-label="Right" data-dir="Right">→</button>
+        </div>
+        <div class="actions">
+          <button id="action">Interact</button>
+          <button id="reset">Reset walk</button>
+        </div>
+      </div>
+      <div class="help">Arrows / WASD to walk &nbsp;·&nbsp; Z to interact<br>Temporary session &nbsp;·&nbsp; No save writes</div>
+    </aside>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
