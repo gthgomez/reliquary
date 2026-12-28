@@ -1,5 +1,5 @@
 // Private static QA package. Uses the real registered assets and the PR 60 trial report.
-import { mkdirSync, readFileSync, writeFileSync, copyFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, resolve, relative, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { stripTypeScriptTypes } from 'node:module';
@@ -18,7 +18,9 @@ const emit = (name, bytes) => {
 const hash = data => createHash('sha256').update(data).digest('hex');
 process.env.VITE_ELDERHALL_CANDIDATE = '1';
 const {collectGameAssets} = await import('../src/game/assets.ts');
-const report = JSON.parse(readFileSync(join(trial,'profiles.json'),'utf8'));
+// CI exercises game profiles on repository art without publishing review derivatives.
+const originalsOnly = trial === '--originals-only';
+const report = originalsOnly ? {review_only:true,files:{}} : JSON.parse(readFileSync(join(trial,'profiles.json'),'utf8'));
 assert(report.review_only === true);
 const manifest = {};
 for (const {url} of collectGameAssets({elderhallCandidate:true})) {
@@ -43,7 +45,7 @@ for(const [name,info] of Object.entries(report.files)){
   indexed.push('/'+name);
   manifest['/indexed/'+name]=hash(bytes);
 }
-assert(indexed.length);
+if (!originalsOnly) assert(indexed.length);
 emit('images.json',JSON.stringify(manifest,null,2));
 const seen=new Set();
 function compile(file){

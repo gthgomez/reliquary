@@ -1,5 +1,6 @@
-const {createCanvas, Image, loadImage, Path2D, DOMMatrix, ImageData} = require('@napi-rs/canvas');
-const fs = require('node:fs'), assert = require('node:assert/strict'), path = require('node:path');
+(async () => {
+const {createCanvas, Image, loadImage, Path2D, DOMMatrix, ImageData} = (await import('@napi-rs/canvas'));
+const fs = (await import('node:fs')), assert = (await import('node:assert/strict')).default, path = (await import('node:path'));
 const [profile, root, out] = process.argv.slice(2);
 const wait = ms=> new Promise(r=>setTimeout(r,ms));
 process.env.VITE_ELDERHALL_CANDIDATE = process.env.VITE_RELIQUARY_BROWSER_TEST = '1';
@@ -12,7 +13,7 @@ Object.assign(globalThis,{Image,HTMLImageElement:Image,Path2D,DOMMatrix,ImageDat
   localStorage:{getItem:()=>null,setItem(){throw Error('write')}} ,
   window:{...events,location:{search:'?retro='+profile},devicePixelRatio:1},
   requestAnimationFrame(fn){loop=fn;return 1},cancelAnimationFrame(){}});
-(async()=>{
+
  const {ReliquaryGame}=await import('../src/game/engine.ts');
  const {MAPS}=await import('../src/game/maps.ts');
  const game=new ReliquaryGame({random:()=>.5,readOnlySaveSource:{getItem:()=>null}});
@@ -45,7 +46,7 @@ Object.assign(globalThis,{Image,HTMLImageElement:Image,Path2D,DOMMatrix,ImageDat
  }
  await enter('elderhall');
  const start=qa.getPos();
- const snapshot=()=>{const {resources,...rest}=qa.assetMemory();return rest};
+ const snapshot=()=>{const {resources:_resources,...rest}=qa.assetMemory();return rest};
  const first=snapshot();
  const save=name=>fs.writeFileSync(path.join(out,profile+'-'+name+'.png'),canvas.toBuffer('image/png'));
  save('start');

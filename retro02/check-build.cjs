@@ -1,7 +1,9 @@
+(async () => {
+const {pathToFileURL}=await import("node:url");
 // Exercise the built ES modules against HTTP responses and real Skia pixels.
 // Small DOM adapter. Browser layout and device input require separate checks.
-const {createCanvas,Image,Path2D,DOMMatrix,ImageData}=require('@napi-rs/canvas');
-const assert=require('node:assert/strict'), fs=require('node:fs'),path=require('node:path');
+const {createCanvas,Image,Path2D,DOMMatrix,ImageData}=(await import('@napi-rs/canvas'));
+const assert=(await import('node:assert/strict')).default, fs=(await import('node:fs')),path=(await import('node:path'));
 const [dir,origin,profile,out,width,height]=process.argv.slice(2);
 const noop=()=>{}, location={search:'?retro='+profile},els={};
 let writes=0,indexed=0;
@@ -24,11 +26,11 @@ class Decoder extends Image{
 Object.assign(globalThis,{Image:Decoder,HTMLImageElement:Image,Path2D,DOMMatrix,ImageData,location,window,document,
  localStorage:{getItem:()=>null,setItem:()=>writes++},ResizeObserver:class{observe(){}},
  requestAnimationFrame:f=>setTimeout(()=>f(performance.now()),16),cancelAnimationFrame:clearTimeout});
-(async()=>{
+
  const base=path.resolve(dir,'retro02');
- await import(require('node:url').pathToFileURL(path.join(base,'variants.js')));
+ await import(pathToFileURL(path.join(base,'variants.js')));
  globalThis.fetch=window.fetch;
- await import(require('node:url').pathToFileURL(path.join(base,'main.js')));
+ await import(pathToFileURL(path.join(base,'main.js')));
  const test=window.retro02;
  const s=await test.ready;
  assert(s.painted&&s.rowan&&s.playable&&!s.canWriteSave);
