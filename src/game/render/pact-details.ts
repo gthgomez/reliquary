@@ -19,7 +19,12 @@ const ribbons = [
     stitch: [".......##","....#####","..#####.#",".####..##",".###..###","###..###.","##..###..",".#####...","#........"] },
 ];
 
-function pennant(c: Brush, { x, y, dyes, stitch }: typeof ribbons[number]) {
+function rod(c: Brush, x: number, y: number) {
+  dot(c, ink, x - 12, y - 2, 25, 3);
+  dot(c, "#da9e49", x - 11, y - 2, 23);
+}
+
+function pennant(c: Brush, { x, y, dyes, stitch }: typeof ribbons[number], showCloth: boolean) {
   // The cords start inside the opaque wood. The canopy masks the knots.
   for (const side of [-1, 1]) {
     for (let i = 0; i < 31; i++) {
@@ -27,6 +32,11 @@ function pennant(c: Brush, { x, y, dyes, stitch }: typeof ribbons[number]) {
       dot(c, ink, u, y - 31 + i, 2);
       dot(c, i % 3 ? "#cca36b" : "#9b683e", u, y - 31 + i);
     }
+  }
+  if (!showCloth) {
+    // The moving medals replace the cloth only. Keep the supporting rod.
+    rod(c, x, y);
+    return;
   }
   for (let i = -9; i <= 9; i++) {
     const end = 28 + Math.floor(Math.abs(i) * .8);
@@ -39,8 +49,7 @@ function pennant(c: Brush, { x, y, dyes, stitch }: typeof ribbons[number]) {
       dot(c, tint, x + i - Number(j > 22) - Number(j > 29), y + j);
     }
   }
-  dot(c, ink, x - 12, y - 2, 25, 3);
-  dot(c, "#da9e49", x - 11, y - 2, 23);
+  rod(c, x, y);
   for (const dx of [-12,-8,7,11]) dot(c, thread, x + dx, y - 3, 2, 3);
   for (const offset of [1, 0]) stitch.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) if (row[i] === "#") {
@@ -122,7 +131,7 @@ export function paintPactDetails(c: Brush, map: string, showPennants = true) {
   if (map !== "grove" && map !== "elderhall") return;
   c.save();
   if (map === "grove") {
-    if (showPennants) for (const ribbon of ribbons) pennant(c, ribbon);
+    for (const ribbon of ribbons) pennant(c, ribbon, showPennants);
     for (const [x,y] of [[72,172],[92,307],[365,294],[456,194],[338,152],[378,155]] as const) fern(c,x,y);
     for (const [x,y] of [[78,176],[85,309],[377,299],[344,153]] as const) fungi(c,x,y);
   } else {

@@ -45,7 +45,7 @@ function install() {
   installed = true;
   if (new URLSearchParams(location.search).get("rowan") !== "compare") return;
   const bar = document.createElement("div");
-  bar.style.cssText = "position:fixed;top:env(safe-area-inset-top,0px);right:0;z-index:99999;display:flex";
+  bar.style.cssText = "position:fixed;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);z-index:99999;display:flex";
   for (const kind of ["walk", "marks"] as const) {
     const walk = kind === "walk";
     const button = document.createElement("button");
@@ -61,6 +61,7 @@ function install() {
       button.setAttribute("aria-pressed", String(walk ? selected : enabled));
       button.blur();
     }
+    button.type = "button";
     button.onclick = () => {
       if (walk ? atlas : marks) toggle();
       else input.click();
