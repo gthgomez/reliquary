@@ -118,11 +118,11 @@ function apron(c: Brush) {
   }
 }
 
-export function paintPactDetails(c: Brush, map: string) {
+export function paintPactDetails(c: Brush, map: string, showPennants = true) {
   if (map !== "grove" && map !== "elderhall") return;
   c.save();
   if (map === "grove") {
-    for (const ribbon of ribbons) pennant(c, ribbon);
+    if (showPennants) for (const ribbon of ribbons) pennant(c, ribbon);
     for (const [x,y] of [[72,172],[92,307],[365,294],[456,194],[338,152],[378,155]] as const) fern(c,x,y);
     for (const [x,y] of [[78,176],[85,309],[377,299],[344,153]] as const) fungi(c,x,y);
   } else {

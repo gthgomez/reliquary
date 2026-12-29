@@ -1,10 +1,20 @@
-# Rowan walking comparison
+# Local Elderhall and Grove comparison
 
-Use a local Node 24 checkout with the Elderhall candidate packs. Run npm ci, then in a POSIX shell:
+Use Node 24 and the candidate art packs. Keep the private files outside the repository and outside the served folder. In the matching AGES checkout run the following with the original Godot archive and a new output path.
 
+    python -m ages_blender.five_marks /path/to/Reliquary-Five-Marks-Godot.zip /path/to/marks.json
+
+In a clean Reliquary checkout run the following in a POSIX shell.
+
+    npm ci
     RELIQUARY_ELDERHALL_CANDIDATE=1 npm run build:web:test
     python -m http.server 8091 --bind 127.0.0.1 --directory .vercel/output/static
 
-Open http://127.0.0.1:8091/?rowan=compare in a fresh browser profile. Walk normally with motion enabled. Select J · Load V16 and choose k14/game/v16.png from the extracted Study 14 archive. The button shows the active walk first. Switch on the same route through Elderhall and the Grove. Keep the original PNG local. No upload or save mutation is needed to switch. Use localhost via USB port forwarding for a phone. Web Crypto requires a secure context.
+Open http://127.0.0.1:8091/?rowan=compare using a fresh browser profile and start a new journey. Use localhost via USB port forwarding for a phone. Web Crypto requires a secure context.
 
-This comparison uses the live game's four cardinal directions, 24 displacement slots and 27 × 40 pixel cells. The 18 poses are resampled to J's footprint. Running, reaching, reduced motion and idle remain unchanged. The comparison retains the source bitmap plus touched crops, so do not use it to claim memory savings. Reload to discard it. Never publish this test build.
+- Load Marks accepts the generated JSON. It switches on the baked chest animation, processed walk, cottage, ruined north gate and animated Grove emblems. Check occlusion near the cottage and arch, then visit the Grove and open a treasure chest. The gate keeps its original collision geometry. This is a sprite comparison, with no new rooms or live GLB rendering.
+- Load V16 accepts k14/game/v16.png from the extracted Study 14 archive. When selected, it overrides the Marks walk. Disable both to return to J. Running, interaction and idle stay on J. Compare stops, turns and consecutive steps on the same path with reduced motion off.
+- Motion reduction freezes the emblems and retains the standard walk. The current game uses four cardinal directions, 24 timing slots and a 27 × 40 pixel crop. The V16 atlas reuses 18 poses per heading.
+- Both controls read files locally and verify SHA-256 before decoding. Reload to release the decoded images. Use a clean reload without these images for baseline memory tests. Switching the artwork does not change journey state. Normal gameplay can still save.
+
+Never publish the test build or the local files.

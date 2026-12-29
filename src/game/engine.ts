@@ -1,3 +1,4 @@
+import { activeMarks, drawStudyFlags } from "./render/study-walk.ts";
 import { paintPactDetails } from "./render/pact-details.ts";
 import {
   currentStats,
@@ -434,7 +435,7 @@ export class ReliquaryGame {
 	private titleArt: TitleArt | null = null;
 	private transition: SceneTransition | null = null;
 	private lastPrefetch = "";
-	private terrain: { map: MapDef; canvas: HTMLCanvasElement; painting?: HTMLImageElement } | null = null;
+	private terrain: { movingFlags: boolean; map: MapDef; canvas: HTMLCanvasElement; painting?: HTMLImageElement } | null = null;
 	private visibilityHandler = (): void => {
 		this.battlePresentation?.setVisible(document.visibilityState !== "hidden");
 		if (document.visibilityState === "hidden") {
@@ -4694,7 +4695,9 @@ export class ReliquaryGame {
 		const drawing = elderhallCandidate ? readyDrawing(m.id, this.images, mw * TILE, mh * TILE) : undefined;
 		const sheet = drawing?.atlas ? this.images[drawing.atlas] : undefined;
 		const painting = drawing ? this.images[drawing.floor] : groundArt ? this.images[groundArt.key] : undefined;
-		if (this.terrain?.map !== m || this.terrain.painting !== painting) {
+		const marks = drawing ? activeMarks() : undefined;
+		const flags = m.id === "grove" ? marks?.flags_motion : undefined;
+		if (this.terrain?.map !== m || this.terrain.painting !== painting || this.terrain.movingFlags !== !!flags) {
 			const canvas = document.createElement("canvas");
 			canvas.width = mw * TILE;
 			canvas.height = mh * TILE;
@@ -4721,7 +4724,7 @@ export class ReliquaryGame {
 				finishFloor = () => {
 					ground.drawImage(painting, 0, 0, canvas.width, canvas.height);
 					if (drawing && m.id === "elderhall") paintCottagePath(ground);
-					if (drawing && sheet) paintPactDetails(ground, m.id);
+					if (drawing && sheet) paintPactDetails(ground, m.id, !flags);
 					if (drawing && sheet) for (const layer of drawing.under) paintPlaced(ground, sheet, layer);
 				};
 			} else if (elderhallCandidate && (m.id === "elderhall" || m.id === "grove") && candidateDirtAtlas && candidateGrassAtlas) {
@@ -4840,7 +4843,7 @@ export class ReliquaryGame {
 				},
 				drawAccent: (kind, dx, dy) => paintTileAccent(ground, dx, dy, TILE, kind),
 			});
-			this.terrain = { map: m, canvas, painting };
+			this.terrain = { map: m, canvas, painting, movingFlags: !!flags };
 		}
 		// Extend only beyond the map. Available terrain uses the same integer
 		// camera sample as the actor and prop destinations.
@@ -4855,6 +4858,7 @@ export class ReliquaryGame {
 		if (drawing && floorEdge < this.ch()) ctx.clearRect(0, floorEdge, this.cw(), this.ch() - floorEdge);
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
+		if (flags) drawStudyFlags(ctx, flags, this.reducedMotion ? 0 : this.lastTs, renderCamX, renderCamY);
 		if (drawing && !this.reducedMotion) {
 			if (this.detail?.ambient !== false) {
 				paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
@@ -4933,7 +4937,13 @@ export class ReliquaryGame {
 				});
 				continue;
 			}
-			const replacement = sceneObject(m.id, drawing, o);
+			const original = sceneObject(m.id, drawing, o);
+			const study = original && marks && m.id === "elderhall" ?
+				(o.id === "h_home" ? marks.cottage_lit[0] : o.id === "north_gate_candidate" ? marks.gate_lod[0] : undefined)
+				: undefined;
+			const replacement = original && study ? { ...original, source: o.id === "h_home"
+				? { x: 0, y: 0, width: 160, height: 160 }
+				: { x: 56, y: 28, width: 400, height: 324 } } : original;
 			const candidateObject = !drawing && m.id === "grove" && o.id === "g8" ? {
 				...o, sprite: "grove-live-oak",
 				visual: { width: 2.25, height: 2.4375, anchorX: 0.5, anchorY: 142 / 156, groundX: o.w / 2, groundY: o.h },
@@ -4942,7 +4952,7 @@ export class ReliquaryGame {
 			const visual = replacement?.visual ?? resolveWorldPropLayout(art, TILE);
 			const bounds = worldPropCullBounds(o, visual, TILE);
 			if (bounds.left >= renderCamX + this.cw() || bounds.right <= renderCamX || bounds.top >= visibleBottom || bounds.bottom <= visibleTop) continue;
-			const img = replacement ? sheet : this.images[`prop_${art.sprite}`] || this.images[`sprite_${art.sprite}`] || this.images[`npc_${art.sprite}`];
+			const img = replacement ? study ?? sheet : this.images[`prop_${art.sprite}`] || this.images[`sprite_${art.sprite}`] || this.images[`npc_${art.sprite}`];
 			if (o.id === "north_gate_candidate" && img) {
 				for (const part of elderhallGateRenderRegions(visual)) {
 					const rect = { x: visual.x + visual.width * part.left, y: visual.y,

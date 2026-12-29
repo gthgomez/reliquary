@@ -1,3 +1,4 @@
+import { activeMarks } from "./study-walk.ts";
 // Original 16px keepsakes. The world and reward panel sample the same pixels.
 const inks: Record<string, string> = {
   k: "#271827", b: "#693848", r: "#b75238", o: "#f68b38", g: "#edb84f",
@@ -76,64 +77,69 @@ export function paintTreasure(ctx: CanvasRenderingContext2D, x: number, y: numbe
     rect("#fffde2", sx, sy, 1, 1);
   };
   rect("#180e2188", 2, 27, 28, 4);
-  rect(ink, 4, 14, 24, 16);
-  rect("#623035", 5, 15, 22, 13);
-  for (const row of [18, 22, 26]) {
-    rect("#a74c30", 6, row, 20, 2);
-    rect("#d8793d", 6, row, 18, 1);
-  }
-  for (const col of [6, 23]) {
-    rect(brass, col, 16, 3, 12);
-    rect(gleam, col, 18, 1, 8);
-    rect(ink, col + 1, 25, 1, 1);
-  }
-  for (const col of [5, 24]) {
-    rect(ink, col, 26, 3, 4);
-    rect(brass, col, 26, 3, 2);
-    rect(gleam, col, 26, 2, 1);
-  }
-  rect(ink, 3, 14, 26, 5);
-  rect(brass, 4, 16, 24, 2);
-  rect(gleam, 5, 16, 22, 1);
-  // The latch releases, then the lid pivots up, exposing its dark lining.
-  const lid = 7 - lift;
-  rect(ink, 3, lid + 3, 26, 7);
-  rect(ink, 5, lid + 1, 22, 4);
-  rect("#a0472c", 4, lid + 4, 24, 5);
-  rect("#f19047", 6, lid + 2, 20, 2);
-  for (const col of [6, 23]) {
-    rect(brass, col, lid + 2, 3, 7);
-    rect(gleam, col, lid + 2, 2, 5);
-  }
-  rect("#ffbf69", 9, lid + 2, 14, 1);
-  rect("#763436", 9, lid + 6, 14, 1);
-  rect("#ed9951", 9, lid + 7, 14, 1);
-  rect("#fff5bd", 6, lid + 2, 2, 1);
-  if (lift) {
-    rect(brass, 4, lid + 8, 24, lift);
-    rect(ink, 5, lid + 9, 22, Math.max(0, lift - 2));
-    rect("#562b36", 6, lid + 10, 20, Math.max(0, lift - 5));
-    rect(item ? gleam : "#371e29", 6, 14, 20, 2);
-    if (item && flash > 0) {
-      ctx.save();
-      ctx.globalAlpha *= flash;
-      for (let i = -2; i <= 2; i++) {
-        ctx.fillStyle = i % 2 ? "#ffda7580" : "#fff4b1ba";
-        ctx.beginPath();
-        ctx.moveTo(13 + i * 3, 15);
-        ctx.lineTo(16 + i * 11, 12 - (33 - Math.abs(i) * 7) * flash);
-        ctx.lineTo(19 + i * 3, 15);
-        ctx.fill();
-      }
-      ctx.restore();
+  const chest = activeMarks()?.chest_baked[Math.round(opening * 9)];
+  if (chest) {
+    ctx.drawImage(chest, -1, 0, 34, 34);
+  } else {
+    rect(ink, 4, 14, 24, 16);
+    rect("#623035", 5, 15, 22, 13);
+    for (const row of [18, 22, 26]) {
+      rect("#a74c30", 6, row, 20, 2);
+      rect("#d8793d", 6, row, 18, 1);
     }
-  }
-  if (lift < 6) {
-    const latch = t > 0 && t < 120 ? 11 : 13 - lift;
-    rect(ink, 12, latch, 8, 8);
-    rect(gleam, 13, latch + 1, 6, 6);
-    rect("#14645d", 14, latch + 2, 4, 4);
-    rect("#91fff0", 15, latch + 2, 2, 2);
+    for (const col of [6, 23]) {
+      rect(brass, col, 16, 3, 12);
+      rect(gleam, col, 18, 1, 8);
+      rect(ink, col + 1, 25, 1, 1);
+    }
+    for (const col of [5, 24]) {
+      rect(ink, col, 26, 3, 4);
+      rect(brass, col, 26, 3, 2);
+      rect(gleam, col, 26, 2, 1);
+    }
+    rect(ink, 3, 14, 26, 5);
+    rect(brass, 4, 16, 24, 2);
+    rect(gleam, 5, 16, 22, 1);
+    // The latch releases, then the lid pivots up, exposing its dark lining.
+    const lid = 7 - lift;
+    rect(ink, 3, lid + 3, 26, 7);
+    rect(ink, 5, lid + 1, 22, 4);
+    rect("#a0472c", 4, lid + 4, 24, 5);
+    rect("#f19047", 6, lid + 2, 20, 2);
+    for (const col of [6, 23]) {
+      rect(brass, col, lid + 2, 3, 7);
+      rect(gleam, col, lid + 2, 2, 5);
+    }
+    rect("#ffbf69", 9, lid + 2, 14, 1);
+    rect("#763436", 9, lid + 6, 14, 1);
+    rect("#ed9951", 9, lid + 7, 14, 1);
+    rect("#fff5bd", 6, lid + 2, 2, 1);
+    if (lift) {
+      rect(brass, 4, lid + 8, 24, lift);
+      rect(ink, 5, lid + 9, 22, Math.max(0, lift - 2));
+      rect("#562b36", 6, lid + 10, 20, Math.max(0, lift - 5));
+      rect(item ? gleam : "#371e29", 6, 14, 20, 2);
+      if (item && flash > 0) {
+        ctx.save();
+        ctx.globalAlpha *= flash;
+        for (let i = -2; i <= 2; i++) {
+          ctx.fillStyle = i % 2 ? "#ffda7580" : "#fff4b1ba";
+          ctx.beginPath();
+          ctx.moveTo(13 + i * 3, 15);
+          ctx.lineTo(16 + i * 11, 12 - (33 - Math.abs(i) * 7) * flash);
+          ctx.lineTo(19 + i * 3, 15);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+    if (lift < 6) {
+      const latch = t > 0 && t < 120 ? 11 : 13 - lift;
+      rect(ink, 12, latch, 8, 8);
+      rect(gleam, 13, latch + 1, 6, 6);
+      rect("#14645d", 14, latch + 2, 4, 4);
+      rect("#91fff0", 15, latch + 2, 2, 2);
+    }
   }
   if (item && t >= 230) {
     const rise = Math.min(1, (t - 230) / 460);
