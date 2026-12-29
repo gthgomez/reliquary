@@ -932,9 +932,14 @@ export class ReliquaryGame {
 		const wide = wideWorld && this.mode === "world" && stageH > 0 && !portrait;
 		// Ten rows plus 12 pixels retain the branch above the owl. The
 		// 512 × 332 view fills 601 px across at 390 px tall, clear of both rails.
-		const rows = wide && scenic && stageW >= stageH * 1.45 ? 10 + 12 / TILE : VIEW_H;
+		// Fit the guild, north gate and cottage approach on desktop. In the
+		// Grove an odd span puts column 8 on axis without moving any actor.
+		const desktopScene = wide && scenic && stageW >= 900 && stageH >= 480 && stageW >= stageH * 1.45;
+		const town = desktopScene && this.mapId === "elderhall";
+		const maxColumns = town ? 24 : desktopScene && this.mapId === "grove" ? 15 : 18;
+		const rows = town ? 13 : wide && scenic && stageW >= stageH * 1.45 ? 10 + 12 / TILE : VIEW_H;
 		const outdoorColumns = wide
-			? Math.max(VIEW_W, Math.min(18, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * rows)))
+			? Math.max(VIEW_W, Math.min(maxColumns, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * rows)))
 			: VIEW_W;
 		const phoneColumns = scenic ? 11 : VIEW_W_PORT;
 		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? phoneColumns : outdoorColumns);
@@ -4623,7 +4628,7 @@ export class ReliquaryGame {
 			: Math.max(0, Math.min(this.px - (this.viewW / 2 - 0.5) * TILE, Math.max(0, mw * TILE - this.cw())));
 		const lookAhead = gathering ? groveLookAhead(this.ch(), TILE, this.cw())
 			: camp ? campLookAhead(this.cw(), this.ch(), TILE)
-			: elderhallCandidate && m.id === "elderhall" ? elderhallLookAhead(this.cw(), this.ch(), TILE) : 0;
+			: elderhallCandidate && m.id === "elderhall" ? elderhallLookAhead(this.cw(), this.ch(), TILE, this.py) : 0;
 		let camY = Math.max(0, Math.min(this.py - (this.viewH / 2 - 0.5) * TILE - lookAhead, Math.max(0, mh * TILE - this.ch())));
 		const canvas = this.canvas;
 		const playerHeadCanvasY = this.py + TILE - TILE * PLAYER_HEIGHT_TILES - camY;
@@ -5096,7 +5101,17 @@ export class ReliquaryGame {
 				const dy = screenPlayer.y;
 				if (playerImage) {
 					paintWorldActorShadow(ctx, dx, dy + dh - (walk ? 1 : 4), dw, walk ? contactLight : undefined, this.reducedMotion ? 0 : playerFrame);
+					// Catch the upper silhouette against the ochre path. The rim
+					// follows the actual pose alpha and stays behind foreground props.
+					const rim = drawing && (gathering || m.id === "elderhall");
+					if (rim) {
+						ctx.save();
+						ctx.shadowColor = "rgba(255, 226, 153, 0.82)";
+						ctx.shadowOffsetY = -1;
+						ctx.shadowBlur = 2;
+					}
 					ctx.drawImage(playerImage, dx, dy, dw, dh);
+					if (rim) ctx.restore();
 					if (mark) traveler = surface => surface.drawImage(playerImage, dx, dy, dw, dh);
 				} else {
 					ctx.fillStyle = "#c4a574";

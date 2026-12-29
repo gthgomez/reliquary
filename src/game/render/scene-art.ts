@@ -176,8 +176,14 @@ export function springHeadroom(playerY: number, height: number, tile: number): n
 
 /** At the square a centered nine-row view cuts the roof off the north
  * gate. Leave two tiles below the player and follow at walking speed. */
-export function elderhallLookAhead(width: number, height: number, tile: number): number {
+export function elderhallLookAhead(width: number, height: number, tile: number, playerY = 9 * tile): number {
   if (width <= height) return 0;
+  // On the deep town view, pan one quarter as fast as Rowan between
+  // the square and the cottage. Resume normal follow before the exit.
+  if (height === 13 * tile) {
+    const south = Math.max(0, Math.min(4 * tile, playerY - 9 * tile));
+    return 1.25 * tile + .75 * south;
+  }
   return Math.max(0, Math.min(height / 2 - 2.25 * tile, 6.75 * tile - height / 2));
 }
 

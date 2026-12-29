@@ -3377,6 +3377,19 @@ button:disabled {
     var(--scene-edge) center center / cover no-repeat;
   opacity: .53;
 }
+/* Carry the woodland into the desktop margins without obscuring
+   movement or stretching the playable map. */
+@media (min-width: 900px) and (orientation: landscape) {
+  .game-root[data-surround]:is([data-world-map="grove"], [data-world-map="elderhall"]):not(.is-dialog, .is-ui-modal) .stage::before {
+    background: linear-gradient(90deg, #08171333, transparent 22% 78%, #08171333),
+      url("/game/surround/orchard.webp") center center / cover no-repeat;
+    opacity: .9;
+  }
+  .game-root[data-surround][data-world-map="grove"]:not(.is-dialog, .is-ui-modal) .stage::before {
+    background: url("/game/surround/oak.webp") center / cover no-repeat,
+      linear-gradient(#09180d66, #09211180), url("/game/art/grove.webp") center / cover no-repeat;
+  }
+}
 .game-root[data-surround] .game-canvas {
   background: transparent;
   box-shadow: 0 0 0 1px #b6793d77, 0 0 0 3px #110e14, 0 0 36px 5px #03050af2;
