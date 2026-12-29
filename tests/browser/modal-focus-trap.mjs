@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { startStaticServer, withBrowser } from "./helpers.mjs";
+import { startStaticServer, waitForGameBoot, withBrowser } from "./helpers.mjs";
 
 async function bootWorld(page) {
   await page.getByRole("button", { name: "Start", exact: true }).click();
@@ -43,11 +43,13 @@ try {
     });
     try {
       await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+      await waitForGameBoot(page);
       await bootWorld(page);
     } catch (error) {
       console.error("[modal-focus-trap] startup", {
+        error,
         loadErrors,
-        title: await page.locator(".title-copy").allTextContents(),
+        title: await page.locator(".title-copy").allTextContents().catch(() => null),
         progress: await page.getByRole("progressbar").first().getAttribute("aria-valuenow", { timeout: 1_000 }).catch(() => null),
       });
       throw error;

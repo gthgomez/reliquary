@@ -1,3 +1,5 @@
+import { studyWalk } from "./study-walk.ts";
+declare const __RELIQUARY_BROWSER_TEST__: boolean;
 import { studies } from "./pose-art.generated.ts";
 import { lookFor, poseAt, poseFrame, poseUrl } from "./pose-art.ts";
 import type { MapDef } from "../types.ts";
@@ -36,6 +38,11 @@ export function playerPose(
   if (!clip) return;
   const frame = cycle !== null ? Math.round(cycle * clip.length) % clip.length
     : reduced ? 0 : poseAt(clip, reaching ? reachMs! : time);
+  if (typeof __RELIQUARY_BROWSER_TEST__ !== "undefined" && __RELIQUARY_BROWSER_TEST__ &&
+      action === "walk" && !reduced) {
+    const cel = studyWalk(direction, frame);
+    if (cel) return cel;
+  }
   return poseFrame(images, player, key, frame);
 }
 
