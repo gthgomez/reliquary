@@ -27,7 +27,7 @@ try {
   await page.goto(url);
   await page.addScriptTag({ content: (Array.isArray(bundle) ? bundle[0] : bundle).output[0].code });
   await page.evaluate(async images => {
-    const game = window.game = new Game.ReliquaryGame({ readOnlySaveSource: { getItem: () => null } });
+    const game = window.game = new window.Game.ReliquaryGame({ readOnlySaveSource: { getItem: () => null } });
     const canvas = document.querySelector("canvas");
     Object.assign(game, { canvas, mode: "world", mapId: "elderhall", dir: 3 });
     for (const [key, url] of Object.entries(images)) {
@@ -43,10 +43,10 @@ try {
       game.draw(0);
     };
     window.framesAtLandmarks = () => [[5, 15], [10, 6]].map(([x, y]) => {
-      draw(x, y);
+      window.draw(x, y);
       return canvas.toDataURL();
     });
-    window.before = framesAtLandmarks();
+    window.before = window.framesAtLandmarks();
   }, { art_elderhall: webp("art/elderhall"), "art_elderhall-layers": webp("art/elderhall-layers"),
     pose_rowanJ: webp("poses/rowanJ") });
 
@@ -55,6 +55,7 @@ try {
   await (await chooser).setFiles(pack);
   await page.getByText("Marks ✓").waitFor({ timeout: 10000 });
   const samples = await page.evaluate(() => {
+    const { game, draw } = window;
     const ctx = game.canvas.getContext("2d");
     const pixels = (x, y, w, h) => ctx.getImageData(x - game.worldCameraSnap.x.camera,
       y - game.worldCameraSnap.y.camera, w, h).data;
@@ -102,7 +103,7 @@ try {
   assert.deepEqual(samples.posts, [true, false, true]);
   assert.deepEqual(samples.overlap, [false, false, true, true, true]);
   await page.getByText("Marks ✓").click();
-  assert.ok(await page.evaluate(() => framesAtLandmarks().every((frame, i) => frame === before[i])),
+  assert.ok(await page.evaluate(() => window.framesAtLandmarks().every((frame, i) => frame === window.before[i])),
     "Disabling the study must restore both original frames");
   console.log("Five Marks placement and foreground checks passed", samples);
 } finally {
