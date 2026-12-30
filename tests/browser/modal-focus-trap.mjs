@@ -1,3 +1,4 @@
+import { openLocalGame } from "./open-local-game.mjs";
 import assert from "node:assert/strict";
 import { startStaticServer, waitForGameBoot, withBrowser } from "./helpers.mjs";
 
@@ -42,7 +43,7 @@ try {
       if (response.status() >= 400) loadErrors.push(`${response.url()} HTTP ${response.status()}`);
     });
     try {
-      await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+      await openLocalGame(page, baseUrl, { waitUntil: "domcontentloaded" });
       await waitForGameBoot(page);
       await bootWorld(page);
     } catch (error) {

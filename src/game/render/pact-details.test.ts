@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { paintPactDetails } from "./pact-details.ts";
 import { drawings } from "./scene-art.generated.ts";
 
-function capture(map: string) {
+function capture(map: string, showPennants = true) {
   const pixels = new Map<number, string>();
   let depth = 0;
   const [width, height] = drawings[map]!.size;
@@ -16,7 +16,7 @@ function capture(map: string) {
       for (let j = y; j < y+h; j++) for (let i = x; i < x+w; i++) pixels.set(j*width+i, this.fillStyle);
     },
   };
-  paintPactDetails(brush as unknown as CanvasRenderingContext2D, map);
+  paintPactDetails(brush as unknown as CanvasRenderingContext2D, map, showPennants);
   assert.equal(depth, 0);
   return Array.from(pixels, ([p, color]) => ({ x: p % width, y: Math.floor(p / width), color }));
 }
@@ -36,4 +36,13 @@ test("Elderhall keeps the gate lane clear and the well apron centered", () => {
   assert.ok(!town.some(p => p.x >= 320 && p.x < 384));
   for (const x of [420,508]) assert.ok(town.some(p => p.x === x && p.y === 349));
   assert.deepEqual(capture("wildwood"), []);
+});
+
+test("animated emblems retain the three hangers without doubling the painted cloth", () => {
+  const pixels = capture("grove", false);
+  for (const [x,y] of [[209,95],[253,87],[294,80]]) {
+    assert.ok(pixels.some(p => p.x === x && p.y === y - 31));
+    assert.ok(pixels.some(p => p.x === x && p.y === y - 2 && p.color === "#da9e49"));
+    assert.ok(!pixels.some(p => p.x === x && p.y === y + 10));
+  }
 });
