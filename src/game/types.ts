@@ -599,7 +599,7 @@ export interface ReliquaryHandle {
 declare global {
   interface Window {
     __controlsTest?: {
-      assetMemory?: () => (ReturnType<import("./asset-scheduler.ts").AssetScheduler["memoryProfile"]> & { ambient: boolean }) | null;
+      assetMemory?: () => (ReturnType<import("./asset-scheduler.ts").AssetScheduler["memoryProfile"]> & { ambient: boolean; studyBytes: number }) | null;
       getYaw: () => number;
       getSpeed: () => number;
       setKeys?: (codes: string[]) => void;

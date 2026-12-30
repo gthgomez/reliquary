@@ -2474,3 +2474,21 @@ test("five Elderhall profiles preserve movement under sustained pressure and rec
     }, { search: "?retro=" + name });
   }
 });
+
+test("the public game ignores resource overrides even when a comparison URL is shared", () => {
+  const flag = process.env.VITE_RELIQUARY_BROWSER_TEST;
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  try {
+    delete process.env.VITE_RELIQUARY_BROWSER_TEST;
+    for (const search of ["?retro=hybrid", "?adaptive=1", "?retro=ds&rowan=compare"]) {
+      Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { search } } });
+      const game = new ReliquaryGame();
+      assert.equal(game["retro"].profile, "baseline");
+    }
+  } finally {
+    if (flag === undefined) delete process.env.VITE_RELIQUARY_BROWSER_TEST;
+    else process.env.VITE_RELIQUARY_BROWSER_TEST = flag;
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});

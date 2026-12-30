@@ -29,7 +29,7 @@ export function fieldStride(progress: number, leadFoot: 1 | 3) {
 /** Walking stays tied to displacement. Only secondary movement is decorative. */
 export function playerPose(
   images: Images, direction: string, time: number, cycle: number | null,
-  haste: boolean, reduced: boolean, reachMs?: number,
+  haste: boolean, reduced: boolean, reachMs?: number, lifetime: "retained" | "frame" = "retained",
 ) {
   const reaching = !reduced && reachMs !== undefined && reachMs >= 0 && reachMs < 800;
   const action = cycle !== null ? (haste ? "run" : "walk") : reaching ? "reach" : "idle";
@@ -43,7 +43,7 @@ export function playerPose(
     const cel = studyWalk(direction, frame);
     if (cel) return cel;
   }
-  return poseFrame(images, player, key, frame);
+  return poseFrame(images, player, key, frame, lifetime);
 }
 
 /** Face the visitor for a single greeting, then hold the same orientation.

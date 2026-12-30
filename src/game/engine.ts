@@ -1,4 +1,4 @@
-import { activeMarks, drawStudyFlags } from "./render/study-walk.ts";
+import { activeMarks, studyBytes, drawStudyFlags, studyGateRegions, studyPlacement, studySteps } from "./render/study-walk.ts";
 import { paintPactDetails } from "./render/pact-details.ts";
 import {
   currentStats,
@@ -88,7 +88,7 @@ import {
   computeBattleStageGeometry,
   reportBattleStageGeometry,
 } from "./render/battle-stage-geometry.ts";
-import { shouldExposeControlsTestOnWindow } from "./render/render-report-gate.ts";
+import { isReliquaryBrowserTestBuild, shouldExposeControlsTestOnWindow } from "./render/render-report-gate.ts";
 import {
   adjustCamYForHudInset,
   readUiSafeTopCanvas,
@@ -455,7 +455,7 @@ export class ReliquaryGame {
 	private battleIdlePhase = 0;
 	battlePreview: BattlePreview | null = null;
 	private readonly ripples = new ShoreRipples();
-	private readonly retro = retroSettings(typeof window === "undefined" ? "" : window.location?.search);
+	private readonly retro = retroSettings(isReliquaryBrowserTestBuild() && typeof window !== "undefined" ? window.location?.search : "");
 	private readonly detail = this.retro.adaptive
 		? new FieldDetail() : undefined;
 	private reducedMotion = false;
@@ -939,7 +939,7 @@ export class ReliquaryGame {
 		const desktopScene = wide && scenic && stageW >= 900 && stageH >= 480 && stageW >= stageH * 1.45;
 		const town = desktopScene && this.mapId === "elderhall";
 		const maxColumns = town ? 24 : desktopScene && this.mapId === "grove" ? 15 : 18;
-		const rows = town ? 13 : wide && scenic && stageW >= stageH * 1.45 ? 10 + 12 / TILE : VIEW_H;
+		const rows = town ? 15 : wide && scenic && stageW >= stageH * 1.45 ? 10 + 12 / TILE : VIEW_H;
 		const outdoorColumns = wide
 			? Math.max(VIEW_W, Math.min(maxColumns, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * rows)))
 			: VIEW_W;
@@ -1079,7 +1079,12 @@ export class ReliquaryGame {
 	}
 	private installProbe(): void {
 		this.probe = {
-			assetMemory: () => this.art ? { ...this.art.memoryProfile(), ambient: this.detail?.ambient ?? true } : null,
+			assetMemory: () => {
+				if (!this.art) return null;
+				const memory = this.art.memoryProfile();
+				const local = studyBytes();
+				return { ...memory, studyBytes: local, estimatedBytes: memory.estimatedBytes + local, ambient: this.detail?.ambient ?? true };
+			},
 			getYaw: () => YAW[this.dir],
 			getSpeed: () => this.moving ? 1 : this.mode === "world" && this.wantDir() != null ? .5 : 0,
 			setKeys: (codes) => this.setKeys(codes),
@@ -4897,7 +4902,7 @@ export class ReliquaryGame {
 		const cue = this.dialog ? this.lastTs - this.dialogueStartedAt : undefined;
 		const reach = this.dialog?.kind === "chest" || this.dialog?.kind === "sign" ? cue : undefined;
 		const walk = drawing && (playerPose(this.images, DIRS[this.dir].name, this.lastTs,
-			crossing ? this.fieldCycle : null, !!this.flags.traversal_haste, this.reducedMotion, reach)
+			crossing ? this.fieldCycle : null, !!this.flags.traversal_haste, this.reducedMotion, reach, this.retro.boundedCrops ? "frame" : "retained")
 			?? (phase && rowan && registeredAtlas(rowan, "rowan")
 			? strideCel(rowan, DIRS[this.dir].name, phase) : undefined)
 			?? poseFrame(this.images, "rowan", DIRS[this.dir].name, playerFrame));
@@ -4938,12 +4943,10 @@ export class ReliquaryGame {
 				continue;
 			}
 			const original = sceneObject(m.id, drawing, o);
-			const study = original && marks && m.id === "elderhall" ?
-				(o.id === "h_home" ? marks.cottage_lit[0] : o.id === "north_gate_candidate" ? marks.gate_lod[0] : undefined)
-				: undefined;
-			const replacement = original && study ? { ...original, source: o.id === "h_home"
-				? { x: 0, y: 0, width: 160, height: 160 }
-				: { x: 56, y: 28, width: 400, height: 324 } } : original;
+			const study = original && marks && m.id === "elderhall" ? studyPlacement(marks, o.id) : undefined;
+			const replacement = original && study ? { ...original,
+				source: { x: 0, y: 0, width: study.image.width, height: study.image.height },
+				visual: { ...original.visual, width: study.image.width, height: study.image.height } } : original;
 			const candidateObject = !drawing && m.id === "grove" && o.id === "g8" ? {
 				...o, sprite: "grove-live-oak",
 				visual: { width: 2.25, height: 2.4375, anchorX: 0.5, anchorY: 142 / 156, groundX: o.w / 2, groundY: o.h },
@@ -4952,14 +4955,16 @@ export class ReliquaryGame {
 			const visual = replacement?.visual ?? resolveWorldPropLayout(art, TILE);
 			const bounds = worldPropCullBounds(o, visual, TILE);
 			if (bounds.left >= renderCamX + this.cw() || bounds.right <= renderCamX || bounds.top >= visibleBottom || bounds.bottom <= visibleTop) continue;
-			const img = replacement ? study ?? sheet : this.images[`prop_${art.sprite}`] || this.images[`sprite_${art.sprite}`] || this.images[`npc_${art.sprite}`];
+			const img = replacement ? study?.image ?? sheet : this.images[`prop_${art.sprite}`] || this.images[`sprite_${art.sprite}`] || this.images[`npc_${art.sprite}`];
 			if (o.id === "north_gate_candidate" && img) {
-				for (const part of elderhallGateRenderRegions(visual)) {
+				if (study?.steps) ctx.drawImage(study.steps, visual.x + studySteps.x - renderCamX, visual.y + studySteps.y - renderCamY);
+				for (const part of study ? studyGateRegions(visual.baseline) : elderhallGateRenderRegions(visual)) {
 					const rect = { x: visual.x + visual.width * part.left, y: visual.y,
 						width: visual.width * (part.right - part.left), height: visual.height, baseline: part.baseline };
 					const faded = shouldFadePropForPlayer({ ...rect, height: rect.height * part.revealBottom }, playerFoot);
 					list.push({ y: part.baseline, priority: 0, id: `${o.id}:${part.kind}`, draw: () => {
-						const region = replacement?.source ?? { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight };
+						const region = replacement?.source ?? { x: 0, y: 0,
+							width: "naturalWidth" in img ? img.naturalWidth : img.width, height: "naturalHeight" in img ? img.naturalHeight : img.height };
 						const source = { x: region.x + region.width * part.left, y: region.y,
 							width: region.width * (part.right - part.left), height: region.height };
 						const dest = { x: rect.x - renderCamX, y: rect.y - renderCamY, width: rect.width, height: rect.height };

@@ -224,12 +224,16 @@ test("desktop keeps the grove path centered and the gate in view down to the cot
   const left = clearingCameraX(8 * 32, 480, 512, 32, 8.5);
   assert.equal(8.5 * 32 - left, 240);
   const gate = registerDrawing("elderhall", drawings.elderhall!).objects.get("north_gate_candidate")!.visual;
-  let last = 0;
-  for (let y = 9 * 32; y <= 13 * 32; y++) {
-    const top = y + 16 - 208 - elderhallLookAhead(736,416,32,y);
-    assert.ok(top <= gate.y - 8 && top + 416 >= y + 80);
-    if (last) assert.ok(top >= last && top - last <= 1);
-    last = top;
+  const exitY = MAPS.home!.warps.find(warp => warp.to === "elderhall")!.ty * 32;
+  assert.equal(exitY, 15 * 32);
+  for (const width of [704, 768]) {
+    let last = 0;
+    for (let y = 9 * 32; y <= exitY; y++) {
+      const top = y + 16 - 240 - elderhallLookAhead(width, 480, 32, y);
+      assert.ok(top <= gate.y - 32 && top + 480 >= y + 64);
+      if (last) assert.ok(top >= last && top - last <= 1);
+      last = top;
+    }
   }
 });
 

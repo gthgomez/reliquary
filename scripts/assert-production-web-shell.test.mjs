@@ -66,6 +66,9 @@ const PROD_FORBIDDEN = [
   "seedForcedSwitch",
   "setBattlePhase",
   "primeSkillMenu",
+  "study-timing.mjs",
+  "Load V16",
+  "Load Marks",
   'VITE_RELIQUARY_BROWSER_TEST":"1"',
 ];
 
@@ -106,6 +109,9 @@ test("production rebuild discards the previous browser-test bundle and cache ent
   assert.equal(text.includes("setGold"), true);
   assert.equal(text.includes("seedForcedSwitch"), true);
   assert.equal(text.includes("primeSkillMenu"), true);
+  for (const marker of ["study-timing.mjs", "Load V16", "Load Marks"]) {
+    assert.ok(text.includes(marker), "missing comparison hook " + marker);
+  }
   const browserTestBundle = bundlePath();
 
   const production = spawnSync(process.execPath, [join(root, "scripts/build-web.mjs")], {

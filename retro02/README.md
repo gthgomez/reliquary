@@ -1,6 +1,6 @@
 # Elderhall resource comparison
 
-This separate static QA entry is for local play on Node 24. It never opens a writable journey. Normal gameplay keeps the baseline by default. This field trial is scoped to walking and conversation in the village. Use Reset to leave unsupported battle, shop or menu states.
+This separate static QA entry is for local play on Node 24. It never opens a writable journey. The public game ignores profile overrides. Local browser-test builds and the comparison below enable them. This field trial is scoped to walking and conversation in the village. Use Reset to leave unsupported battle, shop or menu states.
 
 1. Install the locked game dependencies, including Zod. Use a clean checkout with both Elderhall art packs.
 2. Prepare the AGES trial directory with profiles.json and overlay/game from the exact same artwork. The builder checks digests, rejects mismatched inputs and writes to a new directory only. Do not put the output in the production site.
@@ -14,7 +14,7 @@ Open http://127.0.0.1:8089/ and switch profiles using the links. Alternatively o
 | Profile | Difference from the existing game |
 | --- | --- |
 | Baseline | Original frame and scene retention |
-| DS | Two recent clips per featured actor and verified smaller indexed PNGs |
+| DS | One reusable surface for the current Rowan pose, two clips per resident and verified smaller indexed PNGs |
 | PSP | Evict more distant optional layers while protecting required art and aliases |
 | Mobile | Sample far idle poses less often and adjust ambient rendering under sustained frame pressure |
 | Hybrid | Combine all three |

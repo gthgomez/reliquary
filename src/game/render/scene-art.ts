@@ -107,7 +107,7 @@ export function readyDrawing(id: string, images: Record<string, HTMLImageElement
   return plan;
 }
 
-export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement, placement: Placed,
+export function paintPlaced(ctx: CanvasRenderingContext2D, sheet: CanvasImageSource, placement: Placed,
   cameraX = 0, cameraY = 0, actor?: Foot, reveal: "painting" | "branches" | "verge" = "painting",
   traveler?: CanvasImageSource): void {
   const { source, visual } = placement;
@@ -175,14 +175,15 @@ export function springHeadroom(playerY: number, height: number, tile: number): n
 }
 
 /** At the square a centered nine-row view cuts the roof off the north
- * gate. Leave two tiles below the player and follow at walking speed. */
+ * gate. Keep space for the path ahead of the traveler. */
 export function elderhallLookAhead(width: number, height: number, tile: number, playerY = 9 * tile): number {
   if (width <= height) return 0;
-  // On the deep town view, pan one quarter as fast as Rowan between
-  // the square and the cottage. Resume normal follow before the exit.
-  if (height === 13 * tile) {
-    const south = Math.max(0, Math.min(4 * tile, playerY - 9 * tile));
-    return 1.25 * tile + .75 * south;
+  // The desktop view spans the cottage return tile and the gate ridge.
+  // Across the six-tile approach the camera travels just one tile. Keep
+  // a full tile below Rowan and above the roof without zooming mid-step.
+  if (height === 15 * tile) {
+    const south = Math.max(0, Math.min(6 * tile, playerY - 9 * tile));
+    return .75 * tile + south * 5 / 6;
   }
   return Math.max(0, Math.min(height / 2 - 2.25 * tile, 6.75 * tile - height / 2));
 }

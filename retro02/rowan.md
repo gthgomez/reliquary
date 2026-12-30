@@ -18,3 +18,11 @@ Open http://127.0.0.1:8091/?rowan=compare using a fresh browser profile and star
 - Both controls read files locally and verify SHA-256 before decoding. Reload to release the decoded images. Use a clean reload without these images for baseline memory tests. Switching the artwork does not change journey state. Normal gameplay can still save.
 
 Never publish the test build or the local files.
+
+## Check the private artwork locally
+
+Run `node tests/browser/study-placement.mjs ../marks.json` with Playwright Chromium installed. The check loads the verified pack in a local browser, compares the cottage doorway to its entry tile and samples both lanes through the arch. It also checks that turning off the study restores the original frames.
+
+For the optional timing recorder, use the matching AGES checkout and run `python -m ages_blender.playtest ../reliquary` there. Open the loopback URL it prints. The server preserves the exact offline game shell. The recorder loads only on a browser-test build with both `rowan=compare` and `timing=1`. The test probe includes retained private RGBA pixels in its estimate even after a comparison is switched off.
+
+For the optional full chapter route, set `RELIQUARY_MARKS_FILE` and/or `RELIQUARY_V16_FILE` to the private paths in the shell running the test. With the AGES server running, use `VITE_ELDERHALL_CANDIDATE=1 node scripts/chapter-one-qa.mjs 'http://127.0.0.1:8091/?rowan=compare&retro=hybrid' ../private-chapter`. The route reselects the requested artwork after reloading. Keep its screenshots private. Leave the two file variables unset for normal browser tests.

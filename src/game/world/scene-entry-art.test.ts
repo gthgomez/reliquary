@@ -82,7 +82,7 @@ if (isElderhallCandidateBuild()) {
       for (const [width,height] of [[608,390], [628,390], [1280,800]] as const) {
         game.layout(width, height, false, false, true);
         const expected = width < 900 || mapId === "briar_camp" ? [512,332]
-          : mapId === "elderhall" ? [640,416] : [480,332];
+          : mapId === "elderhall" ? [768,480] : [480,332];
         assert.deepEqual([canvas.width,canvas.height], expected, mapId);
         assert.ok(game.cssW >= 600 && game.cssH === height, "fill the wide frame between the touch rails");
         assert.ok(game.cssW <= width && game.cssH <= height);

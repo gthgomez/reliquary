@@ -45,11 +45,15 @@ function install() {
   installed = true;
   if (new URLSearchParams(location.search).get("rowan") !== "compare") return;
   const bar = document.createElement("div");
-  bar.style.cssText = "position:fixed;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);z-index:99999;display:flex";
+  // The title owns the center, the Lantern owns the right and movement
+  // controls sit below. Keep the local comparison tools in the upper left.
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Local artwork");
+  bar.style.cssText = "position:fixed;top:max(4px,env(safe-area-inset-top));left:max(4px,env(safe-area-inset-left));z-index:99999;display:grid;gap:3px";
   for (const kind of ["walk", "marks"] as const) {
     const walk = kind === "walk";
     const button = document.createElement("button");
-    button.style.cssText = "background:#241d30;color:white;padding:8px;border:1px solid #b29468";
+    button.style.cssText = "background:#241d30;color:white;font:600 12px system-ui;width:86px;height:42px;border:1px solid #b29468;border-radius:5px";
     button.textContent = walk ? "Load V16" : "Load Marks";
     const input = document.createElement("input");
     input.type = "file";
@@ -91,6 +95,77 @@ export function activeMarks() {
   if (typeof __RELIQUARY_BROWSER_TEST__ === "undefined" || !__RELIQUARY_BROWSER_TEST__) return;
   if (!installed && typeof location !== "undefined" && typeof document !== "undefined") install();
   return enabled ? marks : undefined;
+}
+
+// Only the verified local pack uses these registrations. Bake once at map
+// resolution so drawing, culling and the traveler masks sample the same cut.
+type StudyPlacement = { image: HTMLCanvasElement; steps?: HTMLCanvasElement };
+const placements = new WeakMap<HTMLImageElement, StudyPlacement>();
+const post = 48, opening = 64, gateWidth = 2 * post + opening;
+export const studySteps = { x: post, y: 76 };
+
+export function studyPlacement(pack: Pack, id: string): StudyPlacement | undefined {
+  const cottage = id === "h_home";
+  const source = cottage ? pack.cottage_lit?.[0] : id === "north_gate_candidate" ? pack.gate_lod?.[0] : undefined;
+  if (!source) return;
+  const existing = placements.get(source);
+  if (existing) return existing;
+  const image = source.ownerDocument.createElement("canvas");
+  image.width = cottage ? 139 : gateWidth;
+  image.height = cottage ? 139 : 124;
+  const ctx = image.getContext("2d");
+  if (!ctx) return;
+  const result: StudyPlacement = { image };
+  if (cottage) {
+    // Put the side wall over the blocked woodpile to the west. The lamp
+    // cottage's (64.5,156) threshold maps to the painted (80,136) anchor.
+    ctx.imageSmoothingEnabled = false;
+    ctx.setTransform(-1, 0, 0, 1, 134, 5);
+    ctx.drawImage(source, 0, 0, 134, 134);
+  } else {
+    // Fit the opening to columns 10 and 11, keeping the shafts in the
+    // solid post slices. The stone steps belong below the moving actor.
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source, 56, 28, 150, 324, 0, 0, post, image.height);
+    ctx.drawImage(source, 206, 28, 100, 324, post, 0, opening, image.height);
+    ctx.drawImage(source, 306, 28, 150, 324, post + opening, 0, post, image.height);
+    const steps = source.ownerDocument.createElement("canvas");
+    steps.width = opening;
+    steps.height = image.height - studySteps.y;
+    const floor = steps.getContext("2d");
+    if (!floor) return;
+    floor.drawImage(image, post, studySteps.y, opening, steps.height, 0, 0, opening, steps.height);
+    ctx.clearRect(post, studySteps.y, opening, steps.height);
+    result.steps = steps;
+  }
+  placements.set(source, result);
+  return result;
+}
+
+export function studyGateRegions(baseline: number) {
+  const left = post / gateWidth, right = (post + opening) / gateWidth;
+  return [
+    { kind: "left-post", left: 0, right: left, baseline, revealBottom: .75 },
+    { kind: "overhang", left, right, baseline, revealBottom: 1 },
+    { kind: "right-post", left: right, right: 1, baseline, revealBottom: .75 },
+  ] as const;
+}
+
+/** Toggling artwork off leaves the decoded images available until reload.
+ * Estimate RGBA storage just like the scheduler, including the prepared cuts. */
+export function studyBytes(): number {
+  let pixels = atlas ? atlas.width * atlas.height : 0;
+  if (marks) for (const clip of Object.values(marks)) {
+    for (const image of clip) {
+      pixels += image.naturalWidth * image.naturalHeight;
+      const placed = placements.get(image);
+      if (!placed) continue;
+      pixels += placed.image.width * placed.image.height;
+      if (placed.steps) pixels += placed.steps.width * placed.steps.height;
+    }
+  }
+  for (const crop of crops.values()) pixels += crop.width * crop.height;
+  return pixels * 4;
 }
 
 export function drawStudyFlags(ctx: CanvasRenderingContext2D, frames: HTMLImageElement[],
