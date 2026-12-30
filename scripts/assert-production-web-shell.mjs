@@ -36,6 +36,9 @@ const forbidden = [
   "seedForcedSwitch",
   "setBattlePhase",
   "primeSkillMenu",
+  "study-timing.mjs",
+  "Load V16",
+  "Load Marks",
   'VITE_RELIQUARY_BROWSER_TEST":"1"',
 ];
 for (const needle of forbidden) {

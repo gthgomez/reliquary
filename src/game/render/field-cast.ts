@@ -1,3 +1,5 @@
+import { studyWalk } from "./study-walk.ts";
+declare const __RELIQUARY_BROWSER_TEST__: boolean;
 import { studies } from "./pose-art.generated.ts";
 import { lookFor, poseAt, poseFrame, poseUrl } from "./pose-art.ts";
 import type { MapDef } from "../types.ts";
@@ -27,7 +29,7 @@ export function fieldStride(progress: number, leadFoot: 1 | 3) {
 /** Walking stays tied to displacement. Only secondary movement is decorative. */
 export function playerPose(
   images: Images, direction: string, time: number, cycle: number | null,
-  haste: boolean, reduced: boolean, reachMs?: number,
+  haste: boolean, reduced: boolean, reachMs?: number, lifetime: "retained" | "frame" = "retained",
 ) {
   const reaching = !reduced && reachMs !== undefined && reachMs >= 0 && reachMs < 800;
   const action = cycle !== null ? (haste ? "run" : "walk") : reaching ? "reach" : "idle";
@@ -36,7 +38,12 @@ export function playerPose(
   if (!clip) return;
   const frame = cycle !== null ? Math.round(cycle * clip.length) % clip.length
     : reduced ? 0 : poseAt(clip, reaching ? reachMs! : time);
-  return poseFrame(images, player, key, frame);
+  if (typeof __RELIQUARY_BROWSER_TEST__ !== "undefined" && __RELIQUARY_BROWSER_TEST__ &&
+      action === "walk" && !reduced) {
+    const cel = studyWalk(direction, frame);
+    if (cel) return cel;
+  }
+  return poseFrame(images, player, key, frame, lifetime);
 }
 
 /** Face the visitor for a single greeting, then hold the same orientation.

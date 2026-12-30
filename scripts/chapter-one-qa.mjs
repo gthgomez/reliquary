@@ -45,6 +45,24 @@ async function openPage() {
   });
   return page;
 }
+// Local-only optical comparisons reuse the same route and reward assertions.
+// Browser reloads deliberately release private data. Reselect it after each one.
+async function selectStudy(page) {
+  const inputs = [["Marks", process.env.RELIQUARY_MARKS_FILE], ["V16", process.env.RELIQUARY_V16_FILE]];
+  for (const [name, path] of inputs) {
+    if (!path) continue;
+    const target = new URL(page.url());
+    if (target.origin !== new URL(url).origin || target.searchParams.get("rowan") !== "compare")
+      throw new Error("Use the local browser-test URL with ?rowan=compare for private artwork");
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "Load " + name, exact: true }).click(),
+    ]);
+    await chooser.setFiles(path);
+    await page.getByRole("button", { name: name + " ✓", exact: true }).waitFor();
+    report.events.push("Selected local " + name);
+  }
+}
 let page;
 try {
   page = await openPage();
@@ -52,6 +70,7 @@ try {
   await page.screenshot({ path: join(output, "01-title.png") });
   await page.getByRole("button", { name: "Start", exact: true }).click();
   for (let i = 0; i < 3; i++) await page.locator(".dialog-next").click();
+  await selectStudy(page);
   await page.screenshot({ path: join(output, "02-intro-world.png") });
 
   const objectiveAt = async (summaryMust, fullMust, hintMust = null) => {
@@ -205,6 +224,7 @@ try {
   if (await nameInput.inputValue() !== "Glimmermote" || (await readSave()).party.at(-1)?.uid !== capturedUid) {
     throw new Error("reload did not resume the same captured companion and unsent name");
   }
+  await selectStudy(page);
   await page.screenshot({ path: join(output, "06c-resumed-name-prompt.png") });
   await page.getByRole("button", { name: "Confirm name" }).click();
   await page.waitForSelector(".name-prompt", { state: "detached", timeout: 5000 });
@@ -346,6 +366,7 @@ try {
   await page.screenshot({ path: join(output, "10-saved.png") });
   await page.reload({ waitUntil: "load" });
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await selectStudy(page);
   const partyCheck = await page.evaluate(() => window.__controlsTest.getPos());
   if (partyCheck.map !== "elderhall") throw new Error(`reload lost the position: ${partyCheck.map}`);
   const reloadedStorage = await openStorage();
@@ -573,6 +594,7 @@ try {
   page = await openPage();
   await page.goto(url, { waitUntil: "load" });
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await selectStudy(page);
   await objectiveAt(/Rest or travel beyond the ash/, /Hollow Crown/);
   if ((await positionAt()).map !== "thornkeep") throw new Error("The completed game did not reopen in Thornkeep");
   await faceNorth();

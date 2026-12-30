@@ -1,3 +1,4 @@
+import { clipFrames, frameSurface } from "./pose-cells.ts";
 import { resolveAnimationProfile } from "./technique-animation-profiles.ts";
 import { studies } from "./pose-art.generated.ts";
 import { PORTRAITS, type PortraitKey } from "../portraits.ts";
@@ -11,7 +12,6 @@ export type Atlas = {
 };
 
 type Images = Readonly<Record<string, HTMLImageElement>>;
-const cells = new WeakMap<HTMLImageElement, Map<number, HTMLCanvasElement>>();
 const urls = new WeakMap<HTMLCanvasElement, string>();
 
 export function registerPoseImages(add: (key: string, url: string) => void): void {
@@ -42,7 +42,8 @@ export function registeredAtlas(source: HTMLImageElement | undefined, sheet: str
 
 /** The exact same registered pixels feed the actor and its occlusion mask.
  * Cache only touched cells. Releasing the decoded atlas releases its crops. */
-export function poseFrame(images: Images, sheet: string, state: string, index = 0): HTMLCanvasElement | undefined {
+export function poseFrame(images: Images, sheet: string, state: string, index = 0,
+  lifetime: "retained" | "frame" = "retained"): HTMLCanvasElement | undefined {
   const source = images["pose_" + sheet];
   const atlas = registeredAtlas(source, sheet);
   if (!source || !atlas) return;
@@ -51,8 +52,8 @@ export function poseFrame(images: Images, sheet: string, state: string, index = 
   const [x, y] = frame;
   const [w, h] = atlas.cell;
   const key = y * source.naturalWidth + x;
-  let cache = cells.get(source);
-  if (!cache) cells.set(source, (cache = new Map()));
+  if (lifetime === "frame") return frameSurface(source, key, x, y, w, h);
+  const cache = clipFrames(source, sheet, state);
   const found = cache.get(key);
   if (found) return found;
   const canvas = source.ownerDocument.createElement("canvas");

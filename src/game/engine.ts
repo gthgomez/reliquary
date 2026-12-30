@@ -1,3 +1,5 @@
+import { activeMarks, studyBytes, drawStudyFlags, studyGateRegions, studyPlacement, studySteps } from "./render/study-walk.ts";
+import { paintPactDetails } from "./render/pact-details.ts";
 import {
   currentStats,
   setLineageStatBonus,
@@ -31,6 +33,8 @@ import { fieldPortrait, fieldStride, playerPose, residentPose } from "./render/f
 import { strideCel, stridePhase } from "./render/rowan-gait.ts";
 import { actionPose, registeredAtlas, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
 import { alignRoomExterior, partBoughs, paintNorthEdge, paintCottagePath, paintBriarWell, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
+import { retroSettings } from "./retro-profile.ts";
+import { FieldDetail } from "./render/field-detail.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
 import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
@@ -84,7 +88,7 @@ import {
   computeBattleStageGeometry,
   reportBattleStageGeometry,
 } from "./render/battle-stage-geometry.ts";
-import { shouldExposeControlsTestOnWindow } from "./render/render-report-gate.ts";
+import { isReliquaryBrowserTestBuild, shouldExposeControlsTestOnWindow } from "./render/render-report-gate.ts";
 import {
   adjustCamYForHudInset,
   readUiSafeTopCanvas,
@@ -431,7 +435,7 @@ export class ReliquaryGame {
 	private titleArt: TitleArt | null = null;
 	private transition: SceneTransition | null = null;
 	private lastPrefetch = "";
-	private terrain: { map: MapDef; canvas: HTMLCanvasElement; painting?: HTMLImageElement } | null = null;
+	private terrain: { movingFlags: boolean; map: MapDef; canvas: HTMLCanvasElement; painting?: HTMLImageElement } | null = null;
 	private visibilityHandler = (): void => {
 		this.battlePresentation?.setVisible(document.visibilityState !== "hidden");
 		if (document.visibilityState === "hidden") {
@@ -451,6 +455,9 @@ export class ReliquaryGame {
 	private battleIdlePhase = 0;
 	battlePreview: BattlePreview | null = null;
 	private readonly ripples = new ShoreRipples();
+	private readonly retro = retroSettings(isReliquaryBrowserTestBuild() && typeof window !== "undefined" ? window.location?.search : "");
+	private readonly detail = this.retro.adaptive
+		? new FieldDetail() : undefined;
 	private reducedMotion = false;
 	private motionPreference?: MediaQueryList;
 	private onMotionPreference = (event: MediaQueryListEvent): void => {
@@ -741,14 +748,10 @@ export class ReliquaryGame {
 		this.lastPrefetch = signature;
 		const workingSet = [...encounters, ...keys, ...npcDetails, ...optional];
 		this.art.retainSpeculation(workingSet);
-		if (isElderhallCandidateBuild()) {
-			// The current scene and its two closest exits are warm. Discard
-			// distant paintings from memory, leaving the offline cache intact.
-			const keep = new Set(workingSet);
-			const distant = Object.keys(this.images).filter(key =>
-				(key.startsWith("art_") || key.startsWith("plate_") ||
-					key === "pose_ripples" || key === "pose_seasons" || key === "pose_currents") && !keep.has(key));
-			for (const key of this.art.releaseOptional(distant)) delete this.images[key];
+		// Protect every alias for required or anticipated scenes. Only
+		// speculative resources may be discarded, never the offline cache.
+		for (const key of this.art.releaseScene(Object.keys(this.images), required, workingSet, isElderhallCandidateBuild())) {
+			delete this.images[key];
 		}
 		// On the first step out of the cottage the destination is certain.
 		// Start its painting ahead of the Pack and the village fallback.
@@ -826,7 +829,7 @@ export class ReliquaryGame {
 			}
 			const keys = (this.transition ?? this.titleArt)?.keys;
 			if (keys && phase !== "loading" && this.art.diagnostics(keys).some((asset) => asset.url === url)) this.emit();
-		}, loadImage);
+		}, loadImage, undefined, this.retro);
 		this.emit();
 		this.raf = requestAnimationFrame(this.loop);
 		this.bindInput();
@@ -896,6 +899,7 @@ export class ReliquaryGame {
 		this.releaseMovement();
 		this.injected = null;
 		this.lastTs = 0;
+		this.detail?.reset();
 		this.ripples.clear();
 		this.animWait = 0;
 		this.animFn = null;
@@ -930,9 +934,14 @@ export class ReliquaryGame {
 		const wide = wideWorld && this.mode === "world" && stageH > 0 && !portrait;
 		// Ten rows plus 12 pixels retain the branch above the owl. The
 		// 512 × 332 view fills 601 px across at 390 px tall, clear of both rails.
-		const rows = wide && scenic && stageW >= stageH * 1.45 ? 10 + 12 / TILE : VIEW_H;
+		// Fit the guild, north gate and cottage approach on desktop. In the
+		// Grove an odd span puts column 8 on axis without moving any actor.
+		const desktopScene = wide && scenic && stageW >= 900 && stageH >= 480 && stageW >= stageH * 1.45;
+		const town = desktopScene && this.mapId === "elderhall";
+		const maxColumns = town ? 24 : desktopScene && this.mapId === "grove" ? 15 : 18;
+		const rows = town ? 15 : wide && scenic && stageW >= stageH * 1.45 ? 10 + 12 / TILE : VIEW_H;
 		const outdoorColumns = wide
-			? Math.max(VIEW_W, Math.min(18, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * rows)))
+			? Math.max(VIEW_W, Math.min(maxColumns, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * rows)))
 			: VIEW_W;
 		const phoneColumns = scenic ? 11 : VIEW_W_PORT;
 		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? phoneColumns : outdoorColumns);
@@ -1070,6 +1079,12 @@ export class ReliquaryGame {
 	}
 	private installProbe(): void {
 		this.probe = {
+			assetMemory: () => {
+				if (!this.art) return null;
+				const memory = this.art.memoryProfile();
+				const local = studyBytes();
+				return { ...memory, studyBytes: local, estimatedBytes: memory.estimatedBytes + local, ambient: this.detail?.ambient ?? true };
+			},
 			getYaw: () => YAW[this.dir],
 			getSpeed: () => this.moving ? 1 : this.mode === "world" && this.wantDir() != null ? .5 : 0,
 			setKeys: (codes) => this.setKeys(codes),
@@ -1629,6 +1644,12 @@ export class ReliquaryGame {
 	private loop = (ts: number): void => {
 		if (this.lifecycle !== "booted") return;
 		const dt = Math.min(.1, this.lastTs ? (ts - this.lastTs) / 1e3 : .016);
+		if (this.detail) {
+			if (this.mode === "world" && !this.transition && !this.reducedMotion &&
+				(typeof document === "undefined" || document.visibilityState !== "hidden")) {
+				this.detail.beginFrame(this.lastTs ? ts - this.lastTs : 0);
+			} else this.detail.reset();
+		}
 		this.lastTs = ts;
 		if (this.mode !== "title" && this.mode !== "boot") this.playTime += dt;
 		if (this.toastT > 0) {
@@ -4614,7 +4635,7 @@ export class ReliquaryGame {
 			: Math.max(0, Math.min(this.px - (this.viewW / 2 - 0.5) * TILE, Math.max(0, mw * TILE - this.cw())));
 		const lookAhead = gathering ? groveLookAhead(this.ch(), TILE, this.cw())
 			: camp ? campLookAhead(this.cw(), this.ch(), TILE)
-			: elderhallCandidate && m.id === "elderhall" ? elderhallLookAhead(this.cw(), this.ch(), TILE) : 0;
+			: elderhallCandidate && m.id === "elderhall" ? elderhallLookAhead(this.cw(), this.ch(), TILE, this.py) : 0;
 		let camY = Math.max(0, Math.min(this.py - (this.viewH / 2 - 0.5) * TILE - lookAhead, Math.max(0, mh * TILE - this.ch())));
 		const canvas = this.canvas;
 		const playerHeadCanvasY = this.py + TILE - TILE * PLAYER_HEIGHT_TILES - camY;
@@ -4679,7 +4700,9 @@ export class ReliquaryGame {
 		const drawing = elderhallCandidate ? readyDrawing(m.id, this.images, mw * TILE, mh * TILE) : undefined;
 		const sheet = drawing?.atlas ? this.images[drawing.atlas] : undefined;
 		const painting = drawing ? this.images[drawing.floor] : groundArt ? this.images[groundArt.key] : undefined;
-		if (this.terrain?.map !== m || this.terrain.painting !== painting) {
+		const marks = drawing ? activeMarks() : undefined;
+		const flags = m.id === "grove" ? marks?.flags_motion : undefined;
+		if (this.terrain?.map !== m || this.terrain.painting !== painting || this.terrain.movingFlags !== !!flags) {
 			const canvas = document.createElement("canvas");
 			canvas.width = mw * TILE;
 			canvas.height = mh * TILE;
@@ -4706,6 +4729,7 @@ export class ReliquaryGame {
 				finishFloor = () => {
 					ground.drawImage(painting, 0, 0, canvas.width, canvas.height);
 					if (drawing && m.id === "elderhall") paintCottagePath(ground);
+					if (drawing && sheet) paintPactDetails(ground, m.id, !flags);
 					if (drawing && sheet) for (const layer of drawing.under) paintPlaced(ground, sheet, layer);
 				};
 			} else if (elderhallCandidate && (m.id === "elderhall" || m.id === "grove") && candidateDirtAtlas && candidateGrassAtlas) {
@@ -4824,7 +4848,7 @@ export class ReliquaryGame {
 				},
 				drawAccent: (kind, dx, dy) => paintTileAccent(ground, dx, dy, TILE, kind),
 			});
-			this.terrain = { map: m, canvas, painting };
+			this.terrain = { map: m, canvas, painting, movingFlags: !!flags };
 		}
 		// Extend only beyond the map. Available terrain uses the same integer
 		// camera sample as the actor and prop destinations.
@@ -4839,9 +4863,12 @@ export class ReliquaryGame {
 		if (drawing && floorEdge < this.ch()) ctx.clearRect(0, floorEdge, this.cw(), this.ch() - floorEdge);
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
+		if (flags) drawStudyFlags(ctx, flags, this.reducedMotion ? 0 : this.lastTs, renderCamX, renderCamY);
 		if (drawing && !this.reducedMotion) {
-			paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
-			paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes);
+			if (this.detail?.ambient !== false) {
+				paintWaterLight(ctx, m.ground, renderCamX, renderCamY, this.lastTs);
+				paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes);
+			}
 			this.ripples.paint(ctx, this.images, m, renderCamX, renderCamY, this.lastTs);
 		} else this.ripples.clear();
 		if (drawing && gathering) {
@@ -4875,7 +4902,7 @@ export class ReliquaryGame {
 		const cue = this.dialog ? this.lastTs - this.dialogueStartedAt : undefined;
 		const reach = this.dialog?.kind === "chest" || this.dialog?.kind === "sign" ? cue : undefined;
 		const walk = drawing && (playerPose(this.images, DIRS[this.dir].name, this.lastTs,
-			crossing ? this.fieldCycle : null, !!this.flags.traversal_haste, this.reducedMotion, reach)
+			crossing ? this.fieldCycle : null, !!this.flags.traversal_haste, this.reducedMotion, reach, this.retro.boundedCrops ? "frame" : "retained")
 			?? (phase && rowan && registeredAtlas(rowan, "rowan")
 			? strideCel(rowan, DIRS[this.dir].name, phase) : undefined)
 			?? poseFrame(this.images, "rowan", DIRS[this.dir].name, playerFrame));
@@ -4915,7 +4942,11 @@ export class ReliquaryGame {
 				});
 				continue;
 			}
-			const replacement = sceneObject(m.id, drawing, o);
+			const original = sceneObject(m.id, drawing, o);
+			const study = original && marks && m.id === "elderhall" ? studyPlacement(marks, o.id) : undefined;
+			const replacement = original && study ? { ...original,
+				source: { x: 0, y: 0, width: study.image.width, height: study.image.height },
+				visual: { ...original.visual, width: study.image.width, height: study.image.height } } : original;
 			const candidateObject = !drawing && m.id === "grove" && o.id === "g8" ? {
 				...o, sprite: "grove-live-oak",
 				visual: { width: 2.25, height: 2.4375, anchorX: 0.5, anchorY: 142 / 156, groundX: o.w / 2, groundY: o.h },
@@ -4924,14 +4955,16 @@ export class ReliquaryGame {
 			const visual = replacement?.visual ?? resolveWorldPropLayout(art, TILE);
 			const bounds = worldPropCullBounds(o, visual, TILE);
 			if (bounds.left >= renderCamX + this.cw() || bounds.right <= renderCamX || bounds.top >= visibleBottom || bounds.bottom <= visibleTop) continue;
-			const img = replacement ? sheet : this.images[`prop_${art.sprite}`] || this.images[`sprite_${art.sprite}`] || this.images[`npc_${art.sprite}`];
+			const img = replacement ? study?.image ?? sheet : this.images[`prop_${art.sprite}`] || this.images[`sprite_${art.sprite}`] || this.images[`npc_${art.sprite}`];
 			if (o.id === "north_gate_candidate" && img) {
-				for (const part of elderhallGateRenderRegions(visual)) {
+				if (study?.steps) ctx.drawImage(study.steps, visual.x + studySteps.x - renderCamX, visual.y + studySteps.y - renderCamY);
+				for (const part of study ? studyGateRegions(visual.baseline) : elderhallGateRenderRegions(visual)) {
 					const rect = { x: visual.x + visual.width * part.left, y: visual.y,
 						width: visual.width * (part.right - part.left), height: visual.height, baseline: part.baseline };
 					const faded = shouldFadePropForPlayer({ ...rect, height: rect.height * part.revealBottom }, playerFoot);
 					list.push({ y: part.baseline, priority: 0, id: `${o.id}:${part.kind}`, draw: () => {
-						const region = replacement?.source ?? { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight };
+						const region = replacement?.source ?? { x: 0, y: 0,
+							width: "naturalWidth" in img ? img.naturalWidth : img.width, height: "naturalHeight" in img ? img.naturalHeight : img.height };
 						const source = { x: region.x + region.width * part.left, y: region.y,
 							width: region.width * (part.right - part.left), height: region.height };
 						const dest = { x: rect.x - renderCamX, y: rect.y - renderCamY, width: rect.width, height: rect.height };
@@ -5032,7 +5065,14 @@ export class ReliquaryGame {
 					const { w, h } = bounds;
 					const dx = bounds.x - renderCamX;
 					const dy = bounds.y - renderCamY;
-					const identity = drawing && !profile && (
+					// Visibility has already culled offscreen actors. Only cache idle
+					// appearance. Presence, collision and interactions remain authoritative.
+					const sampleIdle = <T>(resolve: () => T): T => this.detail
+						? this.detail.sample(n, this.lastTs, Math.max(Math.abs(this.tx - n.x), Math.abs(this.ty - n.y)),
+							this.reducedMotion || this.dialog?.npcId === n.id ||
+							(this.npcGesture?.npcId === n.id && this.lastTs < this.npcGesture.endsAt), resolve)
+						: resolve();
+					const identity = drawing && !profile && sampleIdle(() =>
 						residentPose(this.images, n.id, this.lastTs, this.reducedMotion, this.tx - n.x, this.ty - n.y,
 							this.dialog?.npcId === n.id ? cue : undefined)
 						?? townPose(this.images, n.id, this.lastTs, this.reducedMotion));
@@ -5047,7 +5087,7 @@ export class ReliquaryGame {
 						const cue = dialog ?? gesture;
 						const clip = dialog ? "talk" : n.animation ?? "idle";
 						const sample = cue ? npcAnimationFrame(profile, cue.clip, this.lastTs - cue.startedAt, this.reducedMotion) : null;
-						const frame = sample ?? npcAnimationFrame(profile, clip, this.lastTs, this.reducedMotion);
+						const frame = sample ?? sampleIdle(() => npcAnimationFrame(profile, clip, this.lastTs, this.reducedMotion));
 						if (frame || !img) {
 							const cell = frame?.frame ?? profile.stillFrame;
 							const crop = [(cell % profile.columns) * w, Math.floor(cell / profile.columns) * h, w, h] as const;
@@ -5078,7 +5118,17 @@ export class ReliquaryGame {
 				const dy = screenPlayer.y;
 				if (playerImage) {
 					paintWorldActorShadow(ctx, dx, dy + dh - (walk ? 1 : 4), dw, walk ? contactLight : undefined, this.reducedMotion ? 0 : playerFrame);
+					// Catch the upper silhouette against the ochre path. The rim
+					// follows the actual pose alpha and stays behind foreground props.
+					const rim = drawing && (gathering || m.id === "elderhall");
+					if (rim) {
+						ctx.save();
+						ctx.shadowColor = "rgba(255, 226, 153, 0.82)";
+						ctx.shadowOffsetY = -1;
+						ctx.shadowBlur = 2;
+					}
 					ctx.drawImage(playerImage, dx, dy, dw, dh);
+					if (rim) ctx.restore();
 					if (mark) traveler = surface => surface.drawImage(playerImage, dx, dy, dw, dh);
 				} else {
 					ctx.fillStyle = "#c4a574";

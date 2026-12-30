@@ -1,3 +1,4 @@
+import { openLocalGame } from "./open-local-game.mjs";
 /**
  * DOM battle HUD: stable dock geometry, foe card vs command band, forced-switch scroll,
  * touch targets, and composited contrast samples (UI-owned).
@@ -91,7 +92,7 @@ try {
   for (const vp of VIEWPORTS) {
     await withBrowser(async (page) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
+      await openLocalGame(page, baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
       await waitForGameBoot(page);
       await startBattle(page);
 
@@ -131,7 +132,7 @@ try {
   await withBrowser(
     async (page) => {
       await page.setViewportSize({ width: 320, height: 568 });
-      await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
+      await openLocalGame(page, baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
       await waitForGameBoot(page);
       await startBattle(page);
       await page.waitForFunction(() => typeof window.__reliquary?.seedForcedSwitch === "function");
@@ -173,7 +174,7 @@ try {
   await withBrowser(
     async (page) => {
       await page.setViewportSize({ width: 390, height: 667 });
-      await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
+      await openLocalGame(page, baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
       await waitForGameBoot(page);
       await startBattle(page);
       await page.getByRole("button", { name: "Party", exact: true }).click();
@@ -237,7 +238,7 @@ try {
       x: 4, y: 22, dir: 2, party: [lead], box: [], inventory: {}, gold: 100, playTime: 0,
       flags: { starter: true }, seen: { emberkit: true }, caught: { emberkit: true },
     } });
-    await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
+    await openLocalGame(page, baseUrl, { waitUntil: "networkidle", timeout: 60_000 });
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await enterBriarRoadBattle(page);
     await page.getByRole("button", { name: "Skills", exact: true }).click();

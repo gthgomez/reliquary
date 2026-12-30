@@ -24,7 +24,7 @@ async function withGame(
     frame: (ts: number) => void,
     events: Map<string, EventListener>,
   ) => void,
-  options: { random?: () => number } = {},
+  options: { random?: () => number; search?: string } = {},
 ) {
   const globals = globalThis as Record<string, unknown>;
   const names = [
@@ -39,6 +39,9 @@ async function withGame(
   let callback: (ts: number) => void = () => {};
   const events = new Map<string, EventListener>();
   globals.window = {
+    location: { search: options.search ?? (process.env.RELIQUARY_TEST_PROFILE
+      ? "?retro=" + process.env.RELIQUARY_TEST_PROFILE
+      : process.env.RELIQUARY_TEST_ADAPTIVE === "1" ? "?adaptive=1" : "") },
     addEventListener: (name: string, fn: EventListener) => events.set(name, fn),
     removeEventListener() {},
   };
@@ -2438,4 +2441,54 @@ test("binding a fixed Legendary opponent settles once and leaves a non-bindable 
     assert.equal(game.battle!.canBind, false);
     assert.equal(game.battleBindChance("relic_sigil"), null);
   });
+});
+
+test("five Elderhall profiles preserve movement under sustained pressure and recover full ambient detail", async () => {
+  let original: unknown;
+  for (const name of ["baseline", "ds", "psp", "mobile", "hybrid"]) {
+    await withGame((game, frame) => {
+      const qa = window.__controlsTest!;
+      game.mode = "world";
+      qa.warp!("elderhall", 12, 14);
+      const memory = qa.assetMemory!()!;
+      assert.equal(memory.profile, name);
+      assert.equal(memory.ambient, true);
+      assert.equal(memory.boundedCrops, ["ds", "hybrid"].includes(name));
+      assert.equal(memory.sceneEviction, ["psp", "hybrid"].includes(name));
+      assert.equal(memory.adaptive, ["mobile", "hybrid"].includes(name));
+      let ts = 0;
+      for (let i = 0; i < 32; ++i) frame(ts += 40);
+      assert.equal(qa.assetMemory!()!.ambient, !memory.adaptive);
+      qa.setKeys!(["ArrowUp"]);
+      const path = [];
+      for (let i = 0; i < 12; ++i) {
+        frame(ts += 40);
+        path.push(qa.getPos!());
+      }
+      qa.setKeys!([]);
+      assert.ok(path.some(pos => pos.map === "elderhall" && pos.y !== 14));
+      if (name === "baseline") original = path;
+      else assert.deepEqual(path, original);
+      for (let i = 0; i < 275; ++i) frame(ts += 16);
+      assert.equal(qa.assetMemory!()!.ambient, true);
+    }, { search: "?retro=" + name });
+  }
+});
+
+test("the public game ignores resource overrides even when a comparison URL is shared", () => {
+  const flag = process.env.VITE_RELIQUARY_BROWSER_TEST;
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  try {
+    delete process.env.VITE_RELIQUARY_BROWSER_TEST;
+    for (const search of ["?retro=hybrid", "?adaptive=1", "?retro=ds&rowan=compare"]) {
+      Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { search } } });
+      const game = new ReliquaryGame();
+      assert.equal(game["retro"].profile, "baseline");
+    }
+  } finally {
+    if (flag === undefined) delete process.env.VITE_RELIQUARY_BROWSER_TEST;
+    else process.env.VITE_RELIQUARY_BROWSER_TEST = flag;
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
 });

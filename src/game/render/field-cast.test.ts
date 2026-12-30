@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fieldCastKeys, fieldPortrait, fieldStride, playerPose, residentPose } from "./field-cast.ts";
 import { studies } from "./pose-art.generated.ts";
+import { configureCrops, poseCropBytes } from "./pose-cells.ts";
 import { MAPS } from "../maps.ts";
 import { sceneAssetKeys, sceneEntranceArtKeys, sceneNpcDetailKeys, isElderhallCandidateBuild } from "../assets.ts";
 import { ReliquaryGame } from "../engine.ts";
@@ -13,7 +14,7 @@ function sheet(id: string, dx = 0) {
       createElement() {
         let crop: number[] = [];
         return {
-          getContext: () => ({ drawImage(_img: unknown, ...args: number[]) { crop = args.slice(0, 4); } }),
+          getContext: () => ({ clearRect() {}, drawImage(_img: unknown, ...args: number[]) { crop = args.slice(0, 4); } }),
           toDataURL: () => id + "/" + crop.join(","),
         };
       },
@@ -88,4 +89,29 @@ test("failed downloads, wrong sizes and unknown directions keep the earlier art 
     assert.equal(residentPose(images, "maren", 0, false, 0, 1), undefined);
   }
   assert.equal(playerPose({pose_rowanJ: sheet("rowanJ")}, "sideways", 0, null, false, false), undefined);
+});
+
+test("the synchronous field draw reuses one crop across turns without mutating retained poses", () => {
+  const source = sheet("rowanJ");
+  configureCrops(source, true);
+  const images = { pose_rowanJ: source };
+  const retained = playerPose(images, "up", 0, 0, false, false)!;
+  const initial = retained.toDataURL();
+  const borrowed = new Set<HTMLCanvasElement>();
+  for (let lap = 0; lap < 10; lap++) {
+    for (const dir of ["up", "down", "right", "left"]) {
+      for (let slot = 0; slot < 24; slot++) {
+        const frame = playerPose(images, dir, 0, slot / 24, false, false, undefined, "frame")!;
+        assert.equal(frame.toDataURL(), cel("rowanJ", "walk_" + dir, slot));
+        borrowed.add(frame);
+      }
+    }
+  }
+  assert.equal(borrowed.size, 1);
+  assert.equal(borrowed.has(retained), false);
+  assert.equal(retained.toDataURL(), initial);
+  const [w, h] = studies.rowanJ!.cell;
+  assert.equal(poseCropBytes(source), 2 * w * h * 4);
+  configureCrops(source, false);
+  assert.equal(poseCropBytes(source), 0);
 });
