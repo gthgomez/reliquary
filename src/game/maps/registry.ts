@@ -1,3 +1,4 @@
+import { RAIN_ROOST, ROPE_POST } from "../world/road-sites.ts";
 import { withPaintedFootprints } from "../world/painted-footprints.ts";
 import type { MapDef } from "../types.ts";
 import { house, prop, tree } from "./helpers.ts";
@@ -274,11 +275,12 @@ const briar_road: MapDef = {
     // The original decoration gained a solid base in the painted map.
     { ...prop("briar_well", "well", 3, 11), solid: false },
     prop("rock1", "boulder", 7, 12),
-    prop("rock2", "boulder", 14, 6),
+    prop("rock2", "boulder", 14, 6, "road_east"),
     prop("fence1", "boulder", 8, 10),
     { id: "chest_briar", sprite: "crate", x: 16, y: 13, w: 1, h: 1, foot: 1, solid: true, interact: "chest_briar" },
-    prop("cart_wreck", "crate", 15, 11),
-    prop("waystone", "boulder", 5, 8),
+    prop("cart_wreck", "crate", 15, 11, "road_cart"),
+    ROPE_POST, RAIN_ROOST,
+    prop("waystone", "boulder", 5, 8, "road_west"),
     ...BRIAR_SITES.map(({ object }) => object),
   ],
   encounterRegions: [
@@ -558,7 +560,7 @@ const ashenbarrow: MapDef = {
   objects: [
     { id: "chest_cave", sprite: "crate", x: 15, y: 2, w: 1, h: 1, foot: 1, solid: true, interact: "chest_cave" },
     prop("westroad_passage", "reedcrypt-grate", 3, 15, "enter_westroad"),
-    prop("ore1", "boulder", 4, 6),
+    prop("ore1", "boulder", 4, 6, "living_stair"),
     prop("ore2", "boulder", 12, 11),
     prop("cairn_vault_entry", "cairn-hearth", 12, 12, "enter_cairn_vault"),
   ],

@@ -34,6 +34,24 @@ const sceneVariants = new WeakMap<MapDef, { day: MapDef; night: MapDef }>();
 
 /** Return a stable time-specific scene view; the shared renderer caches terrain by MapDef identity. */
 export function withElderhallRevisited(map: MapDef, night = false): MapDef {
+  // A paper on the existing cottage table. Keep its painted position and collider.
+  if (map.id === "home") {
+    let cottage = sceneVariants.get(map);
+    if (!cottage) {
+      const room = { ...map, objects: map.objects.map(o =>
+        o.id === "table" && !o.interact ? { ...o, interact: "road_letter" } : o) };
+      // After choosing a shelter, Lise spends evenings mending its lining in
+      // the chair. The chair was already solid, so arrival cannot trap Rowan.
+      const chair = room.objects.find(o => o.id === "chair" && o.solid);
+      const evening = chair ? { ...room, npcs: [...room.npcs, {
+        id: "villager", name: "Aunt Lise", sprite: "traveler", talk: "lise",
+        x: chair.x, y: chair.y, requiredFlags: ["road_shelter"],
+      }] } : room;
+      cottage = { day: room, night: evening };
+      sceneVariants.set(map, cottage);
+    }
+    return night ? cottage.night : cottage.day;
+  }
   if (map.id !== "elderhall") return map;
   let variants = sceneVariants.get(map);
   if (!variants) {
@@ -43,7 +61,9 @@ export function withElderhallRevisited(map: MapDef, night = false): MapDef {
     const day: MapDef = { ...map, objects, npcs: map.npcs.filter((npc) => npc.id !== HOLLOWMERE_LAMPLIGHTER.id) };
     const night: MapDef = {
       ...day,
-      npcs: [...day.npcs, HOLLOWMERE_LAMPLIGHTER],
+      npcs: [...day.npcs.map(npc => npc.talk === "lise"
+        ? { ...npc, excludedFlags: [...(npc.excludedFlags ?? []), "road_shelter"] }
+        : npc), HOLLOWMERE_LAMPLIGHTER],
     };
     variants = { day, night };
     sceneVariants.set(map, variants);

@@ -1,3 +1,4 @@
+import { PactCampButton } from "./PactCamp.tsx";
 import { currentStats, SPECIES } from "../content";
 import { LOCATION_DESCRIPTIONS } from "../maps/location-descriptions.ts";
 import { ROOT_MENU, type ReliquaryGame } from "../engine";
@@ -102,6 +103,7 @@ export function LanternMenu({ game, snap }: { game: ReliquaryGame; snap: Snapsho
         {ROOT_MENU.slice(primaryDestinations.length, -1).map((destination) =>
           destination === "Close" ? null : renderDestination(destination))}
       </ul>
+      {snap.party.length > 0 && <PactCampButton game={game} snap={snap} />}
       {snap.objective ? (
         <section className="lantern-objective" aria-label="Current objective">
           <h3

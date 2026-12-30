@@ -22,12 +22,13 @@ import { battlePanelHeading } from "../battle-chrome.ts";
 import { BattleActivityStatus } from "../AppStatus.tsx";
 import { BattleRewardPanel, ProgressionSaveStatus } from "../progression/BattleRewardPanel.tsx";
 import { useOverlayFocusTrap } from "../useOverlayFocusTrap.ts";
+import { commandCue, fieldLesson } from "./battle-tactics.ts";
 import "./battle.css";
 
 const SUBMENU_PHASES = new Set<BattleState["phase"]>(["skills", "items", "party", "bind"]);
 const INERT_PHASES = new Set<BattleState["phase"]>(["anim", "catch", "intro"]);
 const COMMAND_FACTS = ["Type", "Element", "Matchup", "Techniques", "Usable", "Sigils", "Reaction on hit"];
-const SUBMENU_FACTS = ["Matchup", "Chance", "Restores", "Clears", "Revives"];
+const SUBMENU_FACTS = ["Matchup", "Chance", "Restores", "Clears", "Revives", "Reaction on hit", "Tactic", "Pass Ward", "Follow-up"];
 
 function selectionFact({ label, value }: ActionDetailMeta): string {
   switch (label) {
@@ -326,8 +327,15 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
 
   const usableItemIds = game.usableItems();
   const bindIds = BATTLE_SIGILS.filter((id) => (snap.inventory[id] ?? 0) > 0);
+  const intent = (commandPhase || submenu) ? game.battleFoeIntent() : undefined;
+  const cue = commandCue({
+    battle: b, party: snap.party, intent, skillIds, sigilId: bindIds[0],
+    chance: b.canBind && commandPhase && bindIds.length ? game.battleBindChance(bindIds[0]!) : null,
+  });
+  const lesson = fieldLesson(b, snap.party, cue);
   const details = resolveBattleActionDetails({
         phase,
+        intent,
         command: focusCommand,
         canBind: b.canBind,
         canFlee: b.canFlee,
@@ -361,10 +369,10 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const expandedReading = recapOpen || readingDetails;
 
   return (
-    <div className={`battle-ui battle-hud${touchInput ? " is-touch" : ""}`} ref={rootRef} onKeyDown={onKeyDown}>
+    <div className={`battle-ui battle-hud${touchInput ? " is-touch" : ""}`} ref={rootRef} data-speed={snap.battleSpeed} onKeyDown={onKeyDown}>
       <div className="battle-status-zone" ref={statusRef}>
-        {me && meStats ? <BattleStatusCard side="player" beast={me} stats={meStats} /> : null}
-        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={["command", "skills", "party", "items", "bind"].includes(phase) ? game.battleFoeIntent()?.name : undefined} /> : null}
+        {me && meStats ? <BattleStatusCard key={me.uid} side="player" beast={me} stats={meStats} /> : null}
+        {foe && foeStats ? <BattleStatusCard key={foe.uid} side="foe" beast={foe} stats={foeStats} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={intent?.name} trialPosition={b.kind === "trial" ? `${b.foeIndex + 1}/${b.foes.length}` : undefined} /> : null}
         <BattleActivityStatus snap={snap} />
       </div>
 
@@ -379,6 +387,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                 <BattleActionGrid
                   slots={slots}
                   selected={focusCommand}
+                  cue={cue}
                   onFocusCommand={(command) => selectCommand(command, false)}
                   onActivateCommand={(command) => game.chooseBattleCommand(command)}
                 />
@@ -399,6 +408,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                   party={snap.party}
                   playerIndex={b.playerIndex}
                   skillIds={skillIds}
+                  skillCue={cue?.command === "Skill" ? cue : undefined}
                   usableItemIds={usableItemIds}
                   bindIds={bindIds}
                   inventory={snap.inventory}
@@ -441,6 +451,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                     <p>{shrine ? "Choose where to wake." : `Return to ${recovery.name}.`} Your party regains full HP and MP, and conditions clear.{" "}
                       {!shrine && cost}</p>
                   ) : null}
+                  {recovery && lesson && <p className="battle-lesson">{lesson}</p>}
                   {settled && <ProgressionSaveStatus saved={snap.progressionSaved} readOnly={!game.canWriteSave}
                     conflict={snap.saveIssue === "conflict"} sessionOnly={snap.saveSessionOnly}
                     onRetry={() => game.retryProgressionSave()} onExport={() => game.exportRecovery()}
@@ -524,11 +535,14 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
           {readingDetails ? (
             <div className="battle-reading-body" tabIndex={0}><BattleActionDetails details={details} /></div>
           ) : visibleLog.length ? (
-            <ol className="battle-reading-body battle-recap" aria-label="Battle history, newest events at the end" tabIndex={0}>
-              {visibleLog.map((line, index) => (
-                <li key={`${index}-${line}`}>{line}</li>
-              ))}
-            </ol>
+            <div className="battle-reading-body" tabIndex={0}>
+              <ol className="battle-recap" aria-label="Battle history, newest events at the end">
+                {visibleLog.map((line, index) => (
+                  <li key={`${index}-${line}`}>{line}</li>
+                ))}
+              </ol>
+              {lesson && <p className="battle-lesson">{lesson}</p>}
+            </div>
           ) : (
             <p className="battle-submenu-empty">Nothing has happened yet.</p>
           )}

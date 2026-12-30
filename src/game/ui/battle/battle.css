@@ -1786,3 +1786,51 @@
     .battle-controls[data-battle-phase="command"] .battle-footer-message { font-size: .81rem; }
   }
 }
+
+/* Keep the six controls stationary. A short caption replaces the matching
+   icon while the opportunity exists. It never activates the command. */
+.battle-hud .battle-action[data-cue] {
+  border-color: #99d8bf;
+  box-shadow: inset 3px 0 0 #99d8bf;
+  flex-direction: column-reverse;
+  gap: 1px;
+  justify-content: center;
+}
+.battle-hud .battle-action[data-cue].is-selected {
+  border-color: var(--bq-accent);
+  box-shadow: inset 3px 0 0 var(--bq-accent);
+}
+.battle-hud .cmd-skills button[data-skill-cue],
+.battle-hud .cmd-skill-pages[data-skill-cue] {
+  border-inline-start: 3px solid #99d8bf;
+}
+.battle-action-cue {
+  color: #c4ffe3;
+  font: 650 clamp(11px, .77rem, 14px)/1 var(--font-sans);
+  letter-spacing: .015em;
+}
+.battle-hud .battle-action[data-cue] .battle-action-label {
+  line-height: 1.1;
+  max-width: 100%;
+}
+.battle-hud .battle-lesson {
+  padding: .45em .7em;
+  margin: .4em 0;
+  color: #f6dfac;
+  background: #293429;
+  border-inline-start: 3px solid var(--bq-accent);
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+/* Show the size of a hit without shaking the view or delaying the next turn. */
+.battle-bar-trail { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .battle-hud:not([data-speed="instant"]) .battle-bar-trail {
+    display: block;
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: #e5be79;
+    transition: width 220ms 190ms ease-out;
+  }
+  .battle-bar-hp .battle-bar-fill { position: relative; }
+}

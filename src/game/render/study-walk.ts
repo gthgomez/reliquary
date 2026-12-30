@@ -1,11 +1,12 @@
 // Study 14's packed atlas. Keep the engine's existing displacement clock.
 const rows = [0, 1, 2, 2, 3, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 11, 12, 12, 13, 13, 14, 15, 16, 17];
+const rows19 = [0, 0, 1, 2, 3, 3, 4, 4, 5, 6, 7, 8, 9, 9, 10, 11, 12, 12, 13, 13, 14, 15, 16, 17];
 const columns = new Map([["down", 0], ["right", 2], ["up", 4], ["left", 6]]);
 const digest = "e2d3f8431a450a1aef8e458d56ed329a9658c8486195e92f1e48b9c676375bfe";
 
-export function studyCell(direction: string, slot: number) {
+export function studyCell(direction: string, slot: number, variant19 = false) {
   const column = columns.get(direction);
-  const row = rows[slot];
+  const row = (variant19 ? rows19 : rows)[slot];
   if (column === undefined || row === undefined) return;
   return { x: column * 144, y: row * 192 };
 }
@@ -16,14 +17,18 @@ let installed = false;
 let marks: Pack | undefined;
 let enabled = false;
 let selected = false;
+let variant19 = false;
 let atlas: ImageBitmap | undefined;
 const crops = new Map<number, HTMLCanvasElement>();
 
-export async function checkStudyFile(file: Blob, kind: "marks" | "walk") {
-  const walk = kind === "walk";
-  if (file.size !== (walk ? 1458369 : 4485615)) throw new Error("size");
+export async function checkStudyFile(file: Blob, kind: "marks" | "walk" | "walk19") {
+  const [size, expected] = {
+    walk: [1458369, digest],
+    walk19: [1373331, "1dd7b68986923846bf60b4b47007711df36bb7af017200fac3c5721ad87113f9"],
+    marks: [4485615, "eb197bdc8c474b2b60ca7efca28dc055c1d77c09604dd7f2484bc93003215b0f"],
+  }[kind];
+  if (file.size !== size) throw new Error("size");
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
-  const expected = walk ? digest : "eb197bdc8c474b2b60ca7efca28dc055c1d77c09604dd7f2484bc93003215b0f";
   if (Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") !== expected) throw new Error("digest");
 }
 
@@ -44,6 +49,8 @@ async function decodePack(file: File) {
 function install() {
   installed = true;
   if (new URLSearchParams(location.search).get("rowan") !== "compare") return;
+  variant19 = new URLSearchParams(location.search).get("walk") === "19";
+  const label = variant19 ? "V19" : "V16";
   const bar = document.createElement("div");
   // The title owns the center, the Lantern owns the right and movement
   // controls sit below. Keep the local comparison tools in the upper left.
@@ -54,14 +61,14 @@ function install() {
     const walk = kind === "walk";
     const button = document.createElement("button");
     button.style.cssText = "background:#241d30;color:white;font:600 12px system-ui;width:86px;height:42px;border:1px solid #b29468;border-radius:5px";
-    button.textContent = walk ? "Load V16" : "Load Marks";
+    button.textContent = walk ? (variant19 ? "Load V19" : "Load V16") : "Load Marks";
     const input = document.createElement("input");
     input.type = "file";
     input.accept = walk ? "image/png" : ".json";
     function toggle() {
       if (walk) selected = !selected;
       else enabled = !enabled;
-      button.textContent = walk ? (selected ? "V16 ✓" : "V16 off") : (enabled ? "Marks ✓" : "Marks off");
+      button.textContent = walk ? label + (selected ? " ✓" : " off") : (enabled ? "Marks ✓" : "Marks off");
       button.setAttribute("aria-pressed", String(walk ? selected : enabled));
       button.blur();
     }
@@ -76,12 +83,12 @@ function install() {
       input.value = "";
       button.disabled = true;
       try {
-        await checkStudyFile(file, kind);
+        await checkStudyFile(file, walk && variant19 ? "walk19" : kind);
         if (walk) atlas = await createImageBitmap(file);
         else marks = await decodePack(file);
         toggle();
       } catch {
-        button.textContent = walk ? "Retry V16" : "Retry Marks";
+        button.textContent = walk ? "Retry " + label : "Retry Marks";
       } finally {
         button.disabled = false;
       }
@@ -177,12 +184,12 @@ export function drawStudyFlags(ctx: CanvasRenderingContext2D, frames: HTMLImageE
 }
 
 export function studyWalk(direction: string, slot: number) {
-  const cell = studyCell(direction, slot);
+  const cell = studyCell(direction, slot, selected && variant19);
   if (!cell) return;
-  const useV16 = selected && atlas;
-  const image = useV16 || activeMarks()?.["walk_frames_" + columns.get(direction)]?.[slot];
+  const useAtlas = selected && atlas;
+  const image = useAtlas || activeMarks()?.["walk_frames_" + columns.get(direction)]?.[slot];
   if (!image) return;
-  const key = useV16 ? cell.y * image.width + cell.x : -1 - slot * 8 - cell.x / 144;
+  const key = useAtlas ? cell.y * image.width + cell.x : -1 - slot * 8 - cell.x / 144;
   let crop = crops.get(key);
   if (!crop) {
     crop = document.createElement("canvas");
@@ -192,7 +199,7 @@ export function studyWalk(direction: string, slot: number) {
     if (!ctx) return;
     // Preserve J's ground contact and scale. The study feet end at y=179.
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(image, (useV16 ? cell.x : 0) + 12, useV16 ? cell.y : 0, 120, useV16 ? 179 : 180, 0, 0, 27, 40);
+    ctx.drawImage(image, (useAtlas ? cell.x : 0) + 12, useAtlas ? cell.y : 0, 120, useAtlas ? 179 : 180, 0, 0, 27, 40);
     crops.set(key, crop);
   }
   return crop;

@@ -10,6 +10,16 @@ import { join } from "node:path";
 import { faceDirection, walkTo } from "./natural-journey-controls.mjs";
 import { finishStarterPact } from "./finish-starter-pact.mjs";
 
+// A plain invocation preserves the original benchmark, including its route.
+// Named routes add the side quest, camp, and the three colour-independent lamps.
+const routes = [
+  {id:"emberkit", name:"Emberkit", nickname:"Kindling", spell:"Cinder", mana:6, help:"Warm the axle", method:"ember", lamps:[0,1,2]},
+  {id:"mirewhelp", name:"Mirewhelp", nickname:"Ripple", spell:"Torrent", mana:6, help:"Float the wheel", method:"tide", lamps:[1,2,0]},
+  {id:"briarling", name:"Briarling", nickname:"Burr", spell:"Rootgrasp", mana:8, help:"Lift with vines", method:"verdant", lamps:[2,0,1]},
+];
+const full = Boolean(process.env.RELIQUARY_PACT_ROUTE);
+const route = routes.find(r=>r.id===(process.env.RELIQUARY_PACT_ROUTE || "emberkit"));
+if (!route) throw new Error("Unknown starter");
 const url = process.argv[2] ?? "http://127.0.0.1:8083";
 const output = process.argv[3];
 if (!output || !["localhost", "127.0.0.1"].includes(new URL(url).hostname))
@@ -23,7 +33,8 @@ mkdirSync(output, { recursive: true });
 
 const browser = await launchQaChrome("msedge");
 const viewport = { width: 1280, height: 800 };
-const report = { browser: browser.version(), viewport, trialSeed, events: [], errors: [], warnings: [] };
+const startedAt = Date.now();
+const report = { starter:route.id, full, browser: browser.version(), viewport, trialSeed, events: [], errors: [], warnings: [] };
 const context = await browser.newContext({ viewport, serviceWorkers: "block" });
 async function openPage() {
   const page = await context.newPage();
@@ -48,7 +59,7 @@ async function openPage() {
 // Local-only optical comparisons reuse the same route and reward assertions.
 // Browser reloads deliberately release private data. Reselect it after each one.
 async function selectStudy(page) {
-  const inputs = [["Marks", process.env.RELIQUARY_MARKS_FILE], ["V16", process.env.RELIQUARY_V16_FILE]];
+  const inputs = [["Marks", process.env.RELIQUARY_MARKS_FILE], ["V16", process.env.RELIQUARY_V16_FILE], ["V19", process.env.RELIQUARY_V19_FILE]];
   for (const [name, path] of inputs) {
     if (!path) continue;
     const target = new URL(page.url());
@@ -109,6 +120,19 @@ try {
   const battleRow = (name) => page.locator(".battle-controls-body ul.cmd").getByRole("button", { name });
   const dialogue = page.locator(".dialog");
 
+  const next = async (count) => {
+    for(let n=0;n<count;n++) await dialogue.locator(".dialog-next").click();
+  };
+  const button = name => page.getByRole("button",{name,exact:true});
+  if (full) {
+    await travel("home",{x:5,y:4});
+    await faceNorth();
+    await press("KeyZ");
+    await button("Keep the note").click();
+    await next(1);
+    if (!(await readSave()).flags.road_letter) throw new Error("The letter was not saved");
+    report.events.push("Read and kept Lise’s note");
+  }
   let position = await travel("home", { x: 5, y: 8 });
   if (position.map !== "elderhall") throw new Error("Home exit failed");
   await objectiveAt(/Go west to Binding Grove/, /Speak a pact at the Binding Grove/, /opening beside the grove sign/);
@@ -125,13 +149,26 @@ try {
   position = await travel("elderhall", { x: 0, y: 10 });
   if (position.map !== "grove") throw new Error("Grove entrance failed");
   await page.screenshot({ path: join(output, "03-grove.png") });
-  await travel("grove", { x: 4, y: 7 });
+  const stone = MAPS.grove.objects.find(o=>o.sprite===route.id);
+  await travel("grove", { x: stone.x, y: stone.y+1 });
   await objectiveAt(/Make a pact/, /Speak a pact at the Binding Grove/, /inspect all three/);
   await faceNorth();
   await press("KeyZ");
-  await finishStarterPact(page, { nickname: "Kindling" });
+  await finishStarterPact(page, { species:route.name, nickname:route.nickname });
   await objectiveAt(/Return east to Elderhall/, /Wildwood/, /Return east to Elderhall/);
-  report.events.push("Pact spoken with Emberkit, named Kindling; objective advanced to Thornkeep");
+  report.events.push(`Pact spoken with ${route.name}, named ${route.nickname}; objective advanced to Thornkeep`);
+  const first = (await readSave()).party[0].uid;
+  if (full) {
+    await openLantern(page);
+    await button("Camp").click();
+    await button("Pet").click();
+    await button("Feed").click();
+    await page.screenshot({path:join(output,"03a-camp.png")});
+    await button("Back").click();
+    await button("Close").click();
+    if (!(await readSave()).flags["pact:pet:"+first]) throw new Error("First-pact memory was not saved");
+    report.events.push("Pet and fed the first companion at camp");
+  }
 
   // Back to Elderhall, then Briar Road for the first wild encounter.
   await travel("grove", { x: 15, y: 7 }, true);
@@ -165,11 +202,11 @@ try {
   );
   const beforeCast = await mana();
   await battleCommand("Skills").click();
-  await battleRow(/Cinder/).click();
+  await battleRow(new RegExp(route.spell)).click();
   await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
   const afterCast = await mana();
-  if (beforeCast - afterCast !== 6) throw new Error("Cinder did not consume six mana");
-  report.events.push(`Used Cinder in the wild encounter (mana ${beforeCast} -> ${afterCast})`);
+  if (beforeCast - afterCast !== route.mana) throw new Error(route.spell+" mana debit is wrong");
+  report.events.push(`Used ${route.spell} in the wild encounter (mana ${beforeCast} -> ${afterCast})`);
   await battleCommand("Pack").click();
   await battleRow(/Field Tonic/).click();
   await page.locator(".battle-controls[data-battle-phase='command']").waitFor();
@@ -447,6 +484,25 @@ try {
 
   await seedDraw(0.99);
   await requireMap("elderhall", { x: 10, y: 0 }, "briar_road");
+  if (full) {
+    await travel("briar_road",{x:14,y:11},true);
+    await faceDirection(page,"KeyD",-Math.PI/2);
+    await press("KeyZ");
+    await next(1);
+    await button(route.help).waitFor();
+    await page.screenshot({path:join(output,"13a-rescue.png")});
+    await button(route.help).click();
+    await next(3);
+    await travel("briar_road",{x:11,y:11},true);
+    await travel("briar_road",{x:12,y:11},true);
+    await press("KeyZ");
+    await button("Hang the lamp").click();
+    await next(3);
+    const {flags} = await readSave();
+    if (!flags.road_rescue || !flags["road_rescue_UID:"+first] || !flags["road_rescue_"+route.method] ||
+        !flags.road_waymark || flags.road_shelter) throw new Error("Rescue or choice did not settle exactly once");
+    report.events.push(route.help+" with "+route.nickname+" and hang the lamp");
+  }
   await requireMap("briar_road", { x: 19, y: 11 }, "mirefen");
   const bridge = await travel("mirefen", { x: 11, y: 7 }, true);
   if (bridge.map !== "mirefen" || bridge.x !== 11 || bridge.y !== 7) throw new Error("Did not cross the Mirefen bridge");
@@ -460,6 +516,36 @@ try {
   await requireMap("wildwood", { x: 6, y: 1 }, "ashenbarrow");
   await page.screenshot({ path: join(output, "13-ashenbarrow-entry.png") });
   await captureOnRoute("ashenbarrow", { x: 8, y: 12 }, "Keepdrake", 14, 0.95);
+  if (full) {
+    await travel("ashenbarrow",{x:5,y:6},true);
+    await faceDirection(page,"KeyA",Math.PI/2);
+    await press("KeyZ");
+    await button("Descend").click();
+    await button("Step forward").waitFor();
+    await page.screenshot({path:join(output,"13b-hall.png")});
+    await press("ArrowUp",2);
+    let at=1;
+    const goTo=async lane=>{
+      await press(lane>at?"ArrowRight":"ArrowLeft",Math.abs(lane-at));
+      at=lane;
+    };
+    await goTo(route.lamps[1]);
+    await press("KeyZ");
+    await page.getByText(/wick stays cold/).waitFor();
+    if ((await readSave()).flags.hall_lit) throw new Error("Wrong wick paid out");
+    for(const lane of route.lamps) {
+      await goTo(lane);
+      await button("Light "+["Ember","River","Thorn"][lane]).click();
+    }
+    await page.getByText(/Three lights run together/).waitFor();
+    await press("ArrowDown",2);
+    await goTo(1);
+    await page.waitForTimeout(400);
+    await page.screenshot({path:join(output,"13c-hall-lit.png")});
+    await button("Return to the mine").click();
+    if (!(await readSave()).flags.hall_lit) throw new Error("Missing light memory");
+    report.events.push("A wrong lamp stayed cold, then solved all three wicks in pact order");
+  }
   await requireMap("ashenbarrow", { x: 9, y: 15 }, "wildwood");
   await requireMap("wildwood", { x: 10, y: 0 }, "thornkeep");
   await page.screenshot({ path: join(output, "14-thornkeep.png") });
@@ -558,7 +644,7 @@ try {
       trialHealing[healName]++;
       report.events.push(`Trial turn ${turn + 1}: used ${healName} at ${hp}/${maxHp} HP`);
     } else {
-      const skillName = { Keepdrake: "Cinder", Sunhart: "Gleam", Kindling: "Cinder", Fogmote: "Shade" }[nickname];
+      const skillName = { Keepdrake: "Cinder", Sunhart: "Gleam", [route.nickname]: route.spell, Fogmote: "Shade" }[nickname];
       if (!skillName) throw new Error(`Unexpected active Warden challenger ${nickname}`);
       await battleCommand("Skills").click();
       const skill = battleRow(new RegExp(skillName));
@@ -611,13 +697,44 @@ try {
   if (process.env.RELIQUARY_BRAMBLE_CHAPTER_SAVE) {
     writeFileSync(process.env.RELIQUARY_BRAMBLE_CHAPTER_SAVE, JSON.stringify(reopened));
   }
+  if (full) {
+    const f=reopened.flags;
+    if (!f.road_letter || !f.road_waymark || !f.hall_lit || !f["road_rescue_UID:"+first] ||
+      !f["pact:pet:"+first] || !reopened.party.some(b=>b.uid===first && b.nickname===route.nickname))
+      throw new Error("Lost the original pact or a persistent field choice on reload");
+    report.events.push("Pact UID, camp visit, rescue, lamp and vault remembered after reopening");
+  }
   await page.screenshot({ path: join(output, "16-after-ending-reopen.png") });
+  if (full) {
+    // Follow the direction Cael gave inside the same save. Keep the earlier
+    // checkpoint available to the separate optional-duel regression suite.
+    await seedDraw(.99);
+    await travel("thornkeep", { x:4, y:8 }, true);
+    await faceNorth();
+    await press("KeyZ");
+    await page.locator('[data-world-map="ashenbarrow"]').waitFor();
+    await travel("ashenbarrow", { x:3, y:14 }, true);
+    await faceDirection(page,"KeyS",0);
+    await press("KeyZ");
+    await page.locator('[data-world-map="westroad"]').waitFor();
+    await travel("westroad", { x:10, y:6 }, true);
+    await faceNorth();
+    await press("KeyZ");
+    await dialogue.getByText(/Cael said the Crown was a rumor/).waitFor();
+    await page.screenshot({path:join(output,"17-bridgekeeper.png")});
+    const arrived = await readSave();
+    if (arrived.chronicle?.counters?.["discovery:westroad:first-visit"] !== 1 ||
+        !arrived.flags.ending_seen || !arrived.flags.hall_lit)
+      throw new Error("Westroad did not remember the journey");
+    report.events.push("Followed Cael’s clue through Ashenbarrow and met Sela on the bridge");
+  }
   console.log(JSON.stringify(report.events, null, 1));
   await context.close();
 } catch (error) {
   report.errors.push(String(error?.stack ?? error));
   if (page && !page.isClosed()) await page.screenshot({ path: join(output, "failure.png") }).catch(() => {});
 } finally {
+  report.elapsedSeconds = (Date.now() - startedAt) / 1000;
   writeFileSync(join(output, "chapter-one-journey.json"), JSON.stringify(report, null, 2));
   await browser.close();
 }

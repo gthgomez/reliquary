@@ -1,5 +1,6 @@
 import type { ElementId, MapDef, MapObj } from "../types.ts";
-import { isNight } from "./world-time.ts";
+import { RAIN_ROOST } from "./road-sites.ts";
+import { isNight, rainfall } from "./world-time.ts";
 
 type BriarSite = {
   id: string;
@@ -44,21 +45,32 @@ export const BRIAR_SURVEY = {
 const siteById = new Map<string, BriarSite>(BRIAR_SITES.map((site) => [site.id, site]));
 const discoveryFlag = (id: string) => `observed_${id}`;
 const surveyFlag = (id: string) => `briar_field_survey_${id}`;
-const variants = new WeakMap<MapDef, { day: MapDef; night: MapDef }>();
+const variants = new WeakMap<MapDef, { day: MapDef; night: MapDef; rain: MapDef }>();
 
 /** The registry includes both objects for scene preparation. The clock selects what can be seen and interacted with. */
 export function withBriarHabitats(map: MapDef, worldMinutes: number): MapDef {
   if (map.id !== BRIAR_MAP_ID) return map;
   let scenes = variants.get(map);
   if (!scenes) {
-    const forPhase = (night: boolean) => ({
+    const forPhase = (night: boolean, rain = false) => ({
       ...map,
-      objects: map.objects.filter((object) => !siteById.has(object.id) || siteById.get(object.id)!.night === night),
+      objects: map.objects.filter((object) => object.id === RAIN_ROOST.id ? rain
+        : !siteById.has(object.id) || siteById.get(object.id)!.night === night),
     });
-    scenes = { day: forPhase(false), night: forPhase(true) };
+    // Match the visible afternoon shower. Only three existing grass tiles south
+    // of the well change. First-encounter species and grass rates stay intact.
+    const rain = forPhase(false, true);
+    const damp = map.encounterRegions?.find(region => region.id === "road_damp");
+    if (damp) {
+      rain.encounterRegions = [{
+        id: "road_shower", x: 3, y: 13, w: 3, h: 1, tiles: [","], rate: damp.rate,
+        encounters: damp.encounters.map(entry => entry.species === "mothwisp" ? { ...entry, w: 12 } : entry),
+      }, ...map.encounterRegions!];
+    }
+    scenes = { day: forPhase(false), night: forPhase(true), rain };
     variants.set(map, scenes);
   }
-  return isNight(worldMinutes) ? scenes.night : scenes.day;
+  return isNight(worldMinutes) ? scenes.night : rainfall(worldMinutes) > 0 ? scenes.rain : scenes.day;
 }
 
 export function briarSite(id: string): BriarSite | undefined {

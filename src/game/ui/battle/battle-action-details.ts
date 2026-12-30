@@ -1,5 +1,7 @@
 import { currentStats, ELEMENTS, ITEMS, SKILLS, SPECIES } from "../../content.ts";
 import { elementalReaction } from "../../systems/affinity-reactions.ts";
+import { sharedWardTurns } from "../../systems/battle-ward.ts";
+import { reactionOption } from "./battle-tactics.ts";
 import { basicStrike } from "../../systems/battle-engine.ts";
 import { formatMatchupRatio, isDamagingTechnique, type MatchupView } from "../../systems/combat-knowledge.ts";
 import { canApplyOwnSkillStatus, STATUS_EFFECTS, STATUS_NAMES } from "../../systems/status.ts";
@@ -48,6 +50,7 @@ export type BattleDetailsInput = {
   inventory: Record<string, number>;
   skillIds: string[];
   foe?: Beast;
+  intent?: Skill;
   usableItemIds: string[];
   bindIds: string[];
   bindChance?: (id: string) => number | null;
@@ -131,6 +134,10 @@ export function skillDetails(
     const chance = skill.statusChance != null ? ` · ${skill.statusChance}% on hit` : "";
     meta.push({ label: "Status", value: `${STATUS_NAMES[skill.status]}${chance}` });
     meta.push({ label: "Condition effect", value: STATUS_EFFECTS[skill.status] });
+  }
+  if (skill.id === "brace" && !selfBlocked) {
+    meta.push({ label: "Tactic", value: "Pass Ward by switching" });
+    meta.push({ label: "Ward", value: "A switch passes the remaining protection to an ally with no condition. The switch costs one turn." });
   }
   if (skill.penetration) meta.push({ label: "Penetration", value: `${Math.round(skill.penetration * 100)}% of ${skill.kind === "strike" ? "defense" : "resistance"}` });
   if (skill.drain) meta.push({ label: "Life steal", value: `${Math.round(skill.drain * 100)}% of damage, before recovery modifiers` });
@@ -229,6 +236,8 @@ export function partyDetails(
   index: number,
   party: Beast[],
   playerIndex: number,
+  foe?: Beast,
+  intent?: Skill,
 ): ActionDetails {
   const beast = party[index];
   if (!beast) {
@@ -246,12 +255,26 @@ export function partyDetails(
   const species = SPECIES[beast.speciesId];
   const fainted = beast.hp <= 0;
   const active = index === playerIndex;
+  const lead = party[playerIndex];
+  const pass = lead ? sharedWardTurns(lead, beast) : 0;
+  const forced = !!lead && lead.hp <= 0;
+  const chain = foe && !active ? reactionOption(beast, foe, !forced) : null;
+  const prepared = intent && intent.power > 0 && intent.kind !== "heal" && intent.kind !== "ward";
   return {
     title: beast.nickname,
     description: `${species?.epithet ?? "Companion"} · Lv ${beast.level}`,
     meta: [
       { label: "HP", value: `${beast.hp}/${stats.hp}` },
       { label: "MP", value: `${beast.mp}/${stats.mp}` },
+      ...(species?.combatRole ? [{ label: "Role", value: species.combatRole }] : []),
+      { label: "Defense", value: String(stats.def) },
+      { label: "Resistance", value: String(stats.res) },
+      ...(pass ? [{ label: "Pass Ward", value: `${pass} ${pass === 1 ? "turn" : "turns"} including switch` }] : []),
+      ...(chain ? [{ label: "Follow-up", value: `${chain.skill.name} → ${chain.name} if conditions hold` }] : []),
+      ...(!active && !fainted && !forced && prepared ? [{
+        label: "On entry",
+        value: `${intent.name} · ${ELEMENTS[intent.element].name} against ${intent.kind === "strike" ? "Defense" : "Resistance"}. The incoming ally faces the attack.`,
+      }] : []),
       { label: "Elements", value: (species?.elements ?? []).map((e) => ELEMENTS[e]?.name ?? titleCase(e)).join(" / ") || "—" },
     ],
     chips: (species?.elements ?? []).map((e) => ELEMENTS[e]?.name ?? titleCase(e)),
@@ -454,10 +477,17 @@ export function resolveBattleActionDetails(input: BattleDetailsInput): ActionDet
         ariaLabel: "No binding sigils",
       };
     }
-    return bindDetails(itemId, input.inventory, input.bindChance?.(itemId));
+    const result = bindDetails(itemId, input.inventory, input.bindChance?.(itemId));
+    if (input.foe) {
+      const half = Math.floor(currentStats(input.foe).hp / 2);
+      result.meta.push({ label: "Half health", value: input.foe.hp <= half
+        ? "Already at or below half health. Another attack could end the battle."
+        : `${half} HP or less. A critical hit can defeat the creature first.` });
+    }
+    return result;
   }
   if (input.phase === "party") {
-    return partyDetails(input.menuIndex, input.party, input.playerIndex);
+    return partyDetails(input.menuIndex, input.party, input.playerIndex, input.foe, input.intent);
   }
   return {
     title: input.phase === "win" ? "Victory" : input.phase === "lose" ? "Defeat" : "Battle",

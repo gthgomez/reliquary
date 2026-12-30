@@ -38,6 +38,7 @@ const forbidden = [
   "primeSkillMenu",
   "study-timing.mjs",
   "Load V16",
+  "Load V19",
   "Load Marks",
   'VITE_RELIQUARY_BROWSER_TEST":"1"',
 ];

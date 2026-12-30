@@ -1,3 +1,5 @@
+import { fieldControls, subscribeControls, FIELD_DEFAULT } from "./ui/field-controls.ts";
+import "./ui/field-controls.css";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ReliquaryGame, TILE } from "./engine";
 import {
@@ -239,6 +241,7 @@ export function GameApp() {
   const progressionOverlay = !transition && Boolean(recoveredReward || evolution);
   const naming = !!snap.namePrompt || progressionOverlay;
   const classicTouch = hudPreferences.classicController;
+  const controls = useSyncExternalStore(subscribeControls, fieldControls, () => FIELD_DEFAULT);
   const showHudBar = playing && snap.mode !== "battle";
   const clearExploration = inPlayableWorld && !uiModal && !naming && !transition;
   const reserveHudSpace = clearExploration && (hudPreferences.mode !== "immersive" || hudPreferences.trackObjective && Boolean(snap.objective));
@@ -406,6 +409,7 @@ export function GameApp() {
     ? surroundFor(mapId) : undefined;
   return (
     <div
+      data-pad-side={controls.rightHand ? "right" : "left"}
       className={`game-root${showTouch || fieldNote ? " has-touch" : ""}${showExplorationTouch || fieldNote ? " has-explore-touch" : ""}${showDialogTouch ? " has-dialog-touch" : ""}${classicTouch ? " classic-touch" : ""}${cottage ? " is-cottage" : ""}${interior ? " is-interior" : ""}${uiModal ? " is-ui-modal" : ""}${fieldNote ? " is-field-note" : snap.dialog ? " is-dialog" : ""}${snap.dialog?.portraitKey ? " is-dialog-portrait" : ""}${snap.mode === "battle" ? " is-battle" : ""}${battleSubmenuRootClass(snap.battle?.phase)}`}
       data-world-map={snap.mode === "world" ? mapId : undefined}
       data-clear-edge={snap.clearEdge}
@@ -493,7 +497,7 @@ export function GameApp() {
         </div>
         {!transition && snap.namePrompt ? <NamePrompt key={snap.namePrompt.uid} game={g} prompt={snap.namePrompt} /> : null}
         {!transition && evolution ? (
-          <EvolutionModal evolution={evolution} saved={snap.progressionSaved} imageSource={(id) => g.imageSource(`sprite_${id}`)}
+          <EvolutionModal flags={snap.flags} evolution={evolution} saved={snap.progressionSaved} imageSource={(id) => g.imageSource(`sprite_${id}`)}
             onCommit={() => g.commitEvolution()} onDismiss={() => g.dismissEvolutionNotice()} onRetry={() => g.retryProgressionSave()} />
         ) : null}
         {!transition && recoveredReward && !evolution ? (
@@ -552,6 +556,7 @@ export function GameApp() {
       ) : null}
       {showTouch ? (
         <TouchPad
+          singleStep={controls.singleStep}
           game={g}
           variant={showDialogTouch && !showExplorationTouch ? "dialog" : "full"}
           dialog={snap.dialog}

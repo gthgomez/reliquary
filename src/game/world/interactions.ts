@@ -10,11 +10,12 @@
  * Pure data plus flag-driven page builders; the engine supplies effects
  * (dialogs, warps, encounters, saves) through the InteractionHost interface.
  */
-import { ITEMS } from "../content.ts";
+import { ITEMS, SKILLS, SPECIES } from "../content.ts";
 import { isElderhallCandidateBuild } from "../build-flags.ts";
 import { marenLandmark } from "../systems/objective.ts";
-import type { ElementId, MapDef } from "../types.ts";
+import type { Beast, ElementId, MapDef } from "../types.ts";
 import { ELDERHALL_REVISITED_INTERACT_IDS } from "./elderhall-revisited.ts";
+import { ROAD_IDS } from "./road-sites.ts";
 import { BRIAR_SITES } from "./briar-habitats.ts";
 import { CAIRN_COMPLETE, CAIRN_INSCRIPTION, MERIDIAN_INSCRIPTION } from "./exalted-sanctuaries.ts";
 import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR, REEDCRYPT_SLUICE_OPEN } from "./reedcrypt.ts";
@@ -74,12 +75,13 @@ export const WARP_TABLE: Record<string, WarpTarget> = {
 };
 
 export const SIGN_TEXTS: Record<string, string> = {
+	living_stair: "A single seam cuts through the stone. A cool draught rises from below.",
 	sign_road: "BRIAR ROAD — north to Wildwood, east to Mirefen. Bind what you must.",
 	sign_grove: "BINDING GROVE — first pacts are spoken here.",
 	sign_grove_inner: "Choose with care. A first pact is a first name.",
 	sign_inn: "THE QUIET LANTERN — warm beds, a whole lantern, fifteen crowns.",
 	sign_shop: "CALDER'S SUNDRIES — tonics, sigils, and road gear. Ask for Calder.",
-	sign_briar: "Young beasts shelter west of here. At half health or less, a level 5 or younger Road beast has at least an 80% chance to bind.",
+	sign_briar: "Young beasts shelter west of here. At half health or less, a level 5 or younger Road beast has at least an 80% chance to bind. Blue rope marks a broken cart east of the well.",
 	sign_wildwood: "WILDWOOD — Thornkeep to the north. Galeskip hunts along this edge. Its sparks crack Metal, especially after Soak.",
 	sign_mire: "MIREFEN — watch your step. The peat is older than the keep.",
 	sign_keep: "THORNKEEP — Warden Cael holds the first Mark.",
@@ -318,7 +320,7 @@ export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
 
 /** The set of interact ids the registry knows how to handle. */
 export function knownInteractIds(): Set<string> {
-	return new Set([...Object.keys(WARP_TABLE), ...Object.keys(SIGN_TEXTS), ...Object.keys(CHEST_LOOT), ...Object.keys(SPECIAL_INTERACTIONS), ...ELDERHALL_REVISITED_INTERACT_IDS]);
+	return new Set([...Object.keys(WARP_TABLE), ...Object.keys(SIGN_TEXTS), ...Object.keys(CHEST_LOOT), ...Object.keys(SPECIAL_INTERACTIONS), ...ELDERHALL_REVISITED_INTERACT_IDS, ...ROAD_IDS]);
 }
 
 /**
@@ -337,6 +339,14 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 				return [
 					"The Crown cracked. We did not. That is the whole of our order.",
 					"Walk west to the Binding Grove. Three beasts have waited the night. Speak a pact. Then the road is yours.",
+				];
+			}
+			if (flags.road_rescue && !flags.trial) {
+				return [
+					flags.road_waymark ? "A guide lamp on the Briar fork. Even the innkeeper saw it from the lane."
+						: flags.road_shelter ? "Lise is counting wings at the shop. She says the nest took a single plank."
+						: "One little wing, and you stopped the whole journey for it. A good beginning.",
+					"Watch the grass south of the Briar well during afternoon rain. A Mothwisp’s Light can pierce Metal. Go north through the Wildwood to meet Cael.",
 				];
 			}
 			if (!flags.trial) {
@@ -391,7 +401,9 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	},
 	tallow: {
 		kind: "lines",
-		pages: () => [
+		pages: ({ flags }) => [
+			flags.road_shelter ? "I trim the little wick while Lise sews at your cottage. I’d rather tend a hundred lanterns than thread one needle." :
+			flags.road_waymark ? "I borrow my first flame each night from the lamp you hung by the fork." :
 			"At dusk the mothwisps leave the hedge. Keep your lantern hooded and the hollowowls will watch from the old ward-lamp.",
 			"My grandmother swore that lamp was set by the first Hollowmere wardens. Touch it only when you mean to keep its watch.",
 		],
@@ -400,7 +412,7 @@ export const NPC_DIALOGS: Record<string, NpcDialog> = {
 	cael_trial: { kind: "action", action: "warden" },
 	keep_guard: {
 		kind: "lines",
-		pages: () => ["Hall's through the east cottage. I saw a Galeskip rattle Cael’s armor with Flickerspark. Find one near the south edge of Wildwood."],
+		pages: () => ["Hall’s through the east cottage. Galeskip learns Flickerspark at seven, but Metal hits it hard. Try the south edge of Wildwood. Mothwisp resists Metal and learns Lumen at nine."],
 	},
 	goblin_trader: {
 		kind: "lines",
@@ -429,10 +441,31 @@ export function wardenTeamLevels(strongestLevel: number): number[] {
   return WARDEN_TRIAL_TEAM.map((foe) => Math.max(1, foe.level + adjust));
 }
 
-/** Cael's advisory pages, kept here so the content stays in the content layer. */
-export function wardenPages(ctx: DialogContext, approach: "square" | "hall"): string[] {
-	const pages = ["Warden Cael. I keep Thornkeep's road. Bring three rested companions around level ten. Watch for Ironbite and Brace before it lands."];
-	const counter = "All wear Metal. Use Fire or Lightning. Try Flickerspark after Soak.";
+/** Never tell a Pactwarden to use an unequipped technique or a fallen ally. */
+function trialCounsel(party: readonly Beast[]): string {
+	const ready = party.filter(beast => beast.hp > 0);
+	const canCast = (beast: Beast, skill: string) =>
+		beast.skills.includes(skill) && beast.mp >= SKILLS[skill]!.mp;
+	if (ready.length < party.length) return "Rest first. Fallen companions cannot take the field.";
+	if (ready.length < 3) return "Mothwisp resists Metal. At nine it learns Lumen, a healing spell.";
+	if (ready.some(beast => beast.speciesId === "galeskip")) {
+		return "Metal hits Galeskip hard. Pass Ward to it from a braced ally.";
+	}
+	if (ready.some(beast => beast.speciesId === "mothwisp" && canCast(beast, "lumen"))) {
+		return "Mothwisp resists Metal. Save enough mana for Lumen to heal it.";
+	}
+	if (ready.some(beast => canCast(beast, "soak") && canCast(beast, "flickerspark") &&
+		beast.mp >= SKILLS.soak.mp + SKILLS.flickerspark.mp)) {
+		return "You have both moves ready. Look for Conduct while the foe is wet.";
+	}
+	const light = ready.find(beast => SPECIES[beast.speciesId]?.elements[0] === "light");
+	if (light) return `${SPECIES[light.speciesId]!.name} can strike with Light without spending mana.`;
+	return "Brace, then switch to a companion with no condition to pass Ward.";
+}
+
+export function wardenPages(ctx: DialogContext, approach: "square" | "hall", party: readonly Beast[] = []): string[] {
+	const pages = [`I keep Thornkeep's road. Bring three rested companions around level ten. Brace before Ironbite. ${trialCounsel(party)}`];
+	const counter = "All wear Metal. Use Fire or Lightning, or strike with Light. Try Flickerspark after Soak.";
 	if (ctx.strongestLevel < 10) {
 		pages.push(
 			`${counter} Your beast has weathered ${ctx.strongestLevel} season${ctx.strongestLevel === 1 ? "" : "s"}. Below ten, my three ease off — from ten, full strength. Iron. Chapel. Drake.`,

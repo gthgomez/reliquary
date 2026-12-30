@@ -12,6 +12,7 @@ export type BattleStatusCardProps = {
   showExperience?: boolean;
   trainerName?: string;
   intent?: string;
+  trialPosition?: string;
   sanctuary?: boolean;
 };
 
@@ -37,12 +38,13 @@ function PercentBar({
       aria-valuemax={max}
       aria-valuenow={value}
     >
+      {kind === "hp" && <span className="battle-bar-trail" style={{ width: `${pct}%` }} aria-hidden />}
       <span className="battle-bar-fill" style={{ width: `${pct}%` }} aria-hidden />
     </div>
   );
 }
 
-export function BattleStatusCard({ side, beast, stats, showExperience = side === "player", trainerName, intent, sanctuary }: BattleStatusCardProps) {
+export function BattleStatusCard({ side, beast, stats, showExperience = side === "player", trainerName, intent, trialPosition, sanctuary }: BattleStatusCardProps) {
   const showMana = stats.mp > 0;
   const species = SPECIES[beast.speciesId];
   const displayName = side === "foe" ? species?.name ?? beast.nickname : beast.nickname;
@@ -55,6 +57,7 @@ export function BattleStatusCard({ side, beast, stats, showExperience = side ===
   const shortOwnership = side === "player" ? "Ally" : sanctuary ? "Guardian" : trainerName ? "Foe" : "Wild";
   const label = [
     ownership,
+    trialPosition ? `Trial ${trialPosition}` : null,
     `${displayName}, level ${beast.level}`,
     elements,
     `Health ${beast.hp} of ${stats.hp}`,
@@ -72,7 +75,7 @@ export function BattleStatusCard({ side, beast, stats, showExperience = side ===
           <span className="battle-status-level">Lv {beast.level}</span>
         </header>
         <span className="battle-status-elements">
-          <span className="battle-owner-long">{ownership}</span><span className="battle-owner-short">{shortOwnership}</span>
+          <span className="battle-owner-long">{trialPosition ? `Trial ${trialPosition}` : ownership}</span><span className="battle-owner-short">{trialPosition ?? shortOwnership}</span>
           {species?.elements.map((element) => (
             <span key={element} className="battle-affinity"><AffinityIcon element={element} /> {ELEMENTS[element].name}</span>
           ))}
