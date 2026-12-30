@@ -4,6 +4,7 @@
  * and the test probe observes coordinates. Controlled random draws make
  * encountered species and binding outcomes reproducible.
  */
+import { assertFirstCamp, assertFirstPact, assertPactJourney } from "./pact-checkpoint.mjs";
 import { launchQaChrome, openLantern } from "../tests/browser/helpers.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -157,8 +158,10 @@ try {
   await finishStarterPact(page, { species:route.name, nickname:route.nickname });
   await objectiveAt(/Return east to Elderhall/, /Wildwood/, /Return east to Elderhall/);
   report.events.push(`Pact spoken with ${route.name}, named ${route.nickname}; objective advanced to Thornkeep`);
-  const first = (await readSave()).party[0].uid;
+  const pact = await readSave();
+  const first = pact.party[0].uid;
   if (full) {
+    assertFirstPact(pact, route, first);
     await openLantern(page);
     await button("Camp").click();
     await button("Pet").click();
@@ -166,7 +169,7 @@ try {
     await page.screenshot({path:join(output,"03a-camp.png")});
     await button("Back").click();
     await button("Close").click();
-    if (!(await readSave()).flags["pact:pet:"+first]) throw new Error("First-pact memory was not saved");
+    assertFirstCamp(await readSave(), route, first);
     report.events.push("Pet and fed the first companion at camp");
   }
 
@@ -406,6 +409,10 @@ try {
   await selectStudy(page);
   const partyCheck = await page.evaluate(() => window.__controlsTest.getPos());
   if (partyCheck.map !== "elderhall") throw new Error(`reload lost the position: ${partyCheck.map}`);
+  const restored = await readSave();
+  if (restored.gold !== goldAfterRest || !capturedUid ||
+      !restored.box.some(b => b.uid === capturedUid && b.nickname === "Fogmote"))
+    throw new Error("The inn balance or stored companion changed on reload");
   const reloadedStorage = await openStorage();
   const reloadedTravelling = reloadedStorage.locator(".party-grid").nth(0).locator(".beast-card");
   const reloadedStored = reloadedStorage.locator(".party-grid").nth(1).locator(".beast-card");
@@ -435,10 +442,12 @@ try {
   if (reloadedCards !== 2) throw new Error(`reload expected 2 party cards, saw ${reloadedCards}`);
   if (!(await page.getByText("Fogmote").count()))
     throw new Error("reload lost the renamed companion");
+  if (!(await readSave()).party.some(b => b.uid === capturedUid && b.nickname === "Fogmote"))
+    throw new Error("Retrieving the stored companion changed its identity");
   report.events.push("Saved and reloaded; storage round trip, renamed companion, gold and map survived");
   await page.screenshot({ path: join(output, "11-after-reload.png") });
 
-  // Portrait segment: every new menu must remain reachable by tapping.
+  // Portrait segment: exercise the visible controls with pointer clicks.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Pack", exact: true }).click();
@@ -448,7 +457,7 @@ try {
   await page.getByRole("button", { name: "Party", exact: true }).click();
   await page.locator(".party-grid").waitFor({ timeout: 5000 });
   await page.screenshot({ path: join(output, "13-portrait-party.png") });
-  report.events.push("Portrait viewport: pack sheet and party sheet reachable by tap");
+  report.events.push("Portrait viewport: pack and party sheets reachable by pointer");
   // Continue in this same profile, using the real map exits and binding two
   // stronger companions before challenging the Warden.
   await press("Escape");
@@ -522,6 +531,9 @@ try {
     await press("KeyZ");
     await button("Descend").click();
     await button("Step forward").waitFor();
+    const inscription = await page.locator(".stone-view ol li:visible").allTextContents();
+    const expected = route.lamps.map(lane => ["Ember","River","Thorn"][lane]);
+    if (inscription.join("|") !== expected.join("|")) throw new Error("Wrong inscription " + inscription);
     await page.screenshot({path:join(output,"13b-hall.png")});
     await press("ArrowUp",2);
     let at=1;
@@ -662,7 +674,9 @@ try {
   if (JSON.stringify([...opponents.keys()]) !== JSON.stringify(["Ironnewt", "Chapelite", "Keepdrake"]))
     throw new Error(`Trial opponents did not play in the expected order: ${[...opponents.keys()]}`);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  for (let i = 0; i < 3; i++) await dialogue.locator(".dialog-next").click();
+  await dialogue.locator(".dialog-next").click();
+  if (full) await dialogue.getByText(/southern Ashenbarrow, follow the west grate to Sela’s bridge/).waitFor();
+  await next(2);
   await page.getByText("The Thorn Mark is yours", { exact: true }).waitFor();
   await page.screenshot({ path: join(output, "15-chapter-one-ending.png") });
 
@@ -698,10 +712,7 @@ try {
     writeFileSync(process.env.RELIQUARY_BRAMBLE_CHAPTER_SAVE, JSON.stringify(reopened));
   }
   if (full) {
-    const f=reopened.flags;
-    if (!f.road_letter || !f.road_waymark || !f.hall_lit || !f["road_rescue_UID:"+first] ||
-      !f["pact:pet:"+first] || !reopened.party.some(b=>b.uid===first && b.nickname===route.nickname))
-      throw new Error("Lost the original pact or a persistent field choice on reload");
+    assertPactJourney(reopened, route, first, capturedUid);
     report.events.push("Pact UID, camp visit, rescue, lamp and vault remembered after reopening");
   }
   await page.screenshot({ path: join(output, "16-after-ending-reopen.png") });
@@ -723,8 +734,8 @@ try {
     await reopenedDialogue.getByText(/Cael said the Crown was a rumor/).waitFor();
     await page.screenshot({path:join(output,"17-bridgekeeper.png")});
     const arrived = await readSave();
-    if (arrived.chronicle?.counters?.["discovery:westroad:first-visit"] !== 1 ||
-        !arrived.flags.ending_seen || !arrived.flags.hall_lit)
+    assertPactJourney(arrived, route, first, capturedUid);
+    if (arrived.chronicle?.counters?.["discovery:westroad:first-visit"] !== 1)
       throw new Error("Westroad did not remember the journey");
     report.events.push("Followed Cael’s clue through Ashenbarrow and met Sela on the bridge");
   }

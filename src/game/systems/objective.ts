@@ -2,6 +2,8 @@
  * One shared rule for the current story objective. Pure so it is testable and
  * revivable from any engine state without touching content or save layout.
  */
+export const stonesHint = "One carved stone lies three steps north and two east of the well. Its twin is five north and one west of the cart.";
+
 export type ObjectiveFlags = {
   starter?: boolean;
   trial?: boolean;
@@ -98,7 +100,7 @@ export function objectiveHint(flags: ObjectiveFlags, place: string): string | nu
     const unresolved = flags.road_rescue && !flags.road_shelter && !flags.road_waymark;
     if (unresolved) return "One board remains. Hang a lamp at the rope post or help Aunt Lise build a shelter beside the Elderhall shop.";
     if (place === "Briar Road" && flags.road_rescue && !flags.road_drain)
-      return "A carved stone north of the well answers the one northeast of the cart. Approach with a companion.";
+      return stonesHint + " Approach with a companion.";
     if (place === "Briar Road" && (flags.road_rescue || flags.road_letter) && !flags.road_rainwing && flags.road_drain)
       return "Afternoon showers gather after 1:15 PM. Look for moths two steps east of the well before 3:15 PM.";
   }

@@ -21,14 +21,14 @@ import { paintRoadLife } from "../render/road-life.ts";
 
 const beast = (id: string) => makeBeast(id, 5, { random: () => .5 });
 
-function chapter(id = "emberkit") {
+function chapter(id = "emberkit", random = () => .5) {
   const values = new Map<string, string>();
   const slotStorage: SaveStorage = {
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => { values.set(key, value); },
     removeItem: key => { values.delete(key); },
   };
-  const game = new ReliquaryGame({ random: () => .5 });
+  const game = new ReliquaryGame({ random });
   Object.assign(game, {
     mode: "world", lifecycle: "booted", slotStorage, primaryRaw: null, flags: { starter: true },
     party: [beast(id)], worldMinutes: 520,
@@ -39,6 +39,48 @@ function chapter(id = "emberkit") {
   stand("briar_road", 14, 11, 2);
   return { game, stand, raw: () => values.get(SAVE_KEY), saved: () => parseSave(values.get(SAVE_KEY) ?? "") };
 }
+
+test("a night encounter in Elderhall preserves the first Briar battle through a reload", () => {
+  const town = chapter("emberkit", () => 0);
+  town.game.flags.briar_introduction = true;
+  town.game.worldMinutes = 1200;
+  town.stand("elderhall", 19, 14, 3);
+  town.game["afterStep"]();
+  assert.equal(town.game.battle?.foes[0]?.speciesId, "mothwisp");
+  assert.equal(town.saved()?.flags.briar_introduction, true);
+
+  const road = chapter("emberkit", () => 0);
+  assert.ok(road.game.importGame(town.raw()!));
+  road.stand("briar_road", 4, 2, 3);
+  road.game["afterStep"]();
+  assert.equal(road.game.battle?.foes[0]?.level, 2);
+  const next = chapter("emberkit", () => 0);
+  assert.ok(next.game.importGame(road.raw()!));
+  next.game["afterStep"]();
+  assert.equal(next.game.battle?.foes[0]?.level, 3);
+});
+
+test("Quiet Bell protects exactly 100 steps across a save and never carries over to a different journey", () => {
+  const first = chapter("mirewhelp", () => 0);
+  first.stand("briar_road", 4, 2, 3);
+  first.game.inventory = { quiet_bell: 1 };
+  first.game.menu = "items";
+  first.game.menuConfirm();
+  first.game.menu = null;
+  for (let i = 0; i < 17; i++) first.game["afterStep"]();
+  assert.ok(first.game.persist());
+  const reloaded = chapter("mirewhelp", () => 0);
+  assert.ok(reloaded.game.importGame(first.raw()!));
+  assert.equal(reloaded.game.inventory.quiet_bell, 0);
+  assert.equal(reloaded.game.quietBell, 83);
+  for (let i = 0; i < 83; i++) reloaded.game["afterStep"]();
+  assert.equal(reloaded.game.battle, null);
+  assert.ok(reloaded.game.persist());
+  assert.ok(first.game.importGame(reloaded.raw()!));
+  assert.equal(first.game.quietBell, 0);
+  first.game["afterStep"]();
+  assert.ok(first.game.battle);
+});
 
 test("cottage letter works without the pact and never changes approved data, chair or doorway", () => {
   const before = JSON.stringify(MAPS.home);
@@ -374,4 +416,18 @@ test("all road actions and the split stone are approachable from the main path",
       }), id + " lacks a reachable approach");
     }
   }
+});
+
+test("the directions for the paired stones agree with both landmarks on Briar Road", () => {
+  const objects = MAPS.briar_road.objects;
+  const offset = (from: string, to: string) => {
+    const a = objects.find(o => o.id === from)!;
+    const b = objects.find(o => o.id === to)!;
+    return [b.x - a.x, b.y - a.y];
+  };
+  const help = objectiveHint({ starter: true, road_rescue: true, road_waymark: true }, "Briar Road")!;
+  assert.match(help, /three steps north and two east of the well/);
+  assert.deepEqual(offset("briar_well", "waystone"), [2, -3]);
+  assert.match(help, /five north and one west of the cart/);
+  assert.deepEqual(offset("cart_wreck", "rock2"), [-1, -5]);
 });

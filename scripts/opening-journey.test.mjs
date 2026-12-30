@@ -1,3 +1,4 @@
+import { assertPactJourney } from "./pact-checkpoint.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { currentStats, makeBeast, SKILLS, expToNext } from "../src/game/content.ts";
@@ -112,4 +113,26 @@ test("the road introduction lasts one encounter, including a reload before the f
     assert.equal(h.battle.foes[0].level, 3);
     assert.match(h.battle.log.join(" "), /Try Bind/);
   }
+});
+
+test("journey checks reject missing memories, fallback lamp orders, swapped companions and contradictory rescues", () => {
+  const route = {id:"emberkit", nickname:"Kindling", method:"ember"};
+  const save = {
+    party:[{uid:"a",speciesId:route.id,nickname:route.nickname},{uid:"b",nickname:"Fogmote"}],
+    flags:{starter:true,starter_pact_emberkit:true,"first_pact_uid:a":true,"pact:pet:a":true,"pact:feed:a":true,
+      road_letter:true,road_rescue:true,"road_rescue_UID:a":true,road_rescue_ember:true,road_waymark:true,
+      hall_lit:true,trial:true,ending:true,ending_seen:true},
+  };
+  const check = s => assertPactJourney(s, route, "a", "b");
+  check(save);
+  for (const k of Object.keys(save.flags)) {
+    const bad = structuredClone(save);
+    delete bad.flags[k];
+    assert.throws(() => check(bad), assert.AssertionError, "Should reject missing " + k);
+  }
+  for (const k of ["starter_pact_briarling","first_pact_uid:b","road_rescue_UID:b","road_rescue_rope","road_shelter"])
+    assert.throws(() => check({...save,flags:{...save.flags,[k]:true}}), assert.AssertionError);
+  const impostor = structuredClone(save);
+  impostor.party[1].uid = "c";
+  assert.throws(() => check(impostor), /changed identity/);
 });

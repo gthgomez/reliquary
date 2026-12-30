@@ -205,6 +205,9 @@ export const TILE = 32;
 export const STARTER_PACT_REWARD = { sigils: 3, crowns: 40 } as const;
 const STARTER_PACT_LEVEL = 5;
 const FIELD_STEP_MINUTES = 1;
+// A single duration flag keeps existing v12 readers compatible. It lives only
+// in the serialized journey so an expired effect cannot return on the next save.
+const QUIET_BELL_PREFIX = "quiet_bell_remaining:";
 
 function nameOfferFlag(kind: NamePromptView["kind"], uid: string): string {
 	return `name_offer_${kind}:${uid}`;
@@ -1323,7 +1326,16 @@ export class ReliquaryGame {
 		this.party = s.party;
 		this.box = s.box;
 		this.inventory = s.inventory;
-		this.flags = s.flags;
+		this.flags = { ...s.flags };
+		this.quietBell = 0;
+		for (const key of Object.keys(this.flags)) {
+			if (!key.startsWith(QUIET_BELL_PREFIX)) continue;
+			delete this.flags[key];
+			const steps = Number(key.slice(QUIET_BELL_PREFIX.length));
+			if (s.flags[key] && Number.isInteger(steps) && steps > 0 && steps <= (ITEMS.quiet_bell.power ?? 0)) {
+				this.quietBell = steps;
+			}
+		}
 		this.seen = s.seen;
 		this.caught = s.caught;
 		this.habitats = s.habitats ? { ...s.habitats } : {};
@@ -1363,7 +1375,7 @@ export class ReliquaryGame {
 			party: this.party,
 			box: this.box,
 			inventory: this.inventory,
-			flags: this.flags,
+			flags: this.quietBell > 0 ? { ...this.flags, [QUIET_BELL_PREFIX + this.quietBell]: true } : this.flags,
 			seen: this.seen,
 			caught: this.caught,
 			chronicle: this.chronicle,
@@ -1803,14 +1815,15 @@ export class ReliquaryGame {
 			this.warp(here.to, here.tx, here.ty, here.dir ?? this.dir);
 			return;
 		}
-		if (this.quietBell > 0) this.quietBell -= 1;
+		const protectedStep = this.quietBell > 0;
+		if (protectedStep) this.quietBell -= 1;
 		const checkpointDue = ++this.settledSteps >= 8;
 		if (checkpointDue) {
 			this.settledSteps = 0;
 			for (const beast of this.party) if (beast.hp > 0) awardBond(beast, 1);
 		}
 		const def = elderhallNightEncounterAt(this.mapId, this.tx, this.ty, this.worldMinutes) ?? encounterAt(this.map(), this.tx, this.ty);
-		if (def && def.rate > 0 && def.encounters.length && this.party.some((beast) => beast.hp > 0) && this.quietBell <= 0 && !this.encounterLock) {
+		if (def && def.rate > 0 && def.encounters.length && this.party.some((beast) => beast.hp > 0) && !protectedStep && !this.encounterLock) {
 			const eligibleStep = this.encounterSteps;
 			const wildRandom = this.journeySeed === null ? this.random :
 				journeyEncounterRandom({ mode: "seeded", runSeed: this.journeySeed, eligibleStep: eligibleStep >>> 0 });
@@ -3268,7 +3281,7 @@ export class ReliquaryGame {
 		this.prepareBattle(this.map().battleBg, [{ speciesId, level }], () => this.beginWild(makeBeast(speciesId, level, { random })));
 	}
 	private beginWild(foe: Beast): void {
-		delete this.flags.briar_introduction;
+		if (this.mapId === "briar_road") delete this.flags.briar_introduction;
 		this.resetWorldCameraRelief();
 		const { speciesId } = foe;
 		let opening = `A wild ${SPECIES[speciesId].name} steps from the ${this.map().battleBg}.`;

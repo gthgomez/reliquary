@@ -1,3 +1,4 @@
+import { stonesHint } from "../systems/objective.ts";
 import { SPECIES } from "../content.ts";
 import type { Beast } from "../types.ts";
 import { awardBond } from "../systems/companion-development.ts";
@@ -67,7 +68,6 @@ export function roadHelper(party: Beast[], flags: Flags) {
 
 const choiceHint = "Hang a lamp at the rope post, or take the board to Aunt Lise by the Elderhall shop for a moth shelter.";
 const weatherHint = "When the afternoon rain falls, look two steps east of the well. Mothwisps gather there.";
-const stonesHint = "Look for a carved stone north of the well and its twin northeast of the cart.";
 const outcome = (flags: Flags) => flags.road_shelter ? "The board now roofs a little refuge beside Lise in Elderhall." :
   flags.road_waymark ? "The lamp at the post guides lost travelers through the rain." : choiceHint;
 
