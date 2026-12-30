@@ -86,7 +86,7 @@ export function objectiveHint(flags: ObjectiveFlags, place: string): string | nu
   if (!flags.starter) {
     if (place === "Rowan's Cottage") return flags.road_letter
       ? "Lise’s cart can wait for a companion. Leave through the doorway below and walk west to the Grove."
-      : "Read the note on the table or leave through the doorway at the bottom of the cottage. Follow the village path west.";
+      : "The note on the table is optional. Leave through the doorway at the bottom of the cottage, then follow the village path west.";
     if (place === "Elderhall") return "The Binding Grove is west. Follow the village path through the opening beside the grove sign; Elder Maren nearby can offer optional guidance.";
     if (place === "Binding Grove") return "Stand beside a creature and face it, then press Z or Enter, or tap A, to inspect it. You can inspect all three before making a pact.";
     return "Return to Elderhall and follow its western path to the grove.";

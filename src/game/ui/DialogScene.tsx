@@ -167,7 +167,17 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewSt
       if (remaining < 2) delete region.dataset.reading;
       else region.dataset.reading = more ? "more" : "end";
     };
-    const observer = new ResizeObserver(update);
+    // Showing the scroll cue reserves a 44px column beside this region.
+    // Changing that column during resize delivery resizes the observed text
+    // itself, notably when rotating the naming prompt at enlarged text.
+    let pending: number | undefined;
+    const observer = new ResizeObserver(() => {
+      if (pending !== undefined) return;
+      pending = requestAnimationFrame(() => {
+        pending = undefined;
+        update();
+      });
+    });
     observer.observe(region);
     for (const child of region.children) observer.observe(child);
     region.addEventListener("scroll", update, { passive: true });
@@ -175,6 +185,7 @@ export function DialogScene({ dialog, imageSource, onAdvance, onBack, onReviewSt
     return () => {
       region.removeEventListener("scroll", update);
       observer.disconnect();
+      if (pending !== undefined) cancelAnimationFrame(pending);
       delete region.dataset.reading;
     };
   }, [dialog.revision, dialog.text, showPortrait]);

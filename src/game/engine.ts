@@ -2197,7 +2197,7 @@ export class ReliquaryGame {
 		if (prompt.kind === "starter") {
 			this.openDialog("Rowan", [
       `The grove goes still. ${nickname} steps down from the stone and comes to my side. ${pactGesture(prompt.speciesId)} Our first road together.`,
-				"Go east to Elderhall, then north to Briar Road. Listen by the cart east of the well. Check affinities in Skills. Heal from the Pack. Weaken a wild beast before casting a sigil.",
+				"East to Elderhall, north to Briar Road. Listen at the cart. Check Skills and Pack. Weaken a wild beast before casting a sigil.",
 			], undefined, isElderhallCandidateBuild() ? { npcId: "rowan", sprite: "player" } : undefined, undefined, prompt.speciesId);
 			return;
 		}
@@ -5176,12 +5176,22 @@ export class ReliquaryGame {
 					paintWorldActorShadow(ctx, dx, dy + dh - (walk ? 1 : 4), dw, walk ? contactLight : undefined, this.reducedMotion ? 0 : playerFrame);
 					// Catch the upper silhouette against the ochre path. The rim
 					// follows the actual pose alpha and stays behind foreground props.
-					const rim = (drawing && (gathering || m.id === "elderhall")) || m.id === "home" || m.id === "briar_road";
+					const busyGround = m.id === "home" || m.id === "briar_road";
+					const rim = busyGround || (drawing && (gathering || m.id === "elderhall"));
 					if (rim) {
 						ctx.save();
 						ctx.shadowColor = "rgba(255, 226, 153, 0.82)";
 						ctx.shadowOffsetY = -1;
 						ctx.shadowBlur = 2;
+						// A stationary side pose is only a few pixels wide at phone
+						// scale. Separate both edges from the rug and cart timber.
+						if (busyGround && !this.moving) {
+							ctx.shadowBlur = 0;
+							ctx.shadowOffsetX = -1;
+							ctx.drawImage(playerImage, dx, dy, dw, dh);
+							ctx.shadowOffsetX = 1;
+							ctx.shadowOffsetY = 0;
+						}
 					}
 					ctx.drawImage(playerImage, dx, dy, dw, dh);
 					if (rim) ctx.restore();

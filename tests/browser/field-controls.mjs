@@ -40,7 +40,7 @@ try {
         assert.ok(hitOk && fullyVisible && box.x + box.width / 2 > width / 2, name + " at " + width + " " + JSON.stringify(box));
       }
     }
-    const b = await button("South").boundingBox();
+    const b = await button("North").boundingBox();
     const x = b.x+b.width/2, y = b.y+b.height/2;
     await page.mouse.move(x,y);
     await page.mouse.down();
@@ -51,7 +51,14 @@ try {
     assert.deepEqual(await point(), before, "sliding off cancels a long press");
     await page.touchscreen.tap(x,y);
     await page.waitForTimeout(600);
-    assert.deepEqual(await point(), { ...before, y: before.y+1 }, "one touch, exactly one tile");
+    assert.deepEqual(await point(), { ...before, y: before.y - 1 }, "one touch, exactly one tile");
+    await button("South").tap();
+    await page.waitForTimeout(600);
+    assert.deepEqual(await point(), before, "reverse the step");
+    await button("South").tap();
+    await page.locator('[data-world-map="elderhall"]').waitFor();
+    await page.waitForTimeout(600);
+    assert.deepEqual(await point(), {mapId:"elderhall", x:5, y:15}, "door stops on the entry tile");
     await page.reload();
     await button("Continue").tap();
     await openOfflineSettings(page);

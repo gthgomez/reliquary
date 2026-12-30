@@ -720,7 +720,7 @@ try {
     await travel("westroad", { x:10, y:6 }, true);
     await faceNorth();
     await press("KeyZ");
-    await dialogue.getByText(/Cael said the Crown was a rumor/).waitFor();
+    await reopenedDialogue.getByText(/Cael said the Crown was a rumor/).waitFor();
     await page.screenshot({path:join(output,"17-bridgekeeper.png")});
     const arrived = await readSave();
     if (arrived.chronicle?.counters?.["discovery:westroad:first-visit"] !== 1 ||
