@@ -45,7 +45,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding: 8px 12px;
-  background: var(--bq-panel);
+  background-color: var(--bq-panel-strong);
+  background-image: var(--bq-panel);
   border: 2px solid var(--bq-border);
   border-radius: var(--bq-radius);
   box-shadow: var(--bq-shadow);

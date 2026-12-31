@@ -170,5 +170,15 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
     ctx.fillRect(0, h * .96, w, .04 * h);
   }
   ctx.restore();
+  // In the reaction close-up the crown sits directly against the top
+  // plates. Park the number in the open space in front of the face.
+  if (plan.hero) {
+    const actor = plan.hero === "foe" ? foeAnchor : playerAnchor;
+    const edge = plan.hero === "foe" ? actor.x : actor.x + actor.w;
+    centers[plan.hero] = {
+      cx: Math.max(w * .12, Math.min(w * .88, edge)),
+      cy: actor.y + actor.h * .27,
+    };
+  }
   return centers;
 }
