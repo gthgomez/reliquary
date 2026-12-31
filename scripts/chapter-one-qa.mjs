@@ -583,12 +583,21 @@ try {
   await page.getByRole("button", { name: "Leave", exact: true }).click();
   await requireMap("keep_shop", { x: 5, y: 8 }, "thornkeep");
 
-  await press("KeyM");
-  await page.getByRole("button", { name: "Party", exact: true }).click();
-  await page.getByRole("button", { name: /Inspect Keepdrake/ }).click();
-  await page.getByRole("button", { name: "Make Keepdrake lead", exact: true }).click();
-  await press("Escape");
-  await press("Escape");
+  // Keep the historical benchmark by default. Use RELIQUARY_STARTER_LEAD=1
+  // with journeys-ci.mjs --starters to exercise the first pact and forced switches.
+  const starterLead = process.env.RELIQUARY_STARTER_LEAD === "1";
+  if (starterLead) {
+    const lead = (await readSave()).party[0];
+    if (lead?.uid !== first) throw new Error("First pact is no longer leading before Cael");
+    report.events.push(`First pact leads against Cael: ${lead.nickname} Lv ${lead.level}`);
+  } else {
+    await press("KeyM");
+    await page.getByRole("button", { name: "Party", exact: true }).click();
+    await page.getByRole("button", { name: /Inspect Keepdrake/ }).click();
+    await page.getByRole("button", { name: "Make Keepdrake lead", exact: true }).click();
+    await press("Escape");
+    await press("Escape");
+  }
   await travel("thornkeep", { x: 11, y: 7 }, true);
   await faceNorth();
   await press("KeyZ");
@@ -632,7 +641,9 @@ try {
     if (phase === "win") break;
     if (phase === "lose") throw new Error(`Lost the Warden trial after ${turn} turns: ${await page.locator(".battle-log-text").innerText()}`);
     if (phase === "party") {
-      const replacement = page.locator(".battle-controls-body ul.cmd button:not([disabled])").first();
+      // Fainted rows remain focusable previews with aria-disabled, not disabled.
+      const replacement = battleControl.getByRole("list", { name: "Companions" })
+        .getByRole("button", { disabled: false }).first();
       report.events.push(`Forced switch: ${await replacement.innerText()}`);
       await replacement.click();
       continue;
@@ -644,6 +655,8 @@ try {
       report.events.push(`Warden opponent: ${enemyName} level ${enemyLevel}`);
     }
     const nickname = await currentBeast.locator(".battle-status-name").innerText();
+    if (starterLead && turn === 0 && nickname !== route.nickname)
+      throw new Error(`Expected ${route.nickname} to open the trial, saw ${nickname}`);
     const status = await currentBeast.getAttribute("aria-label");
     const [, hp, maxHp] = /Health (\d+) of (\d+)/.exec(status);
     const healName = Number(hp) / Number(maxHp) <= 0.58
