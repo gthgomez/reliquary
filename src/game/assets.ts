@@ -1,3 +1,4 @@
+import { CINEMA_CAST } from "./render/battle-art.ts";
 import { elderhallNightEncounters } from "./world/world-time.ts";
 import { landscapeKeys, registerLandscapes } from "./render/landscape.ts";
 import { fieldCastKeys } from "./render/field-cast.ts";
@@ -63,6 +64,9 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
   const out: AssetEntry[] = [];
   const add = (key: string, url: string) => out.push({ key, url, type: "image", integrity: integrity[url] });
   if (candidate) {
+    for (const id of [...CINEMA_CAST, "briar-road", "crossing", "thornkeep", "heralds"]) {
+      add("cinema_" + id, "/game/cinema/" + id + ".webp");
+    }
     registerSceneImages(add);
     add("art_binding_oak", "/game/waymarks/binding-oak.webp");
     add("first_road", "/game/waymarks/first-road.webp");
@@ -229,6 +233,15 @@ export function battleAssetKeys(map: MapDef, bg: BattleBg, species: readonly str
   return [map.id === "briar_road" ? "bg_briar_road" : `bg_${bg}`, ...species.map((id) => `sprite_${id}`)];
 }
 
+/** The base actor and environment stay available if an enhanced view fails. */
+export function battleArtKeys(mapId: string, bg: BattleBg, ids: readonly string[]) {
+  const keys = CINEMA_CAST.filter(id => ids.includes(id)).map(id => "cinema_" + id);
+  if (mapId === "briar_road") keys.push("cinema_briar-road", "cinema_crossing");
+  if (bg === "keep") keys.push("cinema_thornkeep", "pose_wardenCael");
+  keys.push("pose_rowanJ", "cinema_heralds");
+  return keys;
+}
+
 export function encounterAssetKeys(map: MapDef, flags: Record<string, boolean>, companions: readonly { speciesId: string }[], worldMinutes = 540): string[] {
   if (!companions.length) return [];
   const wild = [map.encounters, ...(map.encounterRegions ?? []).map((region) => region.encounters)].flat();
@@ -244,7 +257,8 @@ export function encounterAssetKeys(map: MapDef, flags: Record<string, boolean>, 
     local.push(...battleAssetKeys(map, "keep", [...party, ...WARDEN_TRIAL_TEAM.map(({ speciesId }) => speciesId)]));
   }
   if (isElderhallCandidateBuild()) {
-    local.push(...familyKeys("battle", local.filter(k => k.startsWith("sprite_")).map(k => k.slice(7))));
+    const ids = local.filter(k => k.startsWith("sprite_")).map(k => k.slice(7));
+    if (ids.length) local.push(...familyKeys("battle", ids), ...battleArtKeys(map.id, local.includes("bg_keep") ? "keep" : map.battleBg, ids));
   }
   return [...new Set(local)];
 }

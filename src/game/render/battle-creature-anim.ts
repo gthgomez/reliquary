@@ -1,3 +1,5 @@
+import { paintTechnique, paintTransition } from "./cinematic-effects.ts";
+import type { BattlePresentationState } from "./battle-presentation.ts";
 import { ELEMENTS } from "../content.ts";
 import type { ElementId } from "../types.ts";
 import {
@@ -41,6 +43,7 @@ export interface BattleActorAnchors {
   readonly w: number;
   readonly h: number;
   readonly side: BattleAnimSide;
+  readonly mouth?: { x: number; y: number };
 }
 
 export interface BattleEffectRenderInput {
@@ -52,6 +55,8 @@ export interface BattleEffectRenderInput {
   readonly foeAnchor: BattleActorAnchors;
   readonly reducedMotion: boolean;
   readonly environment?: "briar-road";
+  readonly presentation?: BattlePresentationState;
+  readonly pactOrigin?: { x: number; y: number };
 }
 
 const IDLE_AMP = 2.1;
@@ -170,7 +175,8 @@ export function sampleBattleAnim(
       const midY = (anchors.player.cy + anchors.foe.cy) / 2 - corridor.h * 0.14;
       const missOffsetY = cue.hit ? 0 : -corridor.h * 0.16 * q;
       const x = fromX + (toX - fromX) * easeOut(q);
-      base.projectile = {
+      // Cinder and Torrent paint their own head and tail from the moving jaw.
+      if (p.id !== "cinder" && p.id !== "torrent") base.projectile = {
         x: clamp(x, corridor.x, corridor.x + corridor.w),
         y: clamp(midY + missOffsetY, corridor.y, corridor.y + corridor.h),
         r: p.family === "stream" ? 6 + q * 3 : 5 + q * 2.5,
@@ -311,7 +317,7 @@ export function paintBattleProfileVisual(
 ): void {
   const { cue, elapsedMs, corridor, playerAnchor, foeAnchor, reducedMotion } = input;
   const resolved = resolveAnimationProfile(cue.skillId);
-  if (!resolved) return;
+  if (!resolved || input.durationMs <= 0 || input.presentation?.activeTiming?.endMs === 0) return;
 
   const actor = cue.attacker === "player" ? playerAnchor : foeAnchor;
   const foeTarget = cue.attacker === "player" ? foeAnchor : playerAnchor;
@@ -326,7 +332,10 @@ export function paintBattleProfileVisual(
 
   if (resolved.kind === "context") {
     const ctxProfile = resolved.profile;
-    const targetPt = anchorPoint(foeTarget, "target.body", -attackDir);
+    if (paintTransition(ctx, input, ctxProfile)) {
+      ctx.restore();
+      return;
+    }
     const selfPt = anchorPoint(actor, "actor.body", attackDir);
     const color = affinityColor(cue.element ?? "light");
     ctx.strokeStyle = color;
@@ -371,28 +380,6 @@ export function paintBattleProfileVisual(
           }
         }
       }
-    } else if (ctxProfile.id === "bind") {
-      const profileMs = t * ctxProfile.endMs;
-      const rings = (ctxProfile.pulseTimesMs ?? []).slice(0, cue.bindPulses ?? 1)
-        .filter(marker => marker <= profileMs).length;
-      const revealed = profileMs >= ctxProfile.impactMs;
-      const baseX = reducedMotion ? targetPt.x : selfPt.x + (targetPt.x - selfPt.x) * easeOut(Math.min(1, t * 2));
-      const baseY = reducedMotion ? targetPt.y : selfPt.y + (targetPt.y - selfPt.y) * easeOut(Math.min(1, t * 2)) - Math.sin(Math.min(1, t * 2) * Math.PI) * 18;
-      ctx.beginPath();
-      ctx.arc(baseX, baseY, 3, 0, Math.PI * 2);
-      ctx.fill();
-      for (let i = 0; i < rings; i += 1) {
-        const radius = 10 + i * 5;
-        ctx.beginPath();
-        if (revealed && !cue.bindSuccess) {
-          ctx.arc(baseX - 4, baseY, radius, Math.PI * 0.68, Math.PI * 1.32);
-          ctx.moveTo(baseX + 4 + radius * Math.cos(-1), baseY + radius * Math.sin(-1));
-          ctx.arc(baseX + 4, baseY, radius, -1, 1);
-        } else {
-          ctx.arc(baseX, baseY, revealed ? 8 + i : radius, 0, Math.PI * 2);
-        }
-        ctx.stroke();
-      }
     } else if (ctxProfile.id === "interrupt") {
       // Static frost lattice or daze markers above actor
       const top = anchorPoint(actor, "actor.top", attackDir);
@@ -402,7 +389,7 @@ export function paintBattleProfileVisual(
         ctx.fill();
       }
     } else {
-      // item / condition-tick / switch / flee / knockout quiet ring at subject
+      // Items, condition ticks and flight keep a quiet ring at the subject.
       const r = reducedMotion ? 16 : 12 + easeOut(t) * 14;
       ctx.beginPath();
       ctx.arc(selfPt.x, selfPt.y, r, 0, Math.PI * 2);
@@ -416,6 +403,10 @@ export function paintBattleProfileVisual(
   const resolvedElement =
     profile.affinity === "active-primary" ? (cue.element ?? "neutral") : (profile.affinity as ElementId);
   const color = affinityColor(resolvedElement);
+  if (paintTechnique(ctx, input, profile, color)) {
+    ctx.restore();
+    return;
+  }
   const effectiveTarget = profile.family === "aura" ? actor : foeTarget;
   const origin = anchorPoint(actor, profile.anchors.origin, attackDir);
   const target = anchorPoint(effectiveTarget, profile.anchors.target, -attackDir);
@@ -434,20 +425,14 @@ export function paintBattleProfileVisual(
   ctx.lineWidth = 2.2;
   ctx.globalAlpha = clamp(1 - Math.abs(t - 0.5) * 1.35, 0.22, 0.92);
 
-  if (profile.id === "rootgrasp") {
-    paintGroundRoots(ctx, cue.hit, reducedMotion, t * profile.timing.endMs,
-      origin, target, corridor, profile.timing);
-  } else {
-    drawFamilyShape(ctx, spec, profile.family, origin, target, focus, count, attackDir, cue.hit, reducedMotion, t);
-  }
+  drawFamilyShape(ctx, spec, profile.family, origin, target, focus, count, attackDir, cue.hit, reducedMotion, t);
   if (cue.hit && profile.kind !== "heal" && profile.kind !== "ward") {
     const impact = profile.timing.impactMs / Math.max(1, profile.timing.endMs);
     const hurtProgress = reducedMotion ? 1 : clamp((t - impact) / 0.22, 0, 1);
     if (t >= impact && hurtProgress < 1) {
       const body = anchorPoint(foeTarget, "target.body", -attackDir);
       const radius = Math.min(foeTarget.w, foeTarget.h) * 0.38;
-      // Two compact sparks stay inside the technique draw budget even
-      // alongside the full root lattice. The outer corridor restores state.
+      // Keep the outer corridor and technique draw budget intact.
       ctx.fillStyle = "#ffdeb0";
       ctx.globalAlpha = (1 - hurtProgress) * .9;
       for (const side of [-1, 1]) {
@@ -455,84 +440,6 @@ export function paintBattleProfileVisual(
         ctx.fillRect(Math.round(body.x + offset) - 2, Math.round(body.y + offset) - 2, 4, 4);
       }
     }
-  }
-  ctx.restore();
-}
-
-/** One grounded, bounded visual. Paint consumes the existing cue clock;
- * never alter the combat event, RNG, save, damage, MP or phase. */
-function paintGroundRoots(
-  ctx: CanvasRenderingContext2D,
-  hit: boolean, reduced: boolean, ms: number,
-  origin: { x: number; y: number }, target: { x: number; y: number },
-  corridor: { x: number; y: number; w: number; h: number },
-  timing: { releaseMs: number; impactMs: number; recoveryStartMs: number; endMs: number },
-): void {
-  if (ms >= timing.endMs) return;
-  const dir = target.x >= origin.x ? 1 : -1;
-  const y = Math.min(origin.y, target.y, corridor.y + corridor.h - 9);
-  const scale = Math.min(1.25, Math.max(.72, corridor.w / 240));
-  const stop = target.x - dir * Math.min(Math.abs(target.x-origin.x)*.46, 20*scale);
-  const safe = target.x - dir * Math.min(Math.abs(target.x-origin.x)*.46, 16);
-  const root = (x:number, height:number, width:number, lean:number, bright:boolean) => {
-    const peakX=x+lean, peakY=y-height;
-    ctx.lineCap="round"; ctx.lineJoin="round";
-    ctx.beginPath();ctx.moveTo(x-width,y+1);
-    ctx.quadraticCurveTo(x-width*.28,y-height*.65,peakX,peakY);
-    ctx.quadraticCurveTo(peakX-lean*.1,y-height*.27,x+width,y+1);
-    ctx.closePath();
-    ctx.fillStyle=bright?"#7c8345":"#534b2b";ctx.fill();
-    ctx.strokeStyle="#32281c";ctx.lineWidth=2.4*scale;ctx.stroke();
-    ctx.strokeStyle=bright?"#b7c96e":"#859253";ctx.lineWidth=.85*scale;ctx.stroke();
-    ctx.fillStyle=bright?"#e9ce82":"#a7b85b";
-    ctx.fillRect(Math.round(peakX)-1,Math.round(peakY)-1,2,2);
-  };
-  ctx.save();
-  ctx.globalAlpha=1;
-  if(reduced){
-    // One static local cue; negative is an offset hollow arc, not contact.
-    if(ms>=timing.impactMs && ms<Math.min(timing.endMs,timing.impactMs+190)){
-      if(hit){root(target.x,17*scale,6*scale,0,true);ctx.strokeStyle="#e0c780";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(target.x-6,y-3);ctx.lineTo(target.x+6,y-3);ctx.stroke()}
-      else {ctx.strokeStyle="#d9cf9b";ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(target.x-dir*18,y-7,4,3,0,Math.PI,Math.PI*2);ctx.stroke()}
-    }
-    ctx.restore();return;
-  }
-  if(ms<timing.releaseMs){
-    const ramp=Math.max(0,ms/timing.releaseMs);
-    ctx.globalAlpha=.35+.5*ramp;
-    ctx.fillStyle="#b5cb75";ctx.fillRect(Math.round(origin.x)-2,Math.round(y)-3,4,3);
-    root(origin.x,5+6*ramp,4,dir*2,false);
-    ctx.restore();return;
-  }
-  const travel=clamp((ms-timing.releaseMs)/(timing.impactMs-timing.releaseMs),0,1);
-  // No target overlap before resolution, or on a miss. Contact is gated by
-  // the actual resolved hit, not by proximity or extra animation timer.
-  const end=ms>=timing.impactMs&&hit?target.x:hit?safe:stop;
-  const lead=origin.x+(end-origin.x)*easeOut(travel);
-  const fade=ms<timing.recoveryStartMs?1:clamp((timing.endMs-ms)/(timing.endMs-timing.recoveryStartMs),0,1);
-  ctx.globalAlpha=.9*fade;
-  ctx.strokeStyle="#332c21";ctx.lineWidth=5*scale;ctx.lineCap="round";
-  ctx.beginPath();ctx.moveTo(origin.x,y+1);
-  ctx.quadraticCurveTo((origin.x+lead)/2,y-7*scale,lead,y+1);ctx.stroke();
-  ctx.strokeStyle="#81914b";ctx.lineWidth=1.4*scale;ctx.stroke();
-  for(let i=0;i<2;i++){
-    const q=(i+.7)/2.8;if(q>travel)continue;
-    const x=origin.x+(end-origin.x)*q;
-    const limit=ms<timing.impactMs||!hit?Math.max(0,Math.abs(target.x-x)-14):99;
-    const width=Math.min((4+i*.7)*scale,limit);
-    if(width<1)continue;
-    const grow=clamp((travel-q)*5,0,1);
-    root(x,(12+i*3)*scale*grow,width,-dir*(5+i*2),false);
-  }
-  if(ms>=timing.impactMs&&hit){
-    const rise=clamp((ms-timing.impactMs)/22+.5,0,1);
-    ctx.fillStyle="rgba(212,198,104,0.19)";
-    ctx.beginPath();ctx.ellipse(target.x,y-2,15*scale,4*scale,0,0,Math.PI*2);ctx.fill();
-    root(target.x-5*scale,24*scale*rise,6*scale,-dir*8,true);
-    root(target.x+5*scale,17*scale*rise,5*scale,dir*7,true);
-    ctx.strokeStyle="#edda96";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(target.x-7,y-3);ctx.lineTo(target.x+7,y-3);ctx.stroke();
-  }else if(ms>=timing.impactMs){
-    ctx.strokeStyle="#c7bd89";ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(stop,y-4,4,3,0,Math.PI,Math.PI*2);ctx.stroke();
   }
   ctx.restore();
 }

@@ -7,8 +7,6 @@ import type { BattleCommandSlot } from "./battle-commands.ts";
 export type BattleActionGridProps = {
   slots: readonly BattleCommandSlot[];
   selected: BattleCommand;
-  /** True while an animation resolves: every slot is inert. */
-  locked?: boolean;
   cue?: BattleCue | null;
   onFocusCommand: (command: BattleCommand) => void;
   onActivateCommand: (command: BattleCommand) => void;
@@ -17,7 +15,6 @@ export type BattleActionGridProps = {
 export function BattleActionGrid({
   slots,
   selected,
-  locked = false,
   cue,
   onFocusCommand,
   onActivateCommand,
@@ -25,7 +22,7 @@ export function BattleActionGrid({
   return (
     <div className="battle-action-grid" role="group" aria-label="Battle commands">
       {slots.map((slot) => {
-        const inert = locked || !slot.available;
+        const inert = !slot.available;
         const isSelected = slot.id === selected;
         const hint = !inert && cue?.command === slot.id ? cue : null;
         return (
@@ -41,10 +38,10 @@ export function BattleActionGrid({
             aria-disabled={inert}
             aria-label={slot.unavailableReason ? `${slot.label}. ${slot.unavailableReason}` : slot.label}
             tabIndex={isSelected ? 0 : -1}
-            onPointerEnter={(event) => {
-              // A synthetic mouse hover after a touch can be reported at the
-              // last tap point; it must not silently retarget the command.
-              if (event.pointerType === "touch") return;
+            onPointerMove={(event) => {
+              // A menu appearing under the parked pointer after a cut
+              // must not override the player's keyboard selection.
+              if (event.pointerType === "touch" || isSelected) return;
               onFocusCommand(slot.id);
             }}
             onFocus={() => onFocusCommand(slot.id)}

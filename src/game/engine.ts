@@ -45,7 +45,8 @@ import { retroSettings } from "./retro-profile.ts";
 import { FieldDetail } from "./render/field-detail.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
-import { adjacentScenes, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
+import { paintCinematicStage } from "./render/cinematic-stage.ts";
+import { adjacentScenes, battleArtKeys, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
 import { mathRandom, type RandomSource } from "./rng.ts";
@@ -368,6 +369,7 @@ export class ReliquaryGame {
 	private evolutionPresentation: EvolutionPresentation | null = null;
 	private progressionReward: BattleReward | null = null;
 	private progressionSaved = true;
+	private battleVictoryAt = 0;
 	private battleSpeed: BattleSpeed = "normal";
 	private battleExp = new Map<string, number>();
 	private battleTurn = 0;
@@ -461,6 +463,7 @@ export class ReliquaryGame {
 	};
 	private probe: NonNullable<Window["__controlsTest"]> | null = null;
 	private battleStableReserve: number | null = null;
+	private battleDockLeftRatio: number | null = null;
 	private battleStatusBottomRatio: number | null = null;
 	private battleCommandTopRatio: number | null = null;
 	private battleLayoutCanvasKey: string | null = null;
@@ -997,6 +1000,13 @@ export class ReliquaryGame {
 			vw = portrait ? (this.mapId === "grove" ? 9 : 8) : Math.max(9, Math.round(vw * .74));
 			vh = Math.min(vh, portrait ? Math.max(11, Math.floor(stageH / stageW * vw * TILE) / TILE)
 				: Math.max(7, Math.floor(vh * .74 * TILE) / TILE));
+		}
+		// Preserve the logical world grid and give battle close-ups an independent
+		// backing store. Bound the cost on small devices and ultra-wide displays.
+		if (presentation && !this.battlePreview && isElderhallCandidateBuild()) {
+			const density = Math.min(3, Math.max(1, Math.round(Math.min(stageW / (vw * TILE), 1600 / (vw * TILE)))));
+			vw *= density;
+			vh *= density;
 		}
 		const ar = vw / vh;
 		let cssW = stageW;
@@ -3100,6 +3110,10 @@ export class ReliquaryGame {
 	}
 	private onBattleActionAnnounce(action: ActionResult): void {
 		if (!this.battleSession?.announceOnce(action.id, action.announce)) return;
+		if (isElderhallCandidateBuild() && action.action !== "outcome" && action.action !== "knockout") {
+			// Retire the last value before its actor moves to a different shot.
+			this.battleNumbers = [];
+		}
 		if (action.action === "entry") return; // The encounter introduction is already in the HUD history.
 		for (const event of action.announce) {
 			const message = publicCombatEventMessage(event);
@@ -3228,6 +3242,7 @@ export class ReliquaryGame {
 			b.phase = "lose";
 		} else {
 			this.applySessionSettlement(session);
+			this.battleVictoryAt = performance.now();
 			b.phase = "win";
 		}
 		this.emit();
@@ -3348,7 +3363,7 @@ export class ReliquaryGame {
 	private prepareBattle(bg: BattleBg, opponents: readonly { speciesId: string; level: number }[], enter: () => void): boolean {
 		const ids = [...opponents, ...this.party].map(beast => beast.speciesId);
 		const keys = battleAssetKeys(this.map(), bg, ids);
-		const optional = isElderhallCandidateBuild() ? [...landscapeKeys(this.mapId, bg), ...familyKeys("battle", ids)] : [];
+		const optional = isElderhallCandidateBuild() ? [...landscapeKeys(this.mapId, bg), ...familyKeys("battle", ids), ...battleArtKeys(this.mapId, bg, ids)] : [];
 		return this.enterWhenReady(keys, "encounter", enter, true, optional);
 	}
 	private startWildFrom(speciesId: string, level: number, random = this.random): void {
@@ -5376,7 +5391,8 @@ export class ReliquaryGame {
 		paintRoadLife(ctx, m.id, this.flags, renderCamX, renderCamY, this.cw(), this.ch(), this.worldMinutes, this.lastTs, this.reducedMotion || this.detail?.ambient === false, TILE, this.px, this.py, !!waymarks);
 		reveal?.();
 	}
-	setBattleHudBounds(statusBottom: number | null, commandTop: number | null): void {
+	setBattleHudBounds(statusBottom: number | null, commandTop: number | null, dockLeft: number | null = null): void {
+		this.battleDockLeftRatio = dockLeft;
 		this.battleStatusBottomRatio = statusBottom;
 		this.battleCommandTopRatio = commandTop;
 	}
@@ -5399,6 +5415,29 @@ export class ReliquaryGame {
 			statusBottom: this.battleStatusBottomRatio == null ? undefined : this.battleStatusBottomRatio * ch,
 			commandTopLimit: this.battleCommandTopRatio == null ? undefined : this.battleCommandTopRatio * ch,
 		});
+		const player = this.party[b.playerIndex];
+		const opponent = b.foes[b.foeIndex];
+		if (isElderhallCandidateBuild() && !this.battlePreview && player && opponent) {
+			const state = this.battlePresentation?.state();
+			const gate = {
+				w: cw, h: ch, status: (this.battleStatusBottomRatio ?? .19) * ch,
+				dock: this.battleCommandTopRatio == null ? layout.uiReserveTop : this.battleCommandTopRatio * ch,
+				dockLeft: this.battleDockLeftRatio ?? (layout.presentation === "desktop" && this.cssW >= 900 ? .66 : 0),
+				pixelRatio: ch / Math.max(1, this.cssH), portrait: layout.presentation === "portrait", trial: b.kind === "trial",
+				reduce: this.reducedMotion, fast: this.battleSpeed !== "normal",
+			};
+			const centers = paintCinematicStage(ctx, {
+				battle: b, gate, state, base: layout, player, foe: opponent, images: this.images,
+				map: this.mapId, clock: this.battleIdlePhase,
+				victoryMs: b.phase === "win" && b.reward?.outcome === "victory" && this.battleSpeed !== "instant"
+					? performance.now() - this.battleVictoryAt : undefined,
+				playerAlpha: this.battleSpriteOpacity(player, "player"),
+				foeAlpha: this.battleSpriteOpacity(opponent, "foe"),
+			});
+			if (this.mapId === "meridian_well") paintHollowmereNightWash(ctx, cw, ch, nightWashAlpha(this.worldMinutes));
+			this.drawCombatNumbers(ctx, centers);
+			return;
+		}
 		const geometryBase = computeBattleStageGeometry(cw, ch, layout, b.phase);
 		const road = this.mapId === "briar_road" ? this.images.bg_briar_road : undefined;
 		const bg = road || this.images[`bg_${b.bg}`] || this.images.bg_grass;
@@ -5512,7 +5551,19 @@ export class ReliquaryGame {
 	private battleSpriteOpacity(beast: Beast, side: BattleAnimSide): number {
 		if (beast.hp > 0) return 1;
 		const defeat = this.battleDefeats[side];
-		if (defeat?.uid !== beast.uid || this.battleSpeed === "instant") return 0;
+		if (this.battleSpeed === "instant") return 0;
+		const state = this.battlePresentation?.state();
+		if (state?.playing && isElderhallCandidateBuild() && !this.battlePreview) {
+			// HP zero precedes the KO action. Keep the impact victim in shot
+			// until the scheduled fade, including while presentation is paused.
+			const a = state.activeAction;
+			if (a?.action === "knockout" && a.actor?.uid === beast.uid) {
+				return this.reducedMotion && state.phase === "recovery" ? 0 : 1;
+			}
+			if (a && a.before[side].uid === beast.uid && a.before[side].hp > 0) return 1;
+		}
+		if (defeat?.uid !== beast.uid) return 0;
+		if (isElderhallCandidateBuild() && !this.battlePreview) return 0;
 		const duration = (this.reducedMotion ? 140 : 540) * this.battleDelayFactor();
 		return Math.max(0, 1 - (performance.now() - defeat.at) / duration);
 	}
@@ -5525,17 +5576,19 @@ export class ReliquaryGame {
 		const duration = 860 * this.battleDelayFactor();
 		this.battleNumbers = this.battleNumbers.filter((number) => now - number.at < duration);
 		ctx.save();
-		ctx.font = "bold 20px system-ui";
+		const size = Math.max(20, Math.min(54, this.cw() * .036));
+		ctx.font = "900 " + size + "px system-ui";
 		ctx.textAlign = "center";
 		// Punch through the light and dark values of the landscape without
 		// placing an opaque panel over either creature.
-		ctx.lineWidth = 4;
+		ctx.lineWidth = size * .153;
 		ctx.lineJoin = "round";
 		ctx.strokeStyle = "#0e1116";
 		for (const [index, number] of this.battleNumbers.entries()) {
 			const progress = (now - number.at) / duration;
 			const { cx, cy } = anchors[number.target];
-			const y = cy - 18 - index * 16 - (this.reducedMotion ? 0 : progress * 26);
+			const y = Math.max((this.battleStatusBottomRatio ?? 0) * this.ch() + size,
+				cy - size * (.8 + index + (this.reducedMotion ? 0 : progress * 1.15)));
 			if (!this.reducedMotion && progress < 0.35) {
 				ctx.fillStyle = number.color;
 				ctx.globalAlpha = (0.35 - progress) * 0.9;

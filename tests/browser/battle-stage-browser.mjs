@@ -1,19 +1,22 @@
 /**
  * Battle stage contract in a real browser: the canvas fills its stage without
- * letterboxing, both creatures stand on the shared ground line, the silhouette
- * band never enters the command dock, and the status cards stay in the upper
- * corners above the stage.
+ * letterboxing, the near and far marks have depth in the painted world,
+ * and neither creature crosses the status cards or command targets. The
+ * classic layout retains its shared ground line.
  */
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isElderhallCandidateBuild } from "../../src/game/build-flags.ts";
 import { studies } from "../../src/game/render/pose-art.generated.ts";
 import { rectsOverlap } from "../../src/game/render/battle-layout-dom.ts";
 import { startStaticServer, waitForGameBoot, withBrowser } from "./helpers.mjs";
 
 const artifactDir = process.env.RELIQUARY_BROWSER_ARTIFACTS
   ?? fileURLToPath(new URL("../../artifacts/browser/", import.meta.url));
+const candidate = isElderhallCandidateBuild();
+const cinemaSpecies = ["emberkit", "mirewhelp", "briarling", "gutterrat"];
 
 const SAVE = {
   version: 3,
@@ -189,33 +192,45 @@ async function checkEnlargedSkillMenu(page, viewport) {
 
 async function checkWideSilhouettes() {
   const sizes = [[390, 844, 1], [568, 320, 1], [568, 320, 2], [320, 568, 2]];
-  const candidate = process.env.VITE_ELDERHALL_CANDIDATE === "1";
   // Follow the actual crop into its offscreen canvas. Once it replaces the
   // initial still, a measurement of the last PNG draw can be out of date.
   const frames = {};
   for (const [sheet, atlas] of Object.entries(studies)) {
     if (!sheet.startsWith("battle_")) continue;
-    for (const id of ["emberkit", "pebblet", "crownwyrm", "vesperion"]) {
+    for (const id of [...cinemaSpecies, "pebblet", "crownwyrm", "vesperion"]) {
       for (const [x, y] of atlas.clips[id] ?? []) frames[[sheet, x, y, ...atlas.cell]] = id;
     }
   }
   // Keep the early encounter and also exercise three-digit HP and MP,
   // with the EXP row still present. The tight portrait includes a write error.
   const levels = [...sizes.map(size => [...size, 5]), [390, 844, 1, 39], [568, 320, 2, 39], [320, 568, 2, 39]];
-  const cases = candidate ? [...levels, ...levels.map(size => [...size, true])] : levels;
-  for (const [width, height, textScale, level, fallback] of cases) {
+  // Require both fallback tiers on the same opening encounter. Missing
+  // cinema art should select the illustrated atlas before the base PNG.
+  const cases = candidate ? [
+    ...levels, ...levels.map(size => [...size, "still"]),
+    [1536, 864, 1, 5, null, "emberkit"],
+    [390, 844, 1, 5, null, "mirewhelp"],
+    [390, 844, 1, 5, null, "briarling"],
+    [1280, 800, 1, 5, "atlas", "emberkit"],
+    [1536, 864, 1, 5, "still", "emberkit"],
+  ] : levels;
+  for (const [width, height, textScale, level, fallback, starter] of cases) {
     await withBrowser(async (page) => {
-      const viewport = `${width}x${height}${textScale === 2 ? "-200pct" : ""}${level > 5 ? "-late" : ""}${fallback ? "-fallback" : ""}`;
-      const pair = level > 5 ? ["crownwyrm", "vesperion"] : ["emberkit", "pebblet"];
+      const viewport = [`${width}x${height}`, textScale === 2 && "200pct", level > 5 && "late",
+        starter, fallback === "atlas" ? "atlas" : fallback && "fallback"].filter(Boolean).join("-");
+      const pair = starter ? [starter, "gutterrat"] : level > 5 ? ["crownwyrm", "vesperion"] : ["emberkit", "pebblet"];
       const writeFailure = width === 320 && level > 5;
-      if (fallback) {
+      if (fallback === "still") {
         await page.route("**/game/poses/battle_*.webp*", route => route.fulfill({ status: 404 }));
+      }
+      if (fallback) {
+        await page.route("**/game/cinema/*.webp*", route => route.fulfill({ status: 404 }));
       }
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion: "reduce" });
       // Observe actual game-canvas draw calls. Include the player mirror and
       // position transform, and use source alpha rather than padded sheets.
-      await page.addInitScript((frames) => {
+      await page.addInitScript(({ frames, pair }) => {
         const crops = new WeakMap();
         const drawImage = CanvasRenderingContext2D.prototype.drawImage;
         const sourceByBlob = new WeakMap();
@@ -237,28 +252,49 @@ async function checkWideSilhouettes() {
         window.wideBattleSprites = sprites;
         CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
           const url = sourceByUrl.get(image?.src) ?? image?.src ?? "";
+          if (/\/game\/cinema\/briar-road\.webp(?:\?|$)/.test(url) && this.canvas.classList.contains("game-canvas")) {
+            sprites.set("briar-road", { kind: "plate" });
+          }
           const sheet = /\/poses\/(battle_\w+)\.webp(?:\?|$)/.exec(url)?.[1];
           if (sheet && args.length === 8) {
             const id = frames[[sheet, ...args.slice(0, 4)]];
             if (id) crops.set(this.canvas, id);
           }
-          const species = crops.get(image) ?? /\/(emberkit|pebblet|crownwyrm|vesperion)\.png(?:\?|$)/.exec(url)?.[1];
-          if (species && args.length === 4 && this.canvas.classList.contains("game-canvas")) {
-            let bounds = alphaBounds.get(image);
-            if (!bounds) {
+          const cinema = /\/game\/cinema\/(\w+)\.webp(?:\?|$)/.exec(url)?.[1];
+          const species = cinema ?? crops.get(image) ?? /\/sprites\/(\w+)\.png(?:\?|$)/.exec(url)?.[1];
+          if (pair.includes(species) && (args.length === 4 || args.length === 8) &&
+              this.canvas.classList.contains("game-canvas") && this.globalAlpha > 0) {
+            // A nine-argument draw selects one pose from the sheet. Compute
+            // its visible pixels independently from the runtime's crop data.
+            const source = args.length === 8 ? args.slice(0, 4) :
+              [0, 0, image.naturalWidth ?? image.width, image.naturalHeight ?? image.height];
+            const key = source.join(",");
+            if (!alphaBounds.has(image)) alphaBounds.set(image, new Map());
+            const cells = alphaBounds.get(image);
+            if (!cells.has(key)) {
               const canvas = document.createElement("canvas");
-              canvas.width = image.naturalWidth ?? image.width;
-              canvas.height = image.naturalHeight ?? image.height;
+              const [sx, sy, sw, sh] = source;
+              // Scan the complete waiting cell to catch crops that discard
+              // body pixels, even when the smaller result still fits the HUD.
+              canvas.width = cinema ? 512 : sw;
+              canvas.height = cinema ? 512 : sh;
               const ctx = canvas.getContext("2d", { willReadFrequently: true });
-              drawImage.call(ctx, image, 0, 0);
+              if (cinema) drawImage.call(ctx, image, 0, 0);
+              else drawImage.call(ctx, image, ...source, 0, 0, sw, sh);
               const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              let clipped = 0;
               let left = canvas.width;
               let top = canvas.height;
               let right = 0;
               let bottom = 0;
               for (let y = 0; y < canvas.height; y++) {
                 for (let x = 0; x < canvas.width; x++) {
-                  if (data[(y * canvas.width + x) * 4 + 3] <= 12) continue;
+                  const alpha = data[(y * canvas.width + x) * 4 + 3];
+                  if (alpha <= 12) continue;
+                  if (cinema && (x < sx || y < sy || x >= sx + sw || y >= sy + sh)) {
+                    if (alpha > 200) clipped++;
+                    continue;
+                  }
                   left = Math.min(left, x);
                   top = Math.min(top, y);
                   right = Math.max(right, x + 1);
@@ -267,19 +303,23 @@ async function checkWideSilhouettes() {
               }
               // The transform below also handles mirrored poses. Never let
               // it turn reversed extrema from a blank crop into a full box.
-              bounds = right <= left || bottom <= top
+              const ox = cinema ? sx : 0;
+              const oy = cinema ? sy : 0;
+              const bounds = right <= left || bottom <= top
                 ? [0, 0, 0, 0]
-                : [left / canvas.width, top / canvas.height, right / canvas.width, bottom / canvas.height];
-              alphaBounds.set(image, bounds);
+                : [(left - ox) / sw, (top - oy) / sh, (right - ox) / sw, (bottom - oy) / sh];
+              cells.set(key, { bounds, clipped });
             }
-            const [x, y, w, h] = args;
+            const { bounds, clipped } = cells.get(key);
+            const [x, y, w, h] = args.slice(-4);
             const [left, top, right, bottom] = bounds;
             const transform = this.getTransform();
             const a = transform.transformPoint({ x: x + left * w, y: y + top * h });
             const b = transform.transformPoint({ x: x + right * w, y: y + bottom * h });
             const box = this.canvas.getBoundingClientRect();
             sprites.set(species, {
-              illustrated: crops.has(image),
+              kind: cinema ? "cinema" : crops.has(image) ? "atlas" : "still",
+              source, clipped,
               left: box.left + Math.min(a.x, b.x) * box.width / this.canvas.width,
               right: box.left + Math.max(a.x, b.x) * box.width / this.canvas.width,
               top: box.top + Math.min(a.y, b.y) * box.height / this.canvas.height,
@@ -288,14 +328,15 @@ async function checkWideSilhouettes() {
           }
           return drawImage.call(this, image, ...args);
         };
-      }, frames);
+      }, { frames, pair });
       // Hold the save confirmation while the actual encounter sprites
       // decode. On an uncached disk this can exceed the toast's lifetime.
       const timedNotice = width > 320;
       if (timedNotice) await page.clock.install();
       await page.goto(baseUrl);
       await waitForGameBoot(page);
-      await page.evaluate((save) => localStorage.setItem("reliquary.save.v3", JSON.stringify(save)), SAVE);
+      const fixture = starter ? { ...SAVE, version: 4, worldRevision: 5, mapId: "briar_road", x: 4, y: 22, dir: 2 } : SAVE;
+      await page.evaluate((save) => localStorage.setItem("reliquary.save.v3", JSON.stringify(save)), fixture);
       await page.reload();
       if (textScale === 2) {
         await page.getByRole("button", { name: "Download for offline play", exact: true }).click();
@@ -310,7 +351,8 @@ async function checkWideSilhouettes() {
       if (textScale === 2) {
         await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
       }
-      await page.evaluate(({ pair, level, writeFailure }) => {
+      await page.evaluate(({ pair, level, writeFailure, starter }) => {
+        if (starter) Math.random = () => 0.5;
         if (level > 5) Math.random = () => 0.99;
         if (writeFailure) {
           const write = Storage.prototype.setItem;
@@ -320,11 +362,12 @@ async function checkWideSilhouettes() {
           };
         }
         window.__reliquary.startBattleWith(pair[0], pair[1], [level, level], level > 5 ? 9000 : 0);
-      }, { pair, level, writeFailure });
-      const painted = expected => window.wideBattleSprites.size === 2 &&
-        [...window.wideBattleSprites.values()].every(sprite => sprite.illustrated === expected);
+      }, { pair, level, writeFailure, starter });
+      const painted = expected => expected.every(([id, kind]) => window.wideBattleSprites.get(id)?.kind === kind);
       async function waitForPair() {
-        const expected = candidate && !fallback;
+        const expected = pair.map(id => [id,
+          fallback ?? (!candidate ? "still" : cinemaSpecies.includes(id) ? "cinema" : "atlas")]);
+        if (starter && !fallback) expected.push(["briar-road", "plate"]);
         if (!timedNotice) return page.waitForFunction(painted, expected);
         // Requests, decoding and real elapsed time continue. Advance one
         // game frame at a time while waiting for both verified draws.
@@ -334,7 +377,8 @@ async function checkWideSilhouettes() {
           if (await page.evaluate(painted, expected)) return;
           await page.waitForTimeout(250);
         } while (performance.now() < limit);
-        assert.fail(viewport + ": no matching pair of creature images");
+        const observed = await page.evaluate(() => [...window.wideBattleSprites]);
+        assert.fail(`${viewport}: expected ${JSON.stringify(expected)}, drew ${JSON.stringify(observed)}`);
       }
       await waitForPair();
       // Fonts and the ResizeObserver can both move the cards. Require a
@@ -349,6 +393,7 @@ async function checkWideSilhouettes() {
         return {
           player: window.wideBattleSprites.get(lead),
           foe: window.wideBattleSprites.get(opponent),
+          report: window.__battleStageReport,
           canvas: rect(".game-canvas"),
           cards: rect(".battle-status-zone"),
           playerCard: rect(".battler.me"),
@@ -380,12 +425,39 @@ async function checkWideSilhouettes() {
       await page.screenshot({ path: join(artifactDir, `battle-wide-${viewport}.png`) });
       const { player, foe, canvas, cards, controls, playerCard, foeCard, toast, toastRole } = geometry;
       for (const sprite of [player, foe]) {
+        if (sprite.kind === "cinema") {
+          const [x, y, w, h] = sprite.source;
+          assert.ok(x >= 0 && y >= 0 && x + w <= 512 && y + h <= 512,
+            `${viewport}: waiting pose comes from the first cell, got ${sprite.source}`);
+          assert.equal(sprite.clipped, 0, `${viewport}: cinema crop keeps all opaque body pixels`);
+        }
         assert.ok(sprite.bottom - sprite.top >= 32, `${viewport}: legible silhouettes ${JSON.stringify(geometry)}`);
+        assert.ok(sprite.bottom <= canvas.bottom, `${viewport}: feet fit canvas`);
+        assert.ok(sprite.right + 2 <= controls.left || sprite.bottom + 2 <= controls.top,
+          `${viewport}: sprites clear commands ${JSON.stringify({ sprite, controls })}`);
       }
       assert.ok(player.right + 2 <= foe.left, `${viewport}: silhouettes should separate ${JSON.stringify(geometry)}`);
       assert.ok(player.left >= canvas.left && foe.right <= canvas.right, `${viewport}: silhouettes fit canvas`);
       assert.ok(Math.min(player.top, foe.top) > cards.bottom, `${viewport}: sprites clear the status cards ${JSON.stringify({ player, foe, cards })}`);
-      assert.ok(Math.max(player.bottom, foe.bottom) < controls.top, `${viewport}: sprites clear commands`);
+      if (candidate) {
+        const { report } = geometry;
+        for (const [side, sprite] of [["player", player], ["foe", foe]]) {
+          const feet = canvas.top + report.spriteAnchors[side].feetY * canvas.height / report.canvasH;
+          assert.ok(Math.abs(sprite.bottom - feet) <= 2, `${viewport}: ${side} drawn at the reported feet`);
+        }
+        assert.ok(player.bottom - foe.bottom > 0.1 * (player.bottom - cards.bottom),
+          `${viewport}: actual drawings have depth ${JSON.stringify({ player, foe, cards })}`);
+        if (width === 1536 && !fallback) {
+          // Independent screen targets from the 16:9 composition study.
+          for (const [actor, x, y, h] of [[player, .235, .945, .60], [foe, .68, .529, .24]]) {
+            const cx = (actor.left + actor.right) / 2 - canvas.left;
+            assert.ok(Math.abs(cx / canvas.width - x) < .025 &&
+              Math.abs((actor.bottom - canvas.top) / canvas.height - y) < .03 &&
+              Math.abs((actor.bottom - actor.top) / canvas.height - h) < .055,
+            `${viewport}: match the wide Briar Road framing ${JSON.stringify(actor)}`);
+          }
+        }
+      }
       if (level > 5) {
         assert.match(await page.locator(".battler.me").getAttribute("aria-label"), /EXP 9000 of 9575/);
         const experience = page.locator(".me .battle-status-exp");
@@ -547,17 +619,29 @@ try {
         `${vp.name}: canvas backing aspect must match its CSS box`,
       );
       // Ground contact and silhouette clearance, mapped to CSS pixels.
-      const scaleY = geometry.canvasCss.h / geometry.canvasInternal.h;
-      const groundCss = geometry.canvas.y + geometry.report.groundY * scaleY;
-      assert.ok(
-        Math.abs(geometry.report.spriteAnchors.player.feetY - geometry.report.groundY) < 0.01 &&
-          Math.abs(geometry.report.spriteAnchors.foe.feetY - geometry.report.groundY) < 0.01,
-        `${vp.name}: both creatures share the ground line`,
-      );
-      assert.ok(
-        groundCss < geometry.controls.y - 2,
-        `${vp.name}: creature feet (${groundCss}) must stay above the dock (${geometry.controls.y})`,
-      );
+      const { spriteAnchors, groundY, canvasH, canvasW } = geometry.report;
+      const scaleY = geometry.canvasCss.h / canvasH;
+      const near = geometry.canvas.y + spriteAnchors.player.feetY * scaleY;
+      const far = geometry.canvas.y + spriteAnchors.foe.feetY * scaleY;
+      assert.ok(Math.abs(spriteAnchors.player.feetY - groundY) < 0.01,
+        `${vp.name}: player feet establish the near plane`);
+      if (candidate) {
+        const status = Math.max(geometry.playerCard.bottom, geometry.foeCard.bottom);
+        assert.ok(near - far > 0.1 * (near - status), `${vp.name}: opponent stands farther up the field`);
+        if (vp.family === "desktop") {
+          assert.ok(near - far > .35 * geometry.canvasCss.h, `${vp.name}: wide shot keeps foreground depth`);
+          assert.ok(geometry.controls.x > geometry.canvas.x + geometry.canvasCss.w / 2,
+            `${vp.name}: commands sit in the right half of the stage`);
+        }
+      } else {
+        assert.ok(Math.abs(spriteAnchors.foe.feetY - groundY) < 0.01,
+          `${vp.name}: classic battle retains a shared ground line`);
+      }
+      const mid = geometry.canvas.x + (spriteAnchors.player.cx + spriteAnchors.foe.cx) / 2 *
+        geometry.canvasCss.w / canvasW;
+      assert.ok(far < geometry.controls.y - 2 && (near < geometry.controls.y - 2 ||
+        (candidate && mid < geometry.controls.x - 2)),
+      `${vp.name}: feet must clear the dock above or beside it`);
       // Status cards: player upper-left, foe upper-right, same top band.
       assert.ok(geometry.playerCard && geometry.foeCard, `${vp.name}: both status cards render`);
       assert.ok(geometry.playerCard.x < geometry.foeCard.x, `${vp.name}: player card left of foe card`);

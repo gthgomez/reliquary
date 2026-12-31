@@ -17,7 +17,7 @@ export function BattleFooter({ message, recapOpen, canGoBack, onToggleRecap, spe
         <span className="battle-log-text">{message}</span>
       </p>
       <div className="battle-footer-hints">
-        {onSkip && <button type="button" className="battle-details-toggle" onClick={onSkip}>Skip motion</button>}
+        {onSkip && <button type="button" className="battle-details-toggle battle-skip" aria-label="Skip motion" onClick={onSkip}>Skip</button>}
         <label className="battle-speed-control">
           <span className="battle-speed-label">Pace</span>
           <select aria-label="Battle animation speed" value={speed} onChange={(event) => onSpeedChange(event.target.value as BattleSpeed)}>

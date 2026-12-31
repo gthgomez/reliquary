@@ -74,7 +74,7 @@ export function BattleStatusCard({ side, beast, stats, showExperience = side ===
           <h2 className="battle-status-name" title={displayName}>{displayName}</h2>
           <span className="battle-status-level">Lv {beast.level}</span>
         </header>
-        <span className="battle-status-elements">
+        <span className="battle-status-elements" data-trial={trialPosition}>
           <span className="battle-owner-long">{trialPosition ? `Trial ${trialPosition}` : ownership}</span><span className="battle-owner-short">{trialPosition ?? shortOwnership}</span>
           {species?.elements.map((element) => (
             <span key={element} className="battle-affinity"><AffinityIcon element={element} /> {ELEMENTS[element].name}</span>
