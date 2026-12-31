@@ -514,6 +514,8 @@ export class ReliquaryGame {
 	}
 	getSnapshot = (): Snapshot => this.snap;
 	private emit(): void {
+		// Follow committed arrivals, save restores and battle exits, never pending transitions.
+		if (this.started && this.mode !== "title" && this.mode !== "boot") startMusic(this.mapId, this.battle?.kind);
 		if (!this.canMoveInWorld()) this.releaseMovement();
 		this.snap = this.buildSnap();
 		this.listeners.forEach((f) => f());
@@ -1213,7 +1215,6 @@ export class ReliquaryGame {
 			this.art.prefetchNow(sceneEntranceArtKeys(MAPS[exit]!, false));
 		}
 		unlockAudio();
-		startMusic();
 		sfxPlay.confirm();
 		this.playerName = "Rowan";
 		this.playTime = 0;
@@ -1300,7 +1301,6 @@ export class ReliquaryGame {
 		}
 		this.titleArt = null;
 		unlockAudio();
-		startMusic();
 		this.applySave(s, primary);
 		this.mode = "world";
 		if (!this.progressionReward && !this.evolutionPresentation) this.restoreNamePrompt(true);

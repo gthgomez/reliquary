@@ -1,4 +1,6 @@
-/** Procedural SFX + a quiet pentatonic bed. Unlocks on first gesture. */
+/** Procedural SFX, Old Road title and Motif Atlas score. Unlocks on first gesture. */
+import { createGameScore, musicFor, type MusicCue } from "./game-score.ts";
+import type { BattleState } from "./types.ts";
 import type { ActionResult } from "./systems/battle-session.ts";
 import { resolveAnimationProfile } from "./render/technique-animation-profiles.ts";
 import { oldRoadLoop, SCORE_RATE } from "./old-road-score.ts";
@@ -9,9 +11,9 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let music: GainNode | null = null;
 let sfx: GainNode | null = null;
-let musicTimer: number | null = null;
+let score: ReturnType<typeof createGameScore> | null = null;
+let cue: MusicCue | null = null;
 let muted = false;
-const musicOn = true;
 // Presentation must never draw from the stream that rolls battles and encounters.
 let variation = 0x534f554e;
 function audioRandom(): number {
@@ -56,12 +58,14 @@ export function unlockAudio(onDenied?: () => void): void {
     master.connect(ctx.destination);
 
     // Audio is shared by the game mounts; register once, not once per gesture.
+    ctx.onstatechange = syncMusic;
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && ctx?.state === "suspended") void ctx.resume().catch(() => {});
       if (document.visibilityState === "hidden") {
         stopBattleVoices();
         if (ctx?.state === "running") void ctx.suspend().catch(() => {});
       }
+      syncMusic();
     });
   }
   if (!ctx) return;
@@ -75,6 +79,7 @@ export function setMuted(v: boolean): void {
     stopTitleMusic();
   }
   if (master && ctx) master.gain.setTargetAtTime(v ? 0 : 0.7, ctx.currentTime, 0.02);
+  syncMusic();
 }
 
 export function isMuted(): boolean {
@@ -333,11 +338,9 @@ export function playBattleProfileCue(options: {
   }
 }
 
-const SCALE = [196, 220, 247, 294, 330, 392, 440];
-
 /** Only the title's music button starts playback, never boot or scene entry. */
 export function startTitleMusic(period: RoadPeriod, onDenied?: () => void): boolean {
-  if (muted || musicTimer !== null || typeof document === "undefined" || document.hidden) return false;
+  if (muted || cue !== null || typeof document === "undefined" || document.hidden) return false;
   stopTitleMusic();
   try {
     let requested: AudioBufferSourceNode | null = null;
@@ -371,49 +374,25 @@ export function stopTitleMusic(): void {
   titleSource = null;
 }
 
-export function startMusic(): void {
+function syncMusic(): void {
+  if (!score) return;
+  if (muted) score.stop(true);
+  else score.select(ctx?.state === "running" && !document.hidden ? cue : null);
+}
+
+export function startMusic(mapId = "home", battle?: BattleState["kind"]): void {
+  if (!ctx || !music) return;
+  const next = musicFor(mapId, battle);
+  if (next === cue) return;
   stopTitleMusic();
-  if (!ctx || !music || musicTimer != null || !musicOn) return;
-  const tick = () => {
-    if (!ctx || !music || muted || ctx.state !== "running") {
-      musicTimer = window.setTimeout(tick, 900);
-      return;
-    }
-    const now = ctx.currentTime;
-    const note = SCALE[Math.floor(audioRandom() * SCALE.length)]!;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = "triangle";
-    o.frequency.value = note / 2;
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(0.08, now + 0.04);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
-    o.connect(g);
-    g.connect(music);
-    o.start(now);
-    o.stop(now + 1.5);
-    if (audioRandom() < 0.5) {
-      const o2 = ctx.createOscillator();
-      const g2 = ctx.createGain();
-      o2.type = "sine";
-      o2.frequency.value = note;
-      g2.gain.setValueAtTime(0.0001, now + 0.15);
-      g2.gain.exponentialRampToValueAtTime(0.05, now + 0.2);
-      g2.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
-      o2.connect(g2);
-      g2.connect(music);
-      o2.start(now + 0.15);
-      o2.stop(now + 1);
-    }
-    musicTimer = window.setTimeout(tick, 700 + audioRandom() * 500);
-  };
-  tick();
+  score ??= createGameScore(ctx, music);
+  cue = next;
+  syncMusic();
 }
 
 export function stopMusic(): void {
   stopTitleMusic();
-  if (musicTimer != null) {
-    clearTimeout(musicTimer);
-    musicTimer = null;
-  }
+  score?.stop();
+  score = null;
+  cue = null;
 }

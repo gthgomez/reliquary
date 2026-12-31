@@ -265,7 +265,9 @@ async function scenario(period, stage, worldMinutes, reduced = false) {
       await page.locator(".dialog-text").filter({ hasText: "A lantern ticks" }).waitFor();
     }
     await verifyFont(page.locator(".dialog-text"), body);
-    await page.waitForFunction(() => window.loops.size === 0);
+    // The mono Old Road loop must yield to a single stereo field track.
+    await page.waitForFunction(() => window.loops.size === 1 &&
+      [...window.loops][0].buffer.numberOfChannels === 2);
     assert.equal(await page.evaluate(() => window.contexts.size), 1, "replaying shares one audio context");
     if (output) {
       await page.locator(".dialog-scene").evaluate(el => Promise.all(el.getAnimations({ subtree:true })
