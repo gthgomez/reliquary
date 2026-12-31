@@ -150,5 +150,5 @@ export function queuePactFollower(frame: FollowerFrame) {
       figures?.push(paint);
     },
   });
-  return { left, top, tile, uid: partner.uid, map: frame.map.id, tx: frame.tx, ty: frame.ty };
+  return { left, top, tile, baseline, paint, uid: partner.uid, map: frame.map.id, tx: frame.tx, ty: frame.ty };
 }

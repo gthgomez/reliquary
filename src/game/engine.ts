@@ -37,6 +37,7 @@ import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { oldRoad } from "./ui/old-road.ts";
 import { fieldPortrait, fieldStride, playerPose, residentPose } from "./render/field-cast.ts";
 import { strideCel, stridePhase } from "./render/rowan-gait.ts";
+import { bindingCut, bindingOakSheet, paintGroveLane, paintOakLights, paintPactSparks, revealBindingFollower } from "./render/binding-oak.ts";
 import { hasRoadLandmarks, paintWaymarks, waymarkSheet } from "./render/first-road.ts";
 import { actionPose, registeredAtlas, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
 import { alignRoomExterior, partBoughs, paintNorthEdge, paintCottagePath, paintBriarWell, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
@@ -5000,6 +5001,8 @@ export class ReliquaryGame {
 		if (drawing && floorEdge < this.ch()) ctx.clearRect(0, floorEdge, this.cw(), this.ch() - floorEdge);
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
+		const oak = drawing && m.id === "elderhall" ? bindingOakSheet(this.images.art_binding_oak) : undefined;
+		if (oak) paintGroveLane(ctx, oak, renderCamX, renderCamY);
 		const waymarks = drawing && hasRoadLandmarks(m.id) ? waymarkSheet(this.images.first_road) : undefined;
 		const placeWaymarks = () => {
 			if (waymarks) paintWaymarks(ctx, waymarks, m.id, this.flags, renderCamX, renderCamY,
@@ -5028,6 +5031,7 @@ export class ReliquaryGame {
 		const lights = drawing?.lights.length ? sceneLightSheet(drawing, this.images) : undefined;
 		type Stamp = (surface: CanvasRenderingContext2D) => void;
 		const figures: Stamp[] = [];
+		if (oak && nightAlpha > 0) figures.push(surface => paintGroveLane(surface, oak, renderCamX, renderCamY));
 		const residents: NoticeActor[] | undefined = this.positionArrival &&
 			(drawing || (elderhallCandidate && m.id === "warden_hall")) ? [] : undefined;
 		const mark = drawing && (nightAlpha > 0 || drawing.lights.length > 0);
@@ -5088,9 +5092,10 @@ export class ReliquaryGame {
 			if (waymarks && (o.id === "bsign" || (o.id === "road_haul" && this.flags.road_waymark && this.flags.road_rescue))) continue;
 			const original = sceneObject(m.id, drawing, o);
 			const study = original && marks && m.id === "elderhall" ? studyPlacement(marks, o.id) : undefined;
+			const cut = original && oak && !study ? bindingCut(o.id, original.visual.baseline, this.flags, this.worldMinutes) : undefined;
 			const replacement = original && study ? { ...original,
 				source: { x: 0, y: 0, width: study.image.width, height: study.image.height },
-				visual: { ...original.visual, width: study.image.width, height: study.image.height } } : original;
+				visual: { ...original.visual, width: study.image.width, height: study.image.height } } : original && cut ? { ...original, ...cut } : original;
 			const candidateObject = !drawing && m.id === "grove" && o.id === "g8" ? {
 				...o, sprite: "grove-live-oak",
 				visual: { width: 2.25, height: 2.4375, anchorX: 0.5, anchorY: 142 / 156, groundX: o.w / 2, groundY: o.h },
@@ -5099,7 +5104,7 @@ export class ReliquaryGame {
 			const visual = replacement?.visual ?? resolveWorldPropLayout(art, TILE);
 			const bounds = worldPropCullBounds(o, visual, TILE);
 			if (bounds.left >= renderCamX + this.cw() || bounds.right <= renderCamX || bounds.top >= visibleBottom || bounds.bottom <= visibleTop) continue;
-			const img = replacement ? study?.image ?? sheet : this.images[`prop_${art.sprite}`] || this.images[`sprite_${art.sprite}`] || this.images[`npc_${art.sprite}`];
+			const img = replacement ? study?.image ?? (cut ? oak : sheet) : this.images[`prop_${art.sprite}`] || this.images[`sprite_${art.sprite}`] || this.images[`npc_${art.sprite}`];
 			if (o.id === "north_gate_candidate" && img) {
 				if (study?.steps) ctx.drawImage(study.steps, visual.x + studySteps.x - renderCamX, visual.y + studySteps.y - renderCamY);
 				for (const part of study ? studyGateRegions(visual.baseline) : elderhallGateRenderRegions(visual)) {
@@ -5162,9 +5167,18 @@ export class ReliquaryGame {
 					if (img) {
 						if (replacement) {
 							paintPlaced(ctx, img, replacement, renderCamX, renderCamY, faded ? playerFoot : undefined,
-								m.id === "elderhall" && (o.id === "t17" || o.id === "t18") ? "verge" :
+								m.id === "elderhall" && (cut || o.id === "t17" || o.id === "t18") ? "verge" :
 								o.sprite === "tree" ? "branches" : "painting", playerImage);
+							if (cut) {
+								const follower = this.fieldPartner;
+								revealBindingFollower(ctx, img, cut, dx, dy, follower, playerFoot.baseline, traveler);
+								if (nightAlpha > 0) villageLights.push(() =>
+									paintOakLights(ctx, img, dx, dy, o.id, cut.source.x, nightAlpha, traveler, follower?.paint));
+							}
 							if (!this.reducedMotion && !faded) {
+								if (cut && o.id === "green_tree" && cut.source.x > 0 && this.detail?.ambient !== false) {
+									paintPactSparks(ctx, dx, dy, this.lastTs);
+								}
 								paintAtmosphere(ctx, this.images, m.id, renderCamX, renderCamY, this.lastTs, this.worldMinutes, o.id);
 							}
 							// The scout and the king are actors bound to solid scenery slots.

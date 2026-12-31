@@ -64,6 +64,7 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
   const add = (key: string, url: string) => out.push({ key, url, type: "image", integrity: integrity[url] });
   if (candidate) {
     registerSceneImages(add);
+    add("art_binding_oak", "/game/waymarks/binding-oak.webp");
     add("first_road", "/game/waymarks/first-road.webp");
     registerLandscapes(add);
     registerPoseImages(add);
@@ -165,6 +166,7 @@ export function sceneEntranceArtKeys(map: MapDef, includeLights = true): string[
   const cast = fieldCastKeys(map);
   const portraits = cast.length > 1 || map.id === "grove" ? ["pose_castFaces"] : [];
   const keys = [...drawingKeys(map.id, includeLights), ...portraits, ...cast, "pose_rowan"];
+  if (map.id === "elderhall") keys.push("art_binding_oak");
   if (map.npcs.length) keys.push("pose_township");
   if (map.id === "grove") keys.push("pose_grovekin");
   else keys.push(...familyKeys("field", map.objects.map(o => o.sprite)));
