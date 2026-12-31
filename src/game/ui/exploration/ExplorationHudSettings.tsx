@@ -1,3 +1,4 @@
+import { isElderhallCandidateBuild } from "../../build-flags.ts";
 import { fieldControls, changeControl, subscribeControls, FIELD_DEFAULT } from "../field-controls.ts";
 import { useId, useSyncExternalStore } from "react";
 import {
@@ -70,10 +71,11 @@ export function ExplorationHudSettings({ onDismiss }: { onDismiss: () => void })
         </span>
       </label>
       {([
+        ["closeCamera", "Close camera", "Follow Rowan more closely in Elderhall, the Binding Grove and Briar Road."],
         ["rightHand", "Right-hand movement", "Put directions on the right and actions on the left."],
         ["singleStep", "One step per touch", "Lift your thumb to move once. Slide away to cancel."],
         ["restFrames", "Quiet scenery", "Redraw idle scenes less often. Walking and battles stay at full speed."],
-      ] as const).map(([key, title, help]) => (
+      ] as const).map(([key, title, help]) => key === "closeCamera" && !isElderhallCandidateBuild() ? null : (
         <label key={key}>
           <input type="checkbox" checked={controls[key]}
             aria-labelledby={group + key} aria-describedby={group + key + "-help"}

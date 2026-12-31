@@ -42,6 +42,14 @@ export const BRIAR_SURVEY = {
   reward: { crowns: 18, item: "tonic", count: 1 },
 } as const;
 
+/** One plainly visible local wildling gives the player a readable choice before
+ * the grass based random encounters resume. It stays off the road's walk tiles. */
+export const BRIAR_SIGHTING = {
+  id: "briar_sighting",
+  flag: "briar_sighting_met",
+  object: habitat("briar_sighting", "gutterrat", 8, 16),
+} as const;
+
 const siteById = new Map<string, BriarSite>(BRIAR_SITES.map((site) => [site.id, site]));
 const discoveryFlag = (id: string) => `observed_${id}`;
 const surveyFlag = (id: string) => `briar_field_survey_${id}`;
@@ -54,8 +62,11 @@ export function withBriarHabitats(map: MapDef, worldMinutes: number): MapDef {
   if (!scenes) {
     const forPhase = (night: boolean, rain = false) => ({
       ...map,
-      objects: map.objects.filter((object) => object.id === RAIN_ROOST.id ? rain
-        : !siteById.has(object.id) || siteById.get(object.id)!.night === night),
+      objects: [
+        ...map.objects.filter((object) => object.id === RAIN_ROOST.id ? rain
+          : !siteById.has(object.id) || siteById.get(object.id)!.night === night),
+        BRIAR_SIGHTING.object,
+      ],
     });
     // Match the visible afternoon shower. Only three existing grass tiles south
     // of the well change. First-encounter species and grass rates stay intact.

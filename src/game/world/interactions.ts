@@ -16,7 +16,7 @@ import { marenLandmark } from "../systems/objective.ts";
 import type { Beast, ElementId, MapDef } from "../types.ts";
 import { ELDERHALL_REVISITED_INTERACT_IDS } from "./elderhall-revisited.ts";
 import { ROAD_IDS } from "./road-sites.ts";
-import { BRIAR_SITES } from "./briar-habitats.ts";
+import { BRIAR_SITES, BRIAR_SIGHTING } from "./briar-habitats.ts";
 import { CAIRN_COMPLETE, CAIRN_INSCRIPTION, MERIDIAN_INSCRIPTION } from "./exalted-sanctuaries.ts";
 import { REEDCRYPT_INTAKE, REEDCRYPT_RESERVOIR, REEDCRYPT_SLUICE_OPEN } from "./reedcrypt.ts";
 import { BRAMBLE_APPEARANCES } from "./bramble.ts";
@@ -128,6 +128,7 @@ export type SpecialInteraction =
 	| { kind: "wait-for-night" }
 	| { kind: "affinity-inscription"; speaker: string; affinity: ElementId; flag: string; needsFlag: string; gateLine: string; lines: string[] }
 	| { kind: "starter"; speciesId: string }
+	| { kind: "field-sighting"; speciesId: string; level: number; flag: string; lines: string[]; offerLine: string }
 	| {
 			kind: "encounter";
 			encounterId: string;
@@ -174,6 +175,11 @@ export const SPECIAL_INTERACTIONS: Record<string, SpecialInteraction> = {
 	sanctuary_lantern: { kind: "world-switch", speaker: "Sela", flag: "sela_pledged", needsFlag: "westroad_watch_first_win", gateLine: "The dead road has not opened. The Quiet Heart must be heard first.", prompt: "Sela asks to come with you. Let her share the manor's secret, then light the lantern together?", commitLabel: "Enter with Sela", doneLine: "Sela takes your offered hand. Together you light the blue lantern; somewhere in the manor, a door answers." },
 	manor_mirror: { kind: "world-switch", speaker: "The west mirror", flag: "manor_truth_revealed", needsFlag: "sela_pledged", gateLine: "Dust clouds the silver. Sela must stand with you before the glass can remember.", prompt: "A woman's reflection stands behind your own. Ask what happened to Ashvale?", commitLabel: "Ask the mirror", doneLine: "Sela's reflection is young, but her voice is not: 'I stayed to keep the door closed.' In the silver, three figures lay aside a crown and join hands. Its circlet was a promise to share the burden, never a throne. The last bearer sealed the house when the promise became a command." },
 	...Object.fromEntries(BRIAR_SITES.map(({ id }) => [id, { kind: "habitat", siteId: id }])),
+	[BRIAR_SIGHTING.id]: {
+		kind: "field-sighting", speciesId: BRIAR_SIGHTING.object.sprite, level: 2, flag: BRIAR_SIGHTING.flag,
+		lines: ["A young Gutterrat cups a fallen berry between its paws. One ear turns toward your companion."],
+		offerLine: "Step closer to battle, or leave it to its meal?",
+	},
 	reedcrypt_sluice: {
 		kind: "world-switch",
 		speaker: "Bypass Wheel",

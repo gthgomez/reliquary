@@ -115,3 +115,16 @@ test("P1 · only Cael’s opening Ram points at the Brace page when a Ward can b
   input.party[1]!.hp = 0;
   assert.equal(commandCue(input), null);
 });
+
+test("Ward choice shows its live switch cost and warns when Ironnewt can copy the stance", () => {
+  const input = { ...opening("ironnewt"), intent: SKILLS.brace };
+  applyStatus(input.party[0]!, "ward", 3);
+  assert.doesNotMatch(commandCue(input)!.line, /copying/);
+  input.battle.kind = "trial";
+  const cue = commandCue(input);
+  assert.equal(cue?.tag, "Ward");
+  assert.match(cue!.line, /pass Ward for 3 turns.*including the switch turn/);
+  assert.match(cue!.line, /Ironnewt is copying your stance/);
+  input.battle.foes[0]!.speciesId = "chapelite";
+  assert.doesNotMatch(commandCue(input)!.line, /copying/);
+});

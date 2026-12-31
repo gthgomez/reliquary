@@ -64,3 +64,29 @@
   68% { opacity: .45; transform: translate(-3px, -7px); }
   92% { opacity: 0; transform: translate(5px, -13px); }
 }
+
+/* Keep both travelers on the painted trail. Continue and Journeys remain
+   the only journey controls. Neither idle motion nor focus advances a save. */
+.road-pair {
+  position: absolute;
+  left: 40%; bottom: 36%;
+  height: min(12cqh, 23cqw);
+  aspect-ratio: 1.52;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 3px 2px #161008cd);
+  image-rendering: pixelated;
+}
+.road-pair::before {
+  content: "";
+  position: absolute;
+  inset: 84% -7% -6%;
+  background: radial-gradient(ellipse, #140907 12%, transparent 70%);
+}
+.road-traveler, .road-friend { position: absolute; left: 7%; bottom: 0; height: 100%; aspect-ratio: 27/40; }
+.road-friend { left: 52%; height: 67%; aspect-ratio: 1; }
+.old-road[data-period="night"] .road-pair { filter: brightness(.74) drop-shadow(1px 0 3px #ffbb69ad); }
+.title-opening:has(.title-actions .btn-primary:is(:focus-visible,:hover,:active)) .road-pair {
+  filter: drop-shadow(0 0 6px #ffd68d);
+}
+@media (min-aspect-ratio: 4/3) { .road-pair { left: 36%; bottom: 32%; } }
+@media (max-height: 510px) { .road-pair { left: 22%; bottom: 23%; } }

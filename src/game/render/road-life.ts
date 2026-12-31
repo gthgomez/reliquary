@@ -6,7 +6,7 @@ import { isNight, rainfall } from "../world/world-time.ts";
 export function paintRoadLife(
   ctx: CanvasRenderingContext2D, map: string, flags: Readonly<Record<string, boolean>>,
   left: number, top: number, width: number, height: number, minutes: number,
-  ms: number, still: boolean, tile: number, playerX?: number, playerY?: number,
+  ms: number, still: boolean, tile: number, playerX?: number, playerY?: number, hasBeacon = false,
 ) {
   const cottage = map === "home";
   const town = map === "elderhall";
@@ -98,6 +98,12 @@ export function paintRoadLife(
       if (tap < 2) for (let i = -1; i <= 1; i++) {
         paint(X(15) + i * (5 + tap), Y(11) - 44 + Math.abs(i) * 3 - tap, glow, 2, 4);
       }
+    } else if (flags.road_waymark && hasBeacon) {
+      // Re-light the glass after the night wash. Respect the player mask.
+      paint(x - 3, y - 42, "#ffad34", 6, 11);
+      paint(x - 2, y - 41, glow, 4, 9);
+      paint(x, y - 40, "#fffbd9", 1, 6);
+      moth(x + 14, y - 35, night);
     } else if (flags.road_waymark) {
       if (night) {
         paint(x - 12, y - 48, "#f2b84622", 24, 26);

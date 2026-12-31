@@ -1,3 +1,4 @@
+import { BRIAR_SIGHTING } from "./briar-habitats.ts";
 import type { MapObj } from "../types.ts";
 import { SPECIAL_INTERACTIONS } from "./interactions.ts";
 
@@ -24,6 +25,7 @@ export function chosenStarter(flags: Record<string, boolean>): string | undefine
 }
 
 export function objectHidden(obj: MapObj, flags: Record<string, boolean>): boolean {
+  if (obj.id === BRIAR_SIGHTING.id && (!flags.starter || flags[BRIAR_SIGHTING.flag])) return true;
   if (obj.id === "crownpool_echo" && !flags.defeated_slime_king) return true;
   const hideFlag = HIDE_WHEN_FLAG[obj.id];
   if (hideFlag && flags[hideFlag]) return true;

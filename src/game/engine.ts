@@ -1,6 +1,7 @@
 import { canSkipFieldPaint, fieldControls } from "./ui/field-controls.ts";
+import { trailInterest } from "./world/trail-interest.ts";
 import { PactTrail, queuePactFollower } from "./render/pact-companion.ts";
-import { walkingPartner, observePactStep, groveGreeting } from "./world/pact-companion.ts";
+import { walkingPartner, observePactStep, groveGreeting, shareCamp } from "./world/pact-companion.ts";
 import { offerRoadStory, roadAction, pactGesture } from "./world/road-story.ts";
 import { paintRoadLife } from "./render/road-life.ts";
 import { activeMarks, studyBytes, drawStudyFlags, studyGateRegions, studyPlacement, studySteps } from "./render/study-walk.ts";
@@ -36,6 +37,7 @@ import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
 import { oldRoad } from "./ui/old-road.ts";
 import { fieldPortrait, fieldStride, playerPose, residentPose } from "./render/field-cast.ts";
 import { strideCel, stridePhase } from "./render/rowan-gait.ts";
+import { hasRoadLandmarks, paintWaymarks, waymarkSheet } from "./render/first-road.ts";
 import { actionPose, registeredAtlas, battleCreature, creatureUrl, familyKeys, fieldCreature, portraitLook, poseFrame, poseUrl, townPose } from "./render/pose-art.ts";
 import { alignRoomExterior, partBoughs, paintNorthEdge, paintCottagePath, paintBriarWell, panoramaFor, campLookAhead, clearingCameraX, springHeadroom, elderhallLookAhead, groveLookAhead, paintPlaced, paintSceneLights, paintWaterLight, readyDrawing, sceneLightSheet, sceneNight, sceneObject, shadeDistance, surroundFor } from "./render/scene-art.ts";
 import { retroSettings } from "./retro-profile.ts";
@@ -257,6 +259,7 @@ type Dialog = {
 
 function dialogSecondaryLabel(dialog: Dialog): DialogView["secondaryLabel"] {
 	if (dialog.kind === "first-pact-confirmation") return "No";
+	if (dialog.kind === "field-choice") return "Leave";
 	if (dialog.kind === "capture-name") return "Keep name";
 	const last = dialog.index === dialog.pages.length - 1;
 	if (dialog.onDone && (dialog.index === 0 || last)) return "Cancel";
@@ -464,6 +467,7 @@ export class ReliquaryGame {
 	battlePreview: BattlePreview | null = null;
 	private readonly ripples = new ShoreRipples();
 	private readonly pactTrail = new PactTrail();
+	private fieldPartner?: ReturnType<typeof queuePactFollower>;
 	private readonly retro = retroSettings(isReliquaryBrowserTestBuild() && typeof window !== "undefined" ? window.location?.search : "");
 	private readonly detail = this.retro.adaptive
 		? new FieldDetail() : undefined;
@@ -748,6 +752,7 @@ export class ReliquaryGame {
 		if (isElderhallCandidateBuild()) {
 			// The cottage has its own HUD row above the canvas. Only warm a
 			// panorama for the current map, never for a speculative destination.
+			if (hasRoadLandmarks(map.id)) npcDetails.push("first_road");
 			if (map.id !== "home") npcDetails.push("surround_" + panoramaFor(map.id));
 			// The field guide is empty in a new cottage. Only warm volumes
 			// with something to show, including partners in older saves.
@@ -959,7 +964,10 @@ export class ReliquaryGame {
 			? Math.max(VIEW_W, Math.min(maxColumns, this.map().ground[0]?.length ?? VIEW_W, Math.floor(stageW / stageH * rows)))
 			: VIEW_W;
 		const phoneColumns = scenic ? 11 : VIEW_W_PORT;
-		const vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? phoneColumns : outdoorColumns);
+		// A closer, optional follow shot uses the same world pixels and collision grid.
+		const close = this.mode === "world" && isElderhallCandidateBuild() &&
+			hasRoadLandmarks(this.mapId) && fieldControls().closeCamera;
+		let vw = framedRoom?.ground[0]?.length ?? battleSize?.viewW ?? (portrait ? phoneColumns : outdoorColumns);
 		let vh = framedRoom?.ground.length ?? battleSize?.viewH ?? (portrait ? VIEW_H_PORT : rows);
 		// The desktop pact has a narrower column beside the conversation.
 		// Extend it to both tree lines while keeping the exploration width.
@@ -983,6 +991,11 @@ export class ReliquaryGame {
 					Math.min(maxHeight, Math.floor(stageH / stageW * vw * TILE)));
 				vh = height / TILE;
 			}
+		}
+		if (close) {
+			vw = portrait ? (this.mapId === "grove" ? 9 : 8) : Math.max(9, Math.round(vw * .74));
+			vh = Math.min(vh, portrait ? Math.max(11, Math.floor(stageH / stageW * vw * TILE) / TILE)
+				: Math.max(7, Math.floor(vh * .74 * TILE) / TILE));
 		}
 		const ar = vw / vh;
 		let cssW = stageW;
@@ -2413,11 +2426,54 @@ export class ReliquaryGame {
 			return;
 		}
 		if (target?.kind === "object") this.handleInteract(target.object.interact!);
+		else {
+			const companion = this.nearbyPactFollower();
+			if (companion) this.offerFieldCare(companion.uid);
+		}
+	}
+	private nearbyPactFollower() {
+		if (!hasRoadLandmarks(this.mapId) || this.autoEnterLatch || !this.flags.starter) return;
+		// An empty pact stone stays silent. Do not substitute petting for
+		// an invisible starter or for an already resolved encounter.
+		const d = DIRS[this.dir];
+		if (pickInteractObject(this.map().objects, this.tx + d.x, this.ty + d.y, this.dir)) return;
+		const companion = walkingPartner(this.party, this.flags);
+		if (!companion || this.moving) return undefined;
+		const point = this.pactTrail.sample({ map: this.map(), flags: this.flags, dir: this.dir,
+			tx: this.tx, ty: this.ty, px: this.px, py: this.py, moving: false, tile: TILE });
+		return point && Math.abs(Math.round(point.x / TILE) - this.tx) + Math.abs(Math.round(point.y / TILE) - this.ty) === 1
+			? companion : undefined;
+	}
+	private offerFieldCare(uid: string): void {
+		const care = shareCamp(this.party, this.flags, uid, "pet");
+		if (!care) return;
+		if (care.fresh) this.persist();
+		const partner = this.party.find(b => b.uid === uid);
+		const clue = partner && trailInterest(this.mapId, this.tx, this.ty, this.flags, partner);
+		this.openDialog("A quiet moment", [clue ? care.line + " " + clue.line : care.line]);
+	}
+	/** Convert a deliberate tap on the visible sprite to the same validated
+	 * command as the action button. Never hit a stale frame or a hidden actor. */
+	partnerActionAt(clientX: number, clientY: number): string | undefined {
+		const hit = this.fieldPartner;
+		const canvas = this.canvas;
+		if (!hit || !canvas || hit.map !== this.mapId || hit.tx !== this.tx || hit.ty !== this.ty) return;
+		const box = canvas.getBoundingClientRect();
+		if (!box.width || !box.height) return;
+		const x = (clientX - box.left) * canvas.width / box.width;
+		const y = (clientY - box.top) * canvas.height / box.height;
+		if (x < hit.left || x >= hit.left + hit.tile || y < hit.top || y >= hit.top + hit.tile) return;
+		const action = this.currentInteraction();
+		if (action?.verb === "Pet" && walkingPartner(this.party, this.flags)?.uid === hit.uid) return action.key;
 	}
 	private currentInteraction(): WorldInteraction | null {
 		if (!this.canMoveInWorld() || this.moving || this.autoEnterLatch) return null;
 		const target = this.facingInteractionTarget();
-		if (!target) return null;
+		if (!target) {
+			const companion = this.nearbyPactFollower();
+			return companion ? { key: `${this.mapId}:${this.tx}:${this.ty}:${this.dir}:pact:${companion.uid}`,
+				verb: "Pet", label: `Pet ${companion.nickname}` } : null;
+		}
 		const id = target.kind === "npc" ? target.id : target.object.interact!;
 		const key = `${this.mapId}:${this.tx}:${this.ty}:${this.dir}:${target.kind}:${id}`;
 		const action = (verb: string, label = verb): WorldInteraction => ({ key, verb, label });
@@ -2443,6 +2499,7 @@ export class ReliquaryGame {
 				const verb = this.flags.starter ? "Observe" : "Inspect";
 				return action(verb, `${verb} ${SPECIES[special.speciesId]?.name ?? "creature"}`);
 			}
+			case "field-sighting": return action("Observe", "Approach the young Gutterrat");
 			case "shrine": return action("Rest", "Rest and heal");
 			case "rest": return action("Rest");
 			case "books": return action("Read", "Read ledger");
@@ -2577,6 +2634,22 @@ export class ReliquaryGame {
 		}
 		if (special.kind === "starter") {
 			this.chooseStarter(special.speciesId);
+			return;
+		}
+		if (special.kind === "field-sighting") {
+			if (!this.flags.starter || this.flags[special.flag]) return;
+			if (!this.party.some(b => b.hp > 0)) {
+				this.openDialog("Briar Road", ["Your companions need rest. The Gutterrat settles back into the ferns."]);
+				return;
+			}
+			this.openDialog("Briar Road", [...special.lines, special.offerLine], () => {
+				// Consume the sighting only when the assets are ready. A failed
+				// load or Leave must keep both the animal and its hint.
+				this.prepareBattle(this.map().battleBg, [special], () => {
+					this.flags[special.flag] = true;
+					this.beginWild(makeBeast(special.speciesId, special.level, { random: this.random }));
+				});
+			}, null, "Engage", undefined, undefined, "field-choice");
 			return;
 		}
 		if (special.kind === "wait-for-night") {
@@ -4692,9 +4765,12 @@ export class ReliquaryGame {
 		const mh = m.ground.length;
 		const gathering = elderhallCandidate && m.id === "grove";
 		const camp = elderhallCandidate && m.id === "briar_camp";
+		const close = elderhallCandidate && hasRoadLandmarks(m.id) && fieldControls().closeCamera;
 		const camX = gathering || camp ? clearingCameraX(this.px, this.cw(), mw * TILE, TILE, camp ? 9 : 8.5)
 			: Math.max(0, Math.min(this.px - (this.viewW / 2 - 0.5) * TILE, Math.max(0, mw * TILE - this.cw())));
 		const lookAhead = gathering ? groveLookAhead(this.ch(), TILE, this.cw())
+			: close && m.id === "elderhall" ? Math.min(3.35 * TILE, this.ch() / 2 - 2.4 * TILE)
+			: close ? Math.min(TILE, this.ch() / 10)
 			: camp ? campLookAhead(this.cw(), this.ch(), TILE)
 			: elderhallCandidate && m.id === "elderhall" ? elderhallLookAhead(this.cw(), this.ch(), TILE, this.py) : 0;
 		let camY = Math.max(0, Math.min(this.py - (this.viewH / 2 - 0.5) * TILE - lookAhead, Math.max(0, mh * TILE - this.ch())));
@@ -4924,6 +5000,12 @@ export class ReliquaryGame {
 		if (drawing && floorEdge < this.ch()) ctx.clearRect(0, floorEdge, this.cw(), this.ch() - floorEdge);
 		if (visibleBottom > visibleTop) ctx.drawImage(this.terrain.canvas, renderCamX, visibleTop, this.cw(), visibleBottom - visibleTop,
 			0, visibleTop - renderCamY, this.cw(), visibleBottom - visibleTop);
+		const waymarks = drawing && hasRoadLandmarks(m.id) ? waymarkSheet(this.images.first_road) : undefined;
+		const placeWaymarks = () => {
+			if (waymarks) paintWaymarks(ctx, waymarks, m.id, this.flags, renderCamX, renderCamY,
+				TILE, this.worldMinutes, this.lastTs, this.reducedMotion || this.detail?.ambient === false, this.px, this.py);
+		};
+		if (!gathering) placeWaymarks();
 		if (flags) drawStudyFlags(ctx, flags, this.reducedMotion ? 0 : this.lastTs, renderCamX, renderCamY);
 		if (drawing && !this.reducedMotion) {
 			if (this.detail?.ambient !== false) {
@@ -5003,6 +5085,7 @@ export class ReliquaryGame {
 				});
 				continue;
 			}
+			if (waymarks && (o.id === "bsign" || (o.id === "road_haul" && this.flags.road_waymark && this.flags.road_rescue))) continue;
 			const original = sceneObject(m.id, drawing, o);
 			const study = original && marks && m.id === "elderhall" ? studyPlacement(marks, o.id) : undefined;
 			const replacement = original && study ? { ...original,
@@ -5166,7 +5249,7 @@ export class ReliquaryGame {
 			});
 		}
 		const companion = walkingPartner(this.party, this.flags);
-		if (companion) queuePactFollower({
+		this.fieldPartner = companion && queuePactFollower({
 			trail: this.pactTrail, map: m, flags: this.flags, partner: companion, dir: this.dir,
 			tx: this.tx, ty: this.ty, px: this.px, py: this.py, moving: this.moving,
 			tile: TILE, camX: renderCamX, camY: renderCamY, images: this.images, ctx,
@@ -5261,6 +5344,7 @@ export class ReliquaryGame {
 			if (m.id === "briar_road") paintBriarWell(ctx, this.terrain.canvas, renderCamX, renderCamY, playerFoot);
 			for (const layer of drawing.front) paintPlaced(ctx, sheet, layer, renderCamX, renderCamY, playerFoot, "branches", playerImage);
 		}
+		if (gathering) placeWaymarks();
 		if (nightAlpha > 0) {
 			const village = !!drawing && m.id === "elderhall";
 			if (drawing) shadeDistance(ctx, playerFoot, renderCamX, renderCamY, nightAlpha, figures, village);
@@ -5275,7 +5359,7 @@ export class ReliquaryGame {
 		if (!drawing?.objects.has(HOLLOWMERE_LANTERN_OBJECT_ID)) {
 			list.find((sprite) => sprite.id === HOLLOWMERE_LANTERN_OBJECT_ID)?.draw();
 		}
-		paintRoadLife(ctx, m.id, this.flags, renderCamX, renderCamY, this.cw(), this.ch(), this.worldMinutes, this.lastTs, this.reducedMotion || this.detail?.ambient === false, TILE, this.px, this.py);
+		paintRoadLife(ctx, m.id, this.flags, renderCamX, renderCamY, this.cw(), this.ch(), this.worldMinutes, this.lastTs, this.reducedMotion || this.detail?.ambient === false, TILE, this.px, this.py, !!waymarks);
 		reveal?.();
 	}
 	setBattleHudBounds(statusBottom: number | null, commandTop: number | null): void {
@@ -5304,7 +5388,8 @@ export class ReliquaryGame {
 		const geometryBase = computeBattleStageGeometry(cw, ch, layout, b.phase);
 		const road = this.mapId === "briar_road" ? this.images.bg_briar_road : undefined;
 		const bg = road || this.images[`bg_${b.bg}`] || this.images.bg_grass;
-		if (!isElderhallCandidateBuild() || !paintLandscape(ctx, this.images, this.mapId, b.bg, cw, ch, layout.groundY)) {
+		const entryMs = !this.reducedMotion && b.animCue?.skillId === "entry" ? b.animElapsedMs : undefined;
+		if (!isElderhallCandidateBuild() || !paintLandscape(ctx, this.images, this.mapId, b.bg, cw, ch, layout.groundY, entryMs)) {
 			paintBattleBackdrop(ctx, cw, ch, layout, b.bg, bg ?? null, road ? "roadside" : "scenic");
 			if (this.mapId === "meridian_well") paintHollowmereNightWash(ctx, cw, ch, nightWashAlpha(this.worldMinutes));
 		}
@@ -5404,6 +5489,7 @@ export class ReliquaryGame {
 				playerAnchor,
 				foeAnchor: { x: layout.foe.x, y: layout.foe.y, w: layout.foe.w, h: layout.foe.h, side: "foe" },
 				reducedMotion: this.reducedMotion,
+				environment: this.mapId === "briar_road" ? "briar-road" : undefined,
 			});
 		}
 		preview?.overlay(ctx, layout);

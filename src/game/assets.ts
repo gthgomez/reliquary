@@ -64,6 +64,7 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
   const add = (key: string, url: string) => out.push({ key, url, type: "image", integrity: integrity[url] });
   if (candidate) {
     registerSceneImages(add);
+    add("first_road", "/game/waymarks/first-road.webp");
     registerLandscapes(add);
     registerPoseImages(add);
   }

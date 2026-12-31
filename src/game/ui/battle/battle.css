@@ -283,6 +283,20 @@
 }
 .battle-selection-title { color: var(--bq-ivory); }
 .battle-selection-note { color: #ffd29e; }
+.battle-selection-tactic {
+  flex-basis: 100%;
+  color: #f0d8a8;
+  line-height: 1.32;
+}
+.battle-selection-tactic b {
+  color: #fff0bc;
+  margin-inline-end: 0.35em;
+}
+/* Keep the complete advice on the button and in the reading panel
+   when a second line in the selection would displace the command grid. */
+@container battle-hud (max-width: 21em) or (max-height: 40em) {
+  .battle-selection-tactic { display: none; }
+}
 .battle-outcome {
   display: grid;
   gap: 0.35rem;

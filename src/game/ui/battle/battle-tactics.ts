@@ -13,6 +13,7 @@ export type BattleCue = {
   tag: string;
   line: string;
   skillId?: string;
+  brief?: string;
 };
 
 /** A transfer costs a turn. An effect with only one tick left will have
@@ -46,16 +47,18 @@ export function commandCue({ battle, party, intent, skillIds, sigilId, chance }:
   if (battle.phase === "command" && battle.canBind && sigilId && ITEMS[sigilId]?.stone && chance != null &&
       chance >= .8 && foe.hp * 2 <= currentStats(foe).hp) {
     const tag = Math.round(chance * 100) + "%";
-    return { command: "Bind", tag, line: `${ITEMS[sigilId]!.name} has a ${tag} chance now. Another hit may end the encounter.` };
+    return { command: "Bind", tag, brief: "Bind now. Another hit may end the fight.", line: `${ITEMS[sigilId]!.name} has a ${tag} chance now. Another hit may end the encounter.` };
   }
   if (battle.kind === "trial" && foe.speciesId === "ironnewt" && intent?.id === "ram" &&
       !ally.status && skillIds.includes("brace") &&
       party.some(next => next.uid !== ally.uid && next.hp > 0 && !next.status)) {
     return { command: "Skill", tag: "Brace", skillId: "brace",
+      brief: "Brace first. Ironnewt can mirror it.",
       line: "Brace before Ram. Ironnewt can copy your stance, giving you a turn to switch and pass Ward." };
   }
   if (intent?.id === "ironbite" && !ally.status && skillIds.includes("brace")) {
     return { command: "Skill", tag: "Brace", skillId: "brace",
+      brief: "Brace protects against Ironbite.",
       line: "Ironbite cuts through part of your defense. Brace acts first and wards against damage." };
   }
   const combo = reactionOption(ally, foe, false);
@@ -64,9 +67,14 @@ export function commandCue({ battle, party, intent, skillIds, sigilId, chance }:
       line: `${combo.skill.name} can trigger ${combo.name} on hit if the condition holds.` };
   }
   if (battle.phase !== "command") return null;
-  if (party.some(next => sharedWardTurns(ally, next))) {
+  const turns = Math.max(0, ...party.map(next => sharedWardTurns(ally, next)));
+  if (turns) {
+    const copyWarning = battle.kind === "trial" && foe.speciesId === "ironnewt" && intent?.id === "brace"
+      ? " Ironnewt is copying your stance."
+      : "";
     return { command: "Party", tag: "Ward",
-      line: "Switch now to pass Ward to a healthy companion without a condition. The switch uses a turn." };
+      brief: (copyWarning ? "Mirrored. " : "") + `Pass ${turns} ${turns === 1 ? "turn" : "turns"} including switch.`,
+      line: `Switch to pass Ward for ${turns} ${turns === 1 ? "turn" : "turns"}, including the switch turn. Choose an ally without a condition.${copyWarning}` };
   }
   for (const next of party) {
     if (next.uid === ally.uid) continue;

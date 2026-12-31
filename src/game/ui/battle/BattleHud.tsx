@@ -41,7 +41,7 @@ function selectionFact({ label, value }: ActionDetailMeta): string {
   }
 }
 
-function BattleSelection({ details, submenu }: { details: ActionDetails; submenu: boolean }) {
+function BattleSelection({ details, submenu, cue }: { details: ActionDetails; submenu: boolean; cue?: ReturnType<typeof commandCue> }) {
   const labels = submenu ? SUBMENU_FACTS : COMMAND_FACTS;
   const facts = details.meta.filter(({ label, value }) => value !== "—" && labels.includes(label));
   return (
@@ -57,6 +57,7 @@ function BattleSelection({ details, submenu }: { details: ActionDetails; submenu
         </span>
       ))}
       {details.availability !== "ready" ? <span className="battle-selection-note">{details.note ?? details.description}</span> : null}
+      {cue?.brief && !submenu ? <span className="battle-selection-tactic"><b>{cue.tag}</b> {cue.brief}</span> : null}
     </div>
   );
 }
@@ -380,7 +381,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
         data-routine-reward={routineReward ? "true" : undefined}>
         <div className={`battle-dock-main${terminalReward ? " is-terminal" : ""}`}>
           <section className="battle-command-panel" aria-label="Battle actions">
-            {commandPhase || submenu ? <BattleSelection details={details} submenu={submenu} /> : null}
+            {commandPhase || submenu ? <BattleSelection details={details} submenu={submenu} cue={cue} /> : null}
             <div className="battle-controls-body" tabIndex={recovery ? 0 : undefined}>
               {panelHeading ? <p className="battle-panel-title">{panelHeading}</p> : null}
               {commandPhase ? (

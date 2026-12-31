@@ -1,3 +1,4 @@
+import { trailInterest } from "../world/trail-interest.ts";
 import { SPECIES } from "../content.ts";
 import type { Beast, Dir, MapDef } from "../types.ts";
 import { objectInteractTile } from "../world/interaction.ts";
@@ -27,10 +28,18 @@ function safe(p: Point, map: MapDef, flags: Record<string, boolean>) {
  * movement edge is enough to turn corners without cutting across the inside. */
 export class PactTrail {
   private last?: Mark;
+  private pausedAt?: number;
 
-  clear() { this.last = undefined; }
+  pause(time: number, moving: boolean) {
+    if (moving) this.pausedAt = undefined;
+    else this.pausedAt ??= time;
+    return this.pausedAt === undefined ? 0 : time - this.pausedAt;
+  }
+
+  clear() { this.last = undefined; this.pausedAt = undefined; }
 
   begin(mapId: string, x: number, y: number, nx: number, ny: number) {
+    this.pausedAt = undefined;
     if (Math.abs(nx - x) + Math.abs(ny - y) !== 1) { this.clear(); return; }
     const last = this.last;
     const source = last?.mapId !== mapId ? undefined
@@ -82,7 +91,17 @@ type FollowerFrame = Position & {
   figures?: ((surface: CanvasRenderingContext2D) => void)[];
 };
 
-export function queuePactFollower(frame: FollowerFrame): void {
+/** A small, species and temperament keyed pause animation makes the follower
+ * read as curious while Rowan is still. It uses no timers or saved state. */
+export function pactCuriosityOffset(partner: Beast, time: number, reduced: boolean): number {
+  if (reduced) return 0;
+  const phase = time / 390 + partner.speciesId.length * .4;
+  const scale = partner.temperament === "keen" || partner.temperament === "wild" ? 2
+    : partner.temperament === "fierce" || partner.temperament === "lucid" ? 1.5 : 1;
+  return -Math.round(Math.max(0, Math.sin(phase)) * scale);
+}
+
+export function queuePactFollower(frame: FollowerFrame) {
   const { partner, images, ctx, camX, camY, tile, time, reduced, light, figures } = frame;
   const point = frame.trail.sample(frame);
   if (!point) return;
@@ -90,19 +109,30 @@ export function queuePactFollower(frame: FollowerFrame): void {
   const sheet = fieldCreature(images, id, false, time, reduced);
   const art = sheet ?? images["sprite_" + id];
   if (!art) return;
-  const left = Math.round(point.x - camX);
-  const baseline = Math.round(point.y + tile);
+  // After a pause, turn and take a few small steps toward something real.
+  // Stay within the checked tile. Starting a step restores the exact trail.
+  const pause = frame.trail.pause(time, frame.moving);
+  const focus = !reduced && pause > 600
+    ? trailInterest(frame.map.id, frame.tx, frame.ty, frame.flags, partner) : undefined;
+  const progress = focus ? Math.min(1, (pause - 600) / 380) : 0;
+  const dx = focus ? Math.sign(focus.x - point.x / tile) : 0;
+  const dy = focus ? Math.sign(focus.y - point.y / tile) : 0;
+  const offset = Math.round(progress * 5);
+  const left = Math.round(point.x - camX) + dx * offset;
+  const baseline = Math.round(point.y + tile) + dy * offset;
   const ground = baseline - camY - 2;
   const affinity = SPECIES[id]?.elements[0];
   const gliding = affinity === "gale" || affinity === "spirit" || id === "mothwisp";
   const flight = gliding ? (reduced ? 2 : 2 + Math.round(Math.sin(time / 250))) : 0;
   const spring = partner.temperament === "wild" || partner.temperament === "keen" ? 3 : 2;
   const step = reduced || gliding ? 0 : Math.round(Math.sin(point.stride * Math.PI) * spring);
-  const top = ground - tile + 1 - flight - step;
+  const curious = progress && progress < 1 ? -Math.round(3 * Math.sin(progress * Math.PI))
+    : focus && !gliding ? pactCuriosityOffset(partner, time, reduced) : 0;
+  const top = ground - tile + 1 - flight - step + curious;
   const paint = (surface: CanvasRenderingContext2D) => {
     surface.save();
     surface.globalAlpha *= point.opacity;
-    if (point.right) {
+    if (dx ? dx > 0 : point.right) {
       surface.translate(left + tile, top);
       surface.scale(-1, 1);
       surface.drawImage(art, 0, 0, tile, tile);
@@ -120,4 +150,5 @@ export function queuePactFollower(frame: FollowerFrame): void {
       figures?.push(paint);
     },
   });
+  return { left, top, tile, uid: partner.uid, map: frame.map.id, tx: frame.tx, ty: frame.ty };
 }

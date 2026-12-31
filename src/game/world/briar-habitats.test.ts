@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { MAPS } from "../maps.ts";
 import { isOccupied } from "./movement.ts";
 import { reachableTiles } from "./reachability.ts";
-import { BRIAR_SURVEY, BRIAR_SITES, briarObservation, briarSurvey, startBriarSurvey, settleBriarSurvey, withBriarHabitats } from "./briar-habitats.ts";
+import { BRIAR_SURVEY, BRIAR_SITES, BRIAR_SIGHTING, briarObservation, briarSurvey, startBriarSurvey, settleBriarSurvey, withBriarHabitats } from "./briar-habitats.ts";
+import { objectHidden } from "./object-state.ts";
 
 test("Briar wildlife changes with the journey clock without changing collision or encounter tables", () => {
   const road = MAPS.briar_road!;
@@ -48,4 +49,16 @@ test("observations validate the habitat and time, and first discoveries never re
   assert.equal(settleBriarSurvey(settled), null);
   assert.equal(briarObservation(settled, "briar_road", night.id, 1100), null);
   assert.equal(BRIAR_SURVEY.id, "briar_field_survey");
+});
+
+test("the optional road sighting stays available after leaving and leaves only after engagement", () => {
+  const scene = withBriarHabitats(MAPS.briar_road!, 12 * 60);
+  const sighting = scene.objects.find(({ id }) => id === BRIAR_SIGHTING.id)!;
+  assert.equal(sighting.sprite, "gutterrat");
+  assert.equal(sighting.solid, false);
+  assert.equal(objectHidden(sighting, {}), true);
+  assert.equal(objectHidden(sighting, { starter: true }), false);
+  assert.equal(objectHidden(sighting, { starter: true, [BRIAR_SIGHTING.flag]: true }), true);
+  const reachable = reachableTiles(scene, scene.spawn, { starter: true });
+  assert.ok(reachable.has(`${sighting.x},${sighting.y}`));
 });

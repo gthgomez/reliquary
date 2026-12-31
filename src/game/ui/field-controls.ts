@@ -3,16 +3,18 @@ export type FieldControls = Readonly<{
   rightHand: boolean;
   singleStep: boolean;
   restFrames: boolean;
+  closeCamera: boolean;
 }>;
 export const FIELD_KEY = "reliquary.field-controls.v1";
-export const FIELD_DEFAULT: FieldControls = Object.freeze({rightHand:false, singleStep:false, restFrames:false});
+export const FIELD_DEFAULT: FieldControls = Object.freeze({rightHand:false, singleStep:false, restFrames:false, closeCamera:false});
 
 export function readControls(storage?: Pick<Storage, "getItem">): FieldControls {
   try {
     const raw = (storage ?? window.localStorage).getItem(FIELD_KEY);
     if (!raw) return FIELD_DEFAULT;
     const value = JSON.parse(raw);
-    return { rightHand:value?.rightHand === true, singleStep:value?.singleStep === true, restFrames:value?.restFrames === true };
+    return { rightHand:value?.rightHand === true, singleStep:value?.singleStep === true, restFrames:value?.restFrames === true,
+      closeCamera:value?.closeCamera === true };
   } catch { return FIELD_DEFAULT; }
 }
 let current: FieldControls | undefined;

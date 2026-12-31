@@ -76,7 +76,7 @@ if (serveOnly) {
 
   const suiteIdx = args.indexOf("--suite");
   const suite = suiteIdx >= 0 ? args[suiteIdx + 1] : args.find(arg => arg.startsWith("--suite="))?.slice(8) ?? "all";
-  const livingPact = ["field-controls.mjs", "pact-camp.mjs", "living-pact-battle.mjs", "road-story.mjs", "stone-hall.mjs"];
+  const livingPact = ["field-controls.mjs", "field-choices.mjs", "pact-camp.mjs", "living-pact-battle.mjs", "road-story.mjs", "stone-hall.mjs"];
   const renderOverlap = existsSync(join(root, "src/game/render/battle-scene.ts"));
   const map = {
     "living-pact": livingPact,

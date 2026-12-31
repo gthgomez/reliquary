@@ -13,6 +13,7 @@ export type ObjectiveFlags = {
   road_waymark?: boolean;
   road_drain?: boolean;
   road_rainwing?: boolean;
+  briar_sighting_met?: boolean;
   westroad_keeper_answered?: boolean;
   westroad_traveler_answered?: boolean;
   westroad_bell_answered?: boolean;
@@ -108,7 +109,8 @@ export function objectiveHint(flags: ObjectiveFlags, place: string): string | nu
     if (place === "Binding Grove") return "Return east to Elderhall. The northern road leads onward.";
     if (place === "Elderhall") return "Follow the road north out of the village to Briar Road. Open Party in the Lantern to see your companion.";
     if (place === "Briar Road") return "Follow the road north to the Wildwood. Tall grass can hide wild beasts. Weaken one before using Bind with a sigil."
-      + (flags.road_rescue ? "" : " Listen for a tap at the cart east of the well.");
+      + (flags.road_rescue ? "" : " Listen for a tap at the cart east of the well.")
+      + (flags.briar_sighting_met ? "" : " A young Gutterrat watches from the fern shade west of the road.");
     if (place === "Wildwood") return "Continue north through the Wildwood to Thornkeep.";
     if (place === "Thornkeep") return "Find Warden Cael in the keep or the Warden's Hall.";
     return null;

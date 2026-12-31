@@ -6,7 +6,7 @@ import type { Dir, MapDef } from "../types.ts";
 import { objectInteractTile } from "../world/interaction.ts";
 import { objectHidden } from "../world/object-state.ts";
 import { DIRS, isOccupied } from "../world/movement.ts";
-import { PactTrail, queuePactFollower } from "./pact-companion.ts";
+import { PactTrail, pactCuriosityOffset, queuePactFollower } from "./pact-companion.ts";
 import { compareWorldDepth } from "./world-actors.ts";
 
 const open: MapDef = {
@@ -15,6 +15,16 @@ const open: MapDef = {
 };
 const frame = (tx: number, ty: number, dir: Dir = 2, map = open) => ({
   map, flags: { starter: true }, tx, ty, dir, px: tx * 32, py: ty * 32, tile: 32, moving: false,
+});
+
+test("each starter follower gets a small personal idle response and reduced motion holds it still", () => {
+  for (const species of ["emberkit", "mirewhelp", "briarling"]) {
+    const beast = makeBeast(species, 5, { random: () => 0.5 });
+    const samples = Array.from({ length: 26 }, (_, index) => index * 100).map((time) => pactCuriosityOffset(beast, time, false));
+    assert.ok(new Set(samples).size > 1, `${species} should shift while Rowan pauses`);
+    assert.ok(samples.every((offset) => Math.abs(offset) <= 2));
+    assert.deepEqual([0, 180, 360].map((time) => pactCuriosityOffset(beast, time, true)), [0, 0, 0]);
+  }
 });
 
 test("a corner follows vacated edges even beside a blocked diagonal", () => {

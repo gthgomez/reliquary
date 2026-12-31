@@ -51,6 +51,7 @@ export interface BattleEffectRenderInput {
   readonly playerAnchor: BattleActorAnchors;
   readonly foeAnchor: BattleActorAnchors;
   readonly reducedMotion: boolean;
+  readonly environment?: "briar-road";
 }
 
 const IDLE_AMP = 2.1;
@@ -353,6 +354,22 @@ export function paintBattleProfileVisual(
           ctx.fillRect(x - 1, y - 1, 3, 2);
           ctx.fillRect(x + side * 4, y - 3 - Math.round(spread * 5), 2, 2);
         }
+        if (input.environment === "briar-road") {
+          // Briar Road's loose gravel and thorn leaves carry into the arena
+          // on the same entry beat. Keep these low and outside the silhouettes.
+          const foot = anchorPoint(subject, "subject.feet", attackDir);
+          const reach = Math.min(54, subject.w * 0.38) * (0.52 + spread * 0.48);
+          ctx.globalAlpha = (reducedMotion ? 0.58 : 0.76 * (1 - t * t));
+          ctx.fillStyle = "#c2a36a";
+          for (const side of [-1, 1]) {
+            const x = Math.round(foot.x + side * reach);
+            const y = Math.round(foot.y - 3);
+            ctx.fillRect(x - 5, y, 5, 2);
+            ctx.fillStyle = "#78834a";
+            ctx.fillRect(x + side * 3 - 2, y - 4, 5, 2);
+            ctx.fillStyle = "#c2a36a";
+          }
+        }
       }
     } else if (ctxProfile.id === "bind") {
       const profileMs = t * ctxProfile.endMs;
@@ -422,6 +439,22 @@ export function paintBattleProfileVisual(
       origin, target, corridor, profile.timing);
   } else {
     drawFamilyShape(ctx, spec, profile.family, origin, target, focus, count, attackDir, cue.hit, reducedMotion, t);
+  }
+  if (cue.hit && profile.kind !== "heal" && profile.kind !== "ward") {
+    const impact = profile.timing.impactMs / Math.max(1, profile.timing.endMs);
+    const hurtProgress = reducedMotion ? 1 : clamp((t - impact) / 0.22, 0, 1);
+    if (t >= impact && hurtProgress < 1) {
+      const body = anchorPoint(foeTarget, "target.body", -attackDir);
+      const radius = Math.min(foeTarget.w, foeTarget.h) * 0.38;
+      // Two compact sparks stay inside the technique draw budget even
+      // alongside the full root lattice. The outer corridor restores state.
+      ctx.fillStyle = "#ffdeb0";
+      ctx.globalAlpha = (1 - hurtProgress) * .9;
+      for (const side of [-1, 1]) {
+        const offset = side * radius * (.62 + .28 * hurtProgress);
+        ctx.fillRect(Math.round(body.x + offset) - 2, Math.round(body.y + offset) - 2, 4, 4);
+      }
+    }
   }
   ctx.restore();
 }
