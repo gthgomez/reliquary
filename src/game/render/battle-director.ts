@@ -41,7 +41,7 @@ export function directBattle(g: BattleGate, state?: BattlePresentationState) {
     } else if (id === "knockout") shot = close(actor);
     else if (binding) shot = "side";
   }
-  const hero = shot === "allyClose" ? "player" : shot === "foeClose" ? "foe" : null;
+  const hero: Side | null = shot === "allyClose" ? "player" : shot === "foeClose" ? "foe" : null;
   const active = shot === "side" || !!hero;
   const open = g.dockLeft > .50;
   const ratio = g.pixelRatio ?? 1;
