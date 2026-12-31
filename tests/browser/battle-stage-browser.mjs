@@ -516,7 +516,7 @@ try {
       assert.deepEqual(escaped, [], `${viewport.width}×${viewport.height} portrait HP and MP stay on their own cards at 200% text`);
       const preview = page.locator(".battle-selection");
       assert.match(await preview.innerText(), /Strike.*Physical/s);
-      const previewGeometry = await preview.evaluate((element) => {
+      const previewFits = () => preview.evaluate((element) => {
         const bounds = element.getBoundingClientRect();
         const spans = [...element.children].map((child) => {
           const range = document.createRange();
@@ -529,7 +529,18 @@ try {
           spans.slice(index + 1).every((other) =>
             text.right <= other.left || other.right <= text.left || text.bottom <= other.top || other.bottom <= text.top));
       });
-      assert.ok(previewGeometry, "the selected action facts fit without overlap at 200% text");
+      assert.ok(await previewFits(), "the selected action facts fit without overlap at 200% text");
+      if (viewport.width === 320) {
+        // DejaVu Sans wraps earlier than the default font on many runners.
+        const wideFont = await page.addStyleTag({
+          content: '.battle-selection { font-family: "DejaVu Sans", var(--font-sans); }',
+        });
+        try {
+          assert.ok(await previewFits(), "all selected action facts fit at 320px with a wide font and 200% text");
+        } finally {
+          await wideFont.evaluate(node => node.remove());
+        }
+      }
       const panel = page.locator("#battle-details-dialog .battle-reading-body");
       await page.screenshot({ path: join(artifactDir, `battle-readouts-${viewport.width}x${viewport.height}-200.png`) });
 

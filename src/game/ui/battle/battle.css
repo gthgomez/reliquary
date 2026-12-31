@@ -1469,8 +1469,10 @@
       top: min(var(--portrait-dock-start), calc(100% - 272px));
     }
     .battle-controls[data-battle-phase="command"] .battle-selection {
-      gap: 0 .52em;
-      padding-block: 1px;
+      /* Keep Strike, damage class and element together with wide fallback
+         fonts at 200% text. Reserve the second line for the matchup. */
+      gap: 0 .29em;
+      padding: 1px .1em;
       line-height: 1.38;
     }
     .battle-controls[data-battle-phase="command"] .battle-footer-message {
