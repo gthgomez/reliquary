@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fieldMusic, musicFor } from "../src/game/game-score.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const staticDir = process.argv[2] ?? join(root, ".vercel/output/static");
@@ -145,6 +146,29 @@ try {
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForGameBoot(page);
     assert.equal(await page.locator("#ages-candidate-preview").count(), 0, "offline production must omit preview UI");
+    // Browsers may decode a truncated MP3. Check each whole phrase against its bar count and tempo.
+    const loopSeconds = {
+      elderhall: 32 * 3 * 60 / 84, grove: 32 * 3 * 60 / 72,
+      road: 32 * 4 * 60 / 112, depths: 24 * 4 * 60 / 76,
+      wild: 32 * 4 * 60 / 144, warden: 32 * 4 * 60 / 128,
+    };
+    const cues = new Set([...Object.values(fieldMusic), musicFor("home", "wild"), musicFor("home", "warden")]);
+    assert.deepEqual(cues, new Set(Object.keys(loopSeconds)));
+    for (const cue of cues) {
+      const path = `/game/music/${cue}.mp3`;
+      assert.ok(precache.includes(path), `${cue} must be available offline`);
+      const decoded = await page.evaluate(async (url) => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Offline music unavailable at ${url}`);
+        const context = new OfflineAudioContext(2, 1, 44100);
+        const buffer = await context.decodeAudioData(await response.arrayBuffer());
+        const stereo = buffer.numberOfChannels === 2 &&
+          [0, 1].every((channel) => buffer.getChannelData(channel).some((sample) => Math.abs(sample) > 0.001));
+        return { stereo, duration: buffer.duration };
+      }, path);
+      assert.ok(decoded.stereo, `${cue} should decode to audible stereo offline`);
+      assert.ok(Math.abs(decoded.duration - loopSeconds[cue]) < 0.05, `${cue} loop length changed to ${decoded.duration}s`);
+    }
     return { ...online, expectedWorld, offlinePrecacheEntries: precache.length, previewManifestStatus: previewRequest.status() };
   }, { context: { serviceWorkers: "allow" } });
 

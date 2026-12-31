@@ -15,6 +15,8 @@ Rowan uses the Study 13 walk, run, idle and reach animations. Elder Maren and Wa
 
 **[Play the current public build](https://reliquary-dusky.vercel.app/)** · [Art development gallery](docs/showcase/ART_DEVELOPMENT.md) · [Creature bestiary showcase](docs/showcase/CREATURES.md)
 
+[Listen to The First Promise](docs/SOUNDTRACK.md) · Six original Motif Atlas themes for the journey from Elderhall to Cael’s trial.
+
 ## Explore Hollowmere
 
 ![Elderhall at daylight, actual game renderer with painted timber buildings and cobbled streets](docs/showcase/art-2026-12/elderhall-desktop.webp)
