@@ -1,4 +1,4 @@
-import { worldMinuteOfDay } from "../world/world-time.ts";
+import { rainfall } from "../world/world-time.ts";
 import { drawings } from "./scene-art.generated.ts";
 import { poseAt, registeredAtlas, type Atlas } from "./pose-art.ts";
 
@@ -90,13 +90,6 @@ export function hasCurrents(mapId: string): boolean {
 
 export function hasAtmosphere(mapId: string): boolean {
   return passages.has(mapId);
-}
-
-// The shower gathers and eases across twelve ordinary steps.
-// This is a reading of the world clock. It adds no state to a journey.
-function rainfall(minutes: number): number {
-  const t = worldMinuteOfDay(minutes);
-  return Math.max(0, Math.min(1, (t - 795) / 12, (915 - t) / 12));
 }
 
 type Images = Readonly<Record<string, HTMLImageElement>>;

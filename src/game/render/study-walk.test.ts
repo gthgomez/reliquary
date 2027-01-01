@@ -17,7 +17,7 @@ test("V16 keeps 24 displacement slots per heading and reuses 18 packed poses", (
 });
 
 test("unrecognized local artwork fails before decode", async () => {
-  for (const kind of ["walk", "marks"] as const) {
+  for (const kind of ["walk", "marks", "walk19"] as const) {
     await assert.rejects(checkStudyFile(new Blob(["other"]), kind), /size/);
   }
 });
@@ -31,4 +31,12 @@ test("Grove animation follows the camera and loops at 12 fps", () => {
   assert.deepEqual(samples[0], [frames[0], 0, 0, 128, 192, 183, 66, 32, 48]);
   assert.equal(samples[5][0], frames[15]);
   assert.equal(samples[6][0], frames[0]);
+});
+
+test("V19 follows the authored 24-slot cycle and rejects an impostor of equal size", async () => {
+  for (const direction of ["down", "right", "up", "left"]) {
+    assert.deepEqual(Array.from({ length: 24 }, (_, i) => studyCell(direction, i, true)!.y / 192),
+      [0,0,1,2,3,3,4,4,5,6,7,8,9,9,10,11,12,12,13,13,14,15,16,17]);
+  }
+  await assert.rejects(checkStudyFile(new Blob([new Uint8Array(1373331)]), "walk19"), /digest/);
 });

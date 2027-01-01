@@ -153,10 +153,46 @@ function profileSkillScore(skill: Skill, foe: Beast, target: Beast, profile: Foe
   return score;
 }
 
+/** Cael trains his trio to signal a change of pace. Ordinary wild versions
+ * keep their own tactics. A plan may be invalidated by a condition or drain. */
+function trialTechnique(foe: Beast, target: Beast, round: number, stanceUsed: boolean): Skill | undefined {
+  if (foe.status === "freeze") return;
+  if (foe.speciesId === "ironnewt" && !stanceUsed && !foe.status &&
+    round > 1 && target.status === "ward") {
+    // Mirror a Ward once, briefly opening a safe turn to change allies.
+    // Brace is Cael's shared zero-cost Pactwarden technique.
+    return SKILLS.brace;
+  }
+  if (foe.speciesId === "chapelite" && round === 3) {
+    // Physical pressure after the luminous opening, once per appearance.
+    if (foe.skills.includes("ram") && foe.mp >= SKILLS.ram.mp) return SKILLS.ram;
+  }
+  if (foe.speciesId === "keepdrake" && round === 1 &&
+      foe.skills.includes("ironbite") && foe.skills.includes("cinder") && foe.mp >= SKILLS.cinder.mp + SKILLS.ironbite.mp) {
+    // Cinder announces the approach of Ironbite. Reserve its mana.
+    return SKILLS.cinder;
+  }
+}
+
+function announcedSkill(skill: Skill, stance = false): FoePlan {
+  return {
+    skill,
+    intent: {
+      skillId: skill.id,
+      skillName: skill.name,
+      kind: stance ? "stance" : "signature",
+      label: `Preparing ${skill.name} · if able`,
+    },
+    support: false,
+    stance,
+  };
+}
+
 export function selectFoePlan(input: {
   foe: Beast;
   target: Beast;
   round: number;
+  trial?: boolean;
   encounterId?: string;
   supportUsed?: number;
   stanceUsed?: boolean;
@@ -164,18 +200,10 @@ export function selectFoePlan(input: {
   const { foe, target, round, encounterId } = input;
   const profile = foeProfile(encounterId, foe.speciesId);
   const planned = plannedFoeSkill(foe, round, encounterId);
-  if (planned) {
-    return {
-      skill: planned,
-      intent: {
-        skillId: planned.id,
-        skillName: planned.name,
-        kind: "signature",
-        label: `Preparing ${planned.name} · if able`,
-      },
-      support: false,
-      stance: false,
-    };
+  if (planned) return announcedSkill(planned);
+  if (input.trial) {
+    const skill = trialTechnique(foe, target, round, Boolean(input.stanceUsed));
+    if (skill) return announcedSkill(skill, skill.kind === "ward");
   }
 
   if (!profile) {
@@ -188,19 +216,7 @@ export function selectFoePlan(input: {
     ? reserveSkill.mp
     : 0;
   const stance = stanceFor(foe, target, profile, input.stanceUsed === true, reserve);
-  if (stance) {
-    return {
-      skill: stance,
-      intent: {
-        skillId: stance.id,
-        skillName: stance.name,
-        kind: "stance",
-        label: `Preparing ${stance.name} · if able`,
-      },
-      support: false,
-      stance: true,
-    };
-  }
+  if (stance) return announcedSkill(stance, true);
 
   const supportUsed = input.supportUsed ?? 0;
   const available = foe.skills

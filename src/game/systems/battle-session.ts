@@ -28,6 +28,7 @@ import {
   basicStrike,
   resolveSkillUse,
 } from "./battle-engine.ts";
+import { passWard } from "./battle-ward.ts";
 import { selectFoePlan, type FoePlan } from "./battle-ai.ts";
 import {
   applyDefeatWakeToDraft,
@@ -589,6 +590,7 @@ export class BattleSession {
       target: me,
       round,
       encounterId: draft.encounterId,
+      trial: draft.kind === "trial",
       supportUsed: draft.foeSupportUsed.get(foe.uid) ?? 0,
       stanceUsed: draft.foeStanceUsed.has(foe.uid),
     });
@@ -1092,10 +1094,20 @@ export class BattleSession {
         if (!draft.participants.includes(command.uid)) draft.participants.push(command.uid);
         me = draft.party[draft.playerIndex]!;
         const newRef = toActorRef(me, "player", draft.trainerName);
+        // Resolve on the handover, before retaliation. A forced replacement
+        // takes a separate path and cannot inherit a fallen ally's Ward.
+        const wardTurns = passWard(oldBeast, me);
         const after = snapshotDraft(draft);
         const inId = nextActionId();
         const inEb = new EventBuilder(inId, draft.turn);
-        inEb.addAnnounce({ kind: "switch-in", actor: newRef });
+        inEb.addAnnounce({
+          kind: "switch-in", actor: newRef,
+          ...(wardTurns ? { text: `Your ${oldBeast.nickname} passed Ward to ${me.nickname}.` } : {}),
+        });
+        if (wardTurns) {
+          inEb.addImpact({ kind: "condition", target: oldRef, from: "ward", to: null, turns: 0, reason: "consumed" });
+          inEb.addImpact({ kind: "condition", target: newRef, from: null, to: "ward", turns: wardTurns, reason: "applied" });
+        }
         actions.push({
           id: inId,
           actor: toActorKey(me, "player"),
@@ -1262,6 +1274,7 @@ export class BattleSession {
       target: me,
       round,
       encounterId: draft.encounterId,
+      trial: draft.kind === "trial",
       supportUsed: draft.foeSupportUsed.get(foe.uid) ?? 0,
       stanceUsed: draft.foeStanceUsed.has(foe.uid),
     });

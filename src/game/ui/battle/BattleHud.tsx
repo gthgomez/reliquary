@@ -22,12 +22,13 @@ import { battlePanelHeading } from "../battle-chrome.ts";
 import { BattleActivityStatus } from "../AppStatus.tsx";
 import { BattleRewardPanel, ProgressionSaveStatus } from "../progression/BattleRewardPanel.tsx";
 import { useOverlayFocusTrap } from "../useOverlayFocusTrap.ts";
+import { commandCue, fieldLesson } from "./battle-tactics.ts";
 import "./battle.css";
 
 const SUBMENU_PHASES = new Set<BattleState["phase"]>(["skills", "items", "party", "bind"]);
-const INERT_PHASES = new Set<BattleState["phase"]>(["anim", "catch", "intro"]);
+const RESOLVING_PHASES = new Set<BattleState["phase"]>(["anim", "catch", "intro"]);
 const COMMAND_FACTS = ["Type", "Element", "Matchup", "Techniques", "Usable", "Sigils", "Reaction on hit"];
-const SUBMENU_FACTS = ["Matchup", "Chance", "Restores", "Clears", "Revives"];
+const SUBMENU_FACTS = ["Power", "Matchup", "Chance", "Restores", "Clears", "Revives", "Reaction on hit", "Tactic", "Pass Ward", "Follow-up"];
 
 function selectionFact({ label, value }: ActionDetailMeta): string {
   switch (label) {
@@ -35,12 +36,12 @@ function selectionFact({ label, value }: ActionDetailMeta): string {
     case "Chance": return `${value} bind chance`;
     case "Type":
     case "Element": return value;
-    case "Matchup": return value.split(" · ")[0];
+    case "Matchup": return value === "Unknown" ? "Matchup unknown" : value.split(" · ")[0];
     default: return `${label} ${value}`;
   }
 }
 
-function BattleSelection({ details, submenu }: { details: ActionDetails; submenu: boolean }) {
+function BattleSelection({ details, submenu, cue }: { details: ActionDetails; submenu: boolean; cue?: ReturnType<typeof commandCue> }) {
   const labels = submenu ? SUBMENU_FACTS : COMMAND_FACTS;
   const facts = details.meta.filter(({ label, value }) => value !== "—" && labels.includes(label));
   return (
@@ -51,11 +52,12 @@ function BattleSelection({ details, submenu }: { details: ActionDetails; submenu
       }}>
       <strong className="battle-selection-title">{details.title}</strong>
       {facts.map((fact) => (
-        <span key={fact.label} title={fact.label === "Reaction on hit" ? fact.value : undefined}>
+        <span key={fact.label} data-fact={fact.label} title={fact.label === "Reaction on hit" ? fact.value : undefined}>
           {selectionFact(fact)}
         </span>
       ))}
       {details.availability !== "ready" ? <span className="battle-selection-note">{details.note ?? details.description}</span> : null}
+      {cue?.brief && !submenu && details.availability === "ready" ? <span className="battle-selection-tactic">{cue.brief}</span> : null}
     </div>
   );
 }
@@ -104,16 +106,20 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     const controls = controlsRef.current;
     if (!root || !status || !controls) return;
     let commandTop: number | null = null;
+    let dockLeft: number | null = null;
     const measure = () => {
       const frame = root.getBoundingClientRect();
-      if (frame.height <= 0) return;
+      if (frame.height <= 0 || frame.width <= 0) return;
       const bottom = status.getBoundingClientRect().bottom;
-      // The compact dock can start earlier at enlarged text. Keep the combat
-      // ground line through reward and defeat, which have different layouts.
-      if (controls.dataset.battlePhase !== "win" && controls.dataset.battlePhase !== "lose") {
-        commandTop = (controls.getBoundingClientRect().top - frame.top) / frame.height;
+      // The wide dock is beside the player's feet. Keep its measured bounds
+      // during a cinematic or result so the caption never moves the arena.
+      const phase = controls.dataset.battlePhase as BattleState["phase"];
+      if (phase === "command" || SUBMENU_PHASES.has(phase)) {
+        const dock = controls.getBoundingClientRect();
+        commandTop = (dock.top - frame.top) / frame.height;
+        dockLeft = (dock.left - frame.left) / frame.width;
       }
-      game.setBattleHudBounds((bottom - frame.top) / frame.height, commandTop);
+      game.setBattleHudBounds((bottom - frame.top) / frame.height, commandTop, dockLeft);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -122,7 +128,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     observer.observe(controls);
     return () => {
       observer.disconnect();
-      game.setBattleHudBounds(null, null);
+      game.setBattleHudBounds(null, null, null);
     };
   }, [game]);
 
@@ -167,7 +173,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const phase = b?.phase ?? "command";
   const submenu = SUBMENU_PHASES.has(phase);
   const commandPhase = phase === "command";
-  const inert = INERT_PHASES.has(phase);
+  const resolving = RESOLVING_PHASES.has(phase);
 
   // Keep the local highlight honest when the engine moves its own selection
   // (submenu back, forced switch, new turn).
@@ -326,8 +332,15 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
 
   const usableItemIds = game.usableItems();
   const bindIds = BATTLE_SIGILS.filter((id) => (snap.inventory[id] ?? 0) > 0);
+  const intent = (commandPhase || submenu) ? game.battleFoeIntent() : undefined;
+  const cue = commandCue({
+    battle: b, party: snap.party, intent, skillIds, sigilId: bindIds[0],
+    chance: b.canBind && commandPhase && bindIds.length ? game.battleBindChance(bindIds[0]!) : null,
+  });
+  const lesson = fieldLesson(b, snap.party, cue);
   const details = resolveBattleActionDetails({
         phase,
+        intent,
         command: focusCommand,
         canBind: b.canBind,
         canFlee: b.canFlee,
@@ -361,35 +374,28 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   const expandedReading = recapOpen || readingDetails;
 
   return (
-    <div className={`battle-ui battle-hud${touchInput ? " is-touch" : ""}`} ref={rootRef} onKeyDown={onKeyDown}>
+    <div className={`battle-ui battle-hud${touchInput ? " is-touch" : ""}`} ref={rootRef} data-speed={snap.battleSpeed} onKeyDown={onKeyDown}>
       <div className="battle-status-zone" ref={statusRef}>
-        {me && meStats ? <BattleStatusCard side="player" beast={me} stats={meStats} /> : null}
-        {foe && foeStats ? <BattleStatusCard side="foe" beast={foe} stats={foeStats} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={["command", "skills", "party", "items", "bind"].includes(phase) ? game.battleFoeIntent()?.name : undefined} /> : null}
+        {me && meStats ? <BattleStatusCard key={me.uid} side="player" beast={me} stats={meStats} /> : null}
+        {foe && foeStats ? <BattleStatusCard key={foe.uid} side="foe" beast={foe} stats={foeStats} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={intent?.name} trialPosition={b.kind === "trial" ? `${b.foeIndex + 1}/${b.foes.length}` : undefined} /> : null}
         <BattleActivityStatus snap={snap} />
       </div>
 
       <div className="battle-controls" ref={controlsRef} data-battle-phase={b.phase} inert={expandedReading || fleeConfirm}
+        data-resolving={resolving || undefined}
         data-routine-reward={routineReward ? "true" : undefined}>
-        <div className={`battle-dock-main${terminalReward ? " is-terminal" : ""}`}>
+        <div hidden={resolving} className={`battle-dock-main${terminalReward ? " is-terminal" : ""}`}>
           <section className="battle-command-panel" aria-label="Battle actions">
-            {commandPhase || submenu ? <BattleSelection details={details} submenu={submenu} /> : null}
+            {commandPhase || submenu ? <BattleSelection details={details} submenu={submenu} cue={cue} /> : null}
             <div className="battle-controls-body" tabIndex={recovery ? 0 : undefined}>
               {panelHeading ? <p className="battle-panel-title">{panelHeading}</p> : null}
               {commandPhase ? (
                 <BattleActionGrid
                   slots={slots}
                   selected={focusCommand}
+                  cue={cue}
                   onFocusCommand={(command) => selectCommand(command, false)}
                   onActivateCommand={(command) => game.chooseBattleCommand(command)}
-                />
-              ) : null}
-              {inert ? (
-                <BattleActionGrid
-                  slots={slots}
-                  selected={focusCommand}
-                  locked
-                  onFocusCommand={() => {}}
-                  onActivateCommand={() => {}}
                 />
               ) : null}
               {submenu ? (
@@ -399,6 +405,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                   party={snap.party}
                   playerIndex={b.playerIndex}
                   skillIds={skillIds}
+                  skillCue={cue?.command === "Skill" ? cue : undefined}
                   usableItemIds={usableItemIds}
                   bindIds={bindIds}
                   inventory={snap.inventory}
@@ -441,6 +448,7 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
                     <p>{shrine ? "Choose where to wake." : `Return to ${recovery.name}.`} Your party regains full HP and MP, and conditions clear.{" "}
                       {!shrine && cost}</p>
                   ) : null}
+                  {recovery && lesson && <p className="battle-lesson">{lesson}</p>}
                   {settled && <ProgressionSaveStatus saved={snap.progressionSaved} readOnly={!game.canWriteSave}
                     conflict={snap.saveIssue === "conflict"} sessionOnly={snap.saveSessionOnly}
                     onRetry={() => game.retryProgressionSave()} onExport={() => game.exportRecovery()}
@@ -524,11 +532,14 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
           {readingDetails ? (
             <div className="battle-reading-body" tabIndex={0}><BattleActionDetails details={details} /></div>
           ) : visibleLog.length ? (
-            <ol className="battle-reading-body battle-recap" aria-label="Battle history, newest events at the end" tabIndex={0}>
-              {visibleLog.map((line, index) => (
-                <li key={`${index}-${line}`}>{line}</li>
-              ))}
-            </ol>
+            <div className="battle-reading-body" tabIndex={0}>
+              <ol className="battle-recap" aria-label="Battle history, newest events at the end">
+                {visibleLog.map((line, index) => (
+                  <li key={`${index}-${line}`}>{line}</li>
+                ))}
+              </ol>
+              {lesson && <p className="battle-lesson">{lesson}</p>}
+            </div>
           ) : (
             <p className="battle-submenu-empty">Nothing has happened yet.</p>
           )}

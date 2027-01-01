@@ -151,6 +151,7 @@ function classifyPhase(localMs: number, timing: ScaledActionTiming, impactFired:
 
 export class BattlePresentationController {
   private readonly hooks: BattlePresentationHooks;
+  private readonly cinematic: boolean;
   private speed: BattleSpeed;
   private reducedMotion: boolean;
   private visible = true;
@@ -171,9 +172,10 @@ export class BattlePresentationController {
 
   constructor(
     hooks: BattlePresentationHooks,
-    options: { speed?: BattleSpeed; reducedMotion?: boolean } = {},
+    options: { speed?: BattleSpeed; reducedMotion?: boolean; cinematic?: boolean } = {},
   ) {
     this.hooks = hooks;
+    this.cinematic = options.cinematic ?? false;
     this.speed = options.speed ?? "normal";
     this.reducedMotion = options.reducedMotion ?? false;
   }
@@ -363,7 +365,18 @@ export class BattlePresentationController {
   private enterAction(index: number, gen: number): void {
     if (gen !== this.generation || !this.batch) return;
     const action = this.batch.actions[index]!;
-    const timing = computeScaledTiming(action.profileId, this.speed, this.reducedMotion);
+    let timing = computeScaledTiming(action.profileId, this.speed, this.reducedMotion);
+    // Give the rig time to compress, launch and land. Choose the markers
+    // once, before announce. Asset availability never changes a running turn.
+    const actor = action.actor?.speciesId;
+    if (this.cinematic && this.speed === "normal" && !this.reducedMotion &&
+        (actor === "emberkit" || actor === "gutterrat")) {
+      if (action.profileId === "nip" || action.profileId === "strike") {
+        timing = { ...timing, releaseMs: 130, impactMs: 300, recoveryStartMs: 358, endMs: 580 };
+      } else if (action.profileId === "knockout") {
+        timing = { ...timing, endMs: 640 };
+      }
+    }
     this.actionIndex = index;
     this.activeTiming = timing;
     this.localMs = 0;

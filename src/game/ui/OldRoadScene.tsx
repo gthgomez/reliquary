@@ -1,3 +1,5 @@
+import { isElderhallCandidateBuild } from "../build-flags.ts";
+import { PaintedPose } from "./components/PaintedPose.tsx";
 import { useEffect, useId, useState } from "react";
 import type { RoadScene } from "./old-road.ts";
 import "./old-road-scene.css";
@@ -63,6 +65,12 @@ export function OldRoadScene({ road }: { road: RoadScene }) {
           </g>
         ))}
       </svg>
+      {road.partner && isElderhallCandidateBuild() && (
+        <div className="road-pair" data-pact={road.partner}>
+          <PaintedPose sheet="rowanJ" name="idle_up" className="road-traveler" />
+          <PaintedPose sheet="field_dawn" name={road.partner} className="road-friend" />
+        </div>
+      )}
     </div>
   );
 }

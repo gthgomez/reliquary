@@ -51,7 +51,7 @@ export function stageRect(cw: number, ch: number, groundY: number, view: View) {
 
 export function paintLandscape(
   ctx: CanvasRenderingContext2D, images: Readonly<Record<string, HTMLImageElement>>,
-  mapId: string, bg: BattleBg, cw: number, ch: number, groundY: number,
+  mapId: string, bg: BattleBg, cw: number, ch: number, groundY: number, entryMs?: number,
 ) {
   const view = viewOf(mapId, bg);
   if (!view) return false;
@@ -61,7 +61,17 @@ export function paintLandscape(
   ctx.save();
   ctx.fillStyle = "#0c1115";
   ctx.fillRect(0, 0, cw, ch);
-  ctx.drawImage(image, x, top, w, h);
+  // Ease out of the road close-up within the existing entry cue. Only
+  // the distant plate moves. Keep the horizon, feet and action targets fixed.
+  if (entryMs !== undefined && entryMs < 340 && (mapId === "briar_road" || mapId === "elderhall")) {
+    const zoom = 1 + .078 * (1 - Math.max(0, entryMs) / 340) ** 2;
+    ctx.save();
+    ctx.translate(cw / 2, groundY);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-cw / 2, -groundY);
+    ctx.drawImage(image, x, top, w, h);
+    ctx.restore();
+  } else ctx.drawImage(image, x, top, w, h);
   const end = Math.min(ch, top+h);
   const fade = ctx.createLinearGradient(0, 0, 0, end);
   fade.addColorStop(0, "rgba(17, 17, 29, .34)");

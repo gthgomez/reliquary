@@ -582,10 +582,10 @@ export const TECHNIQUE_ANIMATION_PROFILES: Readonly<Record<string, TechniqueAnim
     },
     "timing": {
       "announceMs": 0,
-      "releaseMs": 125,
-      "impactMs": 275,
-      "recoveryStartMs": 335,
-      "endMs": 520
+      "releaseMs": 240,
+      "impactMs": 500,
+      "recoveryStartMs": 610,
+      "endMs": 840
     },
     "visual": {
       "primitive": "coal-tail",
@@ -741,10 +741,10 @@ export const TECHNIQUE_ANIMATION_PROFILES: Readonly<Record<string, TechniqueAnim
     },
     "timing": {
       "announceMs": 0,
-      "releaseMs": 115,
-      "impactMs": 285,
-      "recoveryStartMs": 345,
-      "endMs": 540
+      "releaseMs": 220,
+      "impactMs": 465,
+      "recoveryStartMs": 620,
+      "endMs": 850
     },
     "visual": {
       "primitive": "water-jet",
@@ -900,10 +900,10 @@ export const TECHNIQUE_ANIMATION_PROFILES: Readonly<Record<string, TechniqueAnim
     },
     "timing": {
       "announceMs": 0,
-      "releaseMs": 150,
-      "impactMs": 315,
-      "recoveryStartMs": 375,
-      "endMs": 620
+      "releaseMs": 225,
+      "impactMs": 515,
+      "recoveryStartMs": 630,
+      "endMs": 870
     },
     "visual": {
       "primitive": "root-loop",

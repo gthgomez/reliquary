@@ -1,3 +1,5 @@
+import { PactCamp } from "./PactCamp.tsx";
+import { StoneHall } from "./StoneHall.tsx";
 import { ItemPicture, SpeakerPicture } from "./components/Illustration.tsx";
 import { useKeyboardInteractionHint } from "./interaction-input";
 import type { WorldInteraction } from "../types";
@@ -177,8 +179,7 @@ export function VictoryScreen({ game }: { game: ReliquaryGame }) {
           <p className="title-kicker">The Thorn Mark is yours</p>
           <h1 className="title-word">Reliquary</h1>
           <p className="title-tag">
-            Warden Cael has tested the compact and found it held. The Hollow Crown still waits west
-            of the ash — a later road.
+            Warden Cael has tested the compact and found it held. Follow the west grate in southern Ashenbarrow to Sela on Westroad. The Hollow Crown waits beyond.
           </p>
           <button
             type="button"
@@ -465,6 +466,8 @@ export function MenuPanel({ game, snap, onImportActivate, codexBackRef }: {
     );
   }
 
+  if (snap.menu === "stoneHall") return <StoneHall game={game} snap={snap} />;
+  if (snap.menu === "pactCamp") return <PactCamp game={game} snap={snap} />;
   if (snap.menu === "root") {
     return <LanternMenu game={game} snap={snap} />;
   }
@@ -807,7 +810,8 @@ export function ShopPanel({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
   );
 }
 
-export function TouchPad({ game, variant = "full", dialog, interaction, classic, suspended }: {
+export function TouchPad({ game, variant = "full", dialog, interaction, classic, suspended, singleStep = false }: {
+  singleStep?: boolean;
   game: ReliquaryGame;
   variant?: "full" | "dialog";
   dialog: DialogView | null;
@@ -854,7 +858,7 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
       document.removeEventListener("visibilitychange", onVisibilityChange);
       release();
     };
-  }, [game, variant, dialogActive, suspended]);
+  }, [game, variant, dialogActive, suspended, singleStep]);
   const requestSingleStep = (code: string) => {
     const id = `step-${++stepSequence.current}`;
     const stopRef: { current?: () => void } = {};
@@ -884,18 +888,18 @@ export function TouchPad({ game, variant = "full", dialog, interaction, classic,
       if (event.button !== 0 || !game.canMoveInWorld()) return;
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
-      if (!game.moving && heldRef.current.size === 0) {
+      if (!game.moving && heldRef.current.size === 0 && (!singleStep || (pressedRef.current.size === 0 && !stepStops.current.size))) {
         pressedRef.current.set(event.pointerId, {
           time: event.timeStamp, map: game.mapId, x: game.tx, y: game.ty,
         });
       }
-      hold(code, event.pointerId, true);
+      if (!singleStep) hold(code, event.pointerId, true);
     },
     onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {
       const press = pressedRef.current.get(event.pointerId);
       pressedRef.current.delete(event.pointerId);
       hold(code, event.pointerId, false);
-      if (!press || event.timeStamp - press.time > 140 || heldRef.current.size ||
+      if (!press || (!singleStep && event.timeStamp - press.time > 140) || heldRef.current.size ||
           game.moving || game.mapId !== press.map || game.tx !== press.x || game.ty !== press.y) return;
       const target = event.currentTarget.getBoundingClientRect();
       if (event.clientX < target.left || event.clientX > target.right ||

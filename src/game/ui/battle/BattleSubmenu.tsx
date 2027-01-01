@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ELEMENTS, ITEMS, SKILLS, currentStats } from "../../content.ts";
+import type { BattleCue } from "./battle-tactics.ts";
 import type { Beast, BattleState } from "../../types.ts";
 import { ItemPicture } from "../components/Illustration.tsx";
 import { AffinityIcon } from "../components/ReliquaryPrimitives.tsx";
@@ -11,6 +12,7 @@ export type BattleSubmenuProps = {
   party: Beast[];
   playerIndex: number;
   skillIds: string[];
+  skillCue?: BattleCue;
   usableItemIds: string[];
   bindIds: string[];
   inventory: Record<string, number>;
@@ -25,6 +27,7 @@ export function BattleSubmenu({
   party,
   playerIndex,
   skillIds,
+  skillCue,
   usableItemIds,
   bindIds,
   inventory,
@@ -109,6 +112,8 @@ export function BattleSubmenu({
       return <p className="battle-submenu-empty">No techniques have been learned yet.</p>;
     }
     const next = range && range.last < skillIds.length - 1 ? range.last + 1 : 0;
+    const cueIndex = skillCue?.skillId ? skillIds.indexOf(skillCue.skillId) : -1;
+    const cueBelow = range && cueIndex > range.last;
     const showMore = () => {
       listRef.current?.children[next]?.scrollIntoView({ block: "start", inline: "nearest" });
       onPreview(next);
@@ -127,6 +132,8 @@ export function BattleSubmenu({
                 type="button"
                 {...rowProps(index)}
                 className={`${index === menuIndex ? "active" : ""} skill-${afford}`}
+                data-skill-cue={index === cueIndex ? skillCue?.tag : undefined}
+                aria-description={index === cueIndex ? skillCue?.line : undefined}
                 aria-disabled={unaffordable}
                 aria-describedby={descriptionId}
                 onClick={(event) => {
@@ -152,6 +159,8 @@ export function BattleSubmenu({
         })}
       </ul>
       {range && <button type="button" className="btn-ghost cmd-skill-pages"
+        data-skill-cue={cueBelow ? skillCue?.tag : undefined}
+        aria-description={cueBelow ? skillCue?.line : undefined}
         aria-controls={affinityDescriptionPrefix}
         aria-label={`${next ? "More skills" : "Top of skills"}. Showing ${range.first + 1} to ${range.last + 1} of ${skillIds.length}`}
         onClick={showMore}
@@ -161,7 +170,7 @@ export function BattleSubmenu({
           if (!event.repeat) showMore();
         }}>
         <span>{range.first === range.last ? range.first + 1 : `${range.first + 1}–${range.last + 1}`} of {skillIds.length}</span>
-        <strong>{next ? "More ↓" : "Top ↑"}</strong>
+        <strong>{cueBelow ? skillCue?.tag + " ↓" : next ? "More ↓" : "Top ↑"}</strong>
       </button>}
     </>;
   }

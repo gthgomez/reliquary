@@ -89,7 +89,18 @@ try {
       }
     }
     await page.getByRole("button", { name: "Strike", exact: true }).click();
-    await page.getByRole("button", { name: "Skip motion", exact: true }).click();
+    const skip = page.getByRole("button", { name: "Skip motion", exact: true });
+    const action = await skip.evaluate(button => {
+      const dock = button.closest(".battle-controls");
+      const caption = dock.querySelector(".battle-footer-message");
+      return {
+        commands: dock.querySelectorAll(".battle-action").length,
+        caption: caption.clientHeight > 0 && caption.textContent.trim(),
+      };
+    });
+    assert.equal(action.commands, 0, "commands leave the field during action playback");
+    assert.ok(action.caption, "the current action remains readable");
+    await skip.click();
     await page.locator('.battle-controls[data-battle-phase="win"]').waitFor();
   }, { context: { viewport: { width: 390, height: 844 }, hasTouch: true } });
   console.log("[battle-feedback] enlarged feedback, six commands, history return and one-batch skip verified");

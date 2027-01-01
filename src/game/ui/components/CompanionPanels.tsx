@@ -1,3 +1,8 @@
+import { natureOf, sharedMemories } from "../../world/pact-companion.ts";
+import { familyKeys } from "../../render/pose-art.ts";
+import { isElderhallCandidateBuild } from "../../build-flags.ts";
+import { PaintedPose } from "./PaintedPose.tsx";
+import "./companion-story.css";
 import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
 import { MenuActivityStatus } from "../AppStatus";
@@ -436,6 +441,34 @@ export function CompanionManagementPanel({ game, snap, storageView, onStorageVie
   );
 }
 
+function CompanionStory({ beast, flags }: { beast: Beast; flags: Snapshot["flags"] }) {
+  const [page, turn] = useState(0);
+  const [failed, fail] = useState(false);
+  const memories = sharedMemories(beast, flags);
+  const { nature, idle } = natureOf(beast);
+  const sheet = familyKeys("battle", [beast.speciesId])[0]?.slice("pose_".length);
+  const total = memories.length + 1;
+  const index = page % total;
+  return (
+    <section className="companion-story" aria-label="Life together" data-element={SPECIES[beast.speciesId]?.elements[0]}>
+      <div className="companion-figure">
+        {sheet && !failed && isElderhallCandidateBuild()
+          ? <PaintedPose sheet={sheet} name={beast.speciesId} className="story-pose" onError={() => fail(true)} />
+          : <PortraitCrest speciesId={beast.speciesId} alt={beast.nickname} size="lg" />}
+      </div>
+      <div className="companion-scrap">
+        <div aria-live="polite">
+          <strong>{index === 0 ? nature : "Memory " + index + " of " + memories.length}</strong>
+          <p>{index === 0 ? beast.nickname + " " + idle + "." : memories[index - 1]}</p>
+        </div>
+        {memories.length > 0 && <button type="button" className="btn-ghost" onClick={() => turn((index + 1) % total)}>
+          {index === 0 ? "Memories" : index === memories.length ? "Personality" : "Next memory"}
+        </button>}
+      </div>
+    </section>
+  );
+}
+
 export function CompanionDetailOverlay({
   game,
   snap,
@@ -527,8 +560,8 @@ export function CompanionDetailOverlay({
 
       {tab === "overview" ? (
         <FiligreeSurface className="rq-dossier-panel">
+          <CompanionStory key={beast.uid} beast={beast} flags={snap.flags} />
           <div className="rq-entry-hero">
-            <PortraitCrest speciesId={beast.speciesId} alt={beast.nickname} size="lg" />
             <div className="rq-entry-meta">
               <div className="reliq-detail-head">
                 <strong>{beast.nickname}</strong>

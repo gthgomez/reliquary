@@ -207,7 +207,7 @@ export class AssetScheduler {
     if (!candidate) return [];
     const keep = new Set(nearby);
     return this.releaseOptional(loaded.filter(key =>
-      (key.startsWith("art_") || key.startsWith("plate_") ||
+      (key.startsWith("art_") || key.startsWith("plate_") || key.startsWith("cinema_") ||
         key === "pose_ripples" || key === "pose_seasons" || key === "pose_currents") && !keep.has(key)));
   }
 
@@ -218,7 +218,7 @@ export class AssetScheduler {
     const keep = new Set(keepKeys);
     return this.releaseOptional(loadedKeys.filter(key =>
       this.entries.has(key) && !keep.has(key) &&
-      (/^(art_|plate_|pose_|npc_atlas_|surround_)/.test(key) ||
+      (/^(art_|plate_|cinema_|pose_|npc_atlas_|surround_)/.test(key) ||
         key.endsWith("_live_ground") || key === "prop_grove-live-oak")));
   }
 

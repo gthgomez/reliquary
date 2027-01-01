@@ -99,7 +99,11 @@ async function main() {
 
   // Order matters: the natural journeys are the primary evidence; the fixture
   // journeys use the diagnostic probe and prepared saves (not natural play).
-  const journeys = [
+  // --starters runs the extended, fresh-save campaign for each first pact.
+  // The original cross-platform suite keeps its own evidence and itinerary.
+  const journeys = process.argv.includes("--starters")
+    ? ["emberkit", "mirewhelp", "briarling"].map(starter => ["chapter-one-qa.mjs", 20 * 60_000, starter])
+    : [
     ["chapter-one-qa.mjs", 20 * 60_000],
     ["natural-journey-qa.mjs", 15 * 60_000],
     ["save-transfer-qa.mjs", 10 * 60_000],
@@ -108,20 +112,27 @@ async function main() {
   ];
 
   let failed = 0;
-  for (const [file, timeoutMs] of journeys) {
-    const evidence = join(evidenceRoot, file.replace(/\.mjs$/, ""));
+  for (const [file, timeoutMs, starter] of journeys) {
+    const name = starter ? "chapter-one-" + starter : file;
+    const evidence = join(evidenceRoot, name.replace(/\.mjs$/, ""));
     mkdirSync(evidence, { recursive: true });
-    console.log(`[journeys] running ${file}`);
+    console.log(`[journeys] running ${name}`);
     const ok = await run(
       process.execPath,
       [join(root, "scripts", file), url, evidence],
-      { RELIQUARY_QA_CHANNEL: channel, VITE_ELDERHALL_CANDIDATE: worldFlag },
+      {
+        RELIQUARY_QA_CHANNEL: channel, VITE_ELDERHALL_CANDIDATE: worldFlag,
+        ...(starter ? {
+          RELIQUARY_PACT_ROUTE: starter,
+          RELIQUARY_BRAMBLE_CHAPTER_SAVE: join(evidence, "chapter-cleared.json"),
+        } : {}),
+      },
       timeoutMs,
     );
     if (ok) {
-      console.log(`[journeys] PASS ${file}`);
+      console.log(`[journeys] PASS ${name}`);
     } else {
-      console.error(`[journeys] FAIL ${file} (evidence: ${evidence})`);
+      console.error(`[journeys] FAIL ${name} (evidence: ${evidence})`);
       failed += 1;
     }
   }
@@ -140,7 +151,7 @@ async function main() {
         platform: `${process.platform}/${process.arch}`,
         browserChannel: channel,
         staticDir: relative(root, staticDir) || ".",
-        journeys: journeys.map(([file]) => file),
+        journeys: journeys.map(([file,, starter]) => starter ? "chapter-one-" + starter : file),
       },
       null,
       2,

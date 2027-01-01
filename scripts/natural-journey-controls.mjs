@@ -46,6 +46,10 @@ export async function walkTo(page, map, target, starterChosen = false) {
     const next = await settledPosition(page);
     if (next.mode === "battle") return next;
     if (next.map !== map.id) {
+      // A delayed key release can carry the last step across the requested
+      // threshold. Only its exact declared transfer counts as that arrival.
+      const arrival = map.warps.find(w => w.x === target.x && w.y === target.y);
+      if (arrival && arrival.to === next.map && arrival.tx === next.x && arrival.ty === next.y) return next;
       throw new Error(`Unexpected exit from ${map.id} toward ${step.x},${step.y}: ${JSON.stringify(next)}`);
     }
     stalled = next.x === position.x && next.y === position.y ? stalled + 1 : 0;

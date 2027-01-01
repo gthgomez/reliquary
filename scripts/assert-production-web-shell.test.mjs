@@ -68,6 +68,7 @@ const PROD_FORBIDDEN = [
   "primeSkillMenu",
   "study-timing.mjs",
   "Load V16",
+  "Load V19",
   "Load Marks",
   'VITE_RELIQUARY_BROWSER_TEST":"1"',
 ];
@@ -109,7 +110,7 @@ test("production rebuild discards the previous browser-test bundle and cache ent
   assert.equal(text.includes("setGold"), true);
   assert.equal(text.includes("seedForcedSwitch"), true);
   assert.equal(text.includes("primeSkillMenu"), true);
-  for (const marker of ["study-timing.mjs", "Load V16", "Load Marks"]) {
+  for (const marker of ["study-timing.mjs", "Load V16", "Load V19", "Load Marks"]) {
     assert.ok(text.includes(marker), "missing comparison hook " + marker);
   }
   const browserTestBundle = bundlePath();

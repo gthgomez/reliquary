@@ -221,7 +221,8 @@ test("plays a one-shot faint clip after the impact delay and holds it", () => {
   assert.equal(report.foeFrame, "2");
 });
 
-test("a hit on the subject plays a reaction after the attacker clip", async () => {
+test("a hit on the subject plays a reaction after the attacker clip", () => {
+  let now = 0;
   let report: Record<string, string> = {};
   const battle = {} as BattleState;
   const view = createBattlePreview(
@@ -234,6 +235,7 @@ test("a hit on the subject plays a reaction after the attacker clip", async () =
     (data) => {
       report = data;
     },
+    { now: () => now },
   );
   view.beginFrame(battle, false);
   view.attack(battle, {
@@ -246,7 +248,12 @@ test("a hit on the subject plays a reaction after the attacker clip", async () =
     kind: "strike",
     element: "steel",
   });
-  await new Promise((resolve) => setTimeout(resolve, REACTION_DELAY_MS + 40));
+  now = REACTION_DELAY_MS - 1;
+  view.beginFrame(battle, false);
+  view.sprite("player", "emberkit");
+  view.overlay(recordingContext().ctx, layoutFixture());
+  assert.notEqual(report.playerClip, "hit");
+  now = REACTION_DELAY_MS + 40;
   view.beginFrame(battle, false);
   view.sprite("player", "emberkit");
   view.overlay(recordingContext().ctx, layoutFixture());
@@ -293,7 +300,8 @@ test("a defender reaction follows the real elemental impact marker", () => {
   assert.equal(report.foeClip, "hit");
 });
 
-test("a defeat pose waits for the attacker's impact marker", async () => {
+test("a defeat pose waits for the attacker's impact marker", () => {
+  let now = 0;
   let report: Record<string, string> = {};
   const battle = {} as BattleState;
   const view = createBattlePreview(
@@ -306,6 +314,7 @@ test("a defeat pose waits for the attacker's impact marker", async () => {
     (data) => {
       report = data;
     },
+    { now: () => now },
   );
   view.beginFrame(battle, false);
   view.attack(battle, {
@@ -320,19 +329,20 @@ test("a defeat pose waits for the attacker's impact marker", async () => {
   });
   view.faint("foe", "emberkit");
   assert.equal(view.faintVisible("foe", "emberkit"), true);
-  await new Promise((resolve) => setTimeout(resolve, 240));
+  now += 240;
   view.beginFrame(battle, false);
   view.sprite("foe", "emberkit");
   view.overlay(recordingContext().ctx, layoutFixture());
   assert.notEqual(report.foeClip, "faint");
-  await new Promise((resolve) => setTimeout(resolve, 120));
+  now += 120;
   view.beginFrame(battle, false);
   view.sprite("foe", "emberkit");
   view.overlay(recordingContext().ctx, layoutFixture());
   assert.equal(report.foeClip, "faint");
 });
 
-test("applies the element-matched effect when a hit lands", async () => {
+test("applies the element-matched effect when a hit lands", () => {
+  let now = 0;
   let report: Record<string, string> = {};
   const battle = {} as BattleState;
   const effect = previewAsset(
@@ -348,6 +358,7 @@ test("applies the element-matched effect when a hit lands", async () => {
     (data) => {
       report = data;
     },
+    { now: () => now },
   );
   view.beginFrame(battle, false);
   view.attack(battle, {
@@ -360,7 +371,7 @@ test("applies the element-matched effect when a hit lands", async () => {
     kind: "spell",
     element: "ember",
   });
-  await new Promise((resolve) => setTimeout(resolve, 140));
+  now += 140;
   view.beginFrame(battle, false);
   view.overlay(recordingContext().ctx, layoutFixture());
   assert.equal(report.effectClip, "impact_ember");

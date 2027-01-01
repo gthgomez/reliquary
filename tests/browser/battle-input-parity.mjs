@@ -127,14 +127,22 @@ try {
     await openingLog.waitFor({ state: "hidden" });
     assert.equal(await command(page, "Strike").evaluate((el) => el === document.activeElement), true);
 
-    // Spatial navigation follows the visible 3x2 grid.
+    // The two-column dock stays entirely to the right of the foreground.
+    const dock = await page.locator(".battle-controls").boundingBox();
+    assert.ok(dock.x > 1536 * .6 && dock.y > 864 * .57, "the field stays visible behind the commands");
+    await checkVerticalNavigation(page, "Item", "battle-command-wide");
+    await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowRight");
     assert.equal(await selected(page), "Skill");
     assert.equal(await title(page), "Skills");
     await page.keyboard.press("ArrowDown");
-    assert.equal(await selected(page), "Party", "down from Skill lands on Party");
+    assert.equal(await selected(page), "Bind", "down from Skill lands on Bind");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await selected(page), "Flee");
     await page.keyboard.press("ArrowLeft");
-    assert.equal(await selected(page), "Bind");
+    assert.equal(await selected(page), "Party");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await selected(page), "Item");
     await page.keyboard.press("ArrowUp");
     assert.equal(await selected(page), "Strike");
 
@@ -142,7 +150,9 @@ try {
     await page.hover('[data-command="Item"]');
     assert.equal(await selected(page), "Item");
     assert.equal(await title(page), "Pack");
-    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await selected(page), "Bind");
+    await page.keyboard.press("ArrowUp");
     assert.equal(await selected(page), "Skill", "arrow keys still work after hover");
     assert.equal(await title(page), "Skills");
     await page.keyboard.press("ArrowLeft");
@@ -182,13 +192,14 @@ try {
     assert.match(slots.find((slot) => slot.command === "Bind")?.label ?? "", /not offered/i);
 
     await page.locator('[data-command="Strike"]').focus();
+    await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowDown");
     assert.equal(await selected(page), "Bind", "disabled slot remains reachable for its explanation");
     assert.equal(await title(page), "Bind");
     assert.match(await page.locator(".battle-selection-note").innerText(), /Only eligible wild/i);
-    await page.keyboard.press("ArrowRight");
-    assert.equal(await selected(page), "Party", "navigation agrees with the visible grid around disabled cells");
     await page.keyboard.press("ArrowLeft");
+    assert.equal(await selected(page), "Item", "navigation agrees with the visible grid around disabled cells");
+    await page.keyboard.press("ArrowRight");
     await page.locator('[data-command="Bind"]').click({ force: true });
     await page.waitForTimeout(250);
     assert.equal(await phase(page), "command", "disabled Bind must not open a submenu or act");
@@ -217,6 +228,10 @@ try {
     await page.setViewportSize({ width: 844, height: 390 });
     assert.equal(await selected(page), "Bind", "rotation preserves the selected command identity");
     await checkVerticalNavigation(page, "Bind", "battle-command-landscape");
+    const dock = await page.locator(".battle-controls").boundingBox();
+    const status = await page.locator(".battle-status-zone").boundingBox();
+    assert.ok(dock.x > 844 * .5, "sideways controls leave the companion clear");
+    assert.ok(dock.y > status.y + status.height + 390 * .16, "the foe fits above the sideways controls");
 
     await page.setViewportSize({ width: 320, height: 568 });
     await page.evaluate(() => window.__reliquary.setBattleRestrictions({ canBind: false, canFlee: false }));

@@ -1,3 +1,4 @@
+import { pactEvolutionLine } from "../../world/pact-companion.ts";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ELEMENTS, SKILLS, SPECIES } from "../../content.ts";
 import type { EvolutionPresentation } from "../../types.ts";
@@ -5,8 +6,9 @@ import { useOverlayFocusTrap } from "../useOverlayFocusTrap";
 import { ProgressionSaveStatus, StatGrowth } from "../progression/BattleRewardPanel.tsx";
 import { ElementCrests, FiligreeSurface, PortraitCrest } from "./ReliquaryPrimitives";
 
-export function EvolutionModal({ evolution, saved, onCommit, onDismiss, onRetry, imageSource }: {
+export function EvolutionModal({ evolution, flags, saved, onCommit, onDismiss, onRetry, imageSource }: {
   evolution: EvolutionPresentation;
+  flags: Readonly<Record<string, boolean>>;
   saved: boolean;
   onCommit: () => void;
   onDismiss: () => void;
@@ -46,6 +48,7 @@ export function EvolutionModal({ evolution, saved, onCommit, onDismiss, onRetry,
               <div className="rq-evo-aura" aria-hidden="true" />
               <h2 id="rq-evo-title">The Pact Deepens</h2>
               <div className="rq-evo-origin"><PortraitCrest speciesId={from.id} imageSource={imageSource(from.id)} alt={from.name} size="lg" /></div>
+              {pactEvolutionLine(flags, evolution.creature.uid) && <p>{pactEvolutionLine(flags, evolution.creature.uid)}</p>}
               <p role="status">{[`A new strength stirs in ${evolution.creature.nickname}.`, "The pact gathers power.", "The creature takes a new form.", "Revealing the new form…"][beat]}</p>
               <button ref={actionRef} type="button" className="btn-small" onClick={onCommit}>Skip ceremony</button>
             </div>

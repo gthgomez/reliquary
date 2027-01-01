@@ -107,3 +107,27 @@ test("each profile enforces its own crop and eviction policy on the same inputs"
     }
   }
 });
+
+test("battle art follows the active route and releases distant sheets without losing shared actors", async () => {
+  const road = ["cinema_briar-road", "cinema_crossing", "cinema_gutterrat"];
+  const party = ["cinema_emberkit", "cinema_heralds"];
+  const keep = ["cinema_thornkeep", "cinema_ironnewt", "cinema_chapelite", "cinema_keepdrake"];
+  const keys = [...road, ...party, ...keep, "sprite_emberkit"];
+  for (const profile of retroProfiles) {
+    const scheduler = new AssetScheduler(keys.map(key => ({ key, url: "/" + key, type: "image" as const })),
+      () => {}, async ({ url }) => ({ image: { naturalWidth: 1024, naturalHeight: 1024 } as HTMLImageElement,
+        source: "blob:" + url }), undefined, retroSettings("?retro=" + profile));
+    try {
+      await scheduler.prepare(keys, AssetPriority.Encounter);
+      const before = scheduler.memoryProfile().decodedBytes;
+      assert.deepEqual(scheduler.releaseScene(keys, ["sprite_emberkit"], [...party, ...keep], true), road);
+      assert.ok(scheduler.isReady([...party, ...keep, "sprite_emberkit"]));
+      assert.equal(before - scheduler.memoryProfile().decodedBytes, 3 * 1024 * 1024 * 4);
+      assert.ok(await scheduler.prepare(road, AssetPriority.Encounter));
+      assert.deepEqual(scheduler.releaseScene(keys, ["sprite_emberkit"], [...party, ...road], true), keep);
+      assert.ok(scheduler.isReady([...party, ...road]));
+    } finally {
+      scheduler.dispose();
+    }
+  }
+});

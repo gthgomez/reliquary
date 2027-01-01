@@ -29,6 +29,13 @@ export function worldMinuteOfDay(worldMinutes: number): number {
   return ((current % WORLD_MINUTES_PER_DAY) + WORLD_MINUTES_PER_DAY) % WORLD_MINUTES_PER_DAY;
 }
 
+// The shower gathers and eases over twelve game minutes at each end.
+// This is a reading of the world clock. It adds no state to a journey.
+export function rainfall(minutes: number): number {
+  const t = worldMinuteOfDay(minutes);
+  return Math.max(0, Math.min(1, (t - 795) / 12, (915 - t) / 12));
+}
+
 export function isNight(worldMinutes: number): boolean {
   const minute = worldMinuteOfDay(worldMinutes);
   return minute >= WORLD_DUSK_MINUTE || minute < WORLD_DAWN_MINUTE;

@@ -1,3 +1,5 @@
+import { fieldControls, subscribeControls, FIELD_DEFAULT } from "./ui/field-controls.ts";
+import "./ui/field-controls.css";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ReliquaryGame, TILE } from "./engine";
 import {
@@ -47,6 +49,7 @@ const AgesPreviewPanel = __RELIQUARY_AGES_PREVIEW__
   : null;
 
 export function GameApp() {
+  const partnerTap = useRef<{ key: string; id: number; x: number; y: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const applyLayoutRef = useRef<(() => void) | null>(null);
@@ -239,6 +242,7 @@ export function GameApp() {
   const progressionOverlay = !transition && Boolean(recoveredReward || evolution);
   const naming = !!snap.namePrompt || progressionOverlay;
   const classicTouch = hudPreferences.classicController;
+  const controls = useSyncExternalStore(subscribeControls, fieldControls, () => FIELD_DEFAULT);
   const showHudBar = playing && snap.mode !== "battle";
   const clearExploration = inPlayableWorld && !uiModal && !naming && !transition;
   const reserveHudSpace = clearExploration && (hudPreferences.mode !== "immersive" || hudPreferences.trackObjective && Boolean(snap.objective));
@@ -292,7 +296,7 @@ export function GameApp() {
   // map, even when the stage's outer border box does not resize.
   useLayoutEffect(() => {
     applyLayoutRef.current?.();
-  }, [snap.mode, snap.menu, dialogActive, naming, mapId]);
+  }, [snap.mode, snap.menu, dialogActive, naming, mapId, controls.closeCamera]);
 
   // A consumable's last use removes its button without changing the menu.
   const packRows = snap.menu === "items" ? g.usableItems().length : 0;
@@ -330,6 +334,17 @@ export function GameApp() {
             }
           }
           return;
+        }
+        // The selected action is below the full dossier. Read the overview
+        // before scrolling to any action that spends crowns or moves a partner.
+        if (snap.cardMenu?.uid) {
+          const tab = panel.querySelector<HTMLElement>('.rq-tab-strip [aria-selected="true"]');
+          if (tab) {
+            tab.focus({ preventScroll: true });
+            const body = tab.closest<HTMLElement>(".overlay-panel-body");
+            if (body) body.scrollTop = 0;
+            return;
+          }
         }
         // S09: actual focus starts on the engine's visible selection, so
         // Enter/Space act on the highlighted row. A companion hidden by a
@@ -406,6 +421,7 @@ export function GameApp() {
     ? surroundFor(mapId) : undefined;
   return (
     <div
+      data-pad-side={controls.rightHand ? "right" : "left"}
       className={`game-root${showTouch || fieldNote ? " has-touch" : ""}${showExplorationTouch || fieldNote ? " has-explore-touch" : ""}${showDialogTouch ? " has-dialog-touch" : ""}${classicTouch ? " classic-touch" : ""}${cottage ? " is-cottage" : ""}${interior ? " is-interior" : ""}${uiModal ? " is-ui-modal" : ""}${fieldNote ? " is-field-note" : snap.dialog ? " is-dialog" : ""}${snap.dialog?.portraitKey ? " is-dialog-portrait" : ""}${snap.mode === "battle" ? " is-battle" : ""}${battleSubmenuRootClass(snap.battle?.phase)}`}
       data-world-map={snap.mode === "world" ? mapId : undefined}
       data-clear-edge={snap.clearEdge}
@@ -429,8 +445,24 @@ export function GameApp() {
             ref={canvasRef}
             tabIndex={-1}
             className={`game-canvas ${snap.mode === "title" || snap.mode === "boot" || snap.mode === "victory" ? "is-hidden" : ""}`}
-            onPointerDown={() => {
-              if (snap.mode === "world" && !uiModal && !dialogActive && !naming) focusExplorationSurface();
+            onPointerDown={event => {
+              partnerTap.current = null;
+              if (snap.mode !== "world" || uiModal || dialogActive || naming) return;
+              focusExplorationSurface();
+              if (!event.isPrimary || event.button !== 0) return;
+              const key = g.partnerActionAt(event.clientX, event.clientY);
+              if (key) partnerTap.current = { key, id: event.pointerId, x: event.clientX, y: event.clientY };
+            }}
+            onPointerCancel={() => { partnerTap.current = null; }}
+            onPointerMove={event => {
+              const tap = partnerTap.current;
+              if (tap && Math.hypot(tap.x - event.clientX, tap.y - event.clientY) > 10) partnerTap.current = null;
+            }}
+            onPointerUp={event => {
+              const tap = partnerTap.current;
+              partnerTap.current = null;
+              if (tap && tap.id === event.pointerId && Math.hypot(tap.x - event.clientX, tap.y - event.clientY) <= 10 &&
+                g.partnerActionAt(event.clientX, event.clientY) === tap.key) g.activateWorldInteraction(tap.key);
             }}
           />
           {uiModal ? (
@@ -493,7 +525,7 @@ export function GameApp() {
         </div>
         {!transition && snap.namePrompt ? <NamePrompt key={snap.namePrompt.uid} game={g} prompt={snap.namePrompt} /> : null}
         {!transition && evolution ? (
-          <EvolutionModal evolution={evolution} saved={snap.progressionSaved} imageSource={(id) => g.imageSource(`sprite_${id}`)}
+          <EvolutionModal flags={snap.flags} evolution={evolution} saved={snap.progressionSaved} imageSource={(id) => g.imageSource(`sprite_${id}`)}
             onCommit={() => g.commitEvolution()} onDismiss={() => g.dismissEvolutionNotice()} onRetry={() => g.retryProgressionSave()} />
         ) : null}
         {!transition && recoveredReward && !evolution ? (
@@ -552,6 +584,7 @@ export function GameApp() {
       ) : null}
       {showTouch ? (
         <TouchPad
+          singleStep={controls.singleStep}
           game={g}
           variant={showDialogTouch && !showExplorationTouch ? "dialog" : "full"}
           dialog={snap.dialog}

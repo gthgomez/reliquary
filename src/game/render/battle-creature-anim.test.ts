@@ -16,7 +16,7 @@ test("binding seals and breaks first diverge at the actual impact marker", () =>
   const geometry = (elapsedMs: number, bindSuccess: boolean, reducedMotion: boolean) => {
     const arcs: number[][] = [];
     const ctx = {
-      save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, moveTo() {}, fill() {}, stroke() {},
+      save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, fill() {}, stroke() {},
       arc(...args: number[]) { arcs.push(args); },
     } as unknown as CanvasRenderingContext2D;
     paintBattleProfileVisual(ctx, {
