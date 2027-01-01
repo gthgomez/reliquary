@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY, SAVE_VERSION, WORLD_REVISION } from "../../src/game/save.ts";
-import { enterBriarRoadBattle, startStaticServer, withBrowser } from "./helpers.mjs";
+import { enterBriarRoadBattle, observeDuelSurfaces, startStaticServer, withBrowser } from "./helpers.mjs";
 
 const expected = process.env.RELIQUARY_DUEL_PATH;
 const dir = join(process.env.RELIQUARY_BROWSER_ARTIFACTS ?? "artifacts/browser", "duel-" + (expected ?? "default"));
@@ -20,6 +20,7 @@ try {
       mapId: "briar_road", x: 4, y: 22, dir: 2, party: [lead], box: [], gold: 230, playTime: 0,
       inventory: {tonic: 3, common_sigil: 3}, flags: {starter: true}, seen: {emberkit: true}, caught: {emberkit: true} };
     if (expected === "painted") await page.route("**/*.rig", route => route.fulfill({status: 200, body: "truncated"}));
+    await observeDuelSurfaces(page);
     await page.addInitScript(({key, save, software}) => {
       localStorage.setItem(key, JSON.stringify(save));
       window.roll = .01;
@@ -27,7 +28,7 @@ try {
       window.__reliquaryJourneyRandom = () => window.roll;
       // Count the draws which actually reach the game canvas. A successful
       // model request alone is insufficient to prove the renderer was used.
-      const modes = new WeakMap();
+      const sides = window.duelSides = new Set();
       // AssetScheduler verifies the response and decodes an object URL.
       // Follow the very same blob so fetching the sheet as a backup doesn't
       // get counted as a draw.
@@ -49,20 +50,19 @@ try {
       const get = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function(kind, ...args) {
         if (software && kind === "webgl2") return null;
-        const result = get.call(this, kind, ...args);
-        if (result && kind === "webgl2") modes.set(this, "gpu");
-        return result;
+        return get.call(this, kind, ...args);
       };
       const ctx = CanvasRenderingContext2D.prototype;
-      const put = ctx.putImageData, draw = ctx.drawImage;
-      ctx.putImageData = function(...args) {
-        if (args.length === 7) modes.set(this.canvas, "cpu");
-        return put.apply(this, args);
-      };
+      const draw = ctx.drawImage;
       ctx.drawImage = function(source, ...args) {
-        const mode = modes.get(source);
-        if (mode) stats[mode]++;
-        if (urls.has(source.src)) stats.painted++;
+        if (this.canvas.classList.contains("game-canvas") && this.globalAlpha > 0) {
+          const mode = window.duelSurfaces.get(source);
+          if (mode && args.length === 8) {
+            stats[mode]++;
+            sides.add(this.getTransform().a < 0 ? "foe" : "player");
+          }
+          if (urls.has(source.src)) stats.painted++;
+        }
         return draw.call(this, source, ...args);
       };
     }, { key: SAVE_KEY, save, software: expected === "cpu" });
@@ -72,8 +72,8 @@ try {
     await enterBriarRoadBattle(page);
     const command = page.locator('.battle-controls[data-battle-phase="command"]');
     await command.waitFor();
-    await page.waitForFunction(mode => mode ? window.duelDraws[mode] >= 2
-      : window.duelDraws.gpu + window.duelDraws.cpu >= 2, expected);
+    await page.waitForFunction(mode => mode === "painted" ? window.duelDraws.painted >= 2
+      : window.duelSides.size === 2 && (!mode || window.duelDraws[mode] >= 2), expected);
     await page.screenshot({path: join(dir, "command.png")});
     await button("Skills").click();
     await page.evaluate(() => {

@@ -90,6 +90,29 @@ export async function withBrowser(fn, options = {}) {
   }
 }
 
+/** Follow an offscreen actor surface through to its eventual game-canvas draw.
+ * Merely creating a context or fetching a model doesn't count. */
+export async function observeDuelSurfaces(page) {
+  await page.addInitScript(() => {
+    const surfaces = window.duelSurfaces = new WeakMap();
+    const ctx = CanvasRenderingContext2D.prototype;
+    const put = ctx.putImageData;
+    ctx.putImageData = function (...args) {
+      const result = put.apply(this, args);
+      if (args.length === 7) surfaces.set(this.canvas, "cpu");
+      return result;
+    };
+    const gl = window.WebGL2RenderingContext?.prototype;
+    if (!gl) return;
+    const draw = gl.drawElements;
+    gl.drawElements = function (...args) {
+      const result = draw.apply(this, args);
+      if (args[0] === this.TRIANGLES && args[1] > 0) surfaces.set(this.canvas, "gpu");
+      return result;
+    };
+  });
+}
+
 export async function waitForGameBoot(page) {
   await page.waitForSelector(".game-root", { state: "attached", timeout: 30_000 });
   await page.waitForSelector(".title-word, .hud-menu, .load-bar", { timeout: 30_000 });

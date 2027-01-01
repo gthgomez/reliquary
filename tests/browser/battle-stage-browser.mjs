@@ -11,12 +11,13 @@ import { fileURLToPath } from "node:url";
 import { isElderhallCandidateBuild } from "../../src/game/build-flags.ts";
 import { studies } from "../../src/game/render/pose-art.generated.ts";
 import { rectsOverlap } from "../../src/game/render/battle-layout-dom.ts";
-import { startStaticServer, waitForGameBoot, withBrowser } from "./helpers.mjs";
+import { observeDuelSurfaces, startStaticServer, waitForGameBoot, withBrowser } from "./helpers.mjs";
 
 const artifactDir = process.env.RELIQUARY_BROWSER_ARTIFACTS
   ?? fileURLToPath(new URL("../../artifacts/browser/", import.meta.url));
 const candidate = isElderhallCandidateBuild();
 const cinemaSpecies = ["emberkit", "mirewhelp", "briarling", "gutterrat"];
+const rigSpecies = ["emberkit", "gutterrat"];
 
 const SAVE = {
   version: 3,
@@ -204,32 +205,41 @@ async function checkWideSilhouettes() {
   // Keep the early encounter and also exercise three-digit HP and MP,
   // with the EXP row still present. The tight portrait includes a write error.
   const levels = [...sizes.map(size => [...size, 5]), [390, 844, 1, 39], [568, 320, 2, 39], [320, 568, 2, 39]];
-  // Require both fallback tiers on the same opening encounter. Missing
-  // cinema art should select the illustrated atlas before the base PNG.
-  const cases = candidate ? [
-    ...levels, ...levels.map(size => [...size, "still"]),
+  // Keep the painted silhouette checks as well as exercising the real
+  // mesh-backed lead, the mixed pairs and a fight with both meshes.
+  const road = [
     [1536, 864, 1, 5, null, "emberkit"],
     [390, 844, 1, 5, null, "mirewhelp"],
     [390, 844, 1, 5, null, "briarling"],
+  ];
+  const cases = candidate ? [
+    ...levels, ...road,
+    ...[...levels.filter(row => row[3] === 5), ...road].map(([w, h, scale, lv, , id]) =>
+      [w, h, scale, lv, "cinema", id]),
+    ...levels.map(size => [...size, "still"]),
     [1280, 800, 1, 5, "atlas", "emberkit"],
     [1536, 864, 1, 5, "still", "emberkit"],
   ] : levels;
   for (const [width, height, textScale, level, fallback, starter] of cases) {
     await withBrowser(async (page) => {
       const viewport = [`${width}x${height}`, textScale === 2 && "200pct", level > 5 && "late",
-        starter, fallback === "atlas" ? "atlas" : fallback && "fallback"].filter(Boolean).join("-");
+        starter, fallback].filter(Boolean).join("-");
       const pair = starter ? [starter, "gutterrat"] : level > 5 ? ["crownwyrm", "vesperion"] : ["emberkit", "pebblet"];
       const writeFailure = width === 320 && level > 5;
+      if (fallback) {
+        await page.route("**/game/cinema/*.rig*", route => route.fulfill({ status: 404 }));
+      }
       if (fallback === "still") {
         await page.route("**/game/poses/battle_*.webp*", route => route.fulfill({ status: 404 }));
       }
-      if (fallback) {
+      if (fallback === "still" || fallback === "atlas") {
         await page.route("**/game/cinema/*.webp*", route => route.fulfill({ status: 404 }));
       }
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion: "reduce" });
       // Observe actual game-canvas draw calls. Include the player mirror and
       // position transform, and use source alpha rather than padded sheets.
+      await observeDuelSurfaces(page);
       await page.addInitScript(({ frames, pair }) => {
         const crops = new WeakMap();
         const drawImage = CanvasRenderingContext2D.prototype.drawImage;
@@ -261,7 +271,10 @@ async function checkWideSilhouettes() {
             if (id) crops.set(this.canvas, id);
           }
           const cinema = /\/game\/cinema\/(\w+)\.webp(?:\?|$)/.exec(url)?.[1];
-          const species = cinema ?? crops.get(image) ?? /\/sprites\/(\w+)\.png(?:\?|$)/.exec(url)?.[1];
+          // Both models face +X. Only the opponent is mirrored.
+          const mesh = args.length === 8 && window.duelSurfaces.has(image);
+          const species = mesh ? pair[this.getTransform().a < 0 ? 1 : 0]
+            : cinema ?? crops.get(image) ?? /\/sprites\/(\w+)\.png(?:\?|$)/.exec(url)?.[1];
           if (pair.includes(species) && (args.length === 4 || args.length === 8) &&
               this.canvas.classList.contains("game-canvas") && this.globalAlpha > 0) {
             // A nine-argument draw selects one pose from the sheet. Compute
@@ -318,7 +331,7 @@ async function checkWideSilhouettes() {
             const b = transform.transformPoint({ x: x + right * w, y: y + bottom * h });
             const box = this.canvas.getBoundingClientRect();
             sprites.set(species, {
-              kind: cinema ? "cinema" : crops.has(image) ? "atlas" : "still",
+              kind: mesh ? "mesh" : cinema ? "cinema" : crops.has(image) ? "atlas" : "still",
               source, clipped,
               left: box.left + Math.min(a.x, b.x) * box.width / this.canvas.width,
               right: box.left + Math.max(a.x, b.x) * box.width / this.canvas.width,
@@ -365,9 +378,13 @@ async function checkWideSilhouettes() {
       }, { pair, level, writeFailure, starter });
       const painted = expected => expected.every(([id, kind]) => window.wideBattleSprites.get(id)?.kind === kind);
       async function waitForPair() {
-        const expected = pair.map(id => [id,
-          fallback ?? (!candidate ? "still" : cinemaSpecies.includes(id) ? "cinema" : "atlas")]);
-        if (starter && !fallback) expected.push(["briar-road", "plate"]);
+        const expected = pair.map(id => {
+          if (!candidate || fallback === "still") return [id, "still"];
+          if (fallback === "atlas") return [id, "atlas"];
+          if (!fallback && rigSpecies.includes(id)) return [id, "mesh"];
+          return [id, cinemaSpecies.includes(id) ? "cinema" : "atlas"];
+        });
+        if (starter && (!fallback || fallback === "cinema")) expected.push(["briar-road", "plate"]);
         if (!timedNotice) return page.waitForFunction(painted, expected);
         // Requests, decoding and real elapsed time continue. Advance one
         // game frame at a time while waiting for both verified draws.
@@ -447,7 +464,7 @@ async function checkWideSilhouettes() {
         }
         assert.ok(player.bottom - foe.bottom > 0.1 * (player.bottom - cards.bottom),
           `${viewport}: actual drawings have depth ${JSON.stringify({ player, foe, cards })}`);
-        if (width === 1536 && !fallback) {
+        if (width === 1536 && (!fallback || fallback === "cinema")) {
           // Independent screen targets from the 16:9 composition study.
           for (const [actor, x, y, h] of [[player, .235, .945, .60], [foe, .68, .529, .24]]) {
             const cx = (actor.left + actor.right) / 2 - canvas.left;
