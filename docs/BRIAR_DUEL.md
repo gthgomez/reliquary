@@ -4,7 +4,7 @@ The revision 5 web candidate uses two skinned 3D actors in the [illustrated batt
 
 | Actor | Vertices | Blended across joints | Triangles | Bones | Runtime bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Emberkit | 9,106 | 3,690 | 16,304 | 38 | 465,960 |
+| Emberkit | 14,573 | 7,376 | 24,686 | 38 | 625,592 |
 | Gutterrat | 10,369 | 1,602 | 18,186 | 31 | 468,912 |
 
 ## Edit the characters

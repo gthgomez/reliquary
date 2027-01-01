@@ -28,6 +28,23 @@ try {
       // Count the draws which actually reach the game canvas. A successful
       // model request alone is insufficient to prove the renderer was used.
       const modes = new WeakMap();
+      // AssetScheduler verifies the response and decodes an object URL.
+      // Follow the very same blob so fetching the sheet as a backup doesn't
+      // get counted as a draw.
+      const sheets = new WeakSet();
+      const urls = new Set();
+      const blob = Response.prototype.blob;
+      Response.prototype.blob = async function() {
+        const data = await blob.call(this);
+        if (/cinema\/(emberkit|gutterrat)\.webp$/.test(this.url)) sheets.add(data);
+        return data;
+      };
+      const create = URL.createObjectURL;
+      URL.createObjectURL = function(data) {
+        const url = create.call(this, data);
+        if (sheets.has(data)) urls.add(url);
+        return url;
+      };
       const stats = window.duelDraws = { cpu: 0, gpu: 0, painted: 0 };
       const get = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function(kind, ...args) {
@@ -45,7 +62,7 @@ try {
       ctx.drawImage = function(source, ...args) {
         const mode = modes.get(source);
         if (mode) stats[mode]++;
-        if (/cinema\/(emberkit|gutterrat)\.webp$/.test(source.src)) stats.painted++;
+        if (urls.has(source.src)) stats.painted++;
         return draw.call(this, source, ...args);
       };
     }, { key: SAVE_KEY, save, software: expected === "cpu" });
@@ -75,6 +92,7 @@ try {
     const counts = await page.evaluate(() => window.duelDraws);
     assert.ok((expected ? counts[expected] : counts.gpu + counts.cpu) > 6, JSON.stringify(counts));
     if (expected === "painted") assert.equal(counts.cpu + counts.gpu, 0);
+    else assert.equal(counts.painted, 0);
     assert.deepEqual(errors, []);
     await page.screenshot({path: join(dir, "win.png")});
     writeFileSync(join(dir, "result.json"), JSON.stringify({ui, counts, errors}, null, 2));
