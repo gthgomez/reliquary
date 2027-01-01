@@ -299,7 +299,7 @@ export function paintTechnique(
   const r = scale(target);
   const shoulder = contact ? .34 : b.landed ? .17 : .38;
   const to = cue.hit
-    ? { x: target.x + target.w * (.5 - dir * shoulder), y: target.y + target.h * .45 }
+    ? target.chest ?? { x: target.x + target.w * (.5 - dir * shoulder), y: target.y + target.h * .45 }
     : { x: target.x + (dir > 0 ? 0 : target.w) - dir * r * 2, y: target.y + target.h * (contact ? .45 : id === "rootgrasp" ? .96 : .17) };
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -323,9 +323,33 @@ export function paintTechnique(
     stroke(ctx, color, r * .47);
     return true;
   }
+  if (contact && id === "strike" && actor.chest && cue.hit && b.travel > .38 && b.decay < .42) {
+    // The leading paw sweeps down in front of the defender. Keep the
+    // trailing edge through impact so the arc survives short frame budgets.
+    const cut = unit((b.travel - .38) / .62);
+    const fade = unit(b.decay / .42);
+    const a = cut * (1 - fade);
+    const cx = to.x - dir * r * (1 - cut) * 3.4;
+    const cy = to.y + r * (cut - 1 + fade) * 1.2;
+    ctx.globalAlpha = a;
+    for (const lane of [-1, 1]) {
+      const x = cx + dir * lane * r * .56;
+      const y = cy + lane * r * .44;
+      ctx.beginPath();
+      ctx.moveTo(x - dir*r*2, y - r*3.4);
+      ctx.quadraticCurveTo(x + dir*r*3.1, y, x - dir*r*1.6, y + r*3);
+      ctx.quadraticCurveTo(x + dir*r*1.8, y, x - dir*r*2, y - r*3.4);
+      ctx.fillStyle = "#ff9d24";
+      ctx.fill();
+      stroke(ctx, "#ff500c", .18*r);
+      stroke(ctx, "#fff4b6", .09*r);
+    }
+    if (!b.landed) return true;
+  }
   if (b.landed && !water) {
     const critical = b.events.some(e => e.kind === "critical");
-    sparks(ctx, to, r * (critical ? 1.65 : 1.2), color, b.decay, id === "cinder" ? -dir : 0);
+    const force = id === "cinder" && target.chest ? 1.38 : 1;
+    sparks(ctx, to, r * force * (critical ? 1.65 : 1.2), color, b.decay, id === "cinder" ? -dir : 0);
     return true;
   }
   if (contact) {
@@ -383,7 +407,7 @@ export function paintTechnique(
     stroke(ctx, color, energy * .16);
   } else {
     if (water) jet(ctx, from, to, b.travel, b.decay, size, feet(target));
-    else coal(ctx, from, to, b.travel, size);
+    else coal(ctx, from, to, b.travel, size * (actor.chest ? 1.28 : 1));
   }
   return true;
 }

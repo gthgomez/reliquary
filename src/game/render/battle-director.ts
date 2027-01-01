@@ -111,7 +111,9 @@ export function directBattle(g: BattleGate, state?: BattlePresentationState) {
     }
     return m;
   }
-  return { shot, hero, binding, active, player, foe, moveActor, progress, id, safeTop };
+  return { shot, hero, binding, active, player, foe, moveActor, progress, id, safeTop,
+    actor, striking, casting: !!move && !striking && move.family !== "aura", recovery,
+    hit, end, release, time: t, hurt, miss: action?.result === "miss" };
 }
 
 export type FramePlan = ReturnType<typeof directBattle>;

@@ -4,6 +4,7 @@ import { type BattleAnimSide as Side, type BattleActorAnchors } from "./battle-c
 import { type FramePlan, type BattleGate, type Movement, type Pose } from "./battle-director.ts";
 import { actionPose, battleCreature } from "./pose-art.ts";
 import { measureSpriteAlphaBounds, FULL_SPRITE_BOUNDS } from "./sprite-bounds.ts";
+import { duelActor, type DuelActor } from "./duel-actor.ts";
 
 // Opaque bounds in the four 512px AGES cells. Hand sockets below are relative
 // to the cropped drawing, before mirroring. A side cut never shears an idle cel.
@@ -24,10 +25,11 @@ type Art = {
   id: string; side: Side; w: number; h: number; flip: boolean;
   image?: HTMLImageElement | HTMLCanvasElement; crop?: Crop; pose: Pose;
   envelope?: typeof FULL_SPRITE_BOUNDS; mount?: readonly [number, number]; moonlit: boolean;
+  mesh?: DuelActor;
 };
 
 export function battleArt(images: Images, beast: Beast, side: Side, g: BattleGate,
-  plan: FramePlan, ms: number, elapsed: number): Art {
+  plan: FramePlan, ms: number, elapsed: number, victoryMs?: number): Art {
   const id = beast.speciesId;
   const mark = plan[side];
   const ally = side === "player";
@@ -42,6 +44,8 @@ export function battleArt(images: Images, beast: Beast, side: Side, g: BattleGat
   const size = Math.max(35 * (g.pixelRatio ?? 1), mark.height * morphologyVisualScale(beast.morphology));
   const limits = Math.max(1, mark.y - plan.safeTop);
   const moonlit = beast.palette === "moonlit";
+  const mesh = duelActor(id, side, g, plan, size, ms, victoryMs);
+  if (mesh) return { id, side, pose, w: mesh.w, h: mesh.h, flip: !ally, moonlit, mesh };
   if (sheet && poses) {
     const crop = poses[pose];
     const flip = ally === facingLeft;
@@ -85,6 +89,39 @@ export function drawActor(ctx: CanvasRenderingContext2D, art: Art, plan: FramePl
   const { w, h, image, crop, flip, side, mount } = art;
   const mark = plan[side];
   const cx = mark.x + motion.dx;
+  if (art.mesh) {
+    const m = art.mesh;
+    const sign = flip ? -1 : 1;
+    const floor = mark.y - motion.lift;
+    const place = (p: {x: number; y: number}) => ({ x: cx + sign*p.x, y: floor + p.y });
+    if (opacity * motion.opacity > 0) {
+      ctx.save();
+      ctx.globalAlpha *= motion.opacity * opacity;
+      paintShadow(ctx, cx + sign*m.body, mark.y + m.floor, w * .78, h);
+      ctx.translate(cx, floor);
+      ctx.scale(sign, 1);
+      if (art.moonlit) ctx.filter = "hue-rotate(95deg) saturate(1.35) brightness(1.15)";
+      ctx.drawImage(m.canvas, 0, 0, m.sw, m.sh, m.x, m.y, w, h);
+      if (art.id === "emberkit") {
+        const r = w * (.22 + (reduce ? 0 : .014*Math.sin(time*9)));
+        const { x: tx, y: ty } = m.tail;
+        const light = ctx.createRadialGradient(tx, ty, 0, tx, ty, r);
+        light.addColorStop(0, "#ffdb4a92");
+        light.addColorStop(1, "#ff560000");
+        ctx.fillStyle = light;
+        ctx.fillRect(tx - r, ty - r, r * 2, r * 2);
+        if (!reduce) for (let i = 0; i < 10; ++i) {
+          const life = (i*.41 + time*(.75 + i*.047)) % 1;
+          ctx.fillStyle = i%3 ? "#ffc153" : "#fff2aa";
+          ctx.globalAlpha = motion.opacity * opacity * (1 - life);
+          ctx.fillRect(tx + w*.063*Math.sin(i*7 + life*4), ty - h*life*.49, w*.008, w*.011);
+        }
+      }
+      ctx.restore();
+    }
+    return { side, x: cx + (flip ? -m.x - w : m.x), y: floor + m.y, w, h,
+      mouth: place(m.mouth), chest: place(plan.striking ? m.guard : m.chest) };
+  }
   const x = cx - w / 2;
   const y = mark.y - h - motion.lift;
   const mouth = mount && { x: x + w * (flip ? 1 - mount[0] : mount[0]), y: y + h * mount[1] };

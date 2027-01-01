@@ -44,6 +44,7 @@ export interface BattleActorAnchors {
   readonly h: number;
   readonly side: BattleAnimSide;
   readonly mouth?: { x: number; y: number };
+  readonly chest?: { x: number; y: number };
 }
 
 export interface BattleEffectRenderInput {

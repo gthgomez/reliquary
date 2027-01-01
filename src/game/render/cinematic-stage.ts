@@ -2,6 +2,7 @@ import type { BattleState, Beast } from "../types.ts";
 import type { BattlePresentationState } from "./battle-presentation.ts";
 import { directBattle, shotLayout, type BattleGate, type FramePlan } from "./battle-director.ts";
 import { battleArt, drawActor, paintShadow } from "./battle-art.ts";
+import { registerDuel } from "./duel-actor.ts";
 import { paintVictory } from "./cinematic-effects.ts";
 import { CINE_RIG } from "./cine-rig.ts";
 import { paintLandscape } from "./landscape.ts";
@@ -135,11 +136,13 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
   const { state, battle: b, base, player, foe, gate: g, clock, images } = scene;
   const { w, h } = g;
   const plan = directBattle(g, state);
-  const p = battleArt(images, player, "player", g, plan, clock * 1000, b.animElapsedMs);
+  const p = battleArt(images, player, "player", g, plan, clock * 1000, b.animElapsedMs, scene.victoryMs);
   const f = battleArt(images, foe, "foe", g, plan, clock * 1000, b.animElapsedMs);
   const layout = shotLayout(base, plan, g, p, f);
   const geometry = computeBattleStageGeometry(w, h, layout, b.phase);
   const pm = plan.moveActor("player", p.w, f.w), fm = plan.moveActor("foe", f.w, p.w);
+  if (plan.actor === "player") registerDuel(plan, g, pm, p.mesh, f.mesh);
+  else registerDuel(plan, g, fm, f.mesh, p.mesh);
   const corridor = { x: 0, y: g.status, w, h: Math.max(1, h - g.status) };
   geometry.animCorridor = corridor;
   geometry.cosmeticOffset = { player: {dx: pm.dx, dy: -pm.lift}, foe: {dx: fm.dx, dy: -fm.lift} };
@@ -150,8 +153,12 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
   backdrop(ctx, scene, plan);
   const pactOrigin = binder(ctx, scene, plan);
   const joined = b.phase === "win" && b.reward?.outcome === "bound";
-  const foeAnchor = drawActor(ctx, f, plan, fm, joined ? 0 : scene.foeAlpha, clock, g.reduce);
-  const playerAnchor = drawActor(ctx, p, plan, pm, scene.playerAlpha, clock, g.reduce);
+  // Cross the depth order on the cut to the side camera, before silhouettes
+  // overlap. A bite should never disappear behind the companion's neck.
+  const drawFoe = () => drawActor(ctx, f, plan, fm, joined ? 0 : scene.foeAlpha, clock, g.reduce);
+  const drawPlayer = () => drawActor(ctx, p, plan, pm, scene.playerAlpha, clock, g.reduce);
+  const [playerAnchor, foeAnchor] = plan.striking && plan.actor === "foe" && plan.active
+    ? [drawPlayer(), drawFoe()] : [drawFoe(), drawPlayer()].reverse();
   const center = (a: typeof playerAnchor) => ({ cx: a.x + a.w / 2, cy: a.y });
   const centers = { player: center(playerAnchor), foe: center(foeAnchor) };
   if (b.animCue) {

@@ -46,6 +46,7 @@ import { FieldDetail } from "./render/field-detail.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
 import { paintCinematicStage } from "./render/cinematic-stage.ts";
+import { warmBattleRigs } from "./render/duel-rig.ts";
 import { adjacentScenes, battleArtKeys, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
@@ -3068,7 +3069,8 @@ export class ReliquaryGame {
 				playBattleActionCue(action, "pulse");
 			},
 			onStopVoices: stopBattleVoices,
-		}, { speed: this.battleSpeed, reducedMotion: this.reducedMotion });
+		}, { speed: this.battleSpeed, reducedMotion: this.reducedMotion,
+			cinematic: isElderhallCandidateBuild() && !this.battlePreview });
 		this.syncBattleFromSession();
 		if (this.battle) {
 			this.battle.phase = "command";
@@ -3362,6 +3364,7 @@ export class ReliquaryGame {
 	}
 	private prepareBattle(bg: BattleBg, opponents: readonly { speciesId: string; level: number }[], enter: () => void): boolean {
 		const ids = [...opponents, ...this.party].map(beast => beast.speciesId);
+		if (isElderhallCandidateBuild() && !this.battlePreview) warmBattleRigs(ids);
 		const keys = battleAssetKeys(this.map(), bg, ids);
 		const optional = isElderhallCandidateBuild() ? [...landscapeKeys(this.mapId, bg), ...familyKeys("battle", ids), ...battleArtKeys(this.mapId, bg, ids)] : [];
 		return this.enterWhenReady(keys, "encounter", enter, true, optional);

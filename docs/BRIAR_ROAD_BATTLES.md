@@ -1,5 +1,7 @@
 # Briar Road battle direction
 
+[The 3D duel](BRIAR_DUEL.md) replaces Emberkit and Gutterrat's four-pose sheets with weighted, animated meshes when the optional rigs load. The painted sheets remain the fallback. The camera table below still sets the marks for all actors.
+
 This is the illustrated battle presentation for the revision 5 review build. The battle session still owns outcomes, HP, inventory, turn order, EXP, observations and saves. The presentation controller marks announce, release, contact and recovery. Canvas and the DOM read the same state. Actions continue to resolve through the normal controls, including skip, fast, instant, reduced motion and forced switches.
 
 ## What to play

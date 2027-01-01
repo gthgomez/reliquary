@@ -4,6 +4,7 @@ import { makeBeast } from "../content.ts";
 import { battleArtKeys } from "../assets.ts";
 import type { ActionResult } from "../systems/battle-session.ts";
 import { battleArt } from "./battle-art.ts";
+import { performancePose } from "./duel-actor.ts";
 import { directBattle, type BattleGate } from "./battle-director.ts";
 import { computeScaledTiming, BattlePresentationController } from "./battle-presentation.ts";
 
@@ -11,7 +12,7 @@ const wide: BattleGate = { w: 1280, h: 720, status: 128, dock: 425, dockLeft: .7
   portrait: false, trial: false, reduce: false, fast: false };
 
 function cut(profileId: string, localMs: number, result: ActionResult["result"] = "hit",
-  actor: "player" | "foe" = "player", gate = wide) {
+  actor: "player" | "foe" = "player", gate = wide, cinematic = false) {
   const ref = (side: "player" | "foe") => ({
     side, uid: side, speciesId: side === "player" ? "emberkit" : "gutterrat", name: side, title: side,
   });
@@ -25,7 +26,7 @@ function cut(profileId: string, localMs: number, result: ActionResult["result"] 
   };
   const presentation = new BattlePresentationController({
     onAnnounce() {}, onImpact() {}, onComplete() {},
-  }, { speed: gate.fast ? "fast" : "normal", reducedMotion: gate.reduce });
+  }, { speed: gate.fast ? "fast" : "normal", reducedMotion: gate.reduce, cinematic });
   presentation.start({ decision: { battleId: "test", revision: 1 }, actions: [action], next: "command" });
   for (let i = 0; i < localMs; i += 50) presentation.advance(Math.min(50, localMs - i));
   return directBattle(gate, presentation.state());
@@ -94,4 +95,27 @@ test("optional casts stay local to each encounter", () => {
   assert.ok(!road.includes("cinema_thornkeep") && !road.includes("cinema_briarling"));
   const keep = battleArtKeys("thornkeep", "keep", ["ironnewt"]);
   assert.ok(keep.includes("cinema_thornkeep") && !keep.includes("cinema_crossing"));
+});
+
+test("Blender jaws meet the controller markers without announcing hits on misses", () => {
+  const normal = (t: number, result: ActionResult["result"] = "hit") =>
+    cut("nip", t, result, "foe", wide, true);
+  const hit = normal(300);
+  assert.equal(hit.hit, 300);
+  assert.equal(hit.end, 580);
+  assert.deepEqual(performancePose(hit, "foe", 0, false), {clip: "strike", phase: .6});
+  assert.equal(performancePose(normal(299), "player", 0, false).clip, "idle");
+  assert.equal(performancePose(hit, "player", 0, false).clip, "recoil");
+  assert.equal(performancePose(normal(301, "miss"), "player", 0, false).clip, "idle");
+  assert.deepEqual(performancePose(hit, "foe", 200, true), {clip: "idle", phase: 0});
+  const cast = cut("cinder", 240, "hit", "player", wide, true);
+  assert.deepEqual(performancePose(cast, "player", 0, false), {clip: "cast", phase: .29});
+  const ko = cut("knockout", 551, "hit", "foe", wide, true);
+  assert.deepEqual(performancePose(ko, "foe", 0, false), {clip: "defeat", phase: 1});
+  for (const gate of [{...wide, fast: true}, {...wide, reduce: true}]) {
+    const before = cut("nip", 50, "hit", "foe", gate);
+    const after = cut("nip", 50, "hit", "foe", gate, true);
+    assert.equal(after.hit, before.hit);
+    assert.equal(after.end, before.end);
+  }
 });
