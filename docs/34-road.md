@@ -24,7 +24,18 @@ Open the HTML in a modern WebGL2 browser. Save storage is local to this page's m
 
 Blender 4.3.2 and AGES compared 248 projections across the entrance sequence. Maximum discrepancy was under 0.001 px at 960 × 540. Moving the witness by 8 cm produced 16 px of disagreement. Each animal contributed 600 sampled poses. Local paw joints held to within 0.000001 Blender units during the measured settled portions of landing (frames 13–25) and challenge (8–18). This is a local rig check. Camera tracking and skin deformation still need review on screen.
 
-The first comparative browser run used two fresh Chromium launches per version, in 3.3, 3.4, 3.4, 3.3 order. At 915 × 412, both versions reached a 512 px internal width in command. Command callbacks rose from 19.3 and 19.9 Hz to 39.9 and 39.2 Hz. Spell playback stayed near 24 Hz. A background packaging job overlapped the first baseline. Treat the opening as unresolved. Software-rendered callback gaps do not forecast physical GPU performance.
+The final comparison used six fresh Chromium launches per version at 915 × 412. We ran three blocks in 3.3, 3.4, 3.4, 3.3 order. Each completed a successful Relic pact. Both versions reached a 512 px internal width at command. The table shows the median of six per-run callback rates. The spell rows measure the catch phase after choosing a sigil.
+
+| Phase | 3.3 Hz | 3.4 Hz |
+| --- | ---: | ---: |
+| Opening | 21.30 | 20.80 |
+| Command | 21.60 | 36.30 |
+| Binding | 24.05 | 23.15 |
+| Reward | 23.30 | 21.90 |
+
+Only stationary command clearly improved. The median of command p95 gaps dropped from 75.05 to 41.70 ms. The first block overlapped briefly with a packaging check. The second had two weak spell runs at 17.9 and 19.1 Hz on 3.4. In the isolated third block 3.3 also dropped to 18.0 Hz once. We retained every run. The result does not establish a cause for these stalls. Software-rendered callback gaps do not forecast physical GPU performance.
+
+The one-minute trial finished its fourth battle at 71 s with 1,163 3D composites and zero context losses. The long-run verifier rejected this report as expected. The 20-minute runs on the two physical devices are still open.
 
 The candidate precache grew from 44,378,611 to 45,085,361 bytes, about 1.6%. The new surface is 685,462 bytes compressed and 8 MiB at RGBA8 before mipmaps. A 512 × 230 RGBA8 and packed depth cache adds about 0.90 MiB. The single-file review grew from 61.85 to 69.02 MB because the isolated trial embeds a second entry script. Avoid shipping that test wrapper in the normal game.
 
