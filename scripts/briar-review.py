@@ -26,17 +26,24 @@ def package(root, ages):
         raise ValueError("Build the Briar Road candidate first")
     style = re.sub(r"url\((/[^)]*)\)", lambda m: "url(data:%s;base64,%s)" %
                    tuple(encode(root/m[1][1:])), css.read_text(encoding="utf-8"))
-    shell = shell.replace("__CSS__", style).replace("__ENTRY__", main.replace("</script>", r"<\/script>"))
+    shell = shell.replace("__CSS__", style)
     # srcdoc children share bytes, each with its own ephemeral save and app.
     child = '<html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><style>' + shell.split("<style>", 1)[1]
     child = (child.replace('<div id="review"', '<div hidden id="review"', 1)
              .replace('z-index:2147483647;display:grid;', 'z-index:2147483647;display:none;', 1)
              .replace("__FILES__", "parent.briarAssets", 1))
+    # Reuse the parent module bytes in each fresh child. Avoid embedding
+    # another full copy of the entry and the base64 font data.
+    child = child.replace(style, "__STYLES__", 1)
+    shell = shell.replace('<script type="module">__ENTRY__', '<script id="road-entry" type="module">__ENTRY__')
+    shell = shell.replace("__ENTRY__", main.replace("</script>", r"<\/script>"))
     button = '<br><button id="field-test" style="background:none;border:0;color:#dcc397;padding:12px;font:15px system-ui;text-decoration:underline">Run device test</button>'
     shell = shell.replace("</section>", button+"</section>", 1)
     lab = ('<script type="module">window.briarAssets=files;'+trial+
            '\ninstallRoadTrial({markup:'+json.dumps(child).replace("</", r"<\/")+
-           ',version:"3.4",revision:"'+revision+'"});</script>')
+           '.replace("__STYLES__",()=>document.querySelector("style").textContent)'
+           '.replace("__ENTRY__",()=>document.getElementById("road-entry").textContent)'
+           ',version:"3.5",revision:"'+revision+'"});</script>')
     return shell.removesuffix("</body></html>").replace("__FILES__", json.dumps(files), 1)+lab+"</body></html>"
 
 

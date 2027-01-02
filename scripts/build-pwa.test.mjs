@@ -156,3 +156,19 @@ test("the installing worker waits for its explicit activation request", () => {
   handlers.get("install")?.({ waitUntil: (promise) => { waited = promise; } });
   assert.equal(waited, activation);
 });
+
+test("the 3.5 entry fits the offline cap and larger assets cannot silently disappear", async () => {
+  const { buildPwa } = await import("./build-pwa.mjs");
+  const scratch = mkdtempSync(join(tmpdir(), "pwa-size-"));
+  try {
+    mkdirSync(join(scratch, "assets"));
+    cpSync(manifestPath, join(scratch, "manifest.webmanifest"));
+    writeFileSync(join(scratch, "index.html"), '<script src="/assets/index-current.js"></script>');
+    writeFileSync(join(scratch, "assets/index-current.js"), Buffer.alloc(2105 * 1024, 32));
+    await buildPwa({ staticDir: scratch });
+    writeFileSync(join(scratch, "extra.webp"), Buffer.alloc(2304*1024+1));
+    await assert.rejects(buildPwa({ staticDir: scratch }), /incomplete offline build/);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});

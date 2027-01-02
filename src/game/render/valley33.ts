@@ -46,14 +46,9 @@ void main(){
 }`;
 
 const noise = `
-float hash(vec2 p) {
- vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
- q+=dot(q,q.yzx+33.33);
- return fract((q.x+q.y)*q.z);
-}
+uniform sampler2D grain;
 float noise(vec2 p){
- vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
- return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+ return texture(grain,(p+.5)/128.).r;
 }
 `;
 const skyF = `
@@ -72,13 +67,13 @@ void main(){
  float uvY=.252-.94*h+.012*sin(yaw*8.);
  vec2 p=vec2(yaw*5.+clock*.018,h*14.);
  float cloud=noise(p)*.55+noise(p*2.2)*.3+noise(p*6.)*.15;
- vec3 sky=mix(vec3(.97,.916,.755),vec3(.18,.52,.875),smoothstep(-.04,.37,h));
+ vec3 sky=mix(vec3(.97,.916,.755),vec3(.20,.49,.79),smoothstep(-.04,.37,h));
  sky=mix(sky,vec3(1.,.963,.87),.82*smoothstep(.58,.79,cloud));
  vec3 mountains=texture(road,vec2(u,clamp(uvY,.084,.335))).rgb;
  vec3 c=mix(mountains,sky,smoothstep(.108,.174,h));
  float shade=smoothstep(-.056,.018,h);
  c=mix(mix(vec3(.285,.454,.213),vec3(.735,.785,.39),.3+noise(p*5.)*.55),c,shade);
- result=vec4(mix(c,vec3(1.,.943,.76),.098),1.);
+ result=vec4(mix(c,vec3(1.,.877,.63),.145),1.);
 }`;
 const setV = `
 layout(location=0) in vec3 pos;
@@ -100,7 +95,9 @@ void main(){
  vec2 away=a.xy-light.xy;
  float gust=0.;
  if(tip>0.){
- gust=sin(dot(a.xy,vec2(.68,.42))+clock*1.74)+.45*sin(a.y*1.94-clock*2.63);
+ // A broad pulse travels from canopy to roots. Fine tips flutter out of phase.
+ float ripple=dot(a.xy,vec2(.61,.39))-.28*a.z-clock*1.63;
+ gust=sin(ripple)+.36*sin(a.y*1.94+clock*2.63);
  a.x+=tip*wind*(.06+.021*max(0.,a.z))*gust;
  a.y+=tip*wind*.044*cos(a.x*.76-clock*1.31);
  a.xy+=tip*away*power*.65*exp(-dot(away,away)*.43);
@@ -122,7 +119,18 @@ void main(){
  float oakShade=1.-smoothstep(.25,11.,dot(west,west));
  float archShade=1.-smoothstep(.1,3.9,dot(gateway,gateway));
  float contact=(1.-smoothstep(.05,1.05,a.z))*max(archShade,oakShade);
- tones=pigment.rgb*bounce*(1.-contact*vec3(.48,.46,.34));
+ // Keep the near oak in cool shade. Leave a bright opening behind Rowan.
+ float frame=1.-smoothstep(-4.4,-2.4,a.x+.29*a.z);
+ float canopy=smoothstep(2.55,4.7,a.z)*leaf;
+ float fringe=1.-smoothstep(-3.7,-.45,a.y);
+ float cool=max(max(frame,canopy*.87),fringe*leaf);
+ vec3 pigmentLight=mix(vec3(1.04,1.,.93),vec3(.54,.69,.78),cool);
+ float gap=(1.-smoothstep(.23,2.15,abs(a.x+3.17)))*smoothstep(3.6,6.5,a.y);
+ tones=pigment.rgb*bounce*pigmentLight*(1.-contact*vec3(.52,.46,.32));
+ tones+=gap*vec3(.11,.115,.066);
+ // Sun catches the high edges of the ruin and oak leaves.
+ tones+=vec3(.175,.105,.015)*sun*sun*smoothstep(1.75,4.1,a.z)*(1.-cool*.84);
+
 }`;
 const setF = `
 precision highp float;
@@ -168,8 +176,15 @@ void main(){
    }
  }
  vec2 patchUV=world.xy+vec2(.59,-.41)*world.z;
- float patchLight=noise(patchUV*.73+vec2(.14*sin(.81*clock),.07*cos(clock)));
- float shade=(1.-smoothstep(.39,.61,patchLight))*.25;
+ // One oblique strip of sun separates both sides of the fight.
+ float stripe=world.y-1.19*world.x+.51;
+ float shaft=1.-smoothstep(1.1,3.48,abs(stripe));
+
+ float patchLight=noise(patchUV*vec2(1.06,.76));
+ float litRoad=shaft*(1.-smoothstep(.05,1.03,world.z));
+ float shade=(1.-smoothstep(.33,.69,patchLight))*.26;
+ c*=mix(vec3(.72,.79,.87),vec3(1.24,1.11,1.),litRoad);
+
  c*=1.-vec3(1.,.85,.55)*shade;
  if(world.z<.20){
    float occlusion=max(max(shadow(shadows[0]),shadow(shadows[1])),shadow(shadows[2]));
@@ -186,8 +201,8 @@ void main(){
  c+=lightColor*power*max(.0,1.-length(v)*.38)*(.48+.57*c);
  float warmth=1.-smoothstep(.38,.81,patchLight);
  c=(c-.38)*1.08+.38;
- c*=mix(vec3(1.18,1.113,.928),vec3(.974,.994,1.021),warmth);
- c=mix(c,vec3(.81,.875,.84),air*.54);
+ c*=mix(vec3(1.18,1.113,.928),vec3(.907,.985,1.068),warmth);
+ c=mix(c,vec3(.56,.714,.77),air*.48);
  result=vec4(c,1.);
 }`;
 
@@ -218,6 +233,18 @@ export function makeValley(
   attr(3, 3, gl.BYTE, true, 20);
   attr(4, 1, gl.UNSIGNED_BYTE, false, 23);
   gl.bindVertexArray(null);
+  // A small tile of value noise replaces four hashes per sample in the sky,
+  // dapple and ash passes. Filtering happens in the texture unit.
+  const grain = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, grain);
+  const field = new Uint8Array(128 * 128);
+  let seed = 3501;
+  for (let i = 0; i < field.length; i++) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    field[i] = seed >>> 24;
+  }
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 128, 128, 0, gl.RED, gl.UNSIGNED_BYTE, field);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   const textures = [road, crossing, roadAtlas() ?? road].map((img) => {
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -236,6 +263,8 @@ export function makeValley(
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(true);
 
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, grain);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, textures[2]);
     gl.activeTexture(gl.TEXTURE1);
@@ -249,6 +278,7 @@ export function makeValley(
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       const u = mesh.u;
+      gl.uniform1i(u("grain"), 3);
       gl.uniform1i(u("road"), 0);
       gl.uniform1i(u("crossing"), 1);
       gl.uniform1i(u("atlas"), 2);
@@ -262,7 +292,7 @@ export function makeValley(
       gl.uniform3fv(u("shadows[0]"), fx.shadows.flat());
       gl.uniform3fv(u("burn"), fx.burn ?? [0, 0, 0]);
       gl.uniform1f(u("heat"), fx.heat);
-      submitted += submitCells(gl, partition.cells, view.matrix, start, size);
+      submitted += submitCells(gl, partition.cells, view.matrix, start, size, view.eye);
       gl.bindVertexArray(null);
     }
     function backdrop(n: number) {
@@ -270,6 +300,7 @@ export function makeValley(
       layer(0, n);
       // At depth one, sky only shades the pixels left open by the canopy.
       gl.useProgram(sky.p);
+      gl.uniform1i(sky.u("grain"), 3);
       gl.uniform1i(sky.u("road"), 0);
       gl.uniform3fv(sky.u("forward"), view.forward);
       gl.uniform3fv(

@@ -201,6 +201,21 @@ def stroke(points, radii, colors, bind, sides=5):
     skin(rings, pts)
 
 
+def lock(base, reach, outside, width, thickness, tones, bind):
+    """A combed lock with a buried root, lifted spine and tapered end."""
+    base, reach, outside = V(base), V(reach), V(outside).normalized()
+    side = reach.cross(outside).normalized()
+    centers = [base, base + reach*.28, base + reach*.64 + outside*thickness*.58,
+               base + reach*.88 + outside*thickness*.87, base + reach + outside*thickness*.57]
+    rings = []
+    for i, (c, swell) in enumerate(zip(centers, (.60, 1, .78, .36, .027))):
+        t = i/(len(centers)-1)
+        rings.append([vertex(c+swell*(side*width*sin(a)+outside*thickness*cos(a)),
+                             mix(palette(t, *tones), tones[0], .39*(1-cos(a))), bind)
+                      for a in (tau*j/10 for j in range(10))])
+    skin(rings, centers)
+
+
 bone("root", (0, 0, 0), (0, 0, .25))
 bone("pelvis", (-.632, 0, 1.024), (-.18, 0, 1.075), "root")
 bone("ribs", (-.18, 0, 1.075), (.48, 0, 1.108), "pelvis")
@@ -290,8 +305,8 @@ coat_faces.update(range(coat_start, len(faces)))
 # Muzzle, eye mask and mandible. The two lips separate when the jaw swings.
 head_profile = [
     (.393, .122, 1.818, 1.539), (.482, .245, 1.951, 1.439),
-    (.689, .379, 2.017, 1.342), (.817, .396, 2.041, 1.327),
-    (.964, .349, 2.001, 1.393), (1.079, .291, 1.916, 1.458),
+    (.689, .365, 1.982, 1.343), (.817, .380, 2.006, 1.345),
+    (.964, .338, 1.965, 1.405), (1.079, .286, 1.896, 1.465),
     (1.163, .217, 1.79, 1.467), (1.256, .159, 1.717, 1.504),
     (1.365, .101, 1.679, 1.533), (1.409, .052, 1.645, 1.568)
 ]
@@ -363,7 +378,7 @@ for s in (-1, 1):
     def relief(u, v, depth):
         p = eye + horiz*u + vert*v + normal*.25
         hit, _, _, _ = forehead.ray_cast(p, -normal, .67)
-        return hit + normal*depth
+        return (p-normal*.25 if hit is None else hit) + normal*depth
 
     center = relief(0, 0, .002)
     eye_bone = bone(line("lid", s), center, center+Y*.07, "head")
@@ -371,7 +386,7 @@ for s in (-1, 1):
     pupil_v = (relief(.026,.054,0)-relief(.026,-.054,0)).normalized()
     dims = (pupil_h, normal, pupil_v)
     for r in (0, 1):
-        size = 1 if r == 0 else .80
+        size = 1 if r == 0 else .77
         rings, centers = [], []
         for scale in [1, .64, .24, .008]:
             depth = .004+.007*r+.017*(1-scale**2)
@@ -379,7 +394,7 @@ for s in (-1, 1):
             for j in range(20):
                 a = tau*j/20
                 u = cos(a)
-                h = .099*(1-.25*u*u)*sin(a)
+                h = .086*(1-.34*u*u)*sin(a)
                 p = relief(size*scale*u*.145, size*scale*h, depth)
                 tone = "251521" if not r else palette(.48+.5*sin(a)*scale, "fff0aa", "ebbc52", "c7712c")
                 points.append(vertex(p, tone, eye_bone))
@@ -387,25 +402,33 @@ for s in (-1, 1):
             centers.append(center-normal*.135)
         skin(rings, centers)
     pupil = relief(.024, 0, .025)
-    oval(pupil, .029, .009, .061, "20101c", eye_bone, 9, 6, dims)
-    oval(relief(.046,.027,.033), .023, .006, .022, "fff9da", eye_bone, 7, 4, dims)
+    oval(pupil, .022, .009, .054, "20101c", eye_bone, 9, 6, dims)
+    oval(relief(.046,.024,.033), .018, .006, .017, "fff9da", eye_bone, 7, 4, dims)
     oval(relief(-.036,-.028,.029), .008, .005, .007, "fff4bf", eye_bone, 6, 3, dims)
     stroke([relief(.137,0,.006), relief(.064,.067,.009), relief(-.04,.083,.012),
             relief(-.214,.047,.005)], [.009, .017, .019, .002],
            ["381327", "250e17", "381329", "442043"], eye_bone)
     stroke([relief(-.125,.009,.004), relief(-.01,-.013,.003), relief(.129,0,.003)],
            [.002,.009,.003], ["381528", "241021", "582030"], "head", 4)
-    stroke([relief(.086,.079,.004), relief(.035,.097,.009), relief(-.033,.113,.012),
-            relief(-.141,.128,.012), relief(-.204,.131,.009)],
-           [.004,.024,.026,.014,.001], ["8e2a24","c15524","fa8338","eda443","643548"], "head")
-    # One cheek ruff, embedded around the jaw hinge. Fur shading follows
-    # the taper so the profile reads from both command and cast cameras.
+    brow_center = relief(-.033, .100, .012)
+    brow = bone(line("brow", s), brow_center, brow_center+horiz*.10, "head")
+    stroke([relief(.092,.058,.009), relief(.043,.083,.020), relief(-.033,.100,.025),
+            relief(-.143,.121,.018), relief(-.204,.121,.007)],
+           [.004,.024,.029,.019,.001], ["903c2a","bb5228","ed8945","d9853e","643548"], brow)
+    # Split the jaw ruff into low, layered locks combed toward the collar.
     coat_start = len(faces)
     cheek_axis = V((.88, s*.475, -.022))
-    oval((.76, s*.249, 1.541), .275, .169, .187,
+    oval((.76, s*.242, 1.541), .247, .154, .162,
          lambda t, a, p: mix("a25035", "f4bd82", smooth((.64-t)*2.2))
          * (1 + fur_strokes(t, a, .60) * .73), "head", 24, 14,
          (cheek_axis, V((-cheek_axis.y, cheek_axis.x, 0)), Z))
+    for root, reach, width, thickness, tones in (
+        ((.774,.317,1.652),(-.41,.132,-.083),.091,.062,("ac5934","d88248","f2af72")),
+        ((.805,.331,1.568),(-.393,.143,-.156),.093,.060,("a85737","e2a269","f4c48d")),
+        ((.911,.285,1.512),(-.336,.116,-.240),.084,.062,("a76a48","ecac68","f5cd94")),
+    ):
+        lock((root[0], s*root[1], root[2]), (reach[0], s*reach[1], reach[2]),
+             (.11, s*.91, .34), width, thickness, tones, "head")
     coat_faces.update(range(coat_start, len(faces)))
 
 # Both pinnae are cupped. A narrow lip separates the inner ear from its
@@ -554,29 +577,33 @@ def tail_weights(t, p):
 
 
 def tail_relief(t, a):
-    # Soft irregular lobes in a single closed shape, tapering into the tip.
-    f = a + .48*t + .28*sin(t*pi)
-    blend = sin(pi*t) ** .78
-    return 1 + blend * (.078*sin(5*f + 9*t) + .038*sin(9*f + 4*t) + .014*sin(19*f))
+    # Interleave raised locks and shallow grooves on the same continuous brush.
+    f = a + .54*t + .27*sin(t*pi)
+    envelope = sin(pi*t) ** .72
+    lock = max(0, sin(5*f + 6*t)) ** 2.2
+    groove = max(0, -sin(5*f + 6*t + .31)) ** 2
+    flare = .15 + .12*smooth((t-.22)*2.3)
+    return 1 + envelope * (flare*lock - .069*groove + .035*sin(9*f + 4*t))
 
 
-sweep(42, 54, tail_section, brush_color, tail_weights, relief=tail_relief)
+sweep(47, 57, tail_section, brush_color, tail_weights, relief=tail_relief)
 
 # Surface and deform rig. The action baker writes independent local channels.
 def finish_coat(p, n, pigment):
     # Deep saddle shadows and warm broken strokes follow the sculpted volumes.
     head = smooth((p.z-1.41)*3.4)
-    across = p.z + abs(p.y)*.83 + p.x*(.17 + .20*head)
+    tail_coat = smooth((-p.x-.83)*2.36)
+    across = p.z + abs(p.y)*.83 + p.x*(.17 + .20*head-.34*tail_coat)
     marks, recesses, grain = stroke_fields(p, across)
     strength = smooth((p.z-.12)*2.2) * (1 - smooth((p.x-1.12)*4)*.88)
     hand_paint = 1 + strength*(.33*marks - .38*recesses + .068*grain)
     color = mix(V(pigment[:3])*hand_paint, "f9af66",
                 strength*marks*(.135 + max(0,n.z)*.12))
-    return (*color, 1), .023*strength*(marks-.38*recesses)
+    return (*color, 1), .027*strength*(marks-.42*recesses)
 
 
 verts, faces, surface, weights = joined_coat(verts, faces, surface, weights,
-                                            coat_faces, .038, 8900, finish_coat)
+                                            coat_faces, .034, 9400, finish_coat)
 mesh = bpy.data.meshes.new("Emberkit • hand-shaped coat")
 mesh.from_pydata(verts, [], faces)
 # Reconcile the concave ear cups and curved iris caps with their neighbors.
@@ -678,7 +705,7 @@ def pose(action, t):
     name, t, strength = variant(action, t)
     # Each pose starts from authored stance. Distances are in model units.
     hx = hz = sx = sz = twist = 0
-    nod = yaw = tilt = stretch = gape = eyelid = 0
+    nod = yaw = tilt = stretch = gape = eyelid = brow_raise = brow_draw = 0
     ears_back = ears_out = flick = 0
     tail_up = tail_wave = tail_flick = 0
     paws = {k: (0, 0, 0, 0) for k in limbs}
@@ -695,6 +722,8 @@ def pose(action, t):
         listen = arc(t, .145, .428, .734)
         refocus = arc(t, .47, .633, .88)
         yaw = .058*breath - .55*listen + .125*refocus
+        brow_raise = .036*listen
+        brow_draw = .032*refocus
         tilt = .028*(cos(phase-.4)-cos(.4)) + .106*listen
         nod = .035*(sin(phase-.9)+sin(.9)) + .103*listen - .082*refocus
         flick = arc(t, .35, .425, .55)-.44*arc(t, .45, .561, .68)
@@ -706,10 +735,10 @@ def pose(action, t):
         # The stage stops its entry at phase .40. Reach down into that
         # contact, fold the shoulders under the weight, then lift the head.
         flight = 1 - smooth(t / .41)
-        sink = arc(t, .28, .49, .74)
-        rebound = arc(t, .50, .69, .91)
-        hz = .55 * flight - .22 * sink + .045 * rebound
-        sz = .45 * flight - .31 * sink + .075 * rebound
+        sink = arc(t, .30, .485, .72)
+        rebound = arc(t, .52, .695, .96)
+        hz = .55 * flight - .25 * arc(t, .33, .56, .82) + .046 * rebound
+        sz = .45 * flight - .34 * sink + .089 * rebound
         hx = -.17 * flight + .086 * sink
         sx = -.24 * flight + .16 * sink
         nod = -.18 * flight - .40 * sink + .22 * rebound
@@ -717,10 +746,12 @@ def pose(action, t):
         tilt = .12 * arc(t, .29, .46, .73)
         stretch = -.17 * flight + .20 * sink
         ears_back = .54 * flight + .48 * sink - .16 * rebound
-        tail_up = -.37 * flight - .13 * sink + .37 * arc(t, .40, .67, 1)
+        tail_up = -.37 * flight - .19 * arc(t, .32, .565, .79) + .39 * arc(t, .48, .73, 1)
         tail_wave = .15
         tail_flick = .14
         eyelid = .46 * sink
+        brow_draw = .049*sink
+        brow_raise = .027*rebound
         for front, side in paws:
             arrival = (.386 if front else .448) + (.048 if side > 0 else 0)
             reach = 1 - smooth(t / arrival)
@@ -733,6 +764,8 @@ def pose(action, t):
         hx = -.096 * ready
         sz = -.14 * ready
         nod = -.061 * ready + .19 * flare
+        brow_draw = .048*ready
+        brow_raise = .022*flare
         yaw = -.14 * ready
         gape = .37 * flare
         flick = arc(t, .12, .22, .43)
@@ -748,6 +781,7 @@ def pose(action, t):
         stretch = .29 * lower
         nod = -.264 * lower
         eyelid = .69 * arc(t, .37, .58, .82)
+        brow_raise = .020*lower
         ears_out = .191 * lower
         tail_up = -.14 * lower
     elif name == "reject":
@@ -804,6 +838,8 @@ def pose(action, t):
         nod = .154*draw-.042*flare+.141*vent-.098*set_down
         gape = .77*smooth((t-.232)/.076)*smooth((.731-t)/.32)
         eyelid = .53*draw+.18*flare
+        brow_draw = .049*draw+.018*flare
+        brow_raise = .036*vent
         ears_back = .04*draw+.5*flare+.19*vent
         tail_up = .296*draw-.087*vent
         tail_wave = .082
@@ -829,6 +865,7 @@ def pose(action, t):
         tilt = -.194*hit+.109*retreat
         gape = .70*arc(t, .296, .496, .625)
         eyelid = .25*hit
+        brow_draw = .049*load+.028*hit
         ears_back = .31*load+.61*leap+.25*hit+.23*land
         tail_up = .48*load-.18*leap+.32*retreat+.15*land
         tail_wave = .17
@@ -863,6 +900,8 @@ def pose(action, t):
         yaw = .375*impact+.097*brace-.12*settle
         tilt = .297*impact+.082*brace
         eyelid = arc(t, 0, .103, .46)
+        brow_raise = .053*impact
+        brow_draw = .024*brace
         gape = .287*impact
         ears_back = .63*impact+.42*brace+.17*settle
         tail_up = -.40*impact+.24*settle
@@ -938,6 +977,7 @@ def pose(action, t):
     nod, yaw, tilt, stretch, gape = (value * strength for value in (nod, yaw, tilt, stretch, gape))
     ears_back, ears_out, flick = (value * strength for value in (ears_back, ears_out, flick))
     tail_up, tail_wave, tail_flick = (value * strength for value in (tail_up, tail_wave, tail_flick))
+    brow_raise, brow_draw = brow_raise*strength, brow_draw*strength
     paws = {key: tuple(x * strength for x in channels) for key, channels in paws.items()}
     if action in ("observe", "turn", "pant"):
         beat = sin(pi * t) ** 2
@@ -975,6 +1015,10 @@ def pose(action, t):
         flat = Matrix.Diagonal((1, 1, 1-.964*eyelid, 1))
         retract = V((-.031, -.048*s, -.013))*eyelid
         d[lid] = d["head"] @ Matrix.Translation(p+retract) @ flat @ Matrix.Translation(-p)
+        brow = line("brow", s)
+        p = bones[brow][0]
+        d[brow] = d["head"] @ turn(brow, Quaternion(Y, .95*brow_draw),
+                                    p+V((.17*brow_draw, 0, brow_raise*(1 if s < 0 else .66)-brow_draw)))
     for i, key in enumerate(tail_names):
         origin = d[bones[key][2]] @ bones[key][0]
         wave = phase*(2 if name=="run" else 1)
@@ -999,7 +1043,11 @@ for name in CLIPS:
     action.use_fake_user = True
     rig.animation_data.action = action
     last = {}
-    for f in range(1, 26):
+    # A planted paw is solved in model space. Sampling the quick landing
+    # settle more closely limits drift when Blender interpolates local FK.
+    divisions = 4 if name == "landing" else 1
+    for sample in range(24*divisions+1):
+        f = 1 + sample/divisions
         transforms = pose(name, (f-1)/24)
         for key, mat in transforms.items():
             if key == "root":
@@ -1018,6 +1066,10 @@ for name in CLIPS:
             for channel in ("location", "rotation_quaternion", "scale"):
                 if channel != "scale" or key.startswith("lid."):
                     p.keyframe_insert(data_path=channel, frame=f, group=key)
+    if name == "landing":
+        for curve in action.fcurves:
+            for key in curve.keyframe_points:
+                key.interpolation = "LINEAR"
 rig.animation_data.action = bpy.data.actions["idle"]
 scene.frame_set(1)
 bpy.context.view_layer.update()

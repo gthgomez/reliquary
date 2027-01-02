@@ -64,7 +64,7 @@ export function collectGameAssets(options: { elderhallCandidate?: boolean } = {}
   const out: AssetEntry[] = [];
   const add = (key: string, url: string) => out.push({ key, url, type: "image", integrity: integrity[url] });
   if (candidate) {
-    for (const id of [...CINEMA_CAST, "briar-road", "crossing", "thornkeep", "heralds", "rowan_commands", "rowan_pact"]) {
+    for (const id of [...CINEMA_CAST, "briar-road", "crossing", "thornkeep", "heralds", "rowan_commands", "rowan_pact", "rowan_turns"]) {
       add("cinema_" + id, "/game/cinema/" + id + ".webp");
     }
     registerSceneImages(add);
@@ -233,7 +233,7 @@ export function battleAssetKeys(map: MapDef, bg: BattleBg, species: readonly str
   return [map.id === "briar_road" ? "bg_briar_road" : `bg_${bg}`, ...species.map((id) => `sprite_${id}`)];
 }
 
-export const ROAD_CAMERAS = ["cinema_briar-road", "cinema_rowan_commands", "cinema_crossing", "cinema_rowan_pact"] as const;
+export const ROAD_CAMERAS = ["cinema_briar-road", "cinema_rowan_commands", "cinema_crossing", "cinema_rowan_pact", "cinema_rowan_turns"] as const;
 
 /** The base actor and environment stay available if an enhanced view fails. */
 export function battleArtKeys(mapId: string, bg: BattleBg, ids: readonly string[]) {

@@ -65,7 +65,7 @@ try {
           proto.bufferData = function (...args) {
             const result = upload.apply(this, args);
             if (
-              this.canvas.dataset.briarStage === "3.4" &&
+              this.canvas.dataset.briarStage === "3.5" &&
               args[0] === this.ARRAY_BUFFER &&
               args[1]?.byteLength === 24 * stageCorners
             )
@@ -74,7 +74,7 @@ try {
           };
           proto.drawArrays = function (...args) {
             if (
-              this.canvas.dataset.briarStage === "3.4" &&
+              this.canvas.dataset.briarStage === "3.5" &&
               args[0] === this.TRIANGLES &&
               args[2] > 3 &&
               buffers.has(this.getVertexAttrib(0, this.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING))
@@ -88,7 +88,7 @@ try {
           proto.blitFramebuffer = function (...args) {
             const result = blit.apply(this, args);
             if (
-              this.canvas.dataset.briarStage === "3.4" &&
+              this.canvas.dataset.briarStage === "3.5" &&
               args[8] === (this.COLOR_BUFFER_BIT | this.DEPTH_BUFFER_BIT)
             )
               window.transfers++;
@@ -98,7 +98,7 @@ try {
             composite = canvas.drawImage;
           window.reuse = 0;
           canvas.drawImage = function (source, ...args) {
-            if (source?.dataset?.briarStage === "3.4") {
+            if (source?.dataset?.briarStage === "3.5") {
               const total = counts.get(source) || 0;
               if (
                 total > 0 &&

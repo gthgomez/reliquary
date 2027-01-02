@@ -1,12 +1,20 @@
 /** A normal entry from a local Briar Road save, with no engine hooks.
  * Run on the candidate build. RELIQUARY_DUEL_PATH can be gpu, cpu or painted. */
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY, SAVE_VERSION, WORLD_REVISION } from "../../src/game/save.ts";
 import { enterBriarRoadBattle, observeDuelSurfaces, startStaticServer, withBrowser } from "./helpers.mjs";
 
+// Read the independently exported mesh headers. New sculpts legitimately
+// change the index count, while a skipped actor must still fail the test.
+const indices = ["emberkit","gutterrat"].map(id => {
+  const rig = readFileSync(new URL("../../public/game/cinema/"+id+".rig",import.meta.url));
+  assert.equal(rig.toString("ascii",0,4),"RD02");
+  return 3*rig.readUInt32LE(8);
+});
+assert.equal(new Set([...indices,40*40*6]).size,3);
 const expected = process.env.RELIQUARY_DUEL_PATH;
 const dir = join(process.env.RELIQUARY_BROWSER_ARTIFACTS ?? "artifacts/browser", "duel-" + (expected ?? "default"));
 mkdirSync(dir, {recursive: true});
@@ -21,7 +29,7 @@ try {
       inventory: {tonic: 3, common_sigil: 3, thorn_sigil: 2, relic_sigil: 2}, flags: {starter: true}, seen: {emberkit: true}, caught: {emberkit: true} };
     if (expected === "painted") await page.route("**/*.rig", route => route.fulfill({status: 200, body: "truncated"}));
     await observeDuelSurfaces(page);
-    await page.addInitScript(({key, save, software}) => {
+    await page.addInitScript(({key, save, software, indices}) => {
       localStorage.setItem(key, JSON.stringify(save));
       window.roll = .01;
       Math.random = () => window.roll;
@@ -62,7 +70,7 @@ try {
       const elements = webgl.drawElements;
       webgl.drawElements = function (...args) {
         const result = elements.apply(this, args);
-        if (this.canvas.dataset.briarStage === "3.4" && args[0] === this.TRIANGLES && args[2] === this.UNSIGNED_SHORT) {
+        if (this.canvas.dataset.briarStage === "3.5" && args[0] === this.TRIANGLES && args[2] === this.UNSIGNED_SHORT) {
           const counts = batches.get(this.canvas) ?? new Set();
           counts.add(args[1]);
           batches.set(this.canvas, counts);
@@ -75,9 +83,9 @@ try {
         if (this.canvas.classList.contains("game-canvas") && this.globalAlpha > 0) {
           const counts = batches.get(source);
           if (counts) {
-            // Require the two original rig index counts in the visible pass.
-            if (counts.has(17994 * 3)) { stats.gpu++; sides.add("player"); }
-            if (counts.has(19076 * 3)) { stats.gpu++; sides.add("foe"); }
+            // Require the two exported rig index counts in the visible pass.
+            if (counts.has(indices[0])) { stats.gpu++; sides.add("player"); }
+            if (counts.has(indices[1])) { stats.gpu++; sides.add("foe"); }
             if (counts.has(40 * 40 * 6)) {
               rowan.skinned++;
               rowan[source.dataset.briarShot === "pact" ? "pact" : "command"]++;
@@ -99,7 +107,7 @@ try {
         }
         return draw.call(this, source, ...args);
       };
-    }, { key: SAVE_KEY, save, software: expected === "cpu" });
+    }, { key: SAVE_KEY, save, indices, software: expected === "cpu" });
     await page.goto(baseUrl, {waitUntil: "networkidle"});
     const button = name => page.getByRole("button", { name, exact: typeof name === "string" });
     await button("Continue").click();

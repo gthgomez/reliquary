@@ -78,7 +78,7 @@ export function roadCamera(g: BattleGate, p: FramePlan, joined: boolean, seconds
         7.8,
         -0.029,
         3.2,
-        Math.max(54, (2 * Math.atan(0.391 / wide) * 180) / Math.PI),
+        Math.max(54, (2 * Math.atan(0.426 / wide) * 180) / Math.PI),
         -0.081,
       )
     : {
@@ -118,11 +118,11 @@ export function roadCamera(g: BattleGate, p: FramePlan, joined: boolean, seconds
   if (joined && wide > 1.55) return look([-1.29, 2.65, 0.94], 5.18, -0.12, 1.2, 38, 0.095);
   if (joined)
     return look(
-      [-2.57, 2.65, 0.87],
-      tall ? 5.23 : 3.65,
+      [tall ? -2.49 : -2.57, 2.65, 0.87],
+      tall ? 5.86 : 3.65,
       -0.12,
       tall ? 2.23 : 1.15,
-      tall ? 68 : 38,
+      tall ? 70 : 38,
       tall ? 0.27 : 0.04,
     );
   if (g.reduce || !p.active || intro) return command;

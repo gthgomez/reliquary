@@ -30,7 +30,7 @@ export type Creature33 = {
   rare?: boolean;
 };
 export type Rowan33 = CastPlacement33 & {
-  images: { c?: HTMLImageElement; p?: HTMLImageElement };
+  images: { c?: HTMLImageElement; p?: HTMLImageElement; r?: HTMLImageElement };
   clip: RowanClip;
   frame: number;
   glow?: number;
@@ -62,9 +62,12 @@ void main() {
   float sun = max(0., dot(n, vec3(-.48, -.42, .77)));
   float back = max(0., dot(n, vec3(.37, .79, .49)));
   float fill = max(0., dot(n, vec3(.09, -.88, .46)));
-  float light = .57 + .43 * sun + .14 * fill + .08 * n.z;
-  vec3 edge = vec3(.36, .216, .081) * (back * back) + vec3(.07, .05, .03) * max(0., n.z);
+  // Warm grazing light picks out fur against a blue-green shadow.
+  float light = .48 + .49 * sun + .16 * fill + .105 * n.z;
+  vec3 edge = vec3(.55, .312, .081) * (back * back) + vec3(.07, .05, .03) * max(0., n.z);
   lit = coat * vec3(light, light, .72 + .28 * sun) + edge + vec3(.019, .018, .04);
+  float rim = pow(1. - abs(n.y), 3.) * smoothstep(-.38,.6,n.z);
+  lit += vec3(.29,.16,.04)*rim;
   lit = mix(lit, lit * vec3(.53, .65, .92) + vec3(.015, .017, .034) * fill, night);
   lit += tint * glow * max(0., .44 + .45 * normalize(normal).x + .23 * n.z);
 }`;

@@ -2,8 +2,9 @@ import { rowanMotion } from "./rowan-motion.generated.ts";
 
 export type RowanClip = keyof typeof rowanMotion.tracks;
 type Sheet = keyof typeof rowanMotion.cels;
-type Sheets = Record<Sheet, HTMLImageElement | undefined>;
-type Key = readonly [Sheet, number, number];
+type BaseSheet = Exclude<Sheet, "r">;
+type Sheets = Record<BaseSheet, HTMLImageElement | undefined>;
+type Key<S extends Sheet = Sheet> = readonly [S, number, number];
 
 const joints = 16;
 const resolution = 576;
@@ -14,22 +15,43 @@ const smooth = (n: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export function sampleRowanMotion(clip: RowanClip, frame: number) {
-  const { keys, poses } = rowanMotion.tracks[clip];
+function sampleTrack<S extends Sheet>(
+  { keys, poses, headings }: {
+    keys: readonly Key<S>[];
+    poses: readonly (readonly number[])[];
+    headings?: readonly number[];
+  },
+  frame: number,
+) {
   const time = Math.max(1, Math.min(poses.length, frame));
   const floor = Math.floor(time);
   const subframe = time - floor;
   const before = poses[floor - 1]!;
   const after = poses[Math.min(poses.length - 1, floor)]!;
   const t = before.map((n, i) => n + (after[i]! - n) * subframe);
-  const nextIndex = (keys as readonly Key[]).findIndex((k) => k[2] > time);
-  const a: Key = keys[nextIndex < 0 ? keys.length - 1 : nextIndex - 1]!;
-  const b: Key = nextIndex < 0 ? a : keys[nextIndex]!;
+  const nextIndex = keys.findIndex((k) => k[2] > time);
+  const a = keys[nextIndex < 0 ? keys.length - 1 : nextIndex - 1]!;
+  const b = nextIndex < 0 ? a : keys[nextIndex]!;
   // Keep overlap brief on fast arm changes. The pose keeps moving before
   // and after this interval, so the cel change no longer drives the action.
-  const span = a[0] === "p" && a[1] === 3 && b[1] === 4 ? 0.17 : 0.32;
+  const angle = a[0] === "r" || b[0] === "r";
+  const span = a[0] === "p" && a[1] === 3 && b[1] === 4 ? 0.17 : angle ? 0.25 : 0.32;
   const mix = b[2] > a[2] ? smooth(((time - a[2]) / (b[2] - a[2]) - 0.5) / span + 0.5) : 0;
-  return { a, b, mix, t };
+  const from = headings?.[floor - 1] ?? 0;
+  const to = headings?.[Math.min(poses.length - 1, floor)] ?? 0;
+  const heading = from + (to - from) * subframe;
+  return { a, b, mix, t, heading };
+}
+
+export function sampleRowanMotion(clip: RowanClip, frame: number) {
+  return sampleTrack<BaseSheet>(rowanMotion.tracks[clip], frame);
+}
+
+export function sampleRowanTurn(clip: RowanClip, frame: number, available: boolean) {
+  if (available && (clip === "signal" || clip === "greet")) {
+    return sampleTrack(rowanMotion.angles[clip], frame);
+  }
+  return sampleRowanMotion(clip, frame);
 }
 
 const vertexSource = `#version 300 es

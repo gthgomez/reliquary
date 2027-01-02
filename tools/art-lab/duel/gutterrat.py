@@ -164,20 +164,35 @@ def fur_loft(profile, skin):
 
 def coat():
     fur_loft([
-        (-1.25, .943, .075, .14, "6e3c2f"), (-1.17, .965, .34, .41, "8d5233"),
-        (-.93, .974, .51, .57, "975b37"), (-.66, .99, .562, .634, "ac6a3d"),
-        (-.41, .972, .548, .642, "935735"), (-.165, .952, .542, .606, "8a5536"),
-        (.05, .955, .56, .592, "ac683e"), (.27, .972, .61, .624, "b17140"),
-        (.48, .987, .569, .596, "a6643c"), (.67, 1.013, .45, .538, "945237"),
+        (-1.25, .943, .075, .14, "6e3c2f"), (-1.17, .965, .34, .41, "764938"),
+        (-.93, 1.02, .492, .59, "886044"), (-.66, 1.05, .530, .654, "966544"),
+        (-.41, 1.02, .53, .654, "885a42"), (-.165, .966, .507, .589, "82563f"),
+        (.05, .954, .528, .583, "a06547"), (.27, .937, .567, .604, "a3724e"),
+        (.48, .953, .533, .581, "945c41"), (.67, 1.013, .43, .520, "854f36"),
         (.817, 1.07, .232, .33, "743b2e")
     ], body_weights)
     fur_loft([
-        (.275, 1.326, .22, .315, "633426"), (.446, 1.306, .465, .468, "925936"),
-        (.638, 1.308, .57, .491, "a2603a"), (.802, 1.284, .606, .504, "ac6c40"),
-        (.958, 1.275, .575, .477, "ae6b3e"), (1.124, 1.245, .501, .414, "bc7947"),
-        (1.278, 1.231, .415, .293, "b57443"), (1.42, 1.217, .33, .218, "bf8051"),
+        (.275, 1.326, .22, .315, "633426"), (.446, 1.306, .436, .411, "855237"),
+        (.638, 1.308, .521, .463, "925e40"), (.802, 1.284, .554, .473, "a57650"),
+        (.958, 1.265, .534, .457, "a0704c"), (1.124, 1.230, .467, .386, "ab7449"),
+        (1.278, 1.213, .383, .282, "a9704a"), (1.42, 1.203, .303, .202, "bb8258"),
         (1.543, 1.20, .252, .15, "d89d65"), (1.665, 1.185, .13, .105, "e5ab78")
     ], lambda x: "head")
+    # Three short locks overlap along the jaw. The narrow roots pass through
+    # the cheek shell so the final silhouette carries their broader crests.
+    for s, _ in SIDES:
+        for root, reach, radius, tone in (
+            ((1.12,.388,1.255),(-.519,.224,.056),.098,"ac794e"),
+            ((1.136,.371,1.163),(-.533,.208,-.072),.106,"a17451"),
+            ((1.085,.333,1.047),(-.477,.230,-.116),.095,"966d52"),
+        ):
+            p = V((root[0], s*root[1], root[2]))
+            v = V((reach[0], s*reach[1], reach[2]))
+            sweep([(p+v*t+V((0, s*bow, 0)), radius*width, radius*depth, tone, "head")
+                   for t, bow, width, depth in ((0,0,.52,.50),(.34,.012,1,.72),
+                                                (.65,.015,.72,.59),(.86,.012,.39,.39),
+                                                (1,0,.038,.043))], 11, Z,
+                  paint=lambda i, h, off, c: mix("58352e", c, .80 + off.z*4.2 + i*.037))
 
 
 def ears():
@@ -192,7 +207,7 @@ def ears():
                (.13, -.091, "561927"), (.075, -.088, "481524")]
     for s, side in SIDES:
         w = "ear." + side
-        root, tip = V((.798, s * .363, 1.482)), V((.217, s * .88, 2.215))
+        root, tip = V((.798, s * .345, 1.463)), V((.289, s * .806, 2.192))
         bone(w, root, tip, "head")
         center = (tip + root) / 2
         direction = (tip - root).normalized()
@@ -204,11 +219,12 @@ def ears():
             for j in range(17):
                 h = tau * j / 17
                 # Pinch and curl the stem, turn the rim forward at the crown.
-                breadth = .294 * r * cos(h) * (1 + .3 * sin(h))
-                height = .493 * r * sin(h) - .139 * (1 - r) * (i > 7)
+                breadth = .267 * r * cos(h) * (1 + .22 * sin(h))
+                notch = .069*r if s < 0 and j == 5 else 0
+                height = .442 * r * sin(h) - .139 * (1 - r) * (i > 7) - notch
                 p = center + direction * height + tangent * breadth
                 p += normal * (deep + .116 * sin(h) ** 2 * r + .13 * s * breadth)
-                tint = mix("591423", c, .69 + .73 * height + .3 * s * cos(h))
+                tint = mix("634034", c, .53 + .69 * height + .22 * s * cos(h))
                 ring.append(vert(p, tint, w))
             rings.append(ring)
         loft(rings)
@@ -217,40 +233,43 @@ def ears():
 def eyes():
     for s, side in SIDES:
         w = "eye." + side
-        center = V((1.258, s * .378, 1.37))
+        center = V((1.241, s * .351, 1.395))
         normal = V((.541, s * .827, .145)).normalized()
         u, h = axis_frame(normal, V((-s * .815, .578, s * .225)))
         bone(w, center, center + Z * .19, "head")
         for offset, width, height, depth, tone in [
-            (-.022, .216, .167, .053, "633127"),
-            (.003, .196, .143, .054, "f09e4b"),
-            (.014, .182, .139, .066, "260f1a"),
-            (.033, .144, .123, .074, "110b12")
+            (-.022, .197, .143, .053, "624032"),
+            (.003, .184, .126, .053, "be804d"),
+            (.014, .169, .119, .063, "260f1a"),
+            (.027, .148, .116, .071, "110b12")
         ]:
             oval(center + normal * offset, normal, width, height, depth,
                  tone, w, u, n=12, lat=5)
         # Iris, pupil and two sharp sky glints give the eye a fixed point of focus.
         iris = center + normal * .10 - u * s * .023 + Z * .006
-        oval(iris, normal, .096, .096, .019, "b05a2c", w, u, n=12, lat=5,
+        oval(iris, normal, .087, .081, .019, "b05a2c", w, u, n=12, lat=5,
              paint=lambda i, j, off, c: mix("492027", "ffb954", .39 - off.z * 6.2))
-        oval(iris + normal * .018 + h * .011, normal, .069, .079, .011,
+        oval(iris + normal * .018 + h * .011, normal, .059, .061, .011,
              "130c19", w, u, lat=5)
-        for spot, radius in [(-u * s * .028 + h * .033, .028), (u * s * .027, .012)]:
+        for spot, radius in [(-u * s * .028 + h * .033, .022), (u * s * .027, .009)]:
             oval(iris + normal * .031 + spot, normal, radius, radius, .006,
                  "fff9e8", w, u, n=8, lat=4)
-        sweep([((1.448, s * .235, 1.393), .027, .046, "a4542b", "head"),
-               ((1.367, s * .34, 1.414), .086, .077, "b05a30", "head"),
-               ((1.246, s * .412, 1.489), .104, .079, "a95126", "head"),
-               ((1.084, s * .467, 1.598), .081, .061, "d67a31", "head"),
-               ((.886, s * .521, 1.718), .016, .019, "a84a21", "head")],
-              9, paint=lambda i, j, off, c: mix("421620", c, .67 + off.z * 8))
+        brow = "brow." + side
+        bone(brow, (1.099, s*.402, 1.536), (1.34, s*.361, 1.508), "head")
+        sweep([((1.455, s*.224, 1.442), .016, .027, "8e5b3b", "head"),
+               ((1.349, s*.33, 1.474), .067, .061, "ab6c43", brow),
+               ((1.228, s*.409, 1.498), .105, .066, "aa6b42", brow),
+               ((1.081, s*.463, 1.579), .091, .065, "bd8859", blend(brow,"head",.32)),
+               ((.916, s*.477, 1.657), .046, .039, "a27152", "head"),
+               ((.807, s*.456, 1.681), .013, .015, "694733", "head")],
+              12, Z, paint=lambda i, j, off, c: mix("4d3028", c, .78 + off.z * 6))
 
 
 def snout():
     for s, side in SIDES:
         m = V((1.546, s * .135, 1.148))
-        oval(m, X, .18, .118, .182, "ffdcaa", "head", n=13, lat=8,
-             paint=lambda i, h, off, c: mix("743030", c, .59 + .30 * sin(h) + .026 * i))
+        oval(m, X, .161, .108, .178, "e7c094", "head", n=13, lat=8,
+             paint=lambda i, h, off, c: mix("704337", c, .62 + .22 * sin(h) + .025 * i))
         for i in range(5):
             p = V((1.636 + i * .013, s * (.265 - i * .021), 1.192 - i * .026))
             oval(p, X, .017, .014, .019, "5a2424", "head", n=6, lat=4)
@@ -273,16 +292,16 @@ def snout():
                 p = (1.618 + .066 * t - .33 * t * t - i * .009,
                      s * (.235 + (.793 - .119 * i) * t),
                      1.187 - .046 * i + (.29 - .135 * i) * t - .45 * t * t)
-                r = .017 * (1 - .91 * t)
+                r = .012 * (1 - .91 * t)
                 path.append((p, r, r, mix("f8e3ce", "ffe2bc", t),
                              blend("head", vibrissae, t * 2)))
             sweep(path, n=5, u=X)
     # Snub triangular nose, sculpted vertically to pinch the philtrum.
-    sweep([((1.715, 0, 1.152), .013, .023, "77202c", "nose"),
-           ((1.73, 0, 1.184), .07, .054, "ac3546", "nose"),
-           ((1.721, 0, 1.238), .14, .08, "d7736b", "nose"),
-           ((1.707, 0, 1.291), .128, .07, "ff9f79", "nose"),
-           ((1.675, 0, 1.308), .064, .04, "ffbe8e", "nose")], n=12)
+    sweep([((1.715, 0, 1.152), .013, .023, "662736", "nose"),
+           ((1.73, 0, 1.184), .069, .052, "9a5254", "nose"),
+           ((1.721, 0, 1.238), .124, .075, "bd7674", "nose"),
+           ((1.707, 0, 1.284), .112, .065, "d09484", "nose"),
+           ((1.675, 0, 1.302), .064, .04, "d7a68d", "nose")], n=12)
     for s, _ in SIDES:
         oval((1.777, s * .079, 1.219), (.82, s * .55, .04), .033, .017,
              .01, "5d151e", "nose", V((-.55, s * .82, .38)), n=7, lat=4)
@@ -310,28 +329,31 @@ def maw():
 
 
 def tail():
-    # Continuous spiral, tapering through a run of dark annular creases.
-    path = [V((-1, 0, 1.042)), V((-1.198, -.033, 1.199)), V((-1.34, -.082, 1.33))]
-    for i in range(24):
-        t = i / 23
-        h = -1.39 + t * (7.65 + t * 2.97)
-        radius = .648 - t * .586
-        path.append(V((-1.391 - radius * cos(h), -.156 - .235 * t, 2.075 + radius * sin(h))))
+    # One open hook leaves space between the tail and rump at the low camera.
+    curve = [V(p) for p in ((-1,0,1.04),(-1.38,-.066,1.223),(-1.78,-.149,1.386),
+                            (-2.07,-.25,1.684),(-2.115,-.351,2.027),(-1.949,-.422,2.288),
+                            (-1.71,-.47,2.383),(-1.545,-.494,2.287),(-1.489,-.505,2.117))]
+    path = []
+    for i in range(len(curve)-1):
+        a, b, c, d = curve[max(0,i-1)], curve[i], curve[i+1], curve[min(len(curve)-1,i+2)]
+        for t in (0, 1/3, 2/3):
+            path.append(b + .5*t*((c-a) + t*((2*a-5*b+4*c-d)+t*(-a+3*b-3*c+d))))
+    path.append(curve[-1])
     names = ["tail.%02d" % i for i in range(8)]
     for j, name in enumerate(names):
         bone(name, path[j * 3], path[j * 3 + 3] if j < 7 else path[-1],
              names[j - 1] if j else "hips")
     rings = []
     for i, (a, b) in enumerate(zip(path, path[1:])):
-        for t, k, c in [(.0, .96, "a54b50"), (.22, 1.0, "bb7468"),
-                        (.658, 1.011, "d89882"), (.884, .99, "c4776e")]:
+        for t, k, c in [(.0, .94, "8d5050"), (.22, 1.0, "a97566"),
+                        (.658, 1.008, "c79680"), (.884, .99, "ab7569")]:
             u = (i + t) / (len(path) - 1)
-            r = (.12 - .058 * u ** 1.84) * k
+            r = (.106 - .078 * u ** 1.36) * k
             j = min(6, i // 3)
             w = blend(names[j], names[j + 1], (i + t) / 3 - j - .48)
             rings.append((a.lerp(b, t), r, r, c, w))
     rings.append((path[-1], .013, .013, "ffbd95", names[-1]))
-    sweep(rings, 8, paint=lambda i, h, off, c: mix("6c1e36", c, .62 + .54 * cos(h)))
+    sweep(rings, 9, paint=lambda i, h, off, c: mix("694050", c, .72 + .43 * cos(h)))
 
 
 def limbs():
@@ -395,10 +417,10 @@ def finish_coat(p, n, pigment):
     across = p.z + .82*abs(p.y) + p.x*(.46 + .38*head)
     marks, recesses, grain = stroke_fields(p, across)
     strength = clip((p.z-.33)*2.49) * (1-.72*clip((p.x-1.17)*2.7))
-    shade = 1 + strength*(.47*marks - .62*recesses + .10*grain)
-    applied = mix(V(pigment[:3])*shade, "f2a762", strength*marks*(.17+.093*max(0,n.z)))
-    applied = mix(applied, "542e32", strength*recesses*.17)
-    return (*applied, 1), .036*strength*(marks-.38*recesses)
+    shade = 1 + strength*(.35*marks - .43*recesses + .09*grain)
+    applied = mix(V(pigment[:3])*shade, "d5a373", strength*marks*(.15+.074*max(0,n.z)))
+    applied = mix(applied, "4d3834", strength*recesses*.19)
+    return (*applied, 1), .031*strength*(marks-.41*recesses)
 
 
 def model(scene):
@@ -412,7 +434,7 @@ def model(scene):
     tail()
     limbs()
     points, faces, colors, weights = joined_coat(points, faces, colors, weights,
-                                                  coat_faces, .04, 10100, finish_coat)
+                                                  coat_faces, .034, 11100, finish_coat)
     mesh = bpy.data.meshes.new("Gutterrat")
     mesh.from_pydata(points, [], faces)
     assert not mesh.validate(), "Bad topology"
@@ -518,19 +540,19 @@ POSES = {
         (20, .0, .015, 1, 1, 0, 2, 3, 0), (24, *REST)
     ],
     "strike": [
-        (0, *REST), (3, -.101, -.131, -5, -2, 1, 8, -4, .19),
-        (6, -.217, -.223, -7, -6, 5, 19, -12, .23),
-        (7, -.206, -.205, -5, -4, 7, 17, -8, .11),
-        (9, .065, .033, 8, 3, 24, 4, 18, 0),
-        (11, .168, .207, 8, 4, 41, 19, 28, 0),
-        (12, .224, .233, 2, 5, 49, 31, 26, 0),
-        (13, .282, .203, -8, 7, 42, 27, 23, .1),
+        (0, *REST), (3, -.126, -.139, -4, -3, 1, 9, -5, .19),
+        (6, -.265, -.270, -5, -7, 3, 24, -13, .29),
+        (7, -.255, -.25, -3, -8, 7, 22, -10, .21),
+        (9, .044, .021, 11, 2, 31, 3, 18, 0),
+        (11, .171, .219, 11, 4, 46, 14, 26, 0),
+        (12, .238, .235, 3, 6, 49, 23, 22, 0),
+        (13, .282, .203, -8, 7, 44, 27, 23, .1),
         (14, .326, .128, -11, 6, 10, 15, 18, .25),
         (15, .268, .02, -12, 4, 0, 7, 16, .67),
         (17, -.037, .058, 5, 7, 4, -8, 25, .21),
-        (19, -.14, -.012, 6, 1, 9, 17, 15, .14),
-        (21, -.041, -.19, -7, -4, 2, 30, 8, .34),
-        (22, .024, -.103, -3, 2, 1, 17, 2, .12), (24, *REST)
+        (19, -.14, -.074, 3, 1, 9, 11, 15, .14),
+        (20, -.101, -.231, -9, -4, 2, 29, 11, .43),
+        (22, .006, -.113, -2, 3, 1, 19, 2, .12), (24, *REST)
     ],
     "recoil": [
         (0, *REST), (1, -.144, .02, 12, 11, 12, -8, 9, .56),
@@ -654,13 +676,13 @@ def paw_motion(action, f, front, s):
                 -29 * sin(tau * u) * sin(pi * u))
     if action == "strike":
         if front:
-            return sample([(0, 0, 0, 0), (7, 0, 0, 0), (9, .14, .22, 12),
-                           (12, .46, .57, -15), (14, .59, .38, -19),
-                           (16, .19, .18, -11), (18, -.17, .24, 11),
-                           (21, 0, 0, 0), (24, 0, 0, 0)], f + .42 * s * sin(pi * f / 24))
-        return sample([(0, 0, 0, 0), (8, 0, 0, 0), (10, -.28, .19, 19),
-                       (13, -.47, .41, 34), (16, -.15, .32, 22),
-                       (19, -.08, .16, 5), (22, 0, 0, 0), (24, 0, 0, 0)], f + .35 * s * sin(pi * f / 24))
+            return sample([(0, 0, 0, 0), (6, 0, 0, 0), (8, .025, .14, 19),
+                           (10, .15, .37, 5), (12, .44, .53, -15), (14, .59, .38, -19),
+                           (16, .19, .18, -11), (18, -.11, .18, 9),
+                           (20, 0, 0, 0), (24, 0, 0, 0)], f + .59 * s * sin(pi * f / 24))
+        return sample([(0, 0, 0, 0), (8, 0, 0, 0), (10, -.32, .16, 27),
+                       (12, -.52, .38, 37), (15, -.32, .46, 31), (17, -.17, .32, 21),
+                       (19, -.09, .19, 5), (22, 0, 0, 0), (24, 0, 0, 0)], f + .43 * s * sin(pi * f / 24))
     if action == "recoil":
         if front:
             return sample([(0, 0, 0, 0), (2, -.047, .22, -11),
@@ -736,6 +758,8 @@ def pose(clip_name, f):
     shake = 9 * sin(f * 1.17) * beat if action in ("bind", "reject") else 0
     challenge = sample([(0, 0), (11, 0), (14, 1), (19, .42), (24, 0)], f)[0] if action == "challenge" else 0
     sniff = sample([(0, 0), (3, 1), (5, 0), (8, .84), (11, 0), (24, 0)], f)[0] if action in ("idle", "challenge") else 0
+    load = sample([(0,0), (3,.33), (6,1), (7,.94), (10,0), (24,0)], f)[0]*strength if action == "strike" else 0
+    dash = sample([(0,0), (7,0), (10,1), (14,.34), (16,0), (24,0)], f)[0]*strength if action == "strike" else 0
     shake += 4.8 * sin(f * 1.86) * challenge
     turn += sample([(0, 0), (4, -17), (8, -8), (13, 6), (17, 5), (24, 0)], f)[0] if action == "challenge" else 0
     turn += sample([(0, 0), (5, 17), (11, 10), (16, -7), (24, 0)], f)[0] if action == "recoil" else 0
@@ -745,8 +769,9 @@ def pose(clip_name, f):
     M = {"root": Matrix.Identity(4)}
     # The weight shifts into the planted foreleg through the low growl.
     shift = sample([(0, 0), (6, -.11), (12, .12), (17, .096), (24, 0)], f)[0] if action == "challenge" else 0
-    M["hips"] = Matrix.Translation(V((dx, shift, dz))) @ hinge("spine", rotation(pitch * .81, lean))
-    M["spine"] = M["hips"] @ hinge("spine", rotation(pitch * .19, shake * .45))
+    M["hips"] = Matrix.Translation(V((dx, shift-.072*load, dz-.074*load))) @ hinge("spine", rotation(pitch * .81, lean + 4*load))
+    M["spine"] = M["hips"] @ hinge("spine", rotation(pitch * .19 + 7*load, shake * .45 - 3*load),
+                                         (.032*load+.027*dash, .024*load, .068*load))
     M["head"] = M["spine"] @ hinge("head", rotation(nod + lean * .271, shake + lean * .155, sway * 1.7 + shake + turn))
     M["nose"] = M["head"] @ hinge("nose", rotation(nod * .12 - 4 * sniff),
                                     (.034 * sniff - .023 * challenge, 0, .032 * sniff))
@@ -764,6 +789,11 @@ def pose(clip_name, f):
         M[whiskers] = M["head"] @ hinge(
             whiskers, rotation(roll=s * (fan - shut * 17), yaw=s * (.48 * gape - fan)))
         M[eye] = M["head"] @ hinge(eye, Matrix.Diagonal((1, 1, 1 - .881 * shut, 1)))
+        brow = "brow." + side
+        knit = .044*load+.046*challenge+.016*shut
+        lift = .031*sniff*(1 if s < 0 else .65)+.019*dash
+        M[brow] = M["head"] @ hinge(brow, rotation(-41*knit, roll=27*s*knit),
+                                          (.19*knit,-s*.15*knit,lift-knit))
         for front in (True, False):
             pose_limb(M, action, f, front, s, side, strength)
     for i in range(8):

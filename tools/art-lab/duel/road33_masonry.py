@@ -261,3 +261,45 @@ def dress_road(rng):
             lichen(moss, rng, x + radius * rng.uniform(-.29, .31), y + radius * rng.uniform(-.2, .25),
                    z + high * .9, radius * rng.uniform(.11, .31), cap=True)
     return brush, cobble, rocks, moss
+
+
+def old_paving(rng):
+    """Fragments of the original mill road protrude from the clay in runs."""
+    paved = Surface("Weathered mill road paving")
+    y = -5.15
+    while y < 13.4:
+        depth = rng.uniform(.28, .49)
+        x = path_center(y) - path_width(y) + rng.uniform(-.25, .18)
+        while x < path_center(y) + path_width(y) - .19:
+            width = rng.uniform(.36, .85)
+            cx, cy = x + .5 * width, y + .5 * depth
+            x += width
+            if path_distance(cx, cy) > -.17:
+                continue
+            # A diagonal scar from wagon wheels exposes the older road bed.
+            rut = abs(abs(cx-path_center(y)) - .82 + .18*sin(y*1.26))
+            exposure = .65 + .29*sin(cx*2.5+cy*1.52) - .41*(rut < .29)
+            if rng.random() > exposure:
+                continue
+            a, b = width*rng.uniform(.424, .495), depth*rng.uniform(.415, .492)
+            turn = rng.uniform(-.107, .107)
+            outline = [(-rng.uniform(.42,.88),-1), (rng.uniform(.47,.87),-1), (1,-.61), (.98,.78),
+                       (rng.uniform(.49,.84),1), (-rng.uniform(.5,.89),.95), (-1,.51), (-1,-.59)]
+            z = height(cx, cy)
+            rim = rng.uniform(.004, .012)
+            base, top = [], []
+            for u,v in outline:
+                dx = a*(u+rng.uniform(-.06,.06))
+                dy = b*(v+rng.uniform(-.07,.07)) + turn*dx
+                base.append((cx+dx,cy+dy,z+.001))
+                top.append((cx+dx*.955,cy+dy*.914,z+rim+rng.uniform(-.002,.002)))
+            lo, hi = paved.points(base), paved.points(top)
+            kind, rect = rng.choice(STONE_PAINT)
+            value = rng.uniform(.77, 1.02)
+            paved.face(hi, tint((229,210,193),value),kind,face_uv(top,rect))
+            for i in range(8):
+                j = (i+1)%8
+                color = (188,149,107) if 3 <= i <= 5 else (124,91,66)
+                paved.face((lo[i],lo[j],hi[j],hi[i]),tint(color,value))
+        y += depth
+    return paved

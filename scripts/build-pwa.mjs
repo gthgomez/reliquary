@@ -25,9 +25,15 @@ export async function buildPwa(options = {}) {
   }
   const { count, size, manifestEntries, warnings } = await getManifest({
     globDirectory: outDir,
+    // The 3.5 candidate includes the new angle tracks in its single JS
+    // entry. Keep a bounded allowance and fail on every skipped asset.
+    maximumFileSizeToCacheInBytes: 2304 * 1024,
     globPatterns: ["**/*.{js,css,html,png,jpg,jpeg,webp,avif,svg,woff2,webmanifest,json}", "game/cinema/*.rig", "game/cinema/*.mesh", "game/music/*.mp3"],
     globIgnores: ["**/sw.js", "**/workbox-*.js", "**/node_modules/**", "**/__grok/**"],
   });
+  if (warnings.some((warning) => warning.includes("won't be precached"))) {
+    throw new Error("[pwa] incomplete offline build: " + warnings.join("\n"));
+  }
   const entries = manifestEntries.sort((a, b) => a.url < b.url ? -1 : a.url > b.url ? 1 : 0).map((entry) => {
     const integrity = contentIntegrity(readFileSync(join(outDir, decodeURIComponent(entry.url))));
     return { ...entry, revision: integrity, integrity };

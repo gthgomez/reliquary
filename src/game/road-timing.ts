@@ -87,7 +87,7 @@ export function measureRoad() {
     pause();
     const data = JSON.stringify(
       {
-        build: "Briar Road 3.4",
+        build: "Briar Road 3.5",
         viewport: [innerWidth, innerHeight],
         pixelRatio: devicePixelRatio,
         measurement:

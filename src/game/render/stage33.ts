@@ -1,3 +1,4 @@
+import { reviewActor, roadProfile } from "./road-review35.ts";
 import { loadRoad33, roadMesh33 } from "./road-pack33.ts";
 import { camera, marks, roadCamera, type Camera33, type XYZ } from "./camera33.ts";
 import { createCast33, type CastActor33, type CastPlacement33 } from "./cast33.ts";
@@ -17,7 +18,7 @@ function makeStage(
   bytes: Uint8Array<ArrayBuffer>,
 ) {
   const surface = document.createElement("canvas");
-  surface.dataset.briarStage = "3.4";
+  surface.dataset.briarStage = "3.5";
   const gl = surface.getContext("webgl2", {
     antialias: false,
     alpha: false,
@@ -32,6 +33,7 @@ function makeStage(
   surface.addEventListener("webglcontextrestored", () => {
     renderer = undefined;
   });
+  const profile = roadProfile(gl);
   const valley = makeValley(gl, road, cross, bytes);
   const cascade = makeCascade(gl);
   const actors = createCast33(gl);
@@ -71,12 +73,15 @@ function makeStage(
       surface.height = y;
       gl!.viewport(0, 0, x, y);
     }
+    profile?.start("terrain");
     const stats = valley.paint(view, time, ground, wind, hold);
     surface.dataset.scenery = stats.status;
     surface.dataset.roadCorners = String(stats.submitted);
-    cascade.water(view, time);
+    profile?.start("cascade");
+    cascade.water(view, time, ground.light, ground.heat);
+    profile?.finish();
   }
-  return { gl, actors, surface, begin, cascade };
+  return { gl, actors, surface, begin, cascade, profile };
 }
 let renderer: ReturnType<typeof makeStage> | null;
 type Images = Scene["images"];
@@ -228,7 +233,7 @@ function perform(scene: Scene, p: FramePlan, stage: NonNullable<typeof renderer>
     foot: marks.player,
     viewProjection: view.matrix,
     height: 1.39,
-    yaw: 0.55,
+    yaw: 0.34,
     alpha: playerAlpha,
     draw: playerAlpha > 0.001,
   };
@@ -286,8 +291,13 @@ function perform(scene: Scene, p: FramePlan, stage: NonNullable<typeof renderer>
   );
   stage.begin(view, g.w, g.h, clock, ground, g.reduce ? 0 : 1, !intro && !p.active && !joined);
   const { motionClip, sample } = rowanPerformance(scene, p);
+  stage.profile?.start("actors");
   const row = actors.rowan({
-    images: { c: images.cinema_rowan_commands, p: images.cinema_rowan_pact },
+    images: {
+      c: images.cinema_rowan_commands,
+      p: images.cinema_rowan_pact,
+      r: images.cinema_rowan_turns,
+    },
     viewProjection: view.matrix,
     foot: trainer,
     yaw: view.angle * 0.72,
@@ -298,6 +308,7 @@ function perform(scene: Scene, p: FramePlan, stage: NonNullable<typeof renderer>
   });
   const pa = creature(fox, player),
     fa = creature(rat, foe);
+  stage.profile?.finish();
   if (!pa || !fa || !row || gl.isContextLost()) return;
   const landingDust = landing ? unit((t - 2540) / 490) : 0;
   const kickDust = p.striking && !p.miss ? unit((p.time - p.hit) / 380) : 0;
@@ -330,6 +341,16 @@ function perform(scene: Scene, p: FramePlan, stage: NonNullable<typeof renderer>
             : joined
               ? "greet"
               : "command";
+  if (stage.profile) {
+    surface.dataset.review = JSON.stringify({
+      viewport: [g.w, g.h],
+      palm: [palm.x, palm.y],
+      player: reviewActor(view, fox, player),
+      foe: reviewActor(view, rat, foe),
+      grip: row.palm,
+      matrix: Array.from(view.matrix),
+    });
+  }
   surface.dataset.briarActors = (player.draw ? "p" : "") + (foe.draw ? "f" : "");
   return {
     surface,

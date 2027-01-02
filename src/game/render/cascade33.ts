@@ -1,22 +1,26 @@
-import { program33 } from "./valley33.ts";
+import { program33, type Radiance } from "./valley33.ts";
 import type { Camera33, XYZ } from "./camera33.ts";
 
-// A broken lip, three curtains and a shallow pool. The fragment pattern
-// travels along the arc of each curtain, so water gains speed on descent.
+// The three falls share a stone lip but run over different edges and land at
+// separate points. Keep the color, depth and edge motion on the 3D surfaces.
 const vertex = `
 layout(location=0) in vec3 pos;
 layout(location=1) in vec2 uv;
 layout(location=2) in float kind;
 uniform mat4 vp;
-uniform float t;
+uniform float t,activity;
 out vec2 st;
 out vec3 world;
 flat out int mode;
 void main(){
  mode=int(kind);st=uv;
  world=pos;
- if(mode==1)world.y+=.028*sin(t*4.+pos.x*17.-uv.y*9.);
- if(mode==2)world.z+=.014*sin(pos.x*10.+pos.y*14.-t*3.);
+ if(mode>=4){
+  float channel=float(mode-4);
+  float bend=uv.y*uv.y*activity;
+  world.x+=bend*.026*sin(t*(3.5+channel*.38)+uv.y*9.+channel*2.8);
+  world.y+=bend*.018*cos(t*4.6-uv.y*8.+channel);
+ }
  gl_Position=vp*vec4(world,1.);
 }`;
 const fragment = `
@@ -25,29 +29,59 @@ in vec2 st;
 in vec3 world;
 flat in int mode;
 uniform sampler2D road,atlas;
-uniform float t;
+uniform vec3 eye,light,lightColor;
+uniform vec2 impact[3];
+uniform float t,power,activity;
 out vec4 col;
+
+// Evaluate the breakup on the water surface so that it follows the lens and
+// can pass behind the lip. The smooth edge keeps distant cuts from flickering.
+float crest(float v, float start, float blur){
+ return smoothstep(start-blur,start+blur,v);
+}
+float splash(vec2 p, vec2 origin, float speed, float offset){
+ vec2 d=(p-origin)*vec2(1.,1.48);
+ float r=length(d);
+ float wave=sin(23.*r-speed*t+offset+.32*sin(12.*d.x+9.*d.y));
+ float ring=crest(wave,.88,.07+min(.17,fwidth(r)*5.));
+ return ring*smoothstep(.1,.29,r)*(1.-smoothstep(.35,1.02,r));
+}
 void main(){
  vec3 c;
- if(mode==0){
-  vec3 face=abs(normalize(cross(dFdx(world),dFdy(world))));
+ if(mode<=1){
+  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+  vec3 face=abs(n);
   vec2 cut=face.z>max(face.x,face.y)?world.xy:(face.x>face.y?world.yz:world.xz);
-  vec2 rockUV=1.-abs(mod(cut*vec2(1.32,1.09),2.)-1.);
+  vec2 strata=cut*vec2(1.08,1.72)+vec2(cut.y*.31,.17*sin(cut.x*4.));
+  vec2 rockUV=1.-abs(mod(strata,2.)-1.);
   vec3 stone=texture(atlas,(vec2(268.,524.)+232.*rockUV)/vec2(2048.,1024.)).rgb;
   vec3 moss=texture(atlas,(vec2(524.,780.)+232.*rockUV)/vec2(2048.,1024.)).rgb;
-  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
-  float sun=clamp(dot(n,vec3(-.44,-.54,.72)),0.,1.);
-  float green=smoothstep(.03,.71,n.z+.17*sin(cut.x*6.));
-  c=mix(stone*vec3(.71,.78,.79),moss*vec3(.73,.87,.61),green)*(.56+.64*sun)*(.78+.22*smoothstep(.07,1.9,world.z));
- }else if(mode==1){
-  float lane=st.x*12.+sin(world.x*19.+st.y*4.-t)*.53;
-  float flow=st.y*28.-t*13.1+world.x*23.;
-  float splash=sin(lane*1.42+sin(flow*.61+lane))*.31+.46*sin(lane*3.17+flow*.39)+.39*sin(lane+flow);
-  float spray=smoothstep(.72,1.,st.y);
-  float foam=smoothstep(.32,.97,splash+.75*spray);
-  float bands=sin(world.x*25.+st.y*2.+.35*sin(flow*.83));
-  c=mix(vec3(.16,.49,.59),vec3(.66,.85,.90),.59+.2*bands+.24*sin(lane*.68+st.y)+.12*sin(flow*.5+lane));
-  c=mix(c,vec3(.986,.997,1.),clamp(foam*.84+.33*spray+.22*smoothstep(.41,.5,abs(st.x-.5)),0.,1.));
+  float sun=clamp(dot(n,vec3(-.48,-.45,.75)),0.,1.);
+  float green=smoothstep(.13,.77,n.z+.22*sin(cut.x*4.))*(mode==1?.36:1.);
+  float seam=sin(world.z*28.+world.x*4.+2.2*sin(world.y*3.+world.x))* .5+.5;
+  c=mix(stone*vec3(.76,.87,.90),moss*vec3(.61,.78,.52),green);
+  c*=(.61+.37*sun)*(.77+.23*smoothstep(.1,2.5,world.z))*(.89+.11*seam);
+  if(mode==1){
+   vec3 v=normalize(eye-world);
+   vec3 h=normalize(v+vec3(-.27,-.58,.77));
+   float gloss=pow(max(0.,dot(n,h)),8.);
+   vec3 d=world-light;
+   float spill=power/(1.+.075*dot(d,d));
+   c=c*.66+vec3(.085,.128,.137)*(.22+.72*gloss)+lightColor*spill*(.16+.77*gloss);
+  }
+ }else if(mode==2){
+  vec2 p=world.xy;
+  float r=length((p-vec2(5.46,6.76))*vec2(.9,1.71));
+  float flow=sin(p.y*22.+1.3*sin(p.x*10.+p.y*4.)+t*4.1);
+  float trough=sin(p.x*16.+p.y*9.+t*2.2);
+  float rings=max(splash(p,impact[0],7.4,1.7),splash(p,impact[1],6.7,.2));
+  rings=max(rings,splash(p,impact[2],8.1,3.6));
+  float shoal=smoothstep(.35,.98,abs(st.x*2.-1.));
+  float rapids=(.24+.16*flow+.16*trough)*(1.-smoothstep(.1,.97,r));
+  float foam=crest(.61+.16*flow+.22*trough-r*.75,.58,.08)*(1.-smoothstep(.21,.77,r));
+  c=mix(vec3(.102,.229,.231),vec3(.35,.52,.53),.36+.13*flow+.08*trough-.21*shoal);
+  c+=activity*vec3(.30,.43,.415)*(rapids+.58*rings);
+  c=mix(c,vec3(.78,.87,.82),(.60+.24*activity)*foam);
  }else if(mode==3){
   // Irregular layered evergreen silhouettes on the far side of the pass.
   float edge=abs(st.x-.5)*2.;
@@ -58,13 +92,28 @@ void main(){
   float side=.61+.34*(1.-st.x)+.09*tier;
   c=mix(bough*side*vec3(.75,1.,.96),vec3(.56,.72,.73),clamp((length(world.xy)-10.)*.028,.15,.67));
  }else{
-  vec2 p=world.xy-vec2(5.46,6.82);
-  float r=length(p*vec2(.7,1.));
-  float wave=sin(27.*r-6.*t+sin(23.*p.x-3.*t)*.71);
-  float shimmer=sin(p.y*43.+sin(9.*p.x+t*2.)*2.-3.*t);
-  float crest=smoothstep(.80,1.03,wave+.15*shimmer);
-  c=mix(vec3(.054,.322,.349),vec3(.31,.696,.759),.42+.38*shimmer);
-  c=mix(c,vec3(.85,.99,1.),min(1.,crest*.76+(1.-smoothstep(.3,.85,r))*.77));
+  float channel=float(mode-4);
+  float v=st.y, u=2.*st.x-1.;
+  // sqrt(v) gives the animated bands longer spacing and more speed near impact.
+  float fall=20.*sqrt(v+.035)-t*(9.5+1.2*channel)+channel*3.17;
+  float sinuous=u+.12*sin(v*6.+channel)+.05*activity*sin(fall*.53);
+  float bulk=1.-smoothstep(.35,1.,abs(sinuous));
+  float stream=sin(sinuous*(9.5+1.6*channel)+.73*sin(v*13.2+channel));
+  float glint=sin(fall+4.2*sinuous+.84*stream)*.4+
+              sin(.61*fall-11.3*sinuous)*.34+stream*.26;
+  float down=smoothstep(.62,1.,v);
+  float froth=crest(glint+down*.64,.53,.09+min(.18,fwidth(fall)*.06));
+  float filament=crest(stream,.6,.14)*(.28+.72*bulk);
+  float veil=sin(sinuous*17.4+.9*sin(v*8.+channel))*.75+sin(fall*.66)*.25;
+  float thread=crest(veil,.73,.11+min(.17,fwidth(sinuous)*1.1));
+  float bevel=smoothstep(.38,.97,abs(sinuous));
+  float cap=1.-smoothstep(.04,.28,v);
+  c=mix(vec3(.255,.443,.48),vec3(.515,.682,.697),.41*bulk+.33*filament+.34*down);
+  c=mix(c,vec3(.765,.864,.849),activity*(.55*froth+.12*bevel+.18*thread)+.33*down);
+  c=mix(c,vec3(.218,.386,.40),cap*(.49+.12*channel));
+  // Backlight the falling sheet and leave the lip in the cliff shadow.
+  c*=1.-.045*channel;
+  c+=vec3(.115,.144,.159)*activity*(1.-cap*.86)*(.72+.28*thread);
  }
  col=vec4(c,1.);
 }`;
@@ -102,25 +151,36 @@ void main(){
 }`;
 const motesV = `
 uniform mat4 vp;
-uniform float t,scale,heat;
-uniform vec2 ash;
+uniform float t,scale,heat,waterActivity;
+uniform vec2 ash,impact[3];
 uniform vec3 dust;
 out vec3 color;
-out float fade;
+out float fade,veil;
 float rnd(float n){return fract(sin(n*17.15+14.)*4141.89);}
 void main(){
  float i=float(gl_VertexID),a=rnd(i),b=rnd(i+90.),c=rnd(i+180.);
  vec3 v;
  float size;
- if(i<92.){
-   float q=fract(a+t*(.91+.48*c));
-   v=vec3(4.68+1.63*b+.28*q*sin(i),6.92-(.23+.65*c)*q,.26+(2.1+c)*q*(1.-q));
-   color=vec3(.85,.99,1.);fade=.86*(1.-q*q);size=.027+.037*c;
- }else if(i<122.){
+ veil=0.;
+ if(i<74.){
+   int lane=gl_VertexID%3;
+   vec2 base=impact[lane];
+   if(i<24.){
+     float q=fract(a+t*(.42+.30*b));
+     float life=sin(q*3.14159);
+     v=vec3(base+vec2((b-.46)*(.18+.84*q)+.20*q,-(.21+.62*c)*q),.27+.63*q+.21*b);
+     color=mix(vec3(.52,.69,.70),vec3(.79,.88,.84),c);
+     fade=.31*life*waterActivity;size=.34+.66*q;veil=1.;
+   }else{
+     float q=fract(a+t*(1.0+.69*c));
+     v=vec3(base+vec2((b-.5)*(.25+.94*q),-(.14+.66*c)*q),.29+(1.35+1.46*c)*q*(1.-q));
+     color=vec3(.79,.89,.87);fade=.53*sin(q*3.14159)*waterActivity;size=.022+.031*c;
+   }
+ }else if(i<104.){
    float q=fract(a+t*(.37+.72*c));
    v=vec3(ash.x+.61*(b-.5)+.19*q,ash.y+.56*(c-.5),.02+.88*q);
    color=vec3(1.,.45+.5*b,.05);fade=heat*(1.-q);size=.026;
- }else if(i<156.){
+ }else if(i<138.){
    float q=dust.z;
    float radius=(.06+.91*q)*(.52+.64*c);
    v=vec3(dust.xy+radius*vec2(cos(i),.68*sin(i)),.054+.93*b*q*(1.-q));
@@ -133,86 +193,160 @@ void main(){
    fade=sin(q*3.14159)*(.57+.36*sin(t*2.57+i));size=.021+.029*a;
  }
  gl_Position=vp*vec4(v,1.);
- gl_PointSize=clamp(size*scale/max(.1,gl_Position.w),1.2,17.);
+ gl_PointSize=clamp(size*scale/max(.1,gl_Position.w),1.2,mix(13.,45.,veil));
 }`;
 const motesF = `
 precision mediump float;
 in vec3 color;
-in float fade;
+in float fade,veil;
 out vec4 col;
-void main(){col=vec4(color,fade*(1.-smoothstep(.17,.50,length(gl_PointCoord-.5))));}
+void main(){
+ vec2 p=gl_PointCoord-.5;
+ p.y*=1.+veil*.32;
+ float edge=1.-smoothstep(mix(.17,.0,veil),.50,length(p));
+ col=vec4(color,fade*edge*mix(1.,edge,veil));
+}
 `;
+type WaterKnot = readonly [x: number, y: number, height: number, halfWidth: number];
+
+const channels: readonly (readonly WaterKnot[])[] = [
+  [
+    [4.89, 8.73, 2.55, 0.24],
+    [4.86, 8.34, 2.51, 0.25],
+    [4.81, 8.01, 2.27, 0.2],
+    [4.76, 7.68, 1.75, 0.16],
+    [4.78, 7.36, 1.11, 0.14],
+    [4.83, 7.09, 0.57, 0.16],
+    [4.91, 6.86, 0.26, 0.25],
+  ],
+  [
+    [5.48, 8.68, 2.69, 0.28],
+    [5.46, 8.24, 2.64, 0.33],
+    [5.42, 7.95, 2.45, 0.31],
+    [5.39, 7.61, 1.94, 0.24],
+    [5.45, 7.24, 1.25, 0.2],
+    [5.5, 6.87, 0.57, 0.23],
+    [5.53, 6.5, 0.25, 0.34],
+  ],
+  [
+    [6.06, 8.62, 2.39, 0.22],
+    [6.11, 8.24, 2.35, 0.23],
+    [6.16, 7.97, 2.18, 0.23],
+    [6.2, 7.63, 1.73, 0.2],
+    [6.17, 7.34, 1.07, 0.17],
+    [6.1, 7.1, 0.54, 0.18],
+    [6.1, 6.89, 0.25, 0.28],
+  ],
+];
+
 function build() {
   const out: number[] = [];
-  function quad(a: XYZ, b: XYZ, c: XYZ, d: XYZ, mode: number, v = 0, w = 1) {
-    out.push(
-      ...a,
-      0,
-      v,
-      mode,
-      ...b,
-      1,
-      v,
-      mode,
-      ...c,
-      1,
-      w,
-      mode,
-      ...a,
-      0,
-      v,
-      mode,
-      ...c,
-      1,
-      w,
-      mode,
-      ...d,
-      0,
-      w,
-      mode,
-    );
+  function quad(a: XYZ, b: XYZ, c: XYZ, d: XYZ, mode: number) {
+    out.push(...a, 0, 0, mode, ...b, 1, 0, mode, ...c, 1, 1, mode);
+    out.push(...a, 0, 0, mode, ...c, 1, 1, mode, ...d, 0, 1, mode);
   }
-  quad([4.18, 8.64, -0.2], [7.22, 8.64, -0.2], [7.12, 8.64, 1.97], [4.22, 8.64, 1.96], 0);
-  for (let i = 0; i < 36; i++) {
-    const k = i % 9,
-      level = Math.floor(i / 9);
-    if (level > 1 && (k === 0 || k === 8)) continue;
-    const x = 4.08 + k * 0.39 + 0.13 * Math.sin(i * 11),
-      y = 8.39 + 0.3 * Math.cos(i * 4) + 0.05 * level;
-    const h =
-      0.2 + 0.75 * level + 0.14 * Math.sin(i * 2.3) - Math.max(0, 2.5 - Math.abs(k - 4)) * 0.034;
-    const edge = (j: number, top: boolean): XYZ => {
-      const a = ((j % 7) * Math.PI * 2) / 7 + i * 0.13,
-        size = top ? 0.95 : 1.31;
+  function rock(center: XYZ, halfSize: XYZ, tilt: number, seed: number, wet = false) {
+    const [x, y, z] = center;
+    const [rx, ry, rz] = halfSize;
+    const mode = wet ? 1 : 0;
+    const sides = 6;
+    const corner = (level: number, j: number): XYZ => {
+      j %= sides;
+      const a = (j * 2 * Math.PI) / sides + tilt;
+      const size = [0.75, 1, 0.71][level] * (0.9 + 0.12 * Math.sin(seed * 2.31 + j * 7.4));
       return [
-        x + 0.53 * size * Math.cos(a),
-        y + 0.54 * size * Math.sin(a),
-        top ? h + 0.29 + 0.09 * Math.cos(5 * a + i) : h - 0.74,
+        x + rx * (size * Math.cos(a) + 0.14 * (level - 1)),
+        y + ry * size * Math.sin(a),
+        z + rz * (level - 1 + 0.13 * Math.cos(seed + j * 3.1)),
       ];
     };
-    for (let j = 0; j < 7; j++)
-      quad(edge(j, false), edge(j + 1, false), edge(j + 1, true), edge(j, true), 0);
-    for (let j = 1; j < 6; j++)
-      quad(edge(0, true), edge(j, true), edge(j + 1, true), edge(0, true), 0);
-  }
-  for (let i = 0; i < 4; i++) {
-    const p = (s: number, side: number): XYZ => [
-      4.85 + i * 0.32 + side * [0.34, 0.305, 0.454, 0.25][i] + 0.062 * Math.sin(i + s * 4),
-      8.09 - 1.11 * s - 0.11 * i,
-      2.75 - 0.08 * i - 2.78 * s * s,
-    ];
-    for (let j = 0; j < 16; j++) {
-      const a = j / 16,
-        b = (j + 1) / 16;
-      quad(p(a, 0), p(a, 1), p(b, 1), p(b, 0), 1, a, b);
+    for (let j = 0; j < sides; j++) {
+      quad(corner(0, j), corner(0, j + 1), corner(1, j + 1), corner(1, j), mode);
+      quad(corner(1, j), corner(1, j + 1), corner(2, j + 1), corner(2, j), mode);
+    }
+    for (let j = 1; j < sides - 1; j++) {
+      out.push(
+        ...corner(2, 0),
+        0,
+        0,
+        mode,
+        ...corner(2, j),
+        0,
+        0,
+        mode,
+        ...corner(2, j + 1),
+        0,
+        0,
+        mode,
+      );
     }
   }
-  const bank = (i: number, s: number): XYZ => [
-    5.48 + 0.17 * Math.sin(i * 0.36) + s * (0.66 + 0.33 * Math.sin(i * 0.45)),
-    8.7 - i * 0.25,
-    0.275 - 0.009 * i,
+  // One large shelf supports the channels. Its front edge and loose blocks
+  // leave gaps and breaks at visible heights rather than regular mortar lines.
+  rock([5.48, 8.94, 0.77], [1.69, 1.04, 1.31], 0.27, 18);
+  rock([5.32, 8.78, 2.12], [1.6, 0.74, 0.39], 0.24, 9);
+  rock([4.29, 8.51, 1.94], [0.49, 0.62, 0.82], 0.71, 6);
+  rock([4.03, 8.28, 0.61], [0.69, 0.64, 0.76], 0.3, 11);
+  rock([6.58, 8.75, 1.96], [0.68, 0.76, 0.79], 0.11, 10);
+  rock([6.73, 8.36, 0.85], [0.69, 0.67, 0.87], 0.61, 14);
+  rock([7.05, 8.38, 0.27], [0.58, 0.58, 0.38], 0.44, 19);
+  rock([4.55, 8.19, 2.4], [0.29, 0.57, 0.33], 0.4, 29, true);
+  rock([5.15, 8.3, 2.4], [0.23, 0.58, 0.42], 0.96, 3, true);
+  rock([5.82, 8.22, 2.38], [0.27, 0.56, 0.39], 0.63, 5, true);
+  rock([6.42, 8.12, 1.72], [0.32, 0.46, 0.69], 0.19, 24, true);
+  rock([5.21, 7.92, 1.5], [0.43, 0.56, 0.43], 0.38, 20, true);
+  rock([5.83, 7.7, 1.15], [0.27, 0.51, 0.53], 0.67, 15, true);
+  rock([4.4, 7.56, 0.44], [0.48, 0.66, 0.48], 0.6, 4, true);
+  rock([6.44, 7.44, 0.39], [0.47, 0.67, 0.36], 0.35, 13, true);
+  rock([4.66, 6.6, 0.31], [0.35, 0.43, 0.23], 0.66, 16, true);
+  rock([6.4, 6.68, 0.31], [0.3, 0.37, 0.2], 0.15, 32, true);
+
+  for (const [i, knots] of channels.entries()) {
+    const mode = i + 4;
+    const rows = knots.flatMap((knot, j) => {
+      if (j === knots.length - 1) return [knot];
+      const previous = knots[Math.max(j - 1, 0)];
+      const next = knots[j + 1];
+      const following = knots[Math.min(j + 2, knots.length - 1)];
+      // Catmull-Rom at the midpoint of each pair of hand-placed knots.
+      const middle = (k: number) => (9 * (knot[k] + next[k]) - previous[k] - following[k]) / 16;
+      return [knot, [middle(0), middle(1), middle(2), middle(3)] as const];
+    });
+    const emit = (j: number, side: number) => {
+      const [x, y, z, width] = rows[j];
+      const across = 2 * side - 1;
+      // A shallow cross-section catches light along the crest and places the
+      // weaker edges nearer the rock, including at the shallow headwaters.
+      const bevel = Math.abs(across) * 0.065;
+      out.push(x + across * width, y + bevel, z - bevel, side, j / (rows.length - 1), mode);
+    };
+    for (let j = 0; j < rows.length - 1; j++) {
+      for (let k = 0; k < 3; k++) {
+        const a = k / 3;
+        const b = (k + 1) / 3;
+        emit(j, a);
+        emit(j, b);
+        emit(j + 1, b);
+        emit(j, a);
+        emit(j + 1, b);
+        emit(j + 1, a);
+      }
+    }
+  }
+  // The shallow run-out tapers away from the three overlapping impact rings.
+  const banks: readonly WaterKnot[] = [
+    [5.48, 8.29, 0.28, 1.28],
+    [5.42, 7.04, 0.27, 1.16],
+    [5.42, 6.28, 0.246, 1.0],
+    [5.53, 5.68, 0.225, 0.74],
+    [5.66, 5.08, 0.193, 0.54],
+    [5.78, 4.48, 0.139, 0.47],
+    [5.78, 3.77, 0.067, 0.41],
+    [5.59, 3.02, 0.036, 0.31],
   ];
-  for (let i = 0; i < 23; i++) quad(bank(i, -1), bank(i, 1), bank(i + 1, 1), bank(i + 1, -1), 2);
+  const bank = ([x, y, z, w]: WaterKnot, side: number): XYZ => [x + side * w, y, z];
+  for (let j = 0; j < banks.length - 1; j++)
+    quad(bank(banks[j], -1), bank(banks[j], 1), bank(banks[j + 1], 1), bank(banks[j + 1], -1), 2);
   // Compound crowns stand on crossed planes well outside the playable lane.
   for (let i = 0; i < 93; i++) {
     const a = i * 2.4,
@@ -254,14 +388,34 @@ export function makeCascade(gl: WebGL2RenderingContext) {
     gl.vertexAttribPointer(i, n, gl.FLOAT, false, 24, k);
   }
   gl.bindVertexArray(null);
+  const impacts = new Float32Array(
+    channels.flatMap((knots) => {
+      const [x, y] = knots[knots.length - 1];
+      return [x, y];
+    }),
+  );
+  gl.useProgram(stream.p);
+  gl.uniform1i(stream.u("road"), 0);
+  gl.uniform1i(stream.u("atlas"), 2);
+  gl.uniform2fv(stream.u("impact[0]"), impacts);
+  gl.useProgram(mist.p);
+  gl.uniform2fv(mist.u("impact[0]"), impacts);
+  let waterActivity = 1;
   return {
-    water(view: Camera33, t: number) {
+    water(view: Camera33, t: number, light?: Radiance, heat = 0) {
       gl.useProgram(stream.p);
       gl.bindVertexArray(vao);
       gl.uniformMatrix4fv(stream.u("vp"), false, view.matrix);
       gl.uniform1f(stream.u("t"), t);
-      gl.uniform1i(stream.u("road"), 0);
-      gl.uniform1i(stream.u("atlas"), 2);
+      gl.uniform3fv(stream.u("eye"), view.eye);
+      const power = light?.strength ?? 0;
+      waterActivity = 1 - Math.min(0.58, 0.55 * power + 0.19 * heat);
+      gl.uniform1f(stream.u("activity"), waterActivity);
+      gl.uniform1f(stream.u("power"), power);
+      if (light && power > 0) {
+        gl.uniform3fv(stream.u("light"), light.position);
+        gl.uniform3fv(stream.u("lightColor"), light.color);
+      }
       gl.drawArrays(gl.TRIANGLES, 0, data.length / 6);
       gl.bindVertexArray(null);
     },
@@ -281,9 +435,10 @@ export function makeCascade(gl: WebGL2RenderingContext) {
       gl.uniform1f(mist.u("t"), t);
       gl.uniform1f(mist.u("scale"), gl.drawingBufferHeight * view.ky * 0.5);
       gl.uniform1f(mist.u("heat"), heat);
+      gl.uniform1f(mist.u("waterActivity"), waterActivity);
       gl.uniform2f(mist.u("ash"), ash?.[0] ?? 0, ash?.[1] ?? 0);
       gl.uniform3fv(mist.u("dust"), dust ?? [0, 0, 0]);
-      gl.drawArrays(gl.POINTS, 0, 286);
+      gl.drawArrays(gl.POINTS, 0, 268);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     },

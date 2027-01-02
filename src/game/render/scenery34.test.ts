@@ -72,3 +72,23 @@ test("the game rejects a mismatched surface even when the geometry matches", asy
   bytes[31] ^= 1;
   await assert.rejects(verifySurface34(bytes.buffer, expected), /revision mismatch/);
 });
+
+test("distance detail drops only complete grass blades outside the near bank", () => {
+  const m = camera(orbit(1), 960, 540);
+  const detail = cells.filter(c => c.fine);
+  assert.ok(detail.length > 0);
+  for (const cell of detail) {
+    assert.equal(cell.size % 6, 0);
+    for (let i = cell.start; i < cell.start + cell.size; i+=6) {
+      const bits = (j:number) => bytes[(i+j)*24+23];
+      assert.equal(bits(0) & 4, 0);
+      for (let j=1;j<6;j++) assert.equal(bits(j) & 4, 4);
+    }
+  }
+  const gl = { TRIANGLES: 4, drawArrays(){} } as unknown as WebGL2RenderingContext;
+  const original = submitCells(gl, cells, m.matrix, 0, bytes.length/24);
+  const reduced = submitCells(gl, cells, m.matrix, 0, bytes.length/24, m.eye);
+  assert.ok(reduced < original && reduced > original*.85);
+  const near = detail.find(c=>visibleCell(m.matrix,c))!;
+  assert.equal(submitCells(gl,[near],m.matrix,near.start,near.size,[near.x,near.y,near.z]),near.size);
+});

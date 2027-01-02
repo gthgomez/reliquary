@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { rowanMotion } from "./rowan-motion.generated.ts";
-import { sampleRowanMotion, type RowanClip } from "./rowan-motion.ts";
+import { sampleRowanMotion, sampleRowanTurn, type RowanClip } from "./rowan-motion.ts";
 
 test("the Blender bake spans all named Rowan performances with finite subframes", () => {
   for (const clip of Object.keys(rowanMotion.tracks) as RowanClip[]) {
@@ -10,9 +10,38 @@ test("the Blender bake spans all named Rowan performances with finite subframes"
     for (let frame = 1; frame <= poses.length; frame += 0.25) {
       const { mix, t } = sampleRowanMotion(clip, frame);
       assert.ok(mix >= 0 && mix <= 1);
-      assert.equal(t.length, 16 * 3);
+      assert.equal(t.length, 20 * 3);
       assert.ok(t.every(Number.isFinite));
     }
+  }
+});
+
+test("the angle sheet changes the opening and greeting silhouettes while the supporting sole holds", () => {
+  for (const [clip, cel, matchFrame, heldThrough, direction] of [
+    ["signal", 0, 4, 7, -1],
+    ["greet", 1, 6, 12, 1],
+  ] as const) {
+    const turn = sampleRowanTurn(clip, matchFrame, true);
+    assert.deepEqual(turn.a, ["r", cel, matchFrame]);
+    assert.ok(turn.heading * direction > 0.2);
+    const plant = sampleRowanTurn(clip, 1, true).t.slice(42, 45);
+    for (let frame = 1; frame <= heldThrough; frame += .25) {
+      const sample = sampleRowanTurn(clip, frame, true);
+      assert.deepEqual(sample.t.slice(42, 45), plant);
+      assert.ok(sample.t.every(Number.isFinite));
+    }
+    assert.deepEqual(sampleRowanTurn(clip, matchFrame, false), sampleRowanMotion(clip, matchFrame));
+    assert.ok(sampleRowanTurn(clip, heldThrough, true).heading * direction < 0.15);
+  }
+});
+
+test("the collar, hair tip, near sleeve and free glove travel relative to their supporting bones", () => {
+  const before = sampleRowanTurn("greet", 6, true).t;
+  const after = sampleRowanTurn("greet", 16, true).t;
+  for (const [part, parent] of [[16, 4], [17, 5], [18, 2], [19, 6]] as const) {
+    const local = (positions: number[]) => positions.slice(part * 3, part * 3 + 3)
+      .map((value, axis) => value - positions[parent * 3 + axis]!);
+    assert.notDeepEqual(local(before), local(after));
   }
 });
 

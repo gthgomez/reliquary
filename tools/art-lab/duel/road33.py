@@ -422,7 +422,7 @@ def export_mesh(objects, walkable, camera, sockets):
 
 
 def main():
-    from road33_masonry import build_ruin, dress_road
+    from road33_masonry import old_paving, build_ruin, dress_road
     from road33_nature import build_oak, plant_banks
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -441,7 +441,7 @@ def main():
     scene.view_settings.view_transform = "Standard"
     materials = material_nodes()
     surfaces = [paint_terrain(), *build_ruin(Random(33011)), *dress_road(Random(33018)),
-                *build_oak(Random(33039)), *plant_banks(Random(33047))]
+                *build_oak(Random(33039)), *plant_banks(Random(33047)), old_paving(Random(3501))]
     objects = [surface.mesh(stage, materials) for surface in surfaces]
     walkable = collision_mesh(layout)
     camera, sockets = camera_and_sockets(layout)

@@ -11,7 +11,7 @@ try {
         await page.addInitScript(() => {
           const original = HTMLCanvasElement.prototype.getContext;
           HTMLCanvasElement.prototype.getContext = function (type, options) {
-            if (type === "webgl2" && this.dataset.briarStage === "3.4") {
+            if (type === "webgl2" && this.dataset.briarStage === "3.5") {
               options = { ...options, preserveDrawingBuffer: true };
             }
             return original.call(this, type, options);

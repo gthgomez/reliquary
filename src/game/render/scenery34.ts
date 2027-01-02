@@ -1,9 +1,11 @@
+import { briarManifest } from "./briar33.generated.ts";
 import type { Camera33 } from "./camera33.ts";
 import type { GroundFx } from "./valley33.ts";
 
 type Cell = {
   start: number;
   size: number;
+  fine?: boolean;
   x: number;
   y: number;
   z: number;
@@ -33,13 +35,27 @@ export function partitionRoad(source: Uint8Array<ArrayBuffer>) {
   const bytes = new Uint8Array(source.length);
   const data = new DataView(source.buffer, source.byteOffset, source.byteLength);
   const groups = [new Map<number, number[]>(), new Map<number, number[]>()];
+  // Keep each blade's two triangles in the same cell. Roughly half the
+  // blades are fine detail. Retain the others at every viewing distance.
+  const grass = briarManifest.ranges.find((r) => r.name.startsWith("Grass tussocks"));
+  const begin =
+    grass && source.length === briarManifest.vertexCount * 24 && grass.count % 6 === 0
+      ? grass.first * 24
+      : -1;
+  const end = begin < 0 ? -1 : begin + (grass?.count ?? 0) * 24;
+  const detailFlag = 1 << 24;
   for (let i = 0; i < source.length; i += 72) {
+    const blade = i >= begin && i < end ? Math.floor((i - begin) / 144) : -1;
+    const root = blade < 0 ? i : begin + blade * 144;
+    const fine = blade >= 0 && blade % 2 === 1;
+
     const bits = source[i + 23] | source[i + 47] | source[i + 71];
     const group = groups[bits & 4 ? 1 : 0];
     const key =
-      Math.floor(data.getFloat32(i, true) / 3) +
-      128 * Math.floor(data.getFloat32(i + 4, true) / 3) +
-      16384 * Math.floor(data.getFloat32(i + 8, true) / 3);
+      (fine ? detailFlag : 0) +
+      Math.floor(data.getFloat32(root, true) / 3) +
+      128 * Math.floor(data.getFloat32(root + 4, true) / 3) +
+      16384 * Math.floor(data.getFloat32(root + 8, true) / 3);
     let offsets = group.get(key);
     if (!offsets) {
       offsets = [];
@@ -77,6 +93,7 @@ export function partitionRoad(source: Uint8Array<ArrayBuffer>) {
       // Include full gust, magic displacement and normal floating point error.
       cells.push({
         start,
+        fine: key > detailFlag / 2,
         size: at / 24 - start,
         x: (lx + hx) * 0.5,
         y: (ly + hy) * 0.5,
@@ -97,6 +114,7 @@ export function submitCells(
   matrix: Float32Array,
   start: number,
   size: number,
+  eye?: Camera33["eye"],
 ) {
   let first = 0,
     length = 0,
@@ -105,6 +123,12 @@ export function submitCells(
     if (cell.start < start) continue;
     if (cell.start >= start + size) break;
     if (!visibleCell(matrix, cell)) continue;
+    // Only use the coarse set if the entire expanded cell is distant.
+    if (eye && cell.fine) {
+      const dx = Math.max(0, Math.abs(eye[0] - cell.x) - cell.rx);
+      const dy = Math.max(0, Math.abs(eye[1] - cell.y) - cell.ry);
+      if (dx * dx + dy * dy > 100) continue;
+    }
     if (first + length !== cell.start) {
       if (length) gl.drawArrays(gl.TRIANGLES, first, length);
       first = cell.start;
