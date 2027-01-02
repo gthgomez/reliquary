@@ -1,3 +1,5 @@
+import { roadAtlas } from "./road-pack33.ts";
+import { partitionRoad, scenery34, submitCells } from "./scenery34.ts";
 import type { Camera33, XYZ } from "./camera33.ts";
 
 export type Radiance = { position: XYZ; color: XYZ; strength: number };
@@ -113,7 +115,14 @@ void main(){
  float leaf=float((k&8)!=0);
  vec3 bounce=vec3(.71,.735,.791)+sun*vec3(.42,.354,.237);
  bounce+=leaf*vec3(.07,.065,.03)*(1.+.45*gust*wind);
- tones=pigment.rgb*bounce;
+ // Bake the broad occlusion into the vertices of the verge. Local light
+ // can still fall on the stones and the three moving contact shadows.
+ vec2 west=a.xy-vec2(-4.63,4.);
+ vec2 gateway=vec2(abs(a.x-2.6)-2.07,a.y-10.95);
+ float oakShade=1.-smoothstep(.25,11.,dot(west,west));
+ float archShade=1.-smoothstep(.1,3.9,dot(gateway,gateway));
+ float contact=(1.-smoothstep(.05,1.05,a.z))*max(archShade,oakShade);
+ tones=pigment.rgb*bounce*(1.-contact*vec3(.48,.46,.34));
 }`;
 const setF = `
 precision highp float;
@@ -121,7 +130,7 @@ in vec3 world,tones;
 in vec2 uv;
 in float air,grassMix;
 flat in int region;
-uniform sampler2D road,crossing;
+uniform sampler2D road,crossing,atlas;
 uniform vec3 shadows[3],light,lightColor,burn;
 uniform float clock,power,heat;
 out vec4 result;
@@ -144,6 +153,19 @@ void main(){
    }
    else soil=texture(crossing,uv).rgb;
    c*=soil;
+ }
+ if(region==3){
+   if(grassMix<0.)c*=texture(atlas,uv).rgb;
+   else{
+      vec2 d=vec2(.24,.27)*world.xy+vec2(.035*world.y,.028*world.x)+vec2(.17,.37);
+      vec2 g=vec2(.32,.34)*world.xy+vec2(-.049*world.y,.051*world.x)+vec2(.61,.29);
+      vec2 size=vec2(.23828125,.4765625);
+      vec2 clayUV=vec2(.005859375,.01171875)+size*(1.-abs(mod(d,2.)-1.));
+      vec2 sodUV=vec2(.255859375,.01171875)+size*(1.-abs(mod(g,2.)-1.));
+      vec3 clay=texture(atlas,clayUV).rgb,turf=texture(atlas,sodUV).rgb;
+      float edge=grassMix+(turf.g-clay.r)*.35;
+      c*=mix(clay,turf,smoothstep(.10,.83,edge));
+   }
  }
  vec2 patchUV=world.xy+vec2(.59,-.41)*world.z;
  float patchLight=noise(patchUV*.73+vec2(.14*sin(.81*clock),.07*cos(clock)));
@@ -183,7 +205,9 @@ export function makeValley(
   const count = bytes.length / 24;
   if (count % 3 !== 0 || count === 0) throw Error("Incomplete valley asset");
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STATIC_DRAW);
+  const partition = partitionRoad(bytes);
+  const cache = scenery34(gl);
+  gl.bufferData(gl.ARRAY_BUFFER, partition.bytes, gl.STATIC_DRAW);
   function attr(k: number, n: number, type: number, normalized: boolean, offset: number) {
     gl.enableVertexAttribArray(k);
     gl.vertexAttribPointer(k, n, type, normalized, 24, offset);
@@ -194,7 +218,7 @@ export function makeValley(
   attr(3, 3, gl.BYTE, true, 20);
   attr(4, 1, gl.UNSIGNED_BYTE, false, 23);
   gl.bindVertexArray(null);
-  const textures = [road, crossing].map((img) => {
+  const textures = [road, crossing, roadAtlas() ?? road].map((img) => {
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -206,50 +230,64 @@ export function makeValley(
     return texture;
   });
   if (gl.getError() !== gl.NO_ERROR) throw Error("Briar material upload failed");
-  function paint(view: Camera33, clock: number, fx: GroundFx, wind: number) {
+  function paint(view: Camera33, clock: number, fx: GroundFx, wind: number, hold: boolean) {
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(true);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
+
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, textures[2]);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, textures[1]);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, textures[0]);
-    gl.useProgram(mesh.p);
-    gl.bindVertexArray(vao);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    const u = mesh.u;
-    gl.uniform1i(u("road"), 0);
-    gl.uniform1i(u("crossing"), 1);
-    gl.uniformMatrix4fv(u("vp"), false, view.matrix);
-    gl.uniform3fv(u("eye"), view.eye);
-    gl.uniform1f(u("clock"), clock);
-    gl.uniform1f(u("wind"), wind);
-    gl.uniform3fv(u("light"), fx.light.position);
-    gl.uniform1f(u("power"), fx.light.strength);
-    gl.uniform3fv(u("lightColor"), fx.light.color);
-    gl.uniform3fv(u("shadows[0]"), fx.shadows.flat());
-    gl.uniform3fv(u("burn"), fx.burn ?? [0, 0, 0]);
-    gl.uniform1f(u("heat"), fx.heat);
-    gl.drawArrays(gl.TRIANGLES, 0, count);
-    gl.bindVertexArray(null);
-    // At depth one, sky only shades the pixels left open by the canopy.
-    gl.useProgram(sky.p);
-    gl.uniform1i(sky.u("road"), 0);
-    gl.uniform3fv(sky.u("forward"), view.forward);
-    gl.uniform3fv(
-      sky.u("right"),
-      view.right.map((x) => x / view.kx),
-    );
-    gl.uniform3fv(
-      sky.u("up"),
-      view.up.map((x) => x / view.ky),
-    );
-    gl.uniform1f(sky.u("shift"), view.shift);
-    gl.uniform1f(sky.u("clock"), clock);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    let submitted = 0;
+    function layer(start: number, size: number) {
+      gl.useProgram(mesh.p);
+      gl.bindVertexArray(vao);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      const u = mesh.u;
+      gl.uniform1i(u("road"), 0);
+      gl.uniform1i(u("crossing"), 1);
+      gl.uniform1i(u("atlas"), 2);
+      gl.uniformMatrix4fv(u("vp"), false, view.matrix);
+      gl.uniform3fv(u("eye"), view.eye);
+      gl.uniform1f(u("clock"), clock);
+      gl.uniform1f(u("wind"), wind);
+      gl.uniform3fv(u("light"), fx.light.position);
+      gl.uniform1f(u("power"), fx.light.strength);
+      gl.uniform3fv(u("lightColor"), fx.light.color);
+      gl.uniform3fv(u("shadows[0]"), fx.shadows.flat());
+      gl.uniform3fv(u("burn"), fx.burn ?? [0, 0, 0]);
+      gl.uniform1f(u("heat"), fx.heat);
+      submitted += submitCells(gl, partition.cells, view.matrix, start, size);
+      gl.bindVertexArray(null);
+    }
+    function backdrop(n: number) {
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      layer(0, n);
+      // At depth one, sky only shades the pixels left open by the canopy.
+      gl.useProgram(sky.p);
+      gl.uniform1i(sky.u("road"), 0);
+      gl.uniform3fv(sky.u("forward"), view.forward);
+      gl.uniform3fv(
+        sky.u("right"),
+        view.right.map((x) => x / view.kx),
+      );
+      gl.uniform3fv(
+        sky.u("up"),
+        view.up.map((x) => x / view.ky),
+      );
+      gl.uniform1f(sky.u("shift"), view.shift);
+      gl.uniform1f(sky.u("clock"), clock);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    const status = hold ? cache.draw(view, fx, wind, () => backdrop(partition.fixed)) : "live";
+    if (status === "live") backdrop(count);
+    else layer(partition.fixed, count - partition.fixed);
+    return { status, submitted };
   }
   return { paint, count };
 }

@@ -1,23 +1,12 @@
 """Local UV paint for the cut masonry, clay lane and weathered verge."""
 from math import cos, pi, sin
 
-from road33 import Surface, TERRAIN, height, path_center, path_distance, path_width, rect_uv, tint
+from road33 import ATLAS, Surface, TERRAIN, atlas_rect, height, path_center, path_distance, path_width, rect_uv, tint
 
-# Small masonry and grit samples picked inside the original concept paintings.
-STONE_PAINT = (
-    (1, (.322, .416, .025, .022)),
-    (1, (.310, .460, .023, .030)),
-    (1, (.589, .457, .012, .027)),
-    (1, (.802, .489, .026, .025)),
-    (0, (.354, .288, .024, .037)),
-    (0, (.848, .308, .018, .031)),
-)
-GRIT_PAINT = (
-    (1, (.14, .677, .084, .048)),
-    (1, (.42, .683, .071, .071)),
-    (1, (.61, .758, .097, .044)),
-    (0, (.20, .837, .101, .06)),
-)
+# Varied sandstone ochres, warm slate, and damp green-gray rock.
+STONE_PAINT = tuple((ATLAS, atlas_rect(i % 4 * 256, 512 + i // 4 * 256, 256)) for i in (0, 1, 2, 3, 4, 5))
+GRIT_PAINT = tuple((ATLAS, atlas_rect(i % 4 * 256, 512 + i // 4 * 256, 256)) for i in (1, 3, 6, 7))
+LICHEN_UV = atlas_rect(1024, 768, 256)
 LICHEN = ((120, 143, 46), (162, 157, 66), (85, 108, 54), (181, 166, 89), (81, 83, 48))
 
 
@@ -61,16 +50,20 @@ def block(surface, rng, profile, front, back, color, joint=.054):
             indices = (rings[layer][j], rings[layer][i], rings[layer + 1][i], rings[layer + 1][j])
             points = [surface.vertices[n] for n in indices]
             side_z = points[0][0] - points[1][0]
-            shade = (1.04 if side_z < -.06 else .82) if layer != 1 else (.93 if side_z < -.06 else .74)
+            shade = (1.15 if side_z < -.06 else .86) if layer != 1 else (.98 if side_z < -.06 else .79)
             sample_kind, sample_rect = rng.choice(STONE_PAINT) if layer == 1 else (kind, rect)
+            normal = ((points[1][1] - points[0][1]) * (points[2][0] - points[0][0])
+                      - (points[1][0] - points[0][0]) * (points[2][1] - points[0][1]))
+            if normal > .015 and layer == 1:
+                shade *= .66
             surface.face(indices, tint(color, shade), sample_kind, face_uv(points, sample_rect))
 
 
 def rectangle(x0, x1, z0, z1, rng):
-    return [(x0 + rng.uniform(-.025, .025), z0 + rng.uniform(-.025, .025)),
-            (x1 + rng.uniform(-.025, .025), z0 + rng.uniform(-.025, .025)),
-            (x1 + rng.uniform(-.025, .025), z1 + rng.uniform(-.035, .035)),
-            (x0 + rng.uniform(-.025, .025), z1 + rng.uniform(-.035, .035))]
+    return [(x0 + rng.uniform(-.035, .035), z0 + rng.uniform(-.035, .035)),
+            (x1 + rng.uniform(-.035, .035), z0 + rng.uniform(-.035, .035)),
+            (x1 + rng.uniform(-.035, .035), z1 + rng.uniform(-.035, .035)),
+            (x0 + rng.uniform(-.035, .035), z1 + rng.uniform(-.035, .035))]
 
 
 def lichen(surface, rng, x, y, z, size, cap=False):
@@ -81,7 +74,7 @@ def lichen(surface, rng, x, y, z, size, cap=False):
         a, b = radius * cos(angle), radius * sin(angle)
         points.append((x + a, y + b * .9, z + rng.uniform(-.008, .012)) if cap else
                       (x + a, y + rng.uniform(-.006, .004), z + b * .63))
-    surface.patch(tuple(points), rng.choice(LICHEN))
+    surface.patch(tuple(points), rng.choice(LICHEN), ATLAS, face_uv(points, LICHEN_UV))
 
 
 def wall(surface, moss, rng, side, limits):
@@ -227,7 +220,7 @@ def dress_road(rng):
             points.append((xx, yy, height(xx, yy) + .010))
         color = rng.choice(((128, 80, 58), (104, 76, 60), (155, 106, 73), (166, 123, 89),
                             (191, 133, 83), (173, 101, 64), (107, 91, 72), (206, 144, 87)))
-        brush.patch(points, color, 2 | TERRAIN)
+        brush.patch(points, (*tint(color, 1.10), 255), 2 | TERRAIN)
     for index in range(84):
         y = rng.uniform(-6, 15.8)
         if index < 57:
@@ -236,9 +229,9 @@ def dress_road(rng):
             x = path_center(y) + rng.uniform(-.71, .71) * path_width(y)
         if y < 3.9 and abs(x) < 2.7 and index % 3 == 0:
             continue
-        radius = rng.uniform(.038, .17)
+        radius = rng.uniform(.026, .13)
         stone(cobble, rng, x, y, height(x, y) + .006, radius,
-              rng.uniform(.49, 1.4), rng.uniform(.017, .053), cobble=True)
+              rng.uniform(.49, 1.4), rng.uniform(.012, .043), cobble=True)
     for index in range(66):
         if index < 20:
             x = rng.uniform(-5, .55)

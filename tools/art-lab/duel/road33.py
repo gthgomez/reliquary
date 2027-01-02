@@ -1,6 +1,7 @@
 """Author and export the metre-scale Briar Road set with Blender 4.3+.
 
 Run from the game root:
+    python tools/art-lab/duel/road33_paint.py
     blender -b -t 2 --disable-autoexec --python-exit-code 1 -P tools/art-lab/duel/road33.py
 """
 from gzip import compress
@@ -24,10 +25,12 @@ MATERIALS = (
     (0, "Briar Road paint", "public/game/cinema/briar-road.webp"),
     (1, "Crossing paint", "public/game/cinema/crossing.webp"),
     (2, "Pigment", None),
+    (3, "Briar surface paint", "public/game/cinema/briar-surface.webp"),
 )
 FACE_UV = "Paint UV"
 FACE_TINT = "Paint Tint"
 FACE_KIND = "Surface Kind"
+ATLAS = 3
 WIND = 4
 VEGETATION = 8
 TERRAIN = 16
@@ -112,7 +115,7 @@ class Surface:
         colors = data.color_attributes[FACE_TINT]
         kinds = data.attributes[FACE_KIND]
         for face, (color, kind, uv, smooth_normals) in zip(data.polygons, self.appearance):
-            face.material_index = 3 if kind[0] == 17 else kind[0] & 3
+            face.material_index = 4 if kind[0] == (ATLAS | TERRAIN) else kind[0] & 3
             face.use_smooth = smooth_normals
             for corner, index in enumerate(face.loop_indices):
                 u, v = uv[corner]
@@ -123,6 +126,20 @@ class Surface:
         obj = bpy.data.objects.new(self.name, data)
         collection.objects.link(obj)
         return obj
+
+
+def atlas_rect(x, y, size=512):
+    """Safe interior of a square painted swatch, in top-origin UVs."""
+    inset = 12
+    return ((x + inset) / 2048, (y + inset) / 1024, (size - 2 * inset) / 2048, (size - 2 * inset) / 1024)
+
+
+DIRT = atlas_rect(0, 0)
+TURF = atlas_rect(512, 0)
+
+
+def atlas_point(rect, u, v):
+    return rect[0] + rect[2] * u, rect[1] + rect[3] * v
 
 
 def rect_uv(rect):
@@ -152,19 +169,18 @@ def paint_terrain():
         spur += 1.5 * smooth(12.2, 16.6, -x)
         edge = min(path_distance(x, y), spur if x < .2 else 2.0)
         verge = smooth(-.24, .70, edge + irregular)
-        u = .183 + .096 * mirrored(x * .61 + .13)
-        v = .647 + .041 * mirrored(y * .68 + .71)
+        u, v = atlas_point(DIRT, mirrored(.24 * x + .035 * y + .17), mirrored(.27 * y + .028 * x + .37))
         # Broad low contrast shadows cross the lane. Paint alpha is a blend
         # weight between the two local terrain swatches.
         gain = .94 + .055 * sin(x * .74 + y * .39) ** 2
-        color = tint((249 - 33 * verge, 239 - 12 * verge, 220 - 28 * verge), gain)
+        color = tint((253 - 7 * verge, 245 - 2 * verge, 234 - 15 * verge), gain)
         pigment.append((*color, round(255 * verge)))
         paint.append((u, v))
     for row in range(len(ys) - 1):
         for col in range(len(xs) - 1):
             first = row * len(xs) + col
             corners = (first, first + 1, first + 1 + len(xs), first + len(xs))
-            surface.face(corners, [pigment[i] for i in corners], 1 | TERRAIN,
+            surface.face(corners, [pigment[i] for i in corners], ATLAS | TERRAIN,
                          [paint[i] for i in corners], True)
     return surface
 
@@ -241,13 +257,13 @@ def material_nodes():
         links.new(gain, diffuse.inputs["Emission Color"])
         diffuse.inputs["Emission Strength"].default_value = .27
         materials.append(material)
-    terrain = materials[1].copy()
+    terrain = materials[ATLAS].copy()
     terrain.name = "Ground paint blended at verges"
     nodes = terrain.node_tree.nodes
     links = terrain.node_tree.links
-    crossing = next(node for node in nodes if node.type == "TEX_IMAGE")
+    clay = next(node for node in nodes if node.type == "TEX_IMAGE")
     grass = nodes.new("ShaderNodeTexImage")
-    grass.image = next(node.image for node in materials[0].node_tree.nodes if node.type == "TEX_IMAGE")
+    grass.image = clay.image
     grass.extension = "EXTEND"
     coord = nodes.new("ShaderNodeTexCoord")
 
@@ -259,8 +275,20 @@ def material_nodes():
             node.inputs[1].default_value = value
         return node.outputs["Vector"]
 
-    def sample_position(scale, offset, span, point):
+    def sample_position(scale, shear, offset, rect):
+        point, span = rect[:2], rect[2:]
+        split = nodes.new("ShaderNodeSeparateXYZ")
+        links.new(coord.outputs["Object"], split.inputs[0])
+        swizzle = nodes.new("ShaderNodeCombineXYZ")
+        links.new(split.outputs["Y"], swizzle.inputs["X"])
+        links.new(split.outputs["X"], swizzle.inputs["Y"])
         xy = transform("MULTIPLY", coord.outputs["Object"], (*scale, 0))
+        cross = transform("MULTIPLY", swizzle.outputs[0], (*shear, 0))
+        add = nodes.new("ShaderNodeVectorMath")
+        add.operation = "ADD"
+        links.new(xy, add.inputs[0])
+        links.new(cross, add.inputs[1])
+        xy = add.outputs[0]
         xy = transform("ADD", xy, (*offset, 0))
         xy = transform("MULTIPLY", xy, (.5, .5, 0))
         xy = transform("FRACTION", xy, None)
@@ -270,12 +298,12 @@ def material_nodes():
         xy = transform("MULTIPLY", xy, (-span[0], span[1], 0))
         return transform("ADD", xy, (point[0] + span[0], 1 - point[1] - span[1], 0))
 
-    links.new(sample_position((.61, .68), (.13, .71), (.096, .041), (.183, .647)), crossing.inputs["Vector"])
-    links.new(sample_position((.41, .71), (.29, .37), (.327, .098), (.188, .455)), grass.inputs["Vector"])
+    links.new(sample_position((.24, .27), (.035, .028), (.17, .37), DIRT), clay.inputs["Vector"])
+    links.new(sample_position((.32, .34), (-.049, .051), (.61, .29), TURF), grass.inputs["Vector"])
     paint = next(node for node in nodes if node.type == "VERTEX_COLOR")
     composite = nodes.new("ShaderNodeMixRGB")
     links.new(paint.outputs["Alpha"], composite.inputs[0])
-    links.new(crossing.outputs["Color"], composite.inputs[1])
+    links.new(clay.outputs["Color"], composite.inputs[1])
     links.new(grass.outputs["Color"], composite.inputs[2])
     multiply = next(node for node in nodes if node.type == "MIX_RGB" and node.blend_type == "MULTIPLY")
     links.new(composite.outputs["Color"], multiply.inputs[1])

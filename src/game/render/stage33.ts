@@ -17,11 +17,12 @@ function makeStage(
   bytes: Uint8Array<ArrayBuffer>,
 ) {
   const surface = document.createElement("canvas");
-  surface.dataset.briarStage = "3.3";
+  surface.dataset.briarStage = "3.4";
   const gl = surface.getContext("webgl2", {
     antialias: false,
     alpha: false,
     depth: true,
+    stencil: true,
     preserveDrawingBuffer: false,
   });
   if (!gl) return;
@@ -47,6 +48,7 @@ function makeStage(
     time: number,
     ground: GroundFx,
     wind: number,
+    hold = false,
   ) {
     const now = performance.now(),
       dt = now - last;
@@ -69,7 +71,9 @@ function makeStage(
       surface.height = y;
       gl!.viewport(0, 0, x, y);
     }
-    valley.paint(view, time, ground, wind);
+    const stats = valley.paint(view, time, ground, wind, hold);
+    surface.dataset.scenery = stats.status;
+    surface.dataset.roadCorners = String(stats.submitted);
     cascade.water(view, time);
   }
   return { gl, actors, surface, begin, cascade };
@@ -280,7 +284,7 @@ function perform(scene: Scene, p: FramePlan, stage: NonNullable<typeof renderer>
     foeAlpha,
     g.reduce,
   );
-  stage.begin(view, g.w, g.h, clock, ground, g.reduce ? 0 : 1);
+  stage.begin(view, g.w, g.h, clock, ground, g.reduce ? 0 : 1, !intro && !p.active && !joined);
   const { motionClip, sample } = rowanPerformance(scene, p);
   const row = actors.rowan({
     images: { c: images.cinema_rowan_commands, p: images.cinema_rowan_pact },

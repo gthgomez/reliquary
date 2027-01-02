@@ -3,7 +3,7 @@ from math import cos, pi, sin, sqrt
 
 from mathutils import Vector
 
-from road33 import Surface, VEGETATION, WIND, height, mirrored, path_distance, tint
+from road33 import ATLAS, Surface, VEGETATION, WIND, atlas_point, atlas_rect, height, path_distance, tint
 
 ROOTED = 2 | VEGETATION
 FLEX = ROOTED | WIND
@@ -24,7 +24,11 @@ FLOWERS = (
     ((69, 74, 139), (107, 131, 202), (149, 168, 222)),
     ((133, 66, 106), (189, 111, 153), (226, 150, 173)),
 )
-BARK = (.077, .116, .044, .084)
+BARK = atlas_rect(1024, 0)
+CANOPY = atlas_rect(1536, 0)
+LEAF = atlas_rect(1024, 512, 256)
+PETAL = atlas_rect(1280, 512, 256)
+STEM = atlas_rect(1280, 768, 256)
 
 
 def tube(surface, rng, stations, sides, bark=True, color=(103, 89, 58)):
@@ -48,12 +52,15 @@ def tube(surface, rng, stations, sides, bark=True, color=(103, 89, 58)):
         for i in range(sides):
             j = (i + 1) % sides
             corners = (rings[n][i], rings[n][j], rings[n + 1][j], rings[n + 1][i])
-            shade = .78 + .19 * sin(i * 1.3 + n * .37) ** 2
+            shade = .74 + .27 * sin(i * 1.3 + n * .37) ** 2
             if bark:
-                u, v, w, h = BARK
-                uv = [(u + w * mirrored(c * 4 / sides), v + h * mirrored(r * .79))
+                uv = [atlas_point(BARK, c / sides, 1 - r / (len(rings) - 1))
                       for c, r in ((i, n), (i + 1, n), (i + 1, n + 1), (i, n + 1))]
-                surface.face(corners, tint(color, shade), 0, uv, True)
+                if stations[-1][0][2] < .9:
+                    # Roots need the damp end of the bark quilt even at their tips.
+                    uv = [atlas_point(BARK, .06 + c * .86 / sides, .95 - r * .20 / (len(rings) - 1))
+                          for c, r in ((i, n), (i + 1, n), (i + 1, n + 1), (i, n + 1))]
+                surface.face(corners, tint(color, shade), ATLAS, uv, True)
             else:
                 surface.face(corners, tint(color, shade), smooth_normals=True)
     surface.face(rings[-1], tint(color, .71), 2, smooth_normals=True)
@@ -73,22 +80,29 @@ def leaf(surface, origin, direction, length, width, color, roll=0, flexible=True
     base, tip = center - axis * length * .43, center + axis * length * .57
     shoulder = center - axis * length * .1
     lobe = center + axis * length * .22
-    kind = FLEX if flexible else ROOTED
+    kind = (FLEX if flexible else ROOTED) | ATLAS
     if not fine:
-        shape = surface.points((base, shoulder + cross * width, tip, shoulder - cross * width,
-                                center + up * width * .3))
-        surface.face((shape[0], shape[1], shape[2]), (tint(color, .71), color, tint(color, 1.07)), kind)
-        surface.face((shape[0], shape[-1], shape[3]), (tint(color, .65), tint(color, 1.17), color), kind)
-        surface.face((shape[-1], shape[2], shape[3]), (tint(color, 1.17), tint(color, 1.07), color), kind)
+        # Three planes fold around a lifted vein and leave a clean edge.
+        shape = surface.points((base, shoulder + cross * width, tip, lobe - cross * width * .88,
+                                center + up * width * .35))
+        uv = [atlas_point(LEAF, s, t) for s, t in ((.5, 0), (.06, .34), (.5, 1), (.91, .63), (.5, .47))]
+        shades = (.77, .93, 1.16, 1.01, 1.08)
+        for face in ((0, 1, 4), (1, 2, 4), (0, 2, 3)):
+            surface.face(tuple(shape[i] for i in face), tuple(tint(color, shades[i]) for i in face),
+                         kind, [uv[i] for i in face])
         return
     corners = surface.points((
         base, shoulder + cross * width, lobe + cross * width * .72, tip,
         lobe - cross * width * .61, shoulder - cross * width * .89, center + up * width * .22,
     ))
     face_colors = (.68, .85, .99, .91, .83, .73)
+    uv = [atlas_point(LEAF, s, t) for s, t in (
+        (.5, 0), (.03, .34), (.12, .66), (.5, 1), (.87, .66), (.95, .34), (.5, .47))]
     for i, shade in enumerate(face_colors):
-        surface.face((corners[i], corners[(i + 1) % 6], corners[-1]),
-                     (tint(color, shade), tint(color, shade * 1.06), tint(color, 1.10)), kind)
+        j = (i + 1) % 6
+        surface.face((corners[i], corners[j], corners[-1]),
+                     (tint(color, shade), tint(color, shade * 1.06), tint(color, 1.10)),
+                     kind, (uv[i], uv[j], uv[-1]))
 
 
 def spray(surface, rng, center, spread, count, palette, leaf_scale, fine=True):
@@ -111,7 +125,8 @@ def canopy_volume(surface, rng, center, reach, palette):
     x, y, z = center
     rings = []
     greens = rng.choice(palette)
-    colors = (min(255, greens[0] + 148), min(255, greens[1] + 97), min(255, greens[2] + 109))
+    colors = (min(255, greens[0] + 127), min(255, greens[1] + 110), min(255, greens[2] + 117))
+    section = (.20 + .16 * sin(x * 4.53), .20 + .17 * sin(y * 3.27))
     seed = rng.uniform(0, 2 * pi)
     ruffles = [rng.uniform(.81, 1.16) for _ in range(7)]
     for level, scale in ((-.62, .38), (-.08, .91), (.48, .64)):
@@ -124,21 +139,20 @@ def canopy_volume(surface, rng, center, reach, palette):
                          z + (level + rng.uniform(-.15, .15)) * reach[2]))
         rings.append(surface.points(ring))
     for corners, shade in ((rings[0][::-1], .72), (rings[-1], 1.12)):
-        uv = [(.934 + .037 * (surface.vertices[i][0] - x) / reach[0],
-               .907 + .044 * (surface.vertices[i][1] - y) / reach[1]) for i in corners]
-        surface.face(corners, tint(colors, shade), VEGETATION, uv, smooth_normals=True)
+        uv = [atlas_point(CANOPY, section[0] + .28 + .29 * (surface.vertices[i][0] - x) / reach[0],
+                          section[1] + .28 + .29 * (surface.vertices[i][1] - y) / reach[1]) for i in corners]
+        surface.face(corners, tint(colors, shade), ATLAS | VEGETATION, uv, smooth_normals=True)
     for i, (a, b) in enumerate(zip(rings, rings[1:])):
         for n in range(len(a)):
             k = (n + 1) % len(a)
             lo = (.76 + i * .14) * rng.uniform(.92, 1.04)
             hi = (.89 + i * .12) * rng.uniform(.96, 1.07)
-            left = .894 + .080 * mirrored(n / 2)
-            right = .894 + .080 * mirrored((n + 1) / 2)
-            uv = ((left, .952 - i * .045), (right, .948 - i * .045),
-                  (right, .901 - i * .041), (left, .904 - i * .041))
+            left, right = section[0] + n * .084, section[0] + (n + 1) * .084
+            top, bottom = section[1] + i * .26, section[1] + (i + 1) * .26
+            uv = [atlas_point(CANOPY, s, t) for s, t in ((left, top), (right, top), (right, bottom), (left, bottom))]
             surface.face((a[n], a[k], b[k], b[n]),
                          (tint(colors, lo), tint(colors, lo * .94),
-                          tint(colors, hi), tint(colors, hi * 1.04)), VEGETATION, uv, smooth_normals=True)
+                          tint(colors, hi), tint(colors, hi * 1.04)), ATLAS | VEGETATION, uv, smooth_normals=True)
 
 
 def build_oak(rng):
@@ -226,8 +240,8 @@ def build_oak(rng):
         core = patina.points(((cx - .04, cy + .098, z + .081),))[0]
         for n in range(12):
             j = (n + 1) % 12
-            patina.face((a[n], a[j], core), ((182, 124, 56), (205, 161, 88), (126, 76, 38)))
-            patina.face((a[j], a[n], b[n], b[j]), (222, 179, 116))
+            patina.face((a[n], a[j], core), ((155, 101, 48), (191, 139, 69), (100, 64, 35)))
+            patina.face((a[j], a[n], b[n], b[j]), (173, 139, 92))
     for tip in tips:
         bright = SUN if rng.random() < .40 else OLIVE + SHADE
         x, y, z = tip
@@ -282,10 +296,11 @@ def grass_blade(surface, rng, x, y, z, reach, color):
     mid = root + wind * reach * .21 + Vector((0, 0, reach * .67))
     top = root + wind * reach * rng.uniform(.28, .84) + Vector((0, 0, reach))
     corners = surface.points((root - width * .22, mid + width * .65, mid - width * .53, top))
-    surface.face(corners[:3], (tint(color, .42), tint(color, .78), tint(color, .95)),
-                 (ROOTED, FLEX, FLEX))
+    blade = [atlas_point(STEM, u, v) for u, v in ((.5, .02), (.85, .58), (.12, .58), (.5, .96))]
+    surface.face(corners[:3], (tint(color, .49), tint(color, .84), tint(color, 1.04)),
+                 (ROOTED | ATLAS, FLEX | ATLAS, FLEX | ATLAS), blade[:3])
     surface.face((corners[2], corners[1], corners[3]),
-                 (tint(color, .95), tint(color, .78), tint(color, 1.12)), FLEX)
+                 (tint(color, 1.04), tint(color, .84), tint(color, 1.23)), FLEX | ATLAS, (blade[2], blade[1], blade[3]))
 
 
 def blossom(surface, rng, pos, size, palette, normal=None, petals=5, bell=False):
@@ -306,8 +321,11 @@ def blossom(surface, rng, pos, size, palette, normal=None, petals=5, bell=False)
         base = center + out * petal * .10
         rim = center + out * petal + normal * petal * (.56 if bell else .11)
         saddle = center + out * petal * .70 + normal * petal * (.31 if bell else -.09)
-        surface.patch((base, saddle - sideways * petal * .29, rim,
-                       saddle + sideways * petal * .29), (inner_color, middle, edge, middle), FLEX)
+        width = (.26 if bell else .36) * petal
+        pigment = (inner_color, middle, tint(edge, 1.06), middle)
+        uv = [atlas_point(PETAL, u, v) for u, v in ((.5, .04), (.07, .63), (.5, .96), (.93, .63))]
+        surface.patch((base, saddle - sideways * width, rim, saddle + sideways * width),
+                      pigment, FLEX | ATLAS, uv)
     jewel = size * .29
     surface.patch((center - a * jewel, center - b * jewel, center + a * jewel, center + b * jewel),
                   (217, 154, 50) if not bell else (244, 202, 133), FLEX)
@@ -356,12 +374,15 @@ def plant_banks(rng):
             continue
         if -4.7 < x < -2.65 and 1.28 < y < 3.77 and i % 4:
             continue
-        z = height(x, y)
-        reach = rng.uniform(.13, .61) * (1.17 if y < -1 else 1)
+        reach = rng.uniform(.14, .64) * (1.30 if y < -.8 else 1)
         color = rng.choice(OLIVE + SHADE)
+        if y < .25 and x > 0:
+            x -= .66 + .39 * sin(y * .74)
+        elif y < -.75 and x < -2.6:
+            x += .35
         for _ in range(rng.randint(2, 5)):
-            a, b = x + rng.uniform(-.095, .095), y + rng.uniform(-.14, .14)
-            grass_blade(grass, rng, a, b, z, reach * rng.uniform(.59, 1.2), color)
+            a, b = x + rng.uniform(-.125, .125), y + rng.uniform(-.19, .19)
+            grass_blade(grass, rng, a, b, height(a, b), reach * rng.uniform(.59, 1.2), color)
     # Hand-placed clumps follow the lane and define the foreground crop.
     clusters = (
         (-3.07, -3.33, .44, 0), (3.52, -3.29, .63, 2), (2.93, -2.69, .58, 0),
@@ -385,13 +406,17 @@ def plant_banks(rng):
                  (-1.65, 6.89, .8, 2), (.53, 8.49, .57, 2), (4.28, 7.59, .60, 2),
                  (-6.02, 1.52, .79, 3), (-7.05, 3.04, .75, 2), (-10.12, 4.26, .97, 2))
     for x, y, radius, species in clusters:
+        if x > 2.85 and y < 3:
+            x -= .65 + .31 * sin(y * .61)
+        elif x < -2.7 and y < -.1:
+            x += .48
         foreground = y < 5.1 and x > -8
         for i in range(5 if foreground else 4):
             angle = rng.uniform(0, 2 * pi)
             width = radius * sqrt(rng.random())
             a, b = x + cos(angle) * width, y + sin(angle) * width
             z = height(a, b)
-            appetite = rng.uniform(.24, .67) * (1.1 if species in (2, 3) else 1)
+            appetite = rng.uniform(.24, .67) * (1.1 if species in (2, 3) else 1) * (1.24 if foreground else 1)
             flower_stalk(flowers, rng, a, b, z, appetite, species)
             for _ in range(2):
                 grass_blade(grass, rng, a + rng.uniform(-.1, .1), b + rng.uniform(-.1, .1), z,
@@ -453,6 +478,6 @@ def plant_banks(rng):
                 leaf(roses, pos, direction, size, size * .42, rng.choice(OLIVE + SHADE + SUN),
                      rng.uniform(-1, 1), fine=False)
                 if i in (1, 3, 4, 6, 7, 9):
-                    blossom(roses, rng, pos + Vector((0, -.069, .063)), rng.uniform(.068, .139),
+                    blossom(roses, rng, pos + Vector((0, -.069, .063)), rng.uniform(.085, .158),
                             rng.choice(ROSES), (rng.uniform(-.8, .8), -1, .55), petals=6)
     return grass, flowers, shrubs, roses

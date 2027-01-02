@@ -62,7 +62,7 @@ try {
       const elements = webgl.drawElements;
       webgl.drawElements = function (...args) {
         const result = elements.apply(this, args);
-        if (this.canvas.dataset.briarStage === "3.3" && args[0] === this.TRIANGLES && args[2] === this.UNSIGNED_SHORT) {
+        if (this.canvas.dataset.briarStage === "3.4" && args[0] === this.TRIANGLES && args[2] === this.UNSIGNED_SHORT) {
           const counts = batches.get(this.canvas) ?? new Set();
           counts.add(args[1]);
           batches.set(this.canvas, counts);

@@ -693,36 +693,40 @@ def pose(action, t):
         stretch = .05*breath
         # Listen toward the command bank, then refocus on the opponent.
         listen = arc(t, .145, .428, .734)
-        yaw = .058*breath - .51*listen
+        refocus = arc(t, .47, .633, .88)
+        yaw = .058*breath - .55*listen + .125*refocus
         tilt = .028*(cos(phase-.4)-cos(.4)) + .106*listen
-        nod = .035*(sin(phase-.9)+sin(.9)) + .103*listen
+        nod = .035*(sin(phase-.9)+sin(.9)) + .103*listen - .082*refocus
         flick = arc(t, .35, .425, .55)-.44*arc(t, .45, .561, .68)
         ears_back = .061*breath - .166*arc(t, .105, .312, .644)
         eyelid = arc(t, .672, .741, .809)
         tail_wave = .225
         tail_flick = .161
     elif name == "landing":
-        # Leading forepaw reaches for the surface. The other three follow
-        # with short delays. Settle over the planted feet before lifting the tail.
-        flight = 1 - smooth(t / .38)
-        sink = arc(t, .13, .37, .68)
-        rebound = arc(t, .43, .61, .87)
-        hz = .61 * flight - .22 * sink + .04 * rebound
-        sz = .46 * flight - .31 * sink + .073 * rebound
-        hx = -.12 * flight + .092 * sink
-        sx = -.23 * flight + .14 * sink
-        nod = -.19 * flight - .27 * sink + .13 * rebound
-        stretch = -.18 * flight + .21 * sink
-        ears_back = .53 * flight + .37 * sink
-        tail_up = -.27 * flight + .27 * arc(t, .31, .71, 1)
-        tail_wave = .104
-        eyelid = .32 * sink
+        # The stage stops its entry at phase .40. Reach down into that
+        # contact, fold the shoulders under the weight, then lift the head.
+        flight = 1 - smooth(t / .41)
+        sink = arc(t, .28, .49, .74)
+        rebound = arc(t, .50, .69, .91)
+        hz = .55 * flight - .22 * sink + .045 * rebound
+        sz = .45 * flight - .31 * sink + .075 * rebound
+        hx = -.17 * flight + .086 * sink
+        sx = -.24 * flight + .16 * sink
+        nod = -.18 * flight - .40 * sink + .22 * rebound
+        twist = -.14 * arc(t, .19, .395, .72)
+        tilt = .12 * arc(t, .29, .46, .73)
+        stretch = -.17 * flight + .20 * sink
+        ears_back = .54 * flight + .48 * sink - .16 * rebound
+        tail_up = -.37 * flight - .13 * sink + .37 * arc(t, .40, .67, 1)
+        tail_wave = .15
+        tail_flick = .14
+        eyelid = .46 * sink
         for front, side in paws:
-            arrival = (.24 if front else .43) + (.078 if side > 0 else 0)
+            arrival = (.386 if front else .448) + (.048 if side > 0 else 0)
             reach = 1 - smooth(t / arrival)
-            paws[(front, side)] = ((.35 if front else -.23) * reach,
-                                   (.45 if front else .58) * reach,
-                                   -.13 * reach, .37 * reach)
+            paws[(front, side)] = ((.43 if front else -.27) * reach,
+                                   (.47 if front else .60) * reach,
+                                   -.12 * reach, .32 * reach)
     elif name == "challenge":
         ready = arc(t, .06, .34, .92)
         flare = arc(t, .37, .62, .96)
@@ -808,54 +812,66 @@ def pose(action, t):
         paws[(True, -1)] = (.143*step, .086*arc(t,.151,.224,.308)
                             +.054*arc(t,.39,.504,.681), -.09*step, -.11*step)
     elif name == "strike":
-        load = arc(t, 0, .217, .455)
-        leap = arc(t, .26, .475, .68)
-        hit = arc(t, .431, .59, .773)
-        land = arc(t, .571, .715, .993)
-        hx = -.168*load+.08*leap+.09*hit
-        hz = -.251*load+.217*leap-.179*land
-        sx = -.212*load+.166*leap+.213*hit
-        sz = -.293*load+.182*leap-.185*hit-.227*land
-        stretch = .16*load+.415*leap+.328*hit
-        nod = -.232*load+.05*leap-.178*hit+.079*land
-        twist = .237*load-.172*leap-.14*hit
-        tilt = -.184*hit
-        gape = .651*arc(t, .362, .528, .656)
-        ears_back = .291*load+.594*leap+.231*hit
-        tail_up = .433*load-.102*leap+.341*land
-        tail_flick = .07
-        for front, s in paws:
+        # Compress over the rear feet, punch through with the lead paw,
+        # then pull the elbow in so the front pair can catch the return.
+        load = arc(t, 0, .218, .423)
+        leap = arc(t, .278, .488, .659)
+        hit = arc(t, .448, .60, .713)
+        retreat = arc(t, .626, .77, .905)
+        land = arc(t, .793, .918, 1)
+        hx = -.223*load+.075*leap+.091*hit-.17*retreat
+        hz = -.28*load+.235*leap+.063*retreat-.17*land
+        sx = -.267*load+.145*leap+.245*hit-.204*retreat+.063*land
+        sz = -.334*load+.207*leap-.176*hit+.102*retreat-.224*land
+        stretch = .126*load+.295*leap+.358*hit-.12*retreat
+        nod = -.236*load+.073*leap-.233*hit+.211*retreat-.15*land
+        twist = .268*load-.16*leap-.244*hit+.12*retreat
+        tilt = -.194*hit+.109*retreat
+        gape = .70*arc(t, .296, .496, .625)
+        eyelid = .25*hit
+        ears_back = .31*load+.61*leap+.25*hit+.23*land
+        tail_up = .48*load-.18*leap+.32*retreat+.15*land
+        tail_wave = .17
+        tail_flick = .14
+        for front, side in paws:
             if front:
-                swat = arc(t, .308, .577 if s < 0 else .495, .784)
-                fold = arc(t, .183, .314, .427)
-                x = (.935 if s < 0 else .536)*swat-.182*fold+.08*land
-                z = (.757 if s < 0 else .502)*swat+.126*fold+.041*arc(t, .773,.872,.99)
-                paws[(front, s)] = (x, z, -.537*swat, -.312*swat+.629*fold)
+                lead = side > 0
+                swat = arc(t, .327 if lead else .355, .583 if lead else .485, .731)
+                fold = arc(t, .215, .321, .435)
+                catch = arc(t, .66, .791 if lead else .82, .911 if lead else .95)
+                paws[(front, side)] = (
+                    (.91 if lead else .48)*swat-.14*fold-.128*retreat,
+                    (.58 if lead else .42)*swat+.13*fold+.26*catch,
+                    -.40*swat+.27*catch, -.22*swat+.46*fold-.24*catch,
+                )
             else:
-                push = arc(t, .323, .505, .717)
-                tuck = arc(t, .516, .654, .821)
-                paws[(front, s)] = (-.265*push+.266*tuck, .265*push+.203*tuck,
-                                    .174*push-.253*tuck, .421*push)
+                push = arc(t, .346, .478, .644)
+                tuck = arc(t, .521, .725, .891 if side > 0 else .924)
+                paws[(front, side)] = (-.27*push+.19*tuck, .24*push+.19*tuck,
+                                       .16*push-.20*tuck, .35*push)
     elif name == "recoil":
-        impact = arc(t, 0, .222, .58)
-        settle = arc(t, .274, .513, 1)
-        hx = -.143*impact-.073*settle
-        hz = -.233*impact-.132*settle
-        sx = -.294*impact-.055*settle
-        sz = .054*impact-.209*settle
-        stretch = -.284*impact+.224*settle
-        nod = .277*impact-.152*settle
-        twist = -.195*impact
-        yaw = .312*impact
-        tilt = .243*impact
-        eyelid = arc(t, 0, .183, .486)
-        gape = .245*impact
-        ears_back = .633*impact+.223*settle
-        tail_up = -.303*impact+.207*settle
+        impact = arc(t, 0, .105, .42)
+        brace = arc(t, .115, .318, .575)
+        settle = arc(t, .388, .593, .94)
+        hx = -.11*impact-.15*brace-.06*settle
+        hz = -.105*impact-.235*brace-.085*settle
+        sx = -.313*impact-.155*brace+.057*settle
+        sz = .138*impact-.056*brace-.198*settle
+        stretch = -.318*impact-.166*brace+.195*settle
+        nod = .36*impact+.155*brace-.167*settle
+        twist = -.258*impact-.091*brace
+        yaw = .375*impact+.097*brace-.12*settle
+        tilt = .297*impact+.082*brace
+        eyelid = arc(t, 0, .103, .46)
+        gape = .287*impact
+        ears_back = .63*impact+.42*brace+.17*settle
+        tail_up = -.40*impact+.24*settle
         tail_wave = .18
-        for s in (-1, 1):
-            paws[(True, s)] = (-.194*impact, (.181 if s>0 else .352)*impact,
-                               -.103*impact, .412*impact)
+        tail_flick = .14
+        for side in (-1, 1):
+            unload = arc(t, .02, .186 if side > 0 else .25, .53 if side > 0 else .61)
+            paws[(True, side)] = (-.207*unload, (.34 if side>0 else .18)*unload,
+                                  -.175*unload, .31*unload)
     elif name == "defeat":
         stagger = arc(t, 0, .162, .456)
         fall = smooth((t-.19)/.432)

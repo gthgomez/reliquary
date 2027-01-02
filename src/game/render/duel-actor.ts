@@ -17,13 +17,20 @@ export function performancePose(plan: FramePlan, side: Side, ms: number, reduce:
     return { clip: "victory", phase: unit(victoryMs / 1080) };
   if (id === "entry" && !fast && plan.end === 1200) {
     if (side === "player" && time < 600) return { clip: "landing", phase: unit(time / 600) };
-    if (side === "foe" && time >= 390) return { clip: "challenge", phase: unit((time - 390) / 810) };
+    if (side === "foe") return time < 390
+      ? { clip: "brake", phase: unit(time / 390) }
+      : { clip: "challenge", phase: unit((time - 390) / 810) };
   }
   if (id === "entry" && !fast && plan.end > 4000) {
     if (side === "player" && time >= 2150 && time < 3150)
       return { clip: "landing", phase: unit((time - 2150) / 1000) };
-    if (side === "foe" && time >= 3150 && time < 4500)
-      return { clip: "challenge", phase: unit((time - 3150) / 1350) };
+    if (side === "foe" && time >= 3150 && time < 4500) {
+      // Match the bound to the stage's approach, then growl at the settled mark.
+      const approach = time - 3150;
+      return approach < 360
+        ? { clip: "brake", phase: approach / 360 }
+        : { clip: "challenge", phase: (approach - 360) / 990 };
+    }
   }
   if (plan.entering && side === "foe" && plan.end <= 4000) return { clip: "run", phase: progress };
   if (id === "knockout" && actor === side) return { clip: "defeat", phase: unit(progress * 1.19) };

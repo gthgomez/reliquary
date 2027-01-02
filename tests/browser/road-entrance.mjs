@@ -53,12 +53,64 @@ try {
             return connect.call(this, target, ...params);
           };
 
-          const proto = WebGL2RenderingContext.prototype,
-            original = proto.drawArrays;
+          // Match the 24-byte Blender stream by the actual VBO upload, then
+          // accumulate the visible cells submitted before each composite.
+          const proto = WebGL2RenderingContext.prototype;
+          const buffers = new WeakSet(),
+            counts = new WeakMap();
+          const upload = proto.bufferData,
+            draw = proto.drawArrays,
+            blit = proto.blitFramebuffer;
+          window.transfers = 0;
+          proto.bufferData = function (...args) {
+            const result = upload.apply(this, args);
+            if (
+              this.canvas.dataset.briarStage === "3.4" &&
+              args[0] === this.ARRAY_BUFFER &&
+              args[1]?.byteLength === 24 * stageCorners
+            )
+              buffers.add(this.getParameter(this.ARRAY_BUFFER_BINDING));
+            return result;
+          };
           proto.drawArrays = function (...args) {
-            // Exclude sky, cascade, pollen and actor draws.
-            if (this.canvas.dataset.briarStage === "3.3" && args[2] === stageCorners) window.terrainPaints++;
-            return original.apply(this, args);
+            if (
+              this.canvas.dataset.briarStage === "3.4" &&
+              args[0] === this.TRIANGLES &&
+              args[2] > 3 &&
+              buffers.has(this.getVertexAttrib(0, this.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING))
+            ) {
+              if (args[1] < 0 || args[1] + args[2] > stageCorners)
+                throw Error("Out of bounds road batch");
+              counts.set(this.canvas, (counts.get(this.canvas) || 0) + args[2]);
+            }
+            return draw.apply(this, args);
+          };
+          proto.blitFramebuffer = function (...args) {
+            const result = blit.apply(this, args);
+            if (
+              this.canvas.dataset.briarStage === "3.4" &&
+              args[8] === (this.COLOR_BUFFER_BIT | this.DEPTH_BUFFER_BIT)
+            )
+              window.transfers++;
+            return result;
+          };
+          const canvas = CanvasRenderingContext2D.prototype,
+            composite = canvas.drawImage;
+          window.reuse = 0;
+          canvas.drawImage = function (source, ...args) {
+            if (source?.dataset?.briarStage === "3.4") {
+              const total = counts.get(source) || 0;
+              if (
+                total > 0 &&
+                total <= stageCorners &&
+                total === Number(source.dataset.roadCorners)
+              ) {
+                window.terrainPaints++;
+                if (source.dataset.scenery === "reuse" && total < stageCorners) window.reuse++;
+              }
+              counts.delete(source);
+            }
+            return composite.call(this, source, ...args);
           };
         },
         { key: SAVE_KEY, value: save, stageCorners: briarManifest.vertexCount },
@@ -105,6 +157,16 @@ try {
       assert.ok(stage.some(([pan]) => pan < 0));
       assert.ok(stage.some(([pan]) => pan > 0));
 
+      if (process.env.RELIQUARY_STAGE_WEBGL) {
+        await page.clock.runFor(130);
+        const evidence = await page.evaluate(() => [
+          window.terrainPaints,
+          window.transfers,
+          window.reuse,
+        ]);
+        console.log("Terrain composites, depth transfers and reuse", evidence);
+        assert.ok(evidence.every((value) => value > 0));
+      }
       await snap("01-command");
       assert.deepEqual(errors, []);
     },

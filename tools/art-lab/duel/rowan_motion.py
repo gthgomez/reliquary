@@ -9,6 +9,7 @@ Y down in 512-pixel cels. The armature and its camera stand in Blender X/Z.
 """
 from pathlib import Path
 import json
+import math
 import sys
 import bpy
 
@@ -17,11 +18,18 @@ NAMES = (
     "far_elbow", "far_wrist", "cape_fold", "cape_hem", "rear_knee", "rear_sole",
     "front_knee", "front_sole", "talisman",
 )
-PARENTS = (None, 0, 1, 2, 3, 1, 5, 1, 7, 2, 9, 0, 11, 0, 13, 8)
-# Positive depth faces the camera. The far arm falls behind the chest as
-# the near arm extends. A yielding cape rolls away from the shoulders.
-DEPTH = (0, 3, 8, 14, 8, 14, 27, -9, 2, -15, -32, -14, -16, 12, 16, 35)
-DEPTH_GESTURE = (0, -3, 4, 3, 2, 8, 14, 4, 15, -8, -14, 0, 0, 0, 0, 19)
+PARENTS = (None, 0, 1, 2, 3, 1, 5, 1, 7, 2, 9, 0, None, 0, None, 8)
+# Positive depth faces the camera. A three-quarter stance puts the painted
+# shoulder nearest the viewer in front of the rib cage and the cloak behind it.
+DEPTH = (0, 7, 13, 18, 13, 30, 37, -16, -7, -22, -43, -19, -22, 20, 22, -7)
+# Depth sculpted per silhouette. Keep the face and crown on the same plane
+# while letting the active forearm clear the chest and catch the cast light.
+GESTURE = {
+    "c": ((0, 0, 0), (-7, -3, -2), (-10, 19, -14), (10, -2, -6),
+          (12, 25, -5), (12, 26, -4)),
+    "p": ((2, 4, 0), (3, 10, -7), (18, 32, -11), (8, 20, -25),
+          (36, 56, -23), (17, 36, -4)),
+}
 
 # Painted poses annotated at the sole, eye, neck, elbow, cuffs, cloth folds,
 # knees and wrists. A common sole register grounds every transition.
@@ -51,11 +59,87 @@ CLIPS = {
     "idle": [("c",0,1), ("c",0,19), ("c",0,37)],
 }
 
+# Add performance breakdowns between the painted masters. The numbers are
+# offsets in display pixels. Soles have independent world-space keys while
+# the cape drags from the shoulder and settles on its own delayed beats.
+# Each entry pairs an animation frame with (joint: dx, dy, depth).
+BREAKDOWNS = {
+    "signal": {
+        7: {1: (-6, 1, -12), 3: (-4, 2, -5), 4: (-4, 2, -5), 10: (4, 4, 11)},
+        17: {0: (-10, 3, -9), 1: (-12, 4, -12), 6: (-11, 4, 8), 15: (-11, 4, 8)},
+        25: {1: (9, -6, 11), 6: (12, -7, 15), 8: (12, -7, 15), 10: (14, 4, 21), 14: (0, -28, 0), 15: (12, -7, 15)},
+        29: {1: (3, -2, 4), 10: (-26, -13, -19), 9: (-7, -4, -7)},
+    },
+    "pact": {
+        11: {1: (-8, 2, -8), 6: (-5, 8, 8), 8: (-5, 8, 8), 15: (-5, 8, 8), 10: (8, 6, 13)},
+        24: {0: (-8, 4, -12), 1: (-9, -3, -9), 9: (5, 2, 9), 10: (15, 9, 19), 14: (0, -22, 0)},
+        27: {1: (8, -3, 10), 6: (13, -7, 13), 8: (13, -7, 13), 10: (11, 4, 16), 14: (0, -19, 0), 15: (13, -7, 13)},
+        33: {1: (2, -2, 4), 9: (-8, -5, -9), 10: (-29, -14, -25)},
+        37: {9: (3, 3, 5), 10: (14, 12, 16)},
+        41: {1: (-5, 4, -10), 10: (-14, -5, -13)},
+    },
+    "command": {
+        5: {1: (-7, 3, -7), 3: (-4, 0, -4), 4: (-4, 0, -4), 10: (5, 4, 9)},
+        13: {1: (5, -3, 5), 8: (8, -7, 13), 10: (18, 9, 18), 14: (0, -21, 0), 15: (8, -7, 13)},
+        20: {1: (5, 0, 7), 8: (5, -5, 11), 9: (-7, -4, -7), 10: (-30, -10, -23), 15: (5, -5, 11)},
+        26: {9: (2, 2, 3), 10: (12, 7, 13)},
+        34: {1: (-7, 1, -4), 10: (-15, 2, -14), 14: (0, -19, 0)},
+    },
+    "greet": {
+        6: {0: (-6, 6, -6), 1: (-8, 8, -10), 10: (4, -6, -9)},
+        16: {0: (6, 4, 1), 6: (-4, 5, 7), 8: (8, -3, 16), 10: (-11, -9, -12), 14: (0, -13, 0), 15: (8, -3, 16)},
+        27: {1: (2, 3, 4), 8: (6, -3, 11), 10: (10, 7, 14), 15: (6, -3, 11)},
+        34: {1: (3, 3, 8), 3: (2, 2, 5), 4: (2, 2, 5), 8: (6, -3, 8), 15: (6, -3, 8)},
+    },
+    "idle": {},
+}
+
 def register(sheet, cel):
     (x, y), points = CELS[sheet][cel]
-    extent = (0,.28,.13,.62,1,.14)[cel] if sheet == "p" else (0,.38,.82,.15,.51,.42)[cel]
-    return [(px - x, py - y, DEPTH[j] + extent * DEPTH_GESTURE[j])
+    chest, hand, cloth = GESTURE[sheet][cel]
+    additional = (0, chest, chest*.45, chest*.45, chest*.45,
+                  hand*.46, hand*.76, hand*.38, hand, cloth*.4, cloth,
+                  0, 0, 0, 0, hand)
+    return [(px - x, py - y, DEPTH[j] + additional[j])
             for j, (px, py) in enumerate(points)]
+
+
+def key_pose(clip, key):
+    sheet, cel, frame = key
+    targets = register(sheet, cel)
+    if clip in {"signal", "pact"} and sheet == "p" and cel in (3, 4):
+        # Rowan pushes from his rear sole as the forward foot finds new ground.
+        # Carry the old heel X into the lunge and preserve the painted ankle.
+        x, _, d = targets[12]
+        planted = register("p", 3)[12][0]
+        targets[12] = (planted, 0, d)
+        rx, ry, rd = targets[11]
+        targets[11] = (rx + (planted - x)*.52, ry, rd)
+    if clip == "greet" and cel == 5:
+        # Front boot supports the kneel as Rowan leans in from the waist.
+        x, y, d = register("c", 4)[14]
+        targets[14] = (x, y, d)
+    if clip == "idle" and frame == 19:
+        for j, offset in {1: (0,-4,2), 2: (1,-4,3), 3: (2,-4,3), 4: (2,-4,3),
+                          9: (-4,1,-4), 10: (-13,-3,-11)}.items():
+            targets[j] = tuple(x+y for x,y in zip(targets[j],offset))
+    return targets
+
+
+def performance_poses(clip, keys):
+    anchors = [(frame, key_pose(clip, key)) for key in keys for frame in [key[2]]]
+    poses = dict(anchors)
+    for frame, offsets in BREAKDOWNS[clip].items():
+        (start, left), (end, right) = next(
+            (a, b) for a,b in zip(anchors, anchors[1:]) if a[0] < frame < b[0])
+        phase = (frame - start) / (end - start)
+        phase = phase*phase*(3 - 2*phase)
+        poses[frame] = [
+            tuple(a + (b - a)*phase + delta for a,b,delta in zip(
+                before, after, offsets.get(j, (0,0,0))))
+            for j,(before,after) in enumerate(zip(left, right))
+        ]
+    return sorted(poses.items())
 
 
 out, export = map(Path, sys.argv[sys.argv.index("--") + 1:])
@@ -97,15 +181,7 @@ for name, keys in CLIPS.items():
     action = bpy.data.actions.new(name.capitalize())
     action.use_fake_user = True
     rig.animation_data.action = action
-    for index, (sheet, cel, frame) in enumerate(keys):
-        targets = register(sheet, cel)
-        # Seconds of held acting retain moving chest, shawl and wrist, with
-        # both soles unchanged. A repeated source cel has no image dissolve.
-        if (len(keys) > index + 1 and keys[index + 1][:2] == (sheet, cel)) or (index and keys[index - 1][:2] == (sheet, cel)):
-            accent = 3.5 if index % 2 else 0
-            for j, (dx, dy) in {1:(0,-1),2:(0,-2),3:(1,-2),4:(1,-2),6:(1,-1),8:(1,-1),9:(-2,0),10:(-5,-2),15:(1,-1)}.items():
-                x, y, d = targets[j]
-                targets[j] = (x + dx * accent, y + dy * accent, d + accent)
+    for frame, targets in performance_poses(name, keys):
         for j, name_bone in enumerate(NAMES):
             bone = rig.pose.bones[name_bone]
             parent = PARENTS[j]
@@ -124,7 +200,7 @@ for name, keys in CLIPS.items():
         pose = [rig.pose.bones[n] for n in NAMES]
         observed = world_px(pose)
         if (key := next((k for k in keys if k[2] == frame), None)):
-            wanted = register(*key[:2])
+            wanted = key_pose(name, key)
             assert max(abs(a-b) for j in (12, 14) for a, b in zip(observed[j],wanted[j])) < .02, (name,frame,observed)
         poses.append([v for point in observed for v in point])
     bakes[name] = dict(keys=keys, poses=poses)
@@ -146,17 +222,47 @@ links.new(image.outputs["Color"], shader.inputs["Emission Color"])
 shader.inputs["Emission Strength"].default_value = .75
 links.new(image.outputs["Alpha"], shader.inputs["Alpha"])
 vertices, faces, supports = [], [], []
+def smooth(low, high, value):
+    t = max(0, min(1, (value - low) / (high - low)))
+    return t*t*(3 - 2*t)
+
+
+def replace_weights(weights, amount, supports):
+    weights = [weight*(1 - amount) for weight in weights]
+    for joint, weight in supports:
+        weights[joint] += amount*weight
+    return weights
+
+
+def skin_weights(x, y):
+    root, hem = rest_points[9:11]
+    neck = rest_points[2]
+    head_x = .56*rest_points[3][0] + .44*rest_points[4][0]
+    weights = [0 if j in (9, 10) else 1 / ((1380 if j == 1 else 760)
+               + (x - bx)**2 + (y - by)**2)**2 for j,(bx,by,_) in enumerate(rest_points)]
+    total = sum(weights)
+    weights = [weight / total for weight in weights]
+    cloth = (smooth(-18, 23, root[0] + 12 - x) * smooth(-34, 28, y - neck[1])
+             * (1 - smooth(18, 76, y - max(root[1], hem[1]))))
+    fold = smooth(root[1] - 35, hem[1] + 25, y)
+    weights = replace_weights(weights, cloth, [(9, 1 - fold), (10, fold)])
+    hand_x, hand_y, _ = rest_points[15]
+    hand = 1 - smooth(46, 92, math.hypot(x - hand_x, y - hand_y))
+    weights = replace_weights(weights, hand, [(15, 1)])
+    head = smooth(-20, 14, neck[1] - y) * (1 - smooth(83, 117, abs(x - head_x)))
+    weights = replace_weights(weights, head, [(3, .56), (4, .44)])
+    for j in (12, 14):
+        bx, by, _ = rest_points[j]
+        toe = (1 - smooth(27, 53, abs(x - bx))) * smooth(by - 55, by - 26, y)
+        weights = replace_weights(weights, toe, [(j, 1)])
+    return weights
+
+
 nx = 32
 for row in range(nx + 1):
     for col in range(nx + 1):
         x, y = col * 512 / nx - 247, row * 512 / nx - 488
-        weights = []
-        for j, (bx, by, _) in enumerate(rest_points):
-            head = 2 <= j <= 4
-            radius = 430 if head else 760
-            weights.append((3.2 if head else 1) / (radius + (x-bx)**2 + (y-by)**2)**2)
-        total = sum(weights)
-        weights = [weight / total for weight in weights]
+        weights = skin_weights(x, y)
         z = sum(weight*point[2] for weight,point in zip(weights,rest_points))
         vertices.append((x/100,-z/100,-y/100))
         supports.append(weights)

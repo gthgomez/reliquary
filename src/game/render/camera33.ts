@@ -79,19 +79,25 @@ export function roadCamera(g: BattleGate, p: FramePlan, joined: boolean, seconds
         -0.029,
         3.2,
         Math.max(54, (2 * Math.atan(0.391 / wide) * 180) / Math.PI),
-        0.025,
+        -0.081,
       )
     : {
         ...orbit(1),
         eye: [-0.19, -6.54, 1.55],
-        angle: breathe,
+        angle: 0,
         fov: Math.max(38, (2 * Math.atan(0.56 / wide) * 180) / Math.PI),
         shift: g.dockLeft > 0.5 ? -0.063 : Math.max(0, 1 - g.dock / g.h) * 0.84,
       };
   if (intro && t < 1100) return { ...orbit(t / 1100), fov: tall ? 62 : 38 };
   if (intro && t < 2150) {
     const f = step(t, 1100, 2150);
-    return look([-3.28, 2.8, 1.05], 2.95 - 0.35 * f, 0.1 - 0.16 * f, 1.13, tall ? 64 : 38);
+    return look(
+      [tall ? -3.36 : -3.28, 2.8, 1.05],
+      (tall ? 4.32 : 2.95) - 0.35 * f,
+      0.1 - 0.16 * f,
+      tall ? 1.85 : 1.13,
+      tall ? 57 : 38,
+    );
   }
   if (intro && t < 3150)
     return look(
@@ -111,7 +117,14 @@ export function roadCamera(g: BattleGate, p: FramePlan, joined: boolean, seconds
     );
   if (joined && wide > 1.55) return look([-1.29, 2.65, 0.94], 5.18, -0.12, 1.2, 38, 0.095);
   if (joined)
-    return look([-2.57, 2.65, 0.87], 3.65, -0.12, 1.15, tall ? 80 : 38, tall ? 0.27 : 0.04);
+    return look(
+      [-2.57, 2.65, 0.87],
+      tall ? 5.23 : 3.65,
+      -0.12,
+      tall ? 2.23 : 1.15,
+      tall ? 68 : 38,
+      tall ? 0.27 : 0.04,
+    );
   if (g.reduce || !p.active || intro) return command;
   if (p.binding)
     return look(

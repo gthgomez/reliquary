@@ -106,12 +106,18 @@ test("long and repeat entries give the two creatures separate performances", () 
   const entry = frame("entry", 110);
   const long = { ...entry, end: 5200, time: 2400 };
   assert.equal(performancePose(long, "player", 0, false).clip, "landing");
+  assert.deepEqual(performancePose({ ...long, time: 3330 }, "foe", 0, false),
+    { clip: "brake", phase: .5 });
+  assert.deepEqual(performancePose({ ...long, time: 3510 }, "foe", 0, false),
+    { clip: "challenge", phase: 0 });
   assert.equal(performancePose({ ...long, time: 3740 }, "foe", 0, false).clip, "challenge");
   assert.equal(performancePose(long, "player", 0, true).clip, "idle");
   assert.equal(performancePose(long, "player", 0, false, undefined, true).clip, "idle");
   const repeat = (ms: number) => frame("entry", ms, wide, false, "repeat");
   assert.equal(repeat(0).end, 1200);
   assert.equal(performancePose(repeat(210), "player", 0, false).clip, "landing");
+  assert.deepEqual(performancePose(repeat(195), "foe", 0, false), { clip: "brake", phase: .5 });
+  assert.deepEqual(performancePose(repeat(390), "foe", 0, false), { clip: "challenge", phase: 0 });
   assert.equal(performancePose(repeat(605), "foe", 0, false).clip, "challenge");
   assert.ok(repeat(0).moveActor("foe", 120, 200).dx > repeat(210).moveActor("foe", 120, 200).dx);
   assert.equal(repeat(390).moveActor("foe", 120, 200).dx, 0);

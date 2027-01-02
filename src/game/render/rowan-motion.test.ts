@@ -44,3 +44,37 @@ test("the charge and release use real atlas keys at both ends of each blend", ()
   assert.deepEqual(half.a, ["p", 3, 20]);
   assert.deepEqual(half.b, ["p", 4, 27]);
 });
+
+test("Rowan pushes off one planted foot and lifts the other into the cast", () => {
+  for (const [clip, anticipation, passing, contact] of [
+    ["signal", 20, 25, 27],
+    ["pact", 22, 27, 29],
+  ] as const) {
+    const prep = sampleRowanMotion(clip, anticipation).t;
+    const lifted = sampleRowanMotion(clip, passing).t;
+    const planted = sampleRowanMotion(clip, contact).t;
+    assert.deepEqual(prep.slice(36, 39), planted.slice(36, 39));
+    assert.ok(lifted[43]! < planted[43]! - 15);
+  }
+});
+
+test("the cape follows the command and cast after the arm makes contact", () => {
+  for (const [clip, contact, trailing] of [
+    ["signal", 27, 29],
+    ["pact", 29, 33],
+    ["command", 16, 20],
+  ] as const) {
+    const at = sampleRowanMotion(clip, contact).t;
+    const after = sampleRowanMotion(clip, trailing).t;
+    assert.ok(after[30]! < at[30]! - 20);
+    assert.ok(after[32]! < at[32]! - 15);
+    assert.ok(Math.abs(after[45]! - at[45]!) < 8);
+  }
+});
+
+test("the greeting settles forward over the same planted front foot", () => {
+  const offer = sampleRowanMotion("greet", 22).t;
+  const settle = sampleRowanMotion("greet", 42).t;
+  assert.deepEqual(offer.slice(42, 45), settle.slice(42, 45));
+  assert.ok(settle[10]! > offer[10]! + 20);
+});

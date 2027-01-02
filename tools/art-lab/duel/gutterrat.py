@@ -475,15 +475,23 @@ POSES = {
         (14, .021, .047, 4, 5, 2, 18, -4, 0),
         (19, -.025, -.03, -1, 4, 1, 7, 1, .02), (24, *REST)
     ],
+    "brake": [
+        (0, -.125, .04, 4, 2, 4, -5, 12, .03),
+        (3, .03, .13, 9, 4, 6, -7, 24, 0),
+        (8, .19, .29, 7, 6, 9, -14, 30, 0),
+        (13, .231, .19, -7, -4, 2, 15, 22, .12),
+        (17, .14, -.096, -13, -6, 2, 26, 12, .38),
+        (20, .05, -.153, -7, 2, 5, 19, 3, .21), (24, *REST)
+    ],
     "challenge": [
-        (0, *REST), (2, -.15, -.13, -5, -7, 1, 11, 3, .38),
-        (5, -.19, -.15, -5, 4, 4, 31, -9, .22),
-        (8, -.077, .065, 7, 7, 8, 22, -14, .04),
-        (10, -.103, .031, 5, 3, 6, 27, -10, .1),
-        (13, .046, .16, 9, 21, 32, 43, 14, .11),
-        (15, .084, .135, 7, 18, 39, 37, 21, .25),
-        (18, .077, .088, 7, 13, 29, 14, 15, .35),
-        (21, .024, .006, 3, 4, 11, 4, 4, .1), (24, *REST)
+        (0, *REST), (3, -.07, -.075, -3, 3, 5, 11, 2, .13),
+        (6, -.16, -.19, -7, 6, 4, 23, -7, .35),
+        (9, -.098, -.185, -6, 2, 7, 19, 2, .34),
+        (11, -.03, -.133, -2, 9, 18, 16, 20, .31),
+        (14, .139, -.069, -5, 14, 38, 34, 25, .42),
+        (16, .166, -.082, -3, 12, 31, 27, 22, .52),
+        (18, .126, -.061, -1, 13, 36, 18, 18, .38),
+        (21, .059, -.055, 2, 7, 15, 12, 10, .14), (24, *REST)
     ],
     "accept": [
         (0, *REST), (4, -.09, -.063, -2, 5, 1, 9, 7, .2),
@@ -510,28 +518,29 @@ POSES = {
         (20, .0, .015, 1, 1, 0, 2, 3, 0), (24, *REST)
     ],
     "strike": [
-        (0, *REST), (3, -.079, -.116, -4, -3, 1, 5, -4, .11),
-        (6, -.185, -.206, -5, -3, 6, 15, -18, .15),
-        (7, -.19, -.197, -4, -3, 8, 15, -22, .05),
-        (9, .069, .013, 5, -1, 21, 24, 13, 0),
-        (11, .184, .269, 3, 3, 44, 33, 24, 0),
-        (12, .236, .304, 1, 3, 51, 35, 23, 0),
-        (13, .287, .289, -2, 5, 43, 27, 20, 0),
-        (14, .304, .213, -4, 1, 11, 13, 16, .19),
-        (15, .258, .11, -6, -3, 0, 9, 3, .53),
-        (17, .008, -.132, -4, -5, 3, -4, -19, 0),
-        (19, -.079, -.069, 1, -2, 9, -8, -9, 0),
-        (22, -.02, .018, .5, 1, 1, 1, 5, 0), (24, *REST)
+        (0, *REST), (3, -.101, -.131, -5, -2, 1, 8, -4, .19),
+        (6, -.217, -.223, -7, -6, 5, 19, -12, .23),
+        (7, -.206, -.205, -5, -4, 7, 17, -8, .11),
+        (9, .065, .033, 8, 3, 24, 4, 18, 0),
+        (11, .168, .207, 8, 4, 41, 19, 28, 0),
+        (12, .224, .233, 2, 5, 49, 31, 26, 0),
+        (13, .282, .203, -8, 7, 42, 27, 23, .1),
+        (14, .326, .128, -11, 6, 10, 15, 18, .25),
+        (15, .268, .02, -12, 4, 0, 7, 16, .67),
+        (17, -.037, .058, 5, 7, 4, -8, 25, .21),
+        (19, -.14, -.012, 6, 1, 9, 17, 15, .14),
+        (21, -.041, -.19, -7, -4, 2, 30, 8, .34),
+        (22, .024, -.103, -3, 2, 1, 17, 2, .12), (24, *REST)
     ],
     "recoil": [
-        (0, *REST), (2, -.173, .04, 14, 14, 19, -7, 12, .86),
-        (5, -.46, .203, 34, 10, 38, -28, 18, 1),
-        (6, -.49, .208, 36, 10, 37, -31, 16, 1),
-        (8, -.453, .154, 30, 9, 30, -19, 8, 1),
-        (11, -.327, .032, 20, 4, 16, 6, -7, .94),
-        (15, -.091, -.126, -5, -5, 4, 13, -17, .55),
-        (18, .013, -.016, -1, 0, 7, 1, 4, .07),
-        (21, .01, .015, 1, 1, 3, -2, 3, 0), (24, *REST)
+        (0, *REST), (1, -.144, .02, 12, 11, 12, -8, 9, .56),
+        (3, -.398, .123, 26, 13, 27, -22, 22, .95),
+        (5, -.465, .151, 28, 9, 30, -27, 26, 1),
+        (8, -.343, .107, 19, 6, 19, -19, 19, .83),
+        (11, -.161, -.014, 9, 1, 6, 12, 6, .59),
+        (14, -.028, -.193, -8, -6, 4, 19, -6, .59),
+        (17, .022, -.13, -6, 3, 5, 10, -3, .29),
+        (20, .028, -.026, 2, 2, 3, -4, 3, 0), (24, *REST)
     ],
     "defeat": [
         (0, *REST), (4, -.141, .076, 12, 12, 21, -10, 10, 1),
@@ -617,10 +626,20 @@ def paw_motion(action, f, front, s):
         air = 1 - clip(f / arrival)
         air *= air
         return ((.30 if front else -.18) * air, (.36 if front else .45) * air, 17 * air)
+    if action == "brake":
+        # One low bound as the stage translates the rat. The lead forepaw
+        # catches the body, then the near hind paw steps in to brace it.
+        if front:
+            keys = [(0, -.22, 0, 0), (4, -.36, .13, 13), (10, .36, .43, -17),
+                    (14, .48, .22, -12), (17, .35, 0, 0), (21, .07, 0, 0), (24, 0, 0, 0)]
+        else:
+            keys = [(0, .20, 0, 0), (6, -.24, 0, 0), (9, -.46, .19, 24),
+                    (14, -.10, .34, 13), (18, .13, .14, -9), (22, 0, 0, 0), (24, 0, 0, 0)]
+        return sample(keys, f + .65 * s * sin(pi * f / 24))
     if action == "challenge" and front and s < 0:
-        return sample([(0, 0, 0, 0), (3, 0, 0, 0), (6, -.14, .18, 16),
-                       (9, -.245, 0, 0), (17, -.245, 0, 0),
-                       (20, -.08, .16, 8), (23, 0, 0, 0), (24, 0, 0, 0)], f)
+        return sample([(0, 0, 0, 0), (2, 0, 0, 0), (4, -.081, .132, 13),
+                       (6, -.212, 0, 0), (18, -.212, 0, 0),
+                       (21, -.06, .12, 7), (23, 0, 0, 0), (24, 0, 0, 0)], f)
     if action == "reject" and front:
         return sample([(0, 0, 0, 0), (5, 0, 0, 0), (9, -.17, .277, 14),
                        (12, -.21, .23, 8), (16, 0, 0, 0), (24, 0, 0, 0)], f + .4 * s)
@@ -635,20 +654,23 @@ def paw_motion(action, f, front, s):
                 -29 * sin(tau * u) * sin(pi * u))
     if action == "strike":
         if front:
-            return sample([(0, 0, 0, 0), (7, 0, 0, 0), (9, .284, .192, 2),
-                           (12, .878, .65, -11), (14, .822, .559, -12),
-                           (15, .531, .348, -14), (17, 0, 0, 0), (24, 0, 0, 0)], f + .22 * s)
-        return sample([(0, 0, 0, 0), (9, 0, 0, 0), (11, -.228, .674, -53),
-                       (13, -.369, .71, -61), (15, -.251, .515, -49),
-                       (18, 0, 0, 0), (24, 0, 0, 0)], f + .19 * s)
+            return sample([(0, 0, 0, 0), (7, 0, 0, 0), (9, .14, .22, 12),
+                           (12, .46, .57, -15), (14, .59, .38, -19),
+                           (16, .19, .18, -11), (18, -.17, .24, 11),
+                           (21, 0, 0, 0), (24, 0, 0, 0)], f + .42 * s * sin(pi * f / 24))
+        return sample([(0, 0, 0, 0), (8, 0, 0, 0), (10, -.28, .19, 19),
+                       (13, -.47, .41, 34), (16, -.15, .32, 22),
+                       (19, -.08, .16, 5), (22, 0, 0, 0), (24, 0, 0, 0)], f + .35 * s * sin(pi * f / 24))
     if action == "recoil":
         if front:
-            return sample([(0, 0, 0, 0), (2, -.041, .307, -13),
-                           (6, -.469, 1.423, -28), (9, -.389, 1.145, -22),
-                           (12, -.19, .507, -17), (15, 0, 0, 0), (24, 0, 0, 0)], f + .39 * s * sin(pi * f / 24))
+            return sample([(0, 0, 0, 0), (2, -.047, .22, -11),
+                           (5, -.34, .71, -25), (8, -.29, .48, -19),
+                           (11, -.21, .196, -10), (14, 0, 0, 0), (24, 0, 0, 0)],
+                          f + .91 * s * sin(pi * f / 24))
         if s < 0:
-            return sample([(0, 0, 0, 0), (2, 0, 0, 0), (6, .554, .347, 29),
-                           (10, .267, .175, 9), (14, 0, 0, 0), (24, 0, 0, 0)], f)
+            return sample([(0, 0, 0, 0), (2, 0, 0, 0), (5, -.142, .18, 11),
+                           (8, -.35, .11, 8), (10, -.36, 0, 0), (17, -.36, 0, 0),
+                           (21, -.131, .13, -5), (23, 0, 0, 0)], f)
     if action == "defeat":
         return sample([(0, 0, 0, 0), (5, -.07, .267 if front else 0, -2 if front else 0),
                        (9, .034, 0, 0), (14, .34 if front else -.316, 0, 0),
@@ -666,18 +688,19 @@ def pose_limb(matrices, action, f, front, s, side, strength):
     C = c + V((dx, 0, dz))
     if action == "defeat":
         C.y += s * .159 * clip((f - 10) / 8)
-    # Solve the two rigid links in the sagittal plane, with opposite
-    # elbow and stifle bend. Preserve each leg's original lateral splay.
-    v = C - A
-    v.y = 0
-    u = v.normalized()
-    d = max(.001, v.length)
-    l1 = math.hypot(a.x - b.x, a.z - b.z)
-    l2 = math.hypot(b.x - c.x, b.z - c.z)
-    along = (d * d + l1 * l1 - l2 * l2) / (2 * d)
+    # Keep the original flexion plane and both link lengths at reachable
+    # targets. At full reach distribute extension so the contact stays put.
+    axis = C - A
+    distance = max(.001, axis.length)
+    direction = axis.normalized()
+    rest_axis = (c - a).normalized()
+    knee = (b - a) - rest_axis * (b - a).dot(rest_axis)
+    flexion = rest_axis.rotation_difference(direction) @ knee.normalized()
+    l1, l2 = (b - a).length, (c - b).length
+    reach = min(distance, l1 + l2 - .0001)
+    along = (reach * reach + l1 * l1 - l2 * l2) / (2 * reach)
     bend = sqrt(max(0, l1 * l1 - along * along))
-    B = A + along * u + V((u.z, 0, -u.x)) * (bend if front else -bend)
-    B.y = b.y + (A.y - a.y) * .5 + (C.y - c.y) * .55
+    B = A + direction * (along * distance / reach) + flexion * bend
     if action == "defeat" and s < 0:
         # The far knee opens laterally as the body rolls onto its cheek.
         # Intersect both link spheres with the knee's ground-clearance plane.
@@ -700,7 +723,9 @@ def pose_limb(matrices, action, f, front, s, side, strength):
 
 def pose(clip_name, f):
     action, fraction, strength = variant(clip_name, f / 24)
-    f = fraction * 24
+    action = "brake" if clip_name == "brake" else action
+    strength = 1 if action == "brake" else strength
+    f = (f / 24 if action == "brake" else fraction) * 24
     dx, dz, pitch, nod, gape, tail, sweep_back, shut = (v * strength for v in cues(action, f))
     beat = sin(pi * f / 24) ** 2
     if clip_name == "pant":
@@ -711,11 +736,16 @@ def pose(clip_name, f):
     shake = 9 * sin(f * 1.17) * beat if action in ("bind", "reject") else 0
     challenge = sample([(0, 0), (11, 0), (14, 1), (19, .42), (24, 0)], f)[0] if action == "challenge" else 0
     sniff = sample([(0, 0), (3, 1), (5, 0), (8, .84), (11, 0), (24, 0)], f)[0] if action in ("idle", "challenge") else 0
-    shake += 2.7 * sin(f * 2.5) * challenge
+    shake += 4.8 * sin(f * 1.86) * challenge
+    turn += sample([(0, 0), (4, -17), (8, -8), (13, 6), (17, 5), (24, 0)], f)[0] if action == "challenge" else 0
+    turn += sample([(0, 0), (5, 17), (11, 10), (16, -7), (24, 0)], f)[0] if action == "recoil" else 0
+    gape += 3.8 * sin(f * 1.46) * challenge
     # Fold into the ground with a cheek turned sideways at the end of defeat.
     lean = sample([(0, 0), (8, 0), (13, 10), (18, 33), (24, 29)], f)[0] if action == "defeat" else 0
     M = {"root": Matrix.Identity(4)}
-    M["hips"] = Matrix.Translation(V((dx, 0, dz))) @ hinge("spine", rotation(pitch * .81, lean))
+    # The weight shifts into the planted foreleg through the low growl.
+    shift = sample([(0, 0), (6, -.11), (12, .12), (17, .096), (24, 0)], f)[0] if action == "challenge" else 0
+    M["hips"] = Matrix.Translation(V((dx, shift, dz))) @ hinge("spine", rotation(pitch * .81, lean))
     M["spine"] = M["hips"] @ hinge("spine", rotation(pitch * .19, shake * .45))
     M["head"] = M["spine"] @ hinge("head", rotation(nod + lean * .271, shake + lean * .155, sway * 1.7 + shake + turn))
     M["nose"] = M["head"] @ hinge("nose", rotation(nod * .12 - 4 * sniff),
@@ -744,7 +774,9 @@ def pose(clip_name, f):
         if action not in ("idle", "run", "defeat"):
             delta *= clip((24 - f) / 4)
         M[name] = M[bones[name][2]] @ hinge(
-            name, rotation(delta, yaw=1.4 * sin(f / 24 * tau - .67 * i)))
+            name, rotation(delta, yaw=(
+                (.8 + 2.7 * challenge) * (sin(f / 24 * tau - .67 * i) + sin(.67 * i))
+                - (2.2 - i * .17) * turn / 17)))
     return M
 
 

@@ -24,7 +24,7 @@ precision highp float;
 in vec2 st;
 in vec3 world;
 flat in int mode;
-uniform sampler2D road;
+uniform sampler2D road,atlas;
 uniform float t;
 out vec4 col;
 void main(){
@@ -33,19 +33,21 @@ void main(){
   vec3 face=abs(normalize(cross(dFdx(world),dFdy(world))));
   vec2 cut=face.z>max(face.x,face.y)?world.xy:(face.x>face.y?world.yz:world.xz);
   vec2 rockUV=1.-abs(mod(cut*vec2(1.32,1.09),2.)-1.);
-  vec3 stone=texture(road,vec2(.373,.23)+vec2(.036,.069)*rockUV).rgb;
-  vec3 moss=texture(road,vec2(.17,.45)+vec2(.13,.068)*rockUV).rgb;
+  vec3 stone=texture(atlas,(vec2(268.,524.)+232.*rockUV)/vec2(2048.,1024.)).rgb;
+  vec3 moss=texture(atlas,(vec2(524.,780.)+232.*rockUV)/vec2(2048.,1024.)).rgb;
   vec3 n=normalize(cross(dFdx(world),dFdy(world)));
   float sun=clamp(dot(n,vec3(-.44,-.54,.72)),0.,1.);
   float green=smoothstep(.03,.71,n.z+.17*sin(cut.x*6.));
-  c=mix(stone*vec3(.91,.96,1.08),moss,green)*(.65+.57*sun);
+  c=mix(stone*vec3(.71,.78,.79),moss*vec3(.73,.87,.61),green)*(.56+.64*sun)*(.78+.22*smoothstep(.07,1.9,world.z));
  }else if(mode==1){
   float lane=st.x*12.+sin(world.x*19.+st.y*4.-t)*.53;
   float flow=st.y*28.-t*13.1+world.x*23.;
   float splash=sin(lane*1.42+sin(flow*.61+lane))*.31+.46*sin(lane*3.17+flow*.39)+.39*sin(lane+flow);
-  float foam=smoothstep(.28,1.,splash+.45*pow(st.y,6.));
-  c=mix(vec3(.23,.59,.64),vec3(.65,.88,.94),.63+.24*sin(lane*.68+st.y)+.12*sin(flow*.5+lane));
-  c=mix(c,vec3(.986,.997,1.),clamp(foam+.6*smoothstep(.41,.5,abs(st.x-.5)),0.,1.));
+  float spray=smoothstep(.72,1.,st.y);
+  float foam=smoothstep(.32,.97,splash+.75*spray);
+  float bands=sin(world.x*25.+st.y*2.+.35*sin(flow*.83));
+  c=mix(vec3(.16,.49,.59),vec3(.66,.85,.90),.59+.2*bands+.24*sin(lane*.68+st.y)+.12*sin(flow*.5+lane));
+  c=mix(c,vec3(.986,.997,1.),clamp(foam*.84+.33*spray+.22*smoothstep(.41,.5,abs(st.x-.5)),0.,1.));
  }else if(mode==3){
   // Irregular layered evergreen silhouettes on the far side of the pass.
   float edge=abs(st.x-.5)*2.;
@@ -259,6 +261,7 @@ export function makeCascade(gl: WebGL2RenderingContext) {
       gl.uniformMatrix4fv(stream.u("vp"), false, view.matrix);
       gl.uniform1f(stream.u("t"), t);
       gl.uniform1i(stream.u("road"), 0);
+      gl.uniform1i(stream.u("atlas"), 2);
       gl.drawArrays(gl.TRIANGLES, 0, data.length / 6);
       gl.bindVertexArray(null);
     },
