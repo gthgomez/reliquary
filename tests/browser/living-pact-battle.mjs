@@ -123,7 +123,10 @@ try {
     await page.keyboard.press("ArrowLeft", { delay: 80 });
     await page.locator('[data-battle-phase="command"]').waitFor();
     await page.evaluate(() => { Math.random = () => .5; });
+    const compact = await page.locator(".battle-compact-grid").isVisible();
+    if (compact) await button("More").tap();
     await page.getByLabel("Battle animation speed").selectOption("instant");
+    if (compact) await button("Back").tap();
     assert.match(await foe.getAttribute("aria-label"), /level 2/);
     const bind = page.locator('[data-command="Bind"]');
     assert.equal(await bind.getAttribute("data-cue"), null);
@@ -135,8 +138,14 @@ try {
     }
     const odds = await bind.getAttribute("data-cue");
     assert.ok(parseInt(odds, 10) >= 80);
-    const meter = foe.locator(".battle-bar-hp");
-    assert.ok(2 * Number(await meter.getAttribute("aria-valuenow")) <= Number(await meter.getAttribute("aria-valuemax")));
+    if (compact) {
+      const health = await foe.locator(".battle-compact-status-head > span").innerText();
+      const [now, max] = health.split("/").map(Number);
+      assert.ok(2 * now <= max, "compact HP display shows half health or lower");
+    } else {
+      const meter = foe.locator(".battle-bar-hp");
+      assert.ok(2 * Number(await meter.getAttribute("aria-valuenow")) <= Number(await meter.getAttribute("aria-valuemax")));
+    }
     await snap("bind-" + starter);
     await bind.tap();
     assert.ok((await page.locator(".battle-selection").innerText()).includes(odds));

@@ -9,14 +9,29 @@ const unit = (n: number) => Math.max(0, Math.min(1, n));
 // The jaw closes at 60% of the authored strike. Breath leaves at 29% of
 // cast. Retiming around the controller's markers keeps Fast and Skip honest.
 export function performancePose(plan: FramePlan, side: Side, ms: number, reduce: boolean,
-  victoryMs?: number): { clip: Clip; phase: number } {
+  victoryMs?: number, fast = false): { clip: Clip; phase: number } {
   const { actor, progress, striking, casting, recovery, hit, release, time, hurt, id } = plan;
   if (reduce) return { clip: "idle", phase: 0 };
   if (side === "player" && victoryMs != null && victoryMs < 1080)
     return { clip: "victory", phase: unit(victoryMs / 1080) };
-  if (plan.entering && side === "foe") return { clip: "run", phase: progress };
+  if (id === "entry" && !fast && plan.end === 1200) {
+    if (side === "player" && time < 600) return { clip: "landing", phase: unit(time / 600) };
+    if (side === "foe" && time >= 390) return { clip: "challenge", phase: unit((time - 390) / 810) };
+  }
+  if (id === "entry" && !fast && plan.end > 4000) {
+    if (side === "player" && time >= 2150 && time < 3150)
+      return { clip: "landing", phase: unit((time - 2150) / 1000) };
+    if (side === "foe" && time >= 3150 && time < 4500)
+      return { clip: "challenge", phase: unit((time - 3150) / 1350) };
+  }
+  if (plan.entering && side === "foe" && plan.end <= 4000) return { clip: "run", phase: progress };
   if (id === "knockout" && actor === side) return { clip: "defeat", phase: unit(progress * 1.19) };
-  if (plan.binding && side === "foe") return { clip: "bind", phase: progress };
+  if (plan.binding && side === "foe") {
+    const result = plan.bindResult;
+    if (time >= hit && result)
+      return { clip: result === "accepted" ? "accept" : "reject", phase: recovery };
+    return { clip: "bind", phase: result ? unit(time / Math.max(1, hit)) : progress };
+  }
   if (actor === side) {
     if (striking) return { clip: "strike", phase: time < hit ? .6*time/hit : .6 + .4*recovery };
     if (casting) return { clip: "cast", phase: time < release ? .29*time/release
@@ -43,12 +58,12 @@ export function duelActor(id: string, side: Side, gate: BattleGate, plan: FrameP
   const rig = battleRig(id);
   if (!rig || (plan.hero && plan.hero !== side)) return;
   const ally = side === "player";
-  const { clip, phase } = performancePose(plan, side, ms, gate.reduce, victoryMs);
+  const { clip, phase } = performancePose(plan, side, ms, gate.reduce, victoryMs, gate.fast);
   const mark = plan[side];
   const close = !!plan.hero;
-  const yaw = close ? -.31 - .32*plan.progress : plan.active
+  const yaw = close ? -.36 - .28*plan.progress : plan.active
     ? (ally ? -.16 + plan.track : -.28 - plan.track)
-    : (ally ? .715 : -.65);
+    : (ally ? .40 : -.60);
   const pitch = close ? .058 : plan.active ? .096 : .168;
   // Leave room for the raised forepaws and swept ears in reaction close-ups.
   const accent = !plan.active && !ally && !gate.portrait && gate.dockLeft > .5 ? 1.14 : 1;

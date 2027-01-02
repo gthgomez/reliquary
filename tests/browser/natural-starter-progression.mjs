@@ -186,10 +186,17 @@ async function winEncounter(page, starter) {
     // Gutterrat can Daze for three turns. Starter stats vary with the pact
     // and a critical Strike can finish a weakened companion before it acts.
     const card = page.locator(".battler.me");
-    const hp = Number(await card.getByRole("meter", { name: /^Health / }).getAttribute("aria-valuenow"));
-    const mana = Number(await card.getByRole("meter", { name: /^Mana / }).getAttribute("aria-valuenow"));
+    const compact = await card.evaluate(element => element.classList.contains("battle-compact-status"));
+    const currentValue = (text) => Number(text.split("/")[0].replace(/[^0-9]/g, ""));
+    const hp = compact
+      ? currentValue(await card.locator(".battle-compact-status-head > span").innerText())
+      : Number(await card.getByRole("meter", { name: /^Health / }).getAttribute("aria-valuenow"));
+    const mana = compact
+      ? currentValue(await card.getByText(/^MP /).innerText())
+      : Number(await card.getByRole("meter", { name: /^Mana / }).getAttribute("aria-valuenow"));
     assert.ok(hp > 0, "the active starter has visible health");
     if (hp <= 8) {
+      if (compact) await controls.getByRole("button", { name: "More", exact: true }).tap();
       await page.getByRole("button", { name: "Pack", exact: true }).tap();
       await page.locator("[data-battle-row]").filter({ hasText: /Field Tonic/ }).tap();
       await page.getByRole("button", { name: "Use Field Tonic", exact: true }).tap();

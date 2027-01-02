@@ -15,6 +15,9 @@ from functools import lru_cache
 from math import cos, pi, radians, sin, sqrt, tau
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from actions import CLIPS, variant
+
 import bpy
 from mathutils import Euler, Matrix, Vector as V
 
@@ -133,6 +136,7 @@ bone("root", (0, 0, 0), (.24, 0, 0))
 bone("hips", (-.60, 0, .93), (-.08, 0, 1), "root")
 bone("spine", (-.08, 0, 1), (.46, 0, 1.11), "hips")
 bone("head", (.46, 0, 1.11), (1.56, 0, 1.24), "spine")
+bone("nose", (1.64, 0, 1.22), (1.79, 0, 1.22), "head")
 bone("jaw", (1.095, 0, 1.065), (1.515, 0, .989), "head")
 bone("socket_mouth", (1.656, 0, .92), (1.74, 0, .92), "head")
 bone("socket_chest", (.735, 0, .787), (.819, 0, .787), "spine")
@@ -143,18 +147,29 @@ def body_weights(x):
 
 
 def shade_coat(i, h, off, c):
-    return mix("28151f", c, .42 + .58 * sin(h)) * rng.uniform(.88, 1.08)
+    # Broken, mostly longitudinal marks in the painted outer coat.
+    stroke = sin(h * 12.0 + i * 1.7) * .05 + sin(h * 18.0 - i * .76) * .044
+    return mix("40242a", c, .66 + .28 * cos(h) + stroke)
 
 
 def fur_loft(profile, skin, layers):
     """Grow the rough guard hairs from a curved, darker undercoat."""
-    sweep([((x, 0, z), a, b, c, skin(x)) for x, z, a, b, c in profile],
-          16, Y, shade_coat, X)
+    sections = []
+    for start, stop in zip(profile, profile[1:]):
+        for j in range(3):
+            t = j / 3
+            x, z, a, b = (p + (q - p) * t for p, q in zip(start[:4], stop[:4]))
+            sections.append(((x, 0, z), a, b, mix(start[4], stop[4], t), skin(x)))
+    x, z, a, b, c = profile[-1]
+    sections.append(((x, 0, z), a, b, c, skin(x)))
+    sweep(sections, 36, Y, shade_coat, X)
     for row, (j, count, bottom, top, length, size, tint) in enumerate(layers):
         x, z, a, b, _ = profile[j]
         for i in range(count):
+            if (i + row) % 3 == 0:
+                continue
             h = bottom + (top - bottom) * (i + rng.uniform(.05, .95)) / count
-            p = V((x + rng.uniform(-.052, .052), a * sin(h), z + b * cos(h)))
+            p = V((x + rng.uniform(-.037, .037), (a - .051) * sin(h), z + (b - .061) * cos(h)))
             out = V((0, sin(h), cos(h)))
             # Crest leans back, side fur falls towards the brisket.
             d = V((-1, .26 * sin(h), .75 * cos(h) - .36 + rng.uniform(-.2, .15)))
@@ -162,12 +177,12 @@ def fur_loft(profile, skin, layers):
                 d.z -= .35
             k = rng.uniform(.73, 1.13) * (.17 + .83 * clip(1.023 + cos(h)))
             w = skin(x - .1)
-            coat = mix("43242a", tint, .52 + cos(h) * .52) * rng.uniform(.64, 1.31)
-            lock(p, d * (length * k), out, size * k * .86, size * .46 * k, coat, w,
-                 .043 + .114 * clip(cos(h)))
-            if i % 2 == row % 2:
-                lock(p + out * .031, d * (length * k * .91) + Z * .073,
-                     out, size * .49 * k, size * .34 * k, coat, w, .18 * clip(cos(h)))
+            coat = mix(profile[j][4], tint, .35 + .2 * cos(h)) * rng.uniform(.88, 1.10)
+            lock(p, d * (length * k * .88), out, size * k * .62, size * .16 * k, coat, w,
+                 .027 + .057 * clip(cos(h)))
+            if i % 4 == row % 4:
+                lock(p + out * .015, d * (length * k * .68) + Z * .046,
+                     out, size * .48 * k, size * .22 * k, coat, w, .09 * clip(cos(h)))
 
 
 def coat():
@@ -197,13 +212,13 @@ def coat():
         (6, 7, -.95, .95, .347, .09, "f49b36"), (7, 5, -.67, .67, .289, .071, "ef973a")
     ])
     for s, _ in SIDES:
-        for j in range(4):
-            for i in range(5):
+        for j in range(3):
+            for i in range(4):
                 p = (1.43 - j * .115, s * (.33 + .08 * j - .006 * i * i),
                      1.24 - i * .079 + j * .032)
-                d = (-.27 - rng.random() * .15, s * (.157 + rng.random() * .078), .081 - i * .085)
-                c = mix("d68442", "4f3032", i * .32) * rng.uniform(.63, 1.09)
-                lock(p, d, (0, s, -.12 * i), .071, .044, c, "head", .095 - i * .019)
+                d = (-.27 - rng.random() * .15, s * (.065 + rng.random() * .074), .081 - i * .085)
+                c = mix("cb844b", "7d4638", i * .28) * rng.uniform(.86, 1.09)
+                lock(p, d, (0, s, -.12 * i), .069, .029, c, "head", .075 - i * .014)
 
 
     for i in range(5):
@@ -324,16 +339,16 @@ def snout():
                              blend("head", vibrissae, t * 2)))
             sweep(path, n=5, u=X)
     # Snub triangular nose, sculpted vertically to pinch the philtrum.
-    sweep([((1.715, 0, 1.152), .013, .023, "77202c", "head"),
-           ((1.73, 0, 1.184), .07, .054, "ac3546", "head"),
-           ((1.721, 0, 1.238), .14, .08, "f46b67", "head"),
-           ((1.707, 0, 1.291), .128, .07, "ff9f79", "head"),
-           ((1.675, 0, 1.308), .064, .04, "ffbe8e", "head")], n=12)
+    sweep([((1.715, 0, 1.152), .013, .023, "77202c", "nose"),
+           ((1.73, 0, 1.184), .07, .054, "ac3546", "nose"),
+           ((1.721, 0, 1.238), .14, .08, "d7736b", "nose"),
+           ((1.707, 0, 1.291), .128, .07, "ff9f79", "nose"),
+           ((1.675, 0, 1.308), .064, .04, "ffbe8e", "nose")], n=12)
     for s, _ in SIDES:
         oval((1.777, s * .079, 1.219), (.82, s * .55, .04), .033, .017,
-             .01, "5d151e", "head", V((-.55, s * .82, .38)), n=7, lat=4)
+             .01, "5d151e", "nose", V((-.55, s * .82, .38)), n=7, lat=4)
     oval((1.781, .028, 1.267), (.9, .18, .46), .043, .012, .009,
-         "fff9c9", "head", n=7, lat=4)
+         "fff9c9", "nose", n=7, lat=4)
 
 
 def maw():
@@ -372,8 +387,8 @@ def tail():
              names[j - 1] if j else "hips")
     rings = []
     for i, (a, b) in enumerate(zip(path, path[1:])):
-        for t, k, c in [(.0, .93, "8b2f43"), (.22, 1.0, "df7069"),
-                        (.658, 1.017, "ff9b83"), (.884, .99, "c74d54")]:
+        for t, k, c in [(.0, .93, "8b2f43"), (.22, 1.0, "bd6b66"),
+                        (.658, 1.017, "da8a71"), (.884, .99, "c74d54")]:
             u = (i + t) / (len(path) - 1)
             r = (.12 - .058 * u ** 1.84) * k
             j = min(6, i // 3)
@@ -407,7 +422,7 @@ def limbs():
                 (-.24, .153, "9c5427"), (.075, .254, "af6434"), (.35, .265, "a55b32"),
                 (.662, .238, "7e3930"), (.856, .17, "824232"), (1, .137, "9c3f48"),
                 (1.183, .117, "b14451"), (1.42, .106, "d85458"), (1.66, .081, "e57068"),
-                (1.851, .092, "f27971"), (2, .103, "c55253"), (2.128, .066, "a53a4f")
+                (1.851, .092, "d58472"), (2, .103, "c55253"), (2.128, .066, "a53a4f")
             ]:
                 p = a.lerp(b, factor) if factor <= 1 else b.lerp(c, factor - 1)
                 if factor < 1.66:
@@ -435,15 +450,15 @@ def limbs():
                         p = a.lerp(b, .238 + .307 * j) + n * (.306 - j * .017)
                         d = V((-.039 - .021 * i, .051 * s, -.372 + .078 * j))
                         lock(p, d, n, .119, .055, "964a30" if i % 2 else "80402b", shoulder)
-            oval(c + V((.056, 0, -.036)), X, .157, .101, .186, "d75c62", paw,
+            oval(c + V((.056, 0, -.036)), X, .157, .101, .186, "b96a61", paw,
                  paint=lambda i, h, off, col: mix("732238", col, .56 + .47 * sin(h)))
             for i in (-1, 0, 1):
                 base = c + V((.048, i * .081, -.052))
                 knuckle = c + V((.193 - .042 * abs(i), i * .132, -.061))
                 end = knuckle + V((.081, i * .023, -.024))
                 sweep([(base, .063, .062, "be4351", paw),
-                       (base.lerp(knuckle, .63), .065, .054, "e95f5f", paw),
-                       (knuckle, .076, .083, "ff9072", paw),
+                       (base.lerp(knuckle, .63), .065, .054, "d87f70", paw),
+                       (knuckle, .076, .083, "e59176", paw),
                        (end, .056, .058, "d75e62", paw),
                        (end + X * .022, .032, .034, "822b34", paw)], n=8,
                       paint=lambda j, h, off, col: mix("642233", col, .55 + .53 * sin(h)))
@@ -515,6 +530,39 @@ def model(scene):
 # surge, lift, pitch, neck, gape, tail, ear sweep and eyelid closure.
 REST = (0, 0, 0, 0, 0, 0, 0, 0)
 POSES = {
+    "landing": [
+        (0, -.18, .46, -7, 3, 1, 20, 18, .1),
+        (4, -.04, -.03, -11, -4, 6, 29, 30, .41),
+        (7, .12, -.19, -8, -6, 11, 37, 22, .34),
+        (10, .105, -.13, -6, -2, 3, 42, 14, .18),
+        (14, .021, .047, 4, 5, 2, 18, -4, 0),
+        (19, -.025, -.03, -1, 4, 1, 7, 1, .02), (24, *REST)
+    ],
+    "challenge": [
+        (0, *REST), (2, -.15, -.13, -5, -7, 1, 11, 3, .38),
+        (5, -.19, -.15, -5, 4, 4, 31, -9, .22),
+        (8, -.077, .065, 7, 7, 8, 22, -14, .04),
+        (10, -.103, .031, 5, 3, 6, 27, -10, .1),
+        (13, .046, .16, 9, 21, 32, 43, 14, .11),
+        (15, .084, .135, 7, 18, 39, 37, 21, .25),
+        (18, .077, .088, 7, 13, 29, 14, 15, .35),
+        (21, .024, .006, 3, 4, 11, 4, 4, .1), (24, *REST)
+    ],
+    "accept": [
+        (0, *REST), (4, -.09, -.063, -2, 5, 1, 9, 7, .2),
+        (8, -.02, -.036, -3, 9, 2, 1, -8, .08),
+        (12, .018, -.097, -6, -3, 1, 9, -8, .28),
+        (16, .063, -.154, -9, -10, 0, 15, 9, .68),
+        (24, .079, -.182, -10, -12, 0, 20, 11, .56)
+    ],
+    "reject": [
+        (0, *REST), (4, -.07, -.124, -7, -2, 8, 18, 9, .27),
+        (7, -.18, -.156, 1, -6, 12, 35, 23, .74),
+        (10, -.22, .065, 10, 12, 36, 44, 25, .2),
+        (14, .023, .108, 11, 6, 24, 18, 12, .44),
+        (17, .076, -.104, -4, -3, 5, -6, 16, .18),
+        (21, -.028, -.049, -2, -4, 2, 4, 4, 0), (24, *REST)
+    ],
     "cast": [
         (0, *REST), (3, -.075, -.11, -5, -3, 4, 4, -13, .15),
         (6, .085, .062, 4, 11, 39, -9, 18, 0),
@@ -627,6 +675,18 @@ def hinge(name, r, offset=(0, 0, 0)):
 
 def paw_motion(action, f, front, s):
     """Ground-relative stride offsets in X/Z and rotation about the wrist."""
+    if action == "landing":
+        arrival = (5.4 if front else 9.2) + (1.5 if s > 0 else 0)
+        air = 1 - clip(f / arrival)
+        air *= air
+        return ((.30 if front else -.18) * air, (.36 if front else .45) * air, 17 * air)
+    if action == "challenge" and front and s < 0:
+        return sample([(0, 0, 0, 0), (3, 0, 0, 0), (6, -.14, .18, 16),
+                       (9, -.245, 0, 0), (17, -.245, 0, 0),
+                       (20, -.08, .16, 8), (23, 0, 0, 0), (24, 0, 0, 0)], f)
+    if action == "reject" and front:
+        return sample([(0, 0, 0, 0), (5, 0, 0, 0), (9, -.17, .277, 14),
+                       (12, -.21, .23, 8), (16, 0, 0, 0), (24, 0, 0, 0)], f + .4 * s)
     if action == "run":
         t = (f / 24 - (0 if front else .5) - (.125 if s < 0 else 0)) % 1
         if t <= .25:
@@ -660,10 +720,10 @@ def paw_motion(action, f, front, s):
     return (0, 0, 0)
 
 
-def pose_limb(matrices, action, f, front, s, side):
+def pose_limb(matrices, action, f, front, s, side, strength):
     limb = (".fore." if front else ".hind.") + side
     upper, lower, paw = "upper" + limb, "lower" + limb, "paw" + limb
-    dx, dz, angle = paw_motion(action, f, front, s)
+    dx, dz, angle = (v * strength for v in paw_motion(action, f, front, s))
     a, b, c = (bones[n][0] for n in [upper, lower, paw])
     A = matrices[bones[upper][2]] @ a
     C = c + V((dx, 0, dz))
@@ -701,16 +761,28 @@ def pose_limb(matrices, action, f, front, s, side):
     matrices[paw] = hinge(paw, rotation(angle), C - c)
 
 
-def pose(action, f):
-    dx, dz, pitch, nod, gape, tail, sweep_back, shut = cues(action, f)
+def pose(clip_name, f):
+    action, fraction, strength = variant(clip_name, f / 24)
+    f = fraction * 24
+    dx, dz, pitch, nod, gape, tail, sweep_back, shut = (v * strength for v in cues(action, f))
+    beat = sin(pi * f / 24) ** 2
+    if clip_name == "pant":
+        gape += 15 * beat * (.57 + .43 * cos(f * .82))
+        nod -= beat * 9
+    turn = (22 if clip_name == "turn" else -12 if clip_name == "observe" else 0) * beat
     sway = sin(f / 24 * tau)
-    shake = 9 * sin(f * 1.17) * sin(pi * f / 24) if action == "bind" else 0
+    shake = 9 * sin(f * 1.17) * beat if action in ("bind", "reject") else 0
+    challenge = sample([(0, 0), (11, 0), (14, 1), (19, .42), (24, 0)], f)[0] if action == "challenge" else 0
+    sniff = sample([(0, 0), (3, 1), (5, 0), (8, .84), (11, 0), (24, 0)], f)[0] if action in ("idle", "challenge") else 0
+    shake += 2.7 * sin(f * 2.5) * challenge
     # Fold into the ground with a cheek turned sideways at the end of defeat.
     lean = sample([(0, 0), (8, 0), (13, 10), (18, 33), (24, 29)], f)[0] if action == "defeat" else 0
     M = {"root": Matrix.Identity(4)}
     M["hips"] = Matrix.Translation(V((dx, 0, dz))) @ hinge("spine", rotation(pitch * .81, lean))
     M["spine"] = M["hips"] @ hinge("spine", rotation(pitch * .19, shake * .45))
-    M["head"] = M["spine"] @ hinge("head", rotation(nod + lean * .271, shake + lean * .155, sway * 1.7 + shake))
+    M["head"] = M["spine"] @ hinge("head", rotation(nod + lean * .271, shake + lean * .155, sway * 1.7 + shake + turn))
+    M["nose"] = M["head"] @ hinge("nose", rotation(nod * .12 - 4 * sniff),
+                                    (.034 * sniff - .023 * challenge, 0, .032 * sniff))
     M["jaw"] = M["head"] @ hinge("jaw", rotation(-gape), (.001 * gape, 0, -.0027 * gape))
     M["socket_mouth"], M["socket_chest"] = M["head"], M["spine"]
     for s, side in SIDES:
@@ -721,15 +793,15 @@ def pose(action, f):
             flick = sample([(0, 0), (8, 0), (10, -12), (12, 5), (15, 0)], f + s * 2)[0]
         M[ear] = M["head"] @ hinge(ear, rotation(sweep_back + flick, s * (sway * 4 - flick), 0))
         whiskers = "whiskers." + side
-        fan = 12 * sin(f / 24 * tau * 3) if action == "idle" else 0
+        fan = 12 * sin(f / 24 * tau * 3) if action in ("idle", "challenge") else 0
         M[whiskers] = M["head"] @ hinge(
             whiskers, rotation(roll=s * (fan - shut * 17), yaw=s * (.48 * gape - fan)))
         M[eye] = M["head"] @ hinge(eye, Matrix.Diagonal((1, 1, 1 - .881 * shut, 1)))
         for front in (True, False):
-            pose_limb(M, action, f, front, s, side)
+            pose_limb(M, action, f, front, s, side, strength)
     for i in range(8):
         name = "tail.%02d" % i
-        whip = cues(action, f - i * .63)[5]
+        whip = cues(action, f - i * .63)[5] * strength
         # Counter-rotate against the hips. Distal joints move later than the base.
         delta = whip - .65 * pitch if i == 0 else (whip - tail) * .106
         if action not in ("idle", "run", "defeat"):
@@ -742,7 +814,7 @@ def pose(action, f):
 def animate(rig, scene):
     rig.animation_data_create()
     rest = {b.name: b.matrix_local.copy() for b in rig.data.bones}
-    for name in ["idle", "cast", "strike", "recoil", "defeat", "victory", "run", "bind"]:
+    for name in CLIPS:
         action = bpy.data.actions.new(name)
         action.use_fake_user = True
         rig.animation_data.action = action

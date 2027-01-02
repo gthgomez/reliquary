@@ -1,6 +1,11 @@
 // Companion to tools/art-lab/duel/export.py. Blender Z-up, X forward.
 // One bind mesh shared across clips. Only the skin matrices and sockets are sampled.
-export const clips = ["idle", "cast", "strike", "recoil", "defeat", "victory", "run", "bind"] as const;
+const baseClips = ["idle", "cast", "strike", "recoil", "defeat", "victory", "run", "bind"] as const;
+export const clips = [
+  ...baseClips,
+  "landing", "challenge", "observe", "pant", "summon", "walk", "brake", "turn",
+  "heavy", "special", "stagger", "recover", "reject", "accept", "alert", "step",
+] as const;
 export type Clip = typeof clips[number];
 const keys = 25;
 const stride = 20;
@@ -8,7 +13,10 @@ const origin = 16;
 
 export function decodeRig(buffer: ArrayBuffer) {
   const header = new DataView(buffer);
-  if (header.getUint32(0) !== 0x52443031) throw new Error("Unknown duel rig");
+  if (buffer.byteLength < origin) throw new Error("Invalid duel rig dimensions");
+  const version = header.getUint32(0);
+  if (version !== 0x52443031 && version !== 0x52443032) throw new Error("Unknown duel rig");
+  const clipCount = version === 0x52443031 ? baseClips.length : clips.length;
   const count = header.getUint32(4, true);
   const triangles = header.getUint32(8, true);
   const joints = header.getUint32(12, true);
@@ -16,7 +24,7 @@ export function decodeRig(buffer: ArrayBuffer) {
   const animationStart = indexStart + triangles * 6;
   const frameSize = joints * 12 + 9;
   if (!count || count > 65535 || !triangles || triangles > 60000 || !joints || joints > 255 ||
-      buffer.byteLength !== animationStart + frameSize * 2 * keys * clips.length)
+      buffer.byteLength !== animationStart + frameSize * 2 * keys * clipCount)
     throw new Error("Invalid duel rig dimensions");
 
   const data = new Uint8Array(buffer, origin, count * stride);
@@ -37,14 +45,23 @@ export function decodeRig(buffer: ArrayBuffer) {
   const indices = new Uint16Array(buffer, indexStart, triangles * 3);
   const samples = new Int16Array(buffer, animationStart);
   if (indices.some(i => i >= count)) throw new Error("Invalid triangle");
-  return { positions, data, indices, count, joints, samples, frameSize };
+  return { positions, data, indices, count, joints, samples, frameSize, clipCount };
 }
 export type Rig = ReturnType<typeof decodeRig>;
+
+const fallbacks: Record<Exclude<Clip, typeof baseClips[number]>, typeof baseClips[number]> = {
+  landing: "run", challenge: "idle", observe: "idle", pant: "idle",
+  summon: "run", walk: "run", brake: "run", turn: "idle", heavy: "strike",
+  special: "cast", stagger: "recoil", recover: "recoil", reject: "recoil",
+  accept: "bind", alert: "idle", step: "run",
+};
 
 export function samplePose(rig: Rig, clip: Clip, phase: number, out: Float32Array) {
   const at = Math.max(0, Math.min(1, phase)) * (keys - 1);
   const a = Math.min(keys - 2, Math.floor(at));
-  const start = (clips.indexOf(clip) * keys + a) * rig.frameSize;
+  const index = clips.indexOf(clip);
+  const available = index < rig.clipCount ? index : clips.indexOf(fallbacks[clip as keyof typeof fallbacks]);
+  const start = (available * keys + a) * rig.frameSize;
   const u = (at - a) / 4096, v = 1 / 4096 - u;
   for (let i = 0; i < rig.frameSize; ++i)
     out[i] = rig.samples[start + i] * v + rig.samples[start + i + rig.frameSize] * u;

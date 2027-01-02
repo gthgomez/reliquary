@@ -153,6 +153,7 @@ export class BattlePresentationController {
   private readonly hooks: BattlePresentationHooks;
   private readonly cinematic: boolean;
   private readonly road: boolean;
+  private readonly entrance?: "first" | "repeat";
   private speed: BattleSpeed;
   private reducedMotion: boolean;
   private visible = true;
@@ -173,10 +174,11 @@ export class BattlePresentationController {
 
   constructor(
     hooks: BattlePresentationHooks,
-    options: { speed?: BattleSpeed; reducedMotion?: boolean; cinematic?: boolean; road?: boolean } = {},
+    options: { speed?: BattleSpeed; reducedMotion?: boolean; cinematic?: boolean; road?: boolean; entrance?: "first" | "repeat" } = {},
   ) {
     this.hooks = hooks;
     this.cinematic = options.cinematic ?? false;
+    this.entrance = options.entrance;
     this.road = options.road ?? false;
     this.speed = options.speed ?? "normal";
     this.reducedMotion = options.reducedMotion ?? false;
@@ -373,7 +375,10 @@ export class BattlePresentationController {
         timing = { ...timing, releaseMs: 1010, impactMs: 2200, recoveryStartMs: 2200, endMs: 2750,
           pulseTimesMs: [1280, 1610, 1940] };
       } else if (action.profileId === "entry") {
-        timing = { ...timing, impactMs: 390, recoveryStartMs: 390, endMs: 930 };
+        const full = this.entrance === "first";
+        const impactMs = full ? 2550 : 390;
+        timing = { ...timing, impactMs, recoveryStartMs: impactMs,
+          endMs: full ? 5200 : this.entrance === "repeat" ? 1200 : 930 };
       }
     }
     // Give the rig time to compress, launch and land. Choose the markers

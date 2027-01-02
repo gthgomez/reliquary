@@ -17,6 +17,9 @@ from functools import lru_cache
 from pathlib import Path
 
 import bmesh
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from actions import CLIPS, variant
+
 import bpy
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
@@ -262,10 +265,10 @@ def trunk_section(t):
 
 def trunk_color(t, a, p):
     y = cos(a) + .056*sin(9*a+12*t) + .051*cos(31*t+a)
-    rust = palette(.51 + y*.66, "552229", "c25126", "d36134", "7e2827")
-    back = palette(y, "251830", "412541", "553155")
-    color = mix(rust, back, smooth((y-.22-.15*sin(t*6))/.34))
-    return mix(color, "e39756", smooth((-y-.59)*7)*smooth((p.x+.55)*3)) * rng.uniform(.82, 1.12)
+    rust = palette(.54 + y*.56, "7b3126", "d06e36", "e18746", "a04431")
+    back = palette(y, "533340", "794839", "9a5541")
+    color = mix(rust, back, smooth((y-.47-.11*sin(t*6))/.38))
+    return mix(color, "e39756", smooth((-y-.59)*7)*smooth((p.x+.55)*3)) * (1 + .053*sin(65*t+24*a) + .064*sin(139*t-37*a))
 
 
 def body_weights(t, p):
@@ -287,57 +290,57 @@ def neck_weights(t, p):
 
 def neck_color(t, a, p):
     r = cos(a)
-    c = palette(t, "752429", "df4b1d", "a62b1a", "5c2232", "3a1d38")
-    return mix(c, "ffcb85", smooth((r-.72)*4.5))*rng.uniform(.81, 1.1)
+    c = palette(t, "793525", "e16d36", "cf5f30", "ae5134", "80473e")
+    return mix(c, "ffcb85", smooth((r-.52)*2.6))*(1 + .06*sin(17*a+92*t))
 
 
-sweep(23, 22, trunk_section, trunk_color, body_weights)
-sweep(14, 20, neck_section, neck_color, neck_weights)
-for i in range(4):
-    for j in range(24):
-        a = tau*(j/24+i*.131) + rng.uniform(-.085,.085)
+sweep(41, 36, trunk_section, trunk_color, body_weights)
+sweep(28, 32, neck_section, neck_color, neck_weights)
+for i in range(3):
+    for j in range(16):
+        a = tau*(j/16+i*.131) + rng.uniform(-.085,.085)
         f = max(0, cos(a))
         back = max(0, -cos(a))
         t = .317 + i*.118 + rng.uniform(-.021, .02)
         c, u, v = neck_section(t)
         n = (v*cos(a)+u*sin(a)).normalized()
         p = c + u*.99*sin(a)+v*.985*cos(a) + n*(.023-i*.006)
-        reach = rng.uniform(.182,.31)
+        reach = rng.uniform(.135,.224)
         # The back of the collar stands high and sweeps over the withers.
-        q = p + n*rng.uniform(.084,.144) - X*(.179*(1-f)+.046*back)
+        q = p + n*rng.uniform(.041,.09) - X*(.126*(1-f)+.04*back)
         q.z += reach*(.517*back-.421-f*.53)+.08*back
-        stem = palette(rng.random(),"771526","b52610","cf430f")
-        end = palette(rng.random(),"d9340c","ff830b","ffcf31","ffec93")
+        stem = mix(neck_color(t,a,p),"ad532e",.23)
+        end = mix(stem,"ffb468",.31 + .19 * sin(j * 4.1 + i))
         if f > .72:
             stem, end = tint("c4562e"), tint("ffdc99")
-        brush(p, q, n, rng.uniform(.028,.064), .021, stem, end, neck_weights, .24)
+        brush(p, q, n, rng.uniform(.028,.06), .012, stem, end, neck_weights, .24)
 
 # The upper coat streams back from the shoulders. Shorter cream and
 # copper undercoat marks sweep down and rearward beneath the rib cage.
-for i in range(13):
+for i in range(8):
     for side in (-1,1):
-        for j in range(10):
-            t = .127 + i*.057 + rng.uniform(-.03,.03)
+        for j in range(6):
+            t = .127 + i*.094 + rng.uniform(-.03,.03)
             c, u, v = trunk_section(t)
-            a = side*(.061+.266*j+rng.uniform(-.161,.161))
+            a = side*(.061+.423*j+rng.uniform(-.161,.161))
             n = (u*sin(a)+v*cos(a)).normalized()
-            p = c + u*sin(a)+v*cos(a)-n*.023
-            if j < 5:
-                q = p-X*rng.uniform(.136,.243)+n*rng.uniform(.052,.092)
+            p = c + u*sin(a)+v*cos(a)-n*.047
+            if j < 2:
+                q = p-X*rng.uniform(.087,.16)+n*rng.uniform(.046,.068)
                 q.z += .014-.027*j
-                base = mix(trunk_color(t,a,p),"261631",.34)
-                tip = mix(base,"b88dad",rng.uniform(.025,.245))
+                base = mix(trunk_color(t,a,p),"a75d38",.17)
+                tip = mix(base,"e09659",rng.uniform(.08,.19))
                 if j == 0 and i%3==0:
                     tip = mix(tip,"ffc991",.38)
             else:
-                q = p-X*rng.uniform(.109,.216)+n*rng.uniform(.041,.115)
-                q.z = max(.648,q.z-rng.uniform(.049,.106))
-                base = mix(trunk_color(t,a,p), "743032",.25)
-                tip = mix(base,"fa8c3e",rng.uniform(.1,.56))
-                if j >= 7 and .348 < t < .764:
+                q = p-X*rng.uniform(.089,.153)+n*rng.uniform(.049,.080)
+                q.z = max(.648,q.z-rng.uniform(.028,.075))
+                base = mix(trunk_color(t,a,p), "963d28",.19)
+                tip = mix(base,"fa8c3e",rng.uniform(.15,.38))
+                if j >= 5 and .348 < t < .764:
                     base = mix(base,"e79154",.58)
                     tip = mix("ffbf85","ffedd0",rng.random())
-            brush(p,q,n,rng.uniform(.035,.06),.02,base,tip,body_weights,.37)
+            brush(p,q,n,rng.uniform(.043,.071),.007,base,tip,body_weights,.37)
 
 
 # Muzzle, eye mask and mandible. The two lips separate when the jaw swings.
@@ -357,17 +360,16 @@ def snout(t):
 
 def mask(t, a, p):
     v = cos(a)
-    dark = palette(v, "24122a", "341a36", "583354")
-    copper = palette(t, "331732", "93312a", "d25527", "ec6929")
-    paint = mix(copper, dark, smooth((v-.05+.46*sin(4*t)-.53*t)*2.5))
+    dark = palette(v, "58333b", "773e38", "a45135")
+    copper = palette(t, "834539", "b65f35", "e97b38", "e99257")
+    paint = mix(copper, dark, smooth((v-.29+.30*sin(4*t)-.53*t)*2.5))
     paint = mix(paint, "ffc17e", smooth((.855*t-.829-v*.85)*4))
-    if t > .64:
-        paint = mix(paint, "ffdcaf", smooth((t-.63)*5)*smooth((.31-v)*2.8))
-    return paint * rng.uniform(.85, 1.09)
+    paint = mix(paint, "ffdcaf", smooth((t-.37)*3.2)*smooth((.60-v)*1.82))
+    return paint * (1 + .045*sin(31*a+108*t))
 
 
 face_start = len(faces)
-sweep(20, 22, snout, mask, "head")
+sweep(29, 28, snout, mask, "head")
 forehead = BVHTree.FromPolygons(verts, faces[face_start:], all_triangles=True)
 # Dark underlip and gingiva remain visible in the open-mouth shape.
 oval((1.194, 0, 1.518), .203, .123, .027, "34112a", "head", 12, 5)
@@ -407,9 +409,9 @@ for s in (-1, 1):
                [.0046, .0031, .0008], ["bc7560", "ffe7b5", "faac68"], "head", 4)
 
     # Almond eye socket with iris, dark slit, eyelash and two catchlights.
-    eye = V((1.096, s*.285, 1.765))
-    normal = V((.613, s*.776, .135)).normalized()
-    horiz = V((.777, -s*.617, -.17)).normalized()
+    eye = V((1.062, s*.304, 1.748))
+    normal = V((.470, s*.861, .135)).normalized()
+    horiz = V((.889, -s*.463, -.123)).normalized()
     vert = V((.06, s*.11, 1)).normalized()
     # Drape the outline over the changing curve of the snout. A flat eye
     # breaks the silhouette from the over-shoulder camera.
@@ -432,9 +434,9 @@ for s in (-1, 1):
             for j in range(20):
                 a = tau*j/20
                 u = cos(a)
-                h = .089*(1-.35*u*u)*sin(a)
+                h = .099*(1-.25*u*u)*sin(a)
                 p = relief(size*scale*u*.145, size*scale*h, depth)
-                tone = "190c1c" if not r else palette(.48+.5*sin(a)*scale, "ffe584", "ffb117", "dc3d08")
+                tone = "251521" if not r else palette(.48+.5*sin(a)*scale, "fff0aa", "ebbc52", "c7712c")
                 points.append(vertex(p, tone, eye_bone))
             rings.append(points)
             centers.append(center-normal*.135)
@@ -452,41 +454,41 @@ for s in (-1, 1):
             relief(-.141,.128,.012), relief(-.204,.131,.009)],
            [.004,.024,.026,.014,.001], ["8e2a24","c15524","fa8338","eda443","643548"], "head")
     # Cheek and throat layers. The lower band fades into buff whisker pads.
-    for i in range(6):
-        for j in range(7):
-            a = s*(.801+.25*j + rng.uniform(-.078,.078))
-            t = .593-.061*i+rng.uniform(-.021, .021)
+    for i in range(3):
+        for j in range(5):
+            a = s*(.701+.36*j + rng.uniform(-.078,.078))
+            t = .567-.093*i+rng.uniform(-.021, .021)
             c, u, v = snout(t)
             n = (u*sin(a)+v*cos(a)).normalized()
             p = c+u*sin(a)+v*cos(a)-n*.026
-            q = p-X*rng.uniform(.146,.282)+n*rng.uniform(.055,.118)+Z*(.081-.021*j)
+            q = p-X*rng.uniform(.115,.20)+n*rng.uniform(.026,.066)+Z*(.081-.021*j)
             root = mask(t, a, p)
-            tip = ["6b4c71","643152","884255","b83e21","df5925","ee7234","f5b06e"][j]
+            tip = ["ad6846","c16c46","d97843","e79b62","f5c68a"][j]
             if j >= 4 and i < 2:
                 root, tip = "ffcd83", "ffecd3"
-            brush(p, q, n, .048, .022, root, tip, "head", .254)
+            brush(p, q, n, .062, .014, root, tip, "head", .254)
 
 # Neckward locks, seen most often in the player camera. Follow the curve
 # around the crown into the copper collar, keeping the middle part visible.
-for i in range(4):
-    for j in range(17):
+for i in range(3):
+    for j in range(12):
         t = .308-.069*i+rng.uniform(-.016, .01)
-        a = (j+.44*i)*tau/17
+        a = (j+.44*i)*tau/12
         c, u, v = snout(t)
         n = (u*sin(a) + v*cos(a)).normalized()
         p = c+u*sin(a)+v*cos(a)-n*.018
-        q = p-X*rng.uniform(.184,.261)+n*(.051-.016*i)+Z*(.064-.03*i)
-        root = mix(mask(t,a,p), "311b38", .467)
-        tip = mix("8c3141" if cos(a) < -.44 else "735175",
-                  "3c1f42", rng.uniform(.13,.626))
-        brush(p, q, n, .052, .027, root, tip, "head", .249)
+        q = p-X*rng.uniform(.108,.18)+n*(.038-.009*i)+Z*(.064-.03*i)
+        root = mix(mask(t,a,p), "7c423b", .28)
+        tip = mix("bc6743" if cos(a) < -.44 else "a75e45",
+                  "8c5040", rng.uniform(.13,.626))
+        brush(p, q, n, .062, .012, root, tip, "head", .249)
 
 for i in range(3):
     for j in range(-2, 3):
         p = V((.408+.012*abs(j), .075*j, 1.806-.104*i+.018*abs(j)))
         q = p+V((-.124+.018*i, .047*j, -.091+.036*abs(j)))
-        brush(p, q, -X, .054, .026, "321736",
-              "794364" if i+j == 1 else "593355", "head", .17)
+        brush(p, q, -X, .054, .026, "6a3739",
+              "b66a47" if i+j == 1 else "a25944", "head", .17)
 
 # Both pinnae are cupped. A narrow lip separates the inner ear from its
 # warm rim and the dark fur on the exterior. Each tip has a follow-through joint.
@@ -664,9 +666,9 @@ def tail_section(t):
 
 def brush_color(t, a, p):
     phase = t+.108*cos(a)+.04*sin(5*a-4*t)+.027*sin(14*a+3*t)
-    coal = palette(.5+.5*cos(a), "ad3019", "581831", "301633", "452543")
-    fire = palette((phase-.39)/.565, "3e1936", "7d201e", "d0360d",
-                   "ff570f","ff8a12","ffbb25","ffe888")
+    coal = palette(.5+.5*cos(a), "c65b2d", "9d4c36", "62353b", "855043")
+    fire = palette((phase-.39)/.565, "77403d", "ad532f", "e77637",
+                   "ff973d","ffb24a","ffcb63","ffe888")
     return mix(coal, fire, smooth((phase-.32)*6))
 
 
@@ -679,17 +681,17 @@ sweep(22, 20, tail_section,
 
 # From the dark ventral feathers into the fire. The outer rows have
 # progressively longer streamers with a crest, a dip and a hooked tip.
-for layer, count in enumerate((17,18,20,21,22,18,17)):
+for layer, count in enumerate((11,13,14,15,15,13,12)):
     for j in range(count):
         t = .025 + .10*layer + rng.uniform(-.032,.035)
         a = (j+layer*.386)*tau/count+rng.uniform(-.07,.07)
         length = rng.uniform(.184, .317) + layer*.012
         curl = rng.uniform(-.12,.13)
-        r = rng.uniform(.024,.078)+.01*layer
+        r = rng.uniform(.014,.043)+.007*layer
         turn = rng.uniform(.074,.356)
         warm = rng.uniform(-.091,.052)
         drift = rng.uniform(.02,.207)
-        width = rng.uniform(.031,.075)
+        width = rng.uniform(.043,.082)
         samples = []
         for u, taper in [(0,0),(.238,.85),(.422,1),(.641,.726),(.848,.347),(1,0)]:
             q = t + length*u
@@ -702,7 +704,7 @@ for layer, count in enumerate((17,18,20,21,22,18,17)):
             p += V((-1,.42,-.31))*(drift*u*u+max(q-.99,0)*1.38)
             color = brush_color(f+warm, alpha, p)
             if f < .46:
-                color = mix(color, "ae748e", .13*u)
+                color = mix(color, "ca8e64", .12*u)
             elif j%4 == 0:
                 color = mix(color, "ffbc36", .23*u)
             samples.append((p,n,taper*width,.017*taper,color,tail_weights(f,p)))
@@ -710,16 +712,16 @@ for layer, count in enumerate((17,18,20,21,22,18,17)):
 
 # Finer, brighter ribbons stream past the main volume. They split the
 # silhouette and keep the plume readable both in profile and from the rear.
-for j in range(40):
-    a = tau*(j+.35)/40
+for j in range(20):
+    a = tau*(j+.35)/20
     crest = cos(a)
     t = rng.uniform(.385,.622)
     length = rng.uniform(.256,.416)
     turn = rng.uniform(-.29,.34)
-    peak = rng.uniform(.06,.141) + .028*crest
+    peak = rng.uniform(.035,.097) + .025*crest
     drift = rng.uniform(.078,.232)
     breadth = rng.uniform(.019,.056)
-    tip = ["ff7317","ffc42d","fff7a6","fb5b0b","ff9b16","ffe659"][j%6]
+    tip = ["ff9d54","ffd16c","fff0a7","f28743","ffb654","ffde83"][j%6]
     samples = []
     for u, taper in [(0,0),(.147,.715),(.291,1),(.454,.901),(.651,.63),(.822,.431),(.946,.188),(1,0)]:
         f = min(.997, t+length*u)
@@ -832,7 +834,8 @@ def solve_leg(rest_pts, posed_start, x, lift, wrist, toe, swing=0):
     return posed_start, middle, target, end, end+Quaternion(Y, toe) @ (tip-foot)
 
 
-def pose(name, t):
+def pose(action, t):
+    name, t, strength = variant(action, t)
     # Each pose starts from authored stance. Distances are in model units.
     hx = hz = sx = sz = twist = 0
     nod = yaw = tilt = stretch = gape = eyelid = 0
@@ -858,6 +861,64 @@ def pose(name, t):
         eyelid = arc(t, .672, .741, .809)
         tail_wave = .225
         tail_flick = .161
+    elif name == "landing":
+        # Leading forepaw reaches for the surface. The other three follow
+        # with short delays. Settle over the planted feet before lifting the tail.
+        flight = 1 - smooth(t / .38)
+        sink = arc(t, .13, .37, .68)
+        rebound = arc(t, .43, .61, .87)
+        hz = .61 * flight - .22 * sink + .04 * rebound
+        sz = .46 * flight - .31 * sink + .073 * rebound
+        hx = -.12 * flight + .092 * sink
+        sx = -.23 * flight + .14 * sink
+        nod = -.19 * flight - .27 * sink + .13 * rebound
+        stretch = -.18 * flight + .21 * sink
+        ears_back = .53 * flight + .37 * sink
+        tail_up = -.27 * flight + .27 * arc(t, .31, .71, 1)
+        tail_wave = .104
+        eyelid = .32 * sink
+        for front, side in paws:
+            arrival = (.24 if front else .43) + (.078 if side > 0 else 0)
+            reach = 1 - smooth(t / arrival)
+            paws[(front, side)] = ((.35 if front else -.23) * reach,
+                                   (.45 if front else .58) * reach,
+                                   -.13 * reach, .37 * reach)
+    elif name == "challenge":
+        ready = arc(t, .06, .34, .92)
+        flare = arc(t, .37, .62, .96)
+        hx = -.096 * ready
+        sz = -.14 * ready
+        nod = -.061 * ready + .19 * flare
+        yaw = -.14 * ready
+        gape = .37 * flare
+        flick = arc(t, .12, .22, .43)
+        ears_back = -.19 * ready + .25 * flare
+        tail_up = .35 * flare
+        tail_wave = .15
+    elif name == "accept":
+        lower = smooth(t / .43)
+        breath = sin(tau * t) * lower
+        hz = -.16 * lower
+        sz = -.24 * lower + .022 * breath
+        sx = -.054 * lower
+        stretch = .29 * lower
+        nod = -.264 * lower
+        eyelid = .69 * arc(t, .37, .58, .82)
+        ears_out = .191 * lower
+        tail_up = -.14 * lower
+    elif name == "reject":
+        brace = arc(t, 0, .24, .51)
+        twist_off = arc(t, .27, .52, 1)
+        hx = -.19 * brace
+        sz = -.18 * brace
+        yaw = .45 * twist_off
+        tilt = -.23 * twist_off
+        nod = .18 * twist_off
+        gape = .42 * twist_off
+        ears_back = .39 * brace
+        tail_up = .25 * twist_off
+        tail_wave = .18
+        paws[(True, -1)] = (.14 * twist_off, .21 * twist_off, 0, .22 * twist_off)
     elif name == "run":
         # In-place diagonal gait with a suspension phase at each exchange.
         beat = cos(2*phase+.76)
@@ -1015,6 +1076,25 @@ def pose(name, t):
         ears_out = .327*bow
         flick = peer
 
+    # Supporting clips use the same contact solve, so reducing the stride
+    # or gesture never interpolates an already posed foot across the ground.
+    hx, hz, sx, sz, twist = (value * strength for value in (hx, hz, sx, sz, twist))
+    nod, yaw, tilt, stretch, gape = (value * strength for value in (nod, yaw, tilt, stretch, gape))
+    ears_back, ears_out, flick = (value * strength for value in (ears_back, ears_out, flick))
+    tail_up, tail_wave, tail_flick = (value * strength for value in (tail_up, tail_wave, tail_flick))
+    paws = {key: tuple(x * strength for x in channels) for key, channels in paws.items()}
+    if action in ("observe", "turn", "pant"):
+        beat = sin(pi * t) ** 2
+        if action == "turn":
+            yaw -= .38 * beat
+            tilt += .19 * beat
+        elif action == "pant":
+            gape += beat * (.16 + .12 * cos(phase * 3))
+            nod -= .12 * beat
+        else:
+            yaw -= .14 * beat
+            flick += .56 * beat
+
     # Build deformations in model space. Parent-relative channels are
     # extracted below, so a new pose can still be edited with ordinary FK.
     d = {"root": Matrix.Identity(4)}
@@ -1058,7 +1138,7 @@ def pose(name, t):
 
 
 rig.animation_data_create()
-for name in ("idle", "run", "cast", "strike", "recoil", "bind", "defeat", "victory"):
+for name in CLIPS:
     action = bpy.data.actions.new(name=name)
     action.use_fake_user = True
     rig.animation_data.action = action

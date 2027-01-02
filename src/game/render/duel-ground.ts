@@ -75,7 +75,13 @@ function scatter(ctx: Canvas, x: number, y: number, r: number, phase: number, di
   ctx.restore();
 }
 
-export function paintDuelGround(ctx: Canvas, scene: Scene, plan: FramePlan, pm: Movement, fm: Movement) {
+export function paintDuelGround(
+  ctx: Canvas,
+  scene: Scene,
+  plan: FramePlan,
+  pm: Movement,
+  fm: Movement,
+) {
   const { battle, clock, gate } = scene;
   if (
     scene.map !== "briar_road" ||
@@ -103,7 +109,13 @@ export function paintDuelGround(ctx: Canvas, scene: Scene, plan: FramePlan, pm: 
     const charge = time / Math.max(1, release);
     const u = Math.max(0, (time - release) / Math.max(1, plan.hit - release));
     const x = player.x + player.height * 0.38;
-    light(ctx, x + (foe.x - x) * u, player.y + (foe.y - player.y) * u, r * 1.8, Math.min(1, charge) * 0.54);
+    light(
+      ctx,
+      x + (foe.x - x) * u,
+      player.y + (foe.y - player.y) * u,
+      r * 1.8,
+      Math.min(1, charge) * 0.54,
+    );
   }
   if (plan.entering) scatter(ctx, foe.x + fm.dx, foe.y, r * 0.67, (plan.progress - 0.39) / 0.61, 1);
   if (plan.striking && !plan.hero) {
@@ -112,5 +124,56 @@ export function paintDuelGround(ctx: Canvas, scene: Scene, plan: FramePlan, pm: 
   }
   if (plan.hurt && (plan.striking || fire))
     scatter(ctx, target.x + (ally ? fm.dx : pm.dx), target.y, r * 1.35, plan.recovery, sign);
-  if (plan.id === "knockout") scatter(ctx, source.x, source.y, r * 1.25, (plan.progress - 0.5) * 2, -sign);
+  if (plan.id === "knockout")
+    scatter(ctx, source.x, source.y, r * 1.25, (plan.progress - 0.5) * 2, -sign);
+}
+
+// Debris is tied to the presentation impact. It cannot change battle rolls,
+// duplicate damage, or survive a skipped or cancelled action.
+export function impactWake(
+  ctx: Canvas,
+  scene: Scene,
+  plan: FramePlan,
+  target: { x: number; y: number; w: number; h: number },
+) {
+  if (
+    scene.gate.reduce ||
+    scene.map !== "briar_road" ||
+    !plan.hurt ||
+    (!plan.striking && plan.id !== "cinder")
+  )
+    return;
+  const elapsed = plan.time - plan.hit;
+  if (elapsed < 0 || elapsed >= 400) return;
+  const fire = plan.id === "cinder";
+  const t = elapsed / (fire ? 400 : 255);
+  if (t >= 1) return;
+  const d = plan.actor === "foe" ? -1 : 1;
+  const x = target.x + target.w * (d === 1 ? 0.28 : 0.72);
+  const y = target.y + target.h * 0.51;
+  const r = Math.min(scene.gate.h * 0.29, target.w * 0.65);
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  ctx.globalAlpha = 0.78 * (1 - t) ** 2;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, Math.max(1, r));
+  g.addColorStop(0, fire ? "#ffad4d" : "#ffe2ad");
+  g.addColorStop(1, "#ff693000");
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  ctx.lineCap = "round";
+  for (let j = 0; j < (fire ? 31 : 12); j++) {
+    const angle = j * 2.4,
+      f = (0.14 + 0.8 * Math.sqrt(t)) * (0.35 + (j % 7) * 0.13);
+    const dx = Math.cos(angle) * r,
+      dy = Math.sin(angle) * r * 0.9;
+    const ax = x + dx * f + d * r * 0.31 * t,
+      ay = y + dy * f - r * (fire ? 0.67 * t : 0.08 * t);
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ax + dx * 0.087, ay + dy * 0.087);
+    ctx.lineWidth = Math.max(1, r * 0.018 * (1 + (j % 3)));
+    ctx.strokeStyle = fire ? (j % 2 ? "#ffad43" : "#fff692") : "#ffefc5";
+    ctx.stroke();
+  }
+  ctx.restore();
 }

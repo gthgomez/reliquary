@@ -396,3 +396,52 @@ export function stopMusic(): void {
   score = null;
   cue = null;
 }
+
+// Foley is generated once per cue, never from the simulation random stream.
+type RoadSound = (typeof import("./render/road-script.ts").cues)[number][1];
+const roadBuffers = new Map<RoadSound,AudioBuffer>();
+export function playRoadCue(kind:RoadSound, pan:number) {
+  if (!ctx || !sfx || muted || ctx.state !== "running" || activeBattleVoices.length>=MAX_BATTLE_VOICES) return;
+  let buffer=roadBuffers.get(kind);
+  if (!buffer) {
+    const seconds={hedge:.49,cloth:.28,charm:.54,sweep:.45,paws:.29,scrape:.25,sniff:.19,growl:.67,tail:.19}[kind];
+    buffer=ctx.createBuffer(1,Math.ceil(seconds*ctx.sampleRate),ctx.sampleRate);
+    const samples=buffer.getChannelData(0);
+    let low=0,slow=0,phase=0;
+    for(let i=0;i<samples.length;i++){
+      const t=i/ctx.sampleRate,u=t/seconds,r=audioRandom()*2-1;
+      low+=.26*(r-low);
+      slow+=.05*(low-slow);
+      const hiss=low-slow;
+      const env=Math.min(1,t*80)*(1-u)**1.4;
+      let v=hiss*(.45+.32*Math.sin(t*48));
+      if(kind==="growl"){
+        phase+=6.283*(98+30*Math.sin(4*u)+8*Math.sin(t*180)+slow*70)/ctx.sampleRate;
+        v=(Math.sin(phase)*.29+Math.sin(phase*2.1)*.19+.26*hiss+3*slow)*(.65+.3*Math.sin(phase*.24))*Math.min(1,8*u);
+      } else if(kind==="charm") v=(Math.sin(t*9130)+.5*Math.sin(t*16181))*.15;
+      else if(kind==="paws" || kind==="tail"){
+        const k=kind==="paws"&&t>.078?t-.078:t;
+        v=(Math.sin(k*565)*.65+low)*Math.exp(-k*32);
+      } else if(kind==="sweep") v=slow*3*Math.sin(Math.PI*u);
+      else if(kind==="sniff") v=(r-low)*.22*Math.sin(Math.PI*u);
+      else if(kind==="scrape") v=hiss*Math.sin(t*149);
+      samples[i]=Math.tanh(v*env);
+    }
+    roadBuffers.set(kind,buffer);
+  }
+  const src=ctx.createBufferSource(), p=ctx.createStereoPanner();
+  src.buffer=buffer;
+  p.pan.value=pan;
+  if(kind==="sweep") p.pan.linearRampToValueAtTime(.2,ctx.currentTime+.43);
+  src.connect(p).connect(sfx);
+  const voice={stop(){
+    const i=activeBattleVoices.indexOf(voice);
+    if(i<0)return;
+    activeBattleVoices.splice(i,1);
+    src.onended=null;
+    src.stop();src.disconnect();p.disconnect();
+  }};
+  activeBattleVoices.push(voice);
+  src.onended=voice.stop;
+  src.start();
+}

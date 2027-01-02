@@ -15,6 +15,8 @@ export type BattleStatusCardProps = {
   trialPosition?: string;
   sanctuary?: boolean;
   bound?: boolean;
+  compact?: boolean;
+  onOpen?: () => void;
 };
 
 function PercentBar({
@@ -45,7 +47,7 @@ function PercentBar({
   );
 }
 
-export function BattleStatusCard({ side, beast, stats, showExperience = side === "player", trainerName, intent, trialPosition, sanctuary, bound }: BattleStatusCardProps) {
+export function BattleStatusCard({ side, beast, stats, showExperience = side === "player", trainerName, intent, trialPosition, sanctuary, bound, compact, onOpen }: BattleStatusCardProps) {
   const showMana = stats.mp > 0;
   const species = SPECIES[beast.speciesId];
   const displayName = side === "foe" ? species?.name ?? beast.nickname : beast.nickname;
@@ -67,6 +69,29 @@ export function BattleStatusCard({ side, beast, stats, showExperience = side ===
     status ? `Status ${status}, ${beast.statusTurns} ${beast.statusTurns === 1 ? "turn" : "turns"} left` : null,
     intent ? `Preparing ${intent}` : null,
   ].filter(Boolean).join(". ");
+
+  if (compact) {
+    const Card = onOpen ? "button" : "article";
+    const buttonProps = onOpen ? { type: "button" as const, onClick: onOpen, "aria-haspopup": "dialog" as const } : {};
+    return (
+      <Card {...buttonProps} className={`battle-status-card battle-compact-status battler ${side === "foe" ? "foe" : "me"}${low ? " is-low-health" : ""}`}
+        aria-label={onOpen ? `${displayName} details. ${label}` : label}>
+        <span className="battle-compact-status-head">
+          <strong>{displayName}</strong>
+          <span aria-label={`Health ${beast.hp} of ${stats.hp}`}>{formatCombatNumber(beast.hp)}/{formatCombatNumber(stats.hp)}</span>
+        </span>
+        <span className="battle-compact-health" aria-hidden="true">
+          <span style={{ width: `${Math.max(0, Math.min(100, 100 * beast.hp / Math.max(1, stats.hp)))}%` }} />
+        </span>
+        <span className="battle-compact-status-meta">
+          <span>Lv {beast.level}</span>
+          {side === "player" && showMana && <span>MP {formatCombatNumber(beast.mp)}/{formatCombatNumber(stats.mp)}</span>}
+          {side === "foe" && intent && <span className="battle-compact-intent">Preparing {intent}</span>}
+          {status && <span className="battle-compact-condition">{status} · {beast.statusTurns} left</span>}
+        </span>
+      </Card>
+    );
+  }
 
   return (
     <article className={`battle-status-card battler ${side === "foe" ? "foe" : "me"}${low ? " is-low-health" : ""}`} aria-label={label}>

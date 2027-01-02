@@ -3,9 +3,11 @@ from pathlib import Path
 import struct
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from actions import CLIPS
+
 import bpy
 
-CLIPS = "idle cast strike recoil defeat victory run bind".split()
 destination = Path(sys.argv[sys.argv.index("--") + 1])
 scene = bpy.context.scene
 rig, = [o for o in scene.objects if o.type == "ARMATURE"]
@@ -20,7 +22,7 @@ paint = mesh.color_attributes.active_color
 assert paint and paint.domain == "POINT"
 normal_matrix = actor.matrix_world.inverted().transposed().to_3x3()
 triangles = mesh.loop_triangles
-blob = bytearray(struct.pack("<4sIII", b"RD01", len(mesh.vertices), len(triangles), len(bones)))
+blob = bytearray(struct.pack("<4sIII", b"RD02", len(mesh.vertices), len(triangles), len(bones)))
 
 
 def fixed(value):

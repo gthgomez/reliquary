@@ -43,7 +43,7 @@ export function playEncounter(game, {
   let binds = 0;
   let presentationMs = 0;
   while (battle.phase !== "win" && battle.phase !== "lose" && turns < 100) {
-    if (battle.phase === "anim" || battle.phase === "catch") {
+    if (battle.phase === "intro" || battle.phase === "anim" || battle.phase === "catch") {
       game.loop((game.lastTs || 0) + 16);
       presentationMs += 16;
       continue;

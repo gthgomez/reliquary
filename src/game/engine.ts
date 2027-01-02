@@ -1,3 +1,4 @@
+import { crossed } from "./render/road-script.ts";
 import { canSkipFieldPaint, fieldControls } from "./ui/field-controls.ts";
 import { trailInterest } from "./world/trail-interest.ts";
 import { PactTrail, queuePactFollower } from "./render/pact-companion.ts";
@@ -30,7 +31,7 @@ import { LOCATION_DISCOVERIES } from "./world/location-discoveries.ts";
 import { journeyEncounterRandom, MAX_JOURNEY_SEED_VALUE } from "./world/journey-seed.ts";
 import { FIXED_ENCOUNTERS } from "./encounters.ts";
 import { isInteriorRoom, paintInteriorRoom } from "./render/room-visual.ts";
-import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted, playBattleActionCue, stopBattleVoices } from "./audio.ts";
+import { sfxPlay, startMusic, stopMusic, unlockAudio, isMuted, setMuted, playRoadCue, playBattleActionCue, stopBattleVoices } from "./audio.ts";
 import { setSoundMutedStored } from "./ui/ui-chrome.ts";
 import { hasSave, findArchivedSave, findNewerSave, loadSave, loadSaveRecord, parseSave, readNameDraft, readPrimarySave, SAVE_RESUMED_MESSAGE, SAVE_VERSION, serializeSave, WORLD_REVISION, writeNameDraft, writeSerializedSave, type SaveStorage, type SaveWriteHistory } from "./save.ts";
 import { landscapeKeys, paintLandscape } from "./render/landscape.ts";
@@ -3060,7 +3061,7 @@ export class ReliquaryGame {
 			recordInitialSighting: false,
 		});
 	}
-	private beginSessionBattle(session: BattleSession): void {
+	private beginSessionBattle(session: BattleSession, entrance?: "first" | "repeat"): void {
 		this.battleSession = session;
 		this.battlePresentation?.dispose();
 		this.battlePresentation = new BattlePresentationController({
@@ -3075,13 +3076,15 @@ export class ReliquaryGame {
 			},
 			onStopVoices: stopBattleVoices,
 		}, { speed: this.battleSpeed, reducedMotion: this.reducedMotion,
-			cinematic: isElderhallCandidateBuild() && !this.battlePreview, road: this.mapId === "briar_road" });
+			cinematic: isElderhallCandidateBuild() && !this.battlePreview, road: this.mapId === "briar_road", entrance });
 		this.syncBattleFromSession();
 		if (this.battle) {
 			this.battle.phase = "command";
 			this.battle.menuIndex = 0;
 		}
 		this.menuIndex = 0;
+		if (entrance && this.battle && !this.reducedMotion && this.battleSpeed === "normal")
+			this.battle.phase = "intro";
 		this.battlePresentation.start(session.createEntryBatch());
 	}
 	private syncBattleFromSession(): void {
@@ -3303,8 +3306,13 @@ export class ReliquaryGame {
 	private advanceBattlePresentation(ms: number): void {
 		const presentation = this.battlePresentation;
 		if (!presentation) return;
+		const before = presentation.state();
 		presentation.advance(ms);
 		const state = presentation.state();
+		if (state.activeAction?.action === "entry" && state.activeTiming?.endMs === 5200 &&
+			!this.reducedMotion && this.battleSpeed === "normal") {
+			for (const [, sound, pan] of crossed(before.localMs, state.localMs)) playRoadCue(sound, pan);
+		}
 		if (this.battle && state.activeAction && state.playing) {
 			const cue = this.cueForAction(state.activeAction);
 			this.battle.animCue = cue;
@@ -3391,6 +3399,7 @@ export class ReliquaryGame {
 			`${this.mapId}:${this.tx}:${this.ty}:${this.chronicle.totals.sightings}` :
 			`${this.journeySeed}:${this.encounterSteps}`;
 		foe.palette = paletteForEncounter(paletteSeed, speciesId);
+		const known = this.seen[speciesId];
 		this.recordSeenBeast(foe, this.map().name);
 		this.encounterLock = true;
 		this.persistBattleCheckpoint();
@@ -3430,7 +3439,9 @@ export class ReliquaryGame {
 				playerIndex: leadIdx,
 				introLines: this.battle.log,
 			});
-			this.beginSessionBattle(session);
+			const directed = isElderhallCandidateBuild() && !this.battlePreview && this.mapId === "briar_road"
+				&& speciesId === "gutterrat" && this.party[leadIdx]?.speciesId === "emberkit";
+			this.beginSessionBattle(session, directed ? (known ? "repeat" : "first") : undefined);
 		}
 		this.emit();
 	}
@@ -3669,7 +3680,11 @@ export class ReliquaryGame {
 	private battleConfirm(): void {
 		const b = this.battle!;
 		if (!b) return;
-		if (this.battlePresentation?.state().activeAction?.action === "entry") this.battlePresentation.requestSkip();
+		if (this.battlePresentation?.state().activeAction?.action === "entry") {
+			const skipOnly = b.phase === "intro";
+			this.battlePresentation.requestSkip();
+			if (skipOnly) return;
+		}
 		if (this.battleFleeConfirm) {
 			// The question owns input. Generic confirm always takes Stay, even if
 			// a stray navigation key moved the dormant command selection.

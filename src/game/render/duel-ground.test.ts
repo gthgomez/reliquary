@@ -17,7 +17,7 @@ const wide: BattleGate = {
   fast: false,
 };
 
-function frame(id: string, time: number, gate = wide, miss = false) {
+function frame(id: string, time: number, gate = wide, miss = false, entrance?: "first" | "repeat") {
   const p = { side: "player", speciesId: "emberkit", uid: "p" } as const;
   const f = { side: "foe", speciesId: "gutterrat", uid: "f" } as const;
   const ally = id === "strike";
@@ -54,7 +54,7 @@ function frame(id: string, time: number, gate = wide, miss = false) {
       onImpact() {},
       onComplete() {},
     },
-    { cinematic: true, speed: gate.fast ? "fast" : "normal", reducedMotion: gate.reduce },
+    { cinematic: true, road: entrance !== undefined, entrance, speed: gate.fast ? "fast" : "normal", reducedMotion: gate.reduce },
   );
   controller.start({ decision: { battleId: "test", revision: 1 }, actions: [action], next: "command" });
   for (let i = 0; i < time; i += 50) controller.advance(Math.min(time - i, 50));
@@ -100,6 +100,31 @@ test("Gutterrat scurries into the opening, with no motion on reduced", () => {
   assert.equal(performancePose(plan, "foe", 110, false).clip, "run");
   assert.ok(plan.moveActor("foe", 120, 200).dx > frame("entry", 300).moveActor("foe", 120, 200).dx);
   assert.equal(frame("entry", 110, { ...wide, reduce: true }).moveActor("foe", 120, 200).dx, 0);
+});
+
+test("long and repeat entries give the two creatures separate performances", () => {
+  const entry = frame("entry", 110);
+  const long = { ...entry, end: 5200, time: 2400 };
+  assert.equal(performancePose(long, "player", 0, false).clip, "landing");
+  assert.equal(performancePose({ ...long, time: 3740 }, "foe", 0, false).clip, "challenge");
+  assert.equal(performancePose(long, "player", 0, true).clip, "idle");
+  assert.equal(performancePose(long, "player", 0, false, undefined, true).clip, "idle");
+  const repeat = (ms: number) => frame("entry", ms, wide, false, "repeat");
+  assert.equal(repeat(0).end, 1200);
+  assert.equal(performancePose(repeat(210), "player", 0, false).clip, "landing");
+  assert.equal(performancePose(repeat(605), "foe", 0, false).clip, "challenge");
+  assert.ok(repeat(0).moveActor("foe", 120, 200).dx > repeat(210).moveActor("foe", 120, 200).dx);
+  assert.equal(repeat(390).moveActor("foe", 120, 200).dx, 0);
+});
+
+test("bind reactions branch at the outcome marker", () => {
+  const before = { ...frame("entry", 110), binding: true, entering: false, id: "bind", time: 2199, hit: 2200, recovery: 0 };
+  assert.equal(performancePose({ ...before, bindResult: "accepted" }, "foe", 0, false).clip, "bind");
+  const after = { ...before, time: 2431, recovery: .42 };
+  assert.deepEqual(performancePose({ ...after, bindResult: "accepted" }, "foe", 0, false),
+    { clip: "accept", phase: .42 });
+  assert.deepEqual(performancePose({ ...after, bindResult: "rejected" }, "foe", 0, false),
+    { clip: "reject", phase: .42 });
 });
 
 test("Briar's seal resolves once, after the charge and pulses, even if skipped", () => {

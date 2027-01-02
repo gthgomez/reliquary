@@ -129,7 +129,11 @@ export async function enterBriarRoadBattle(page) {
   for (let step = 0; step < 3; step++) {
     await page.keyboard.press("KeyD", { delay: 110 });
     if (await strike.isVisible()) return;
-    try { await strike.waitFor({ timeout: 1500 }); return; }
+    try {
+      await strike.or(page.locator("[data-skip-entry]")).first().waitFor({timeout: 2500});
+      if (await page.locator("[data-skip-entry]").isVisible()) await page.locator("[data-skip-entry]").click();
+      await strike.waitFor({timeout: 5500}); return;
+    }
     catch (error) { if (step === 2 || error.name !== "TimeoutError") throw error; }
   }
 }

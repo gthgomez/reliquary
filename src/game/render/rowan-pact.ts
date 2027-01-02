@@ -152,21 +152,39 @@ export function paintRowanPact(
     ? Math.min(floor - plan.safeTop, h * 0.52, w * (portrait ? 0.5 : 0.3))
     : Math.max(
         0,
-        Math.min(floor - plan.safeTop, bind ? 0.57 * h : 0.395 * h, w * (bind ? 0.326 : portrait ? 0.245 : 0.215)),
+        Math.min(
+          floor - plan.safeTop,
+          bind ? 0.57 * h : 0.395 * h,
+          w * (bind ? 0.326 : portrait ? 0.245 : 0.215),
+        ),
       );
   if (size < 5) return;
-  const x = w * ((kneel ? (portrait ? 0.275 : 0.15) : bind ? 0.158 : portrait ? 0.132 : 0.116) + plan.track * 0.46);
+  const x =
+    w *
+    ((kneel ? (portrait ? 0.275 : 0.15) : bind ? 0.158 : portrait ? 0.132 : 0.116) +
+      plan.track * 0.46);
   const [soleX, soleY] = bind ? sockets[frame] : command[frame];
   const scale = size / 470;
   const left = x - soleX * scale,
     top = floor - soleY * scale;
   c.save();
   paintShadow(c, x, floor, size * (bind && frame === 4 ? 0.84 : 0.54), size * 0.6);
-  c.drawImage(sheet, 512 * (frame % 3), 512 * Math.floor(frame / 3), 512, 512, left, top, 512 * scale, 512 * scale);
+  c.drawImage(
+    sheet,
+    512 * (frame % 3),
+    512 * Math.floor(frame / 3),
+    512,
+    512,
+    left,
+    top,
+    512 * scale,
+    512 * scale,
+  );
   c.restore();
   if (!bind) return;
 
-  const kind = s.battle.catchStone === "thorn_sigil" ? 1 : s.battle.catchStone === "relic_sigil" ? 2 : 0;
+  const kind =
+    s.battle.catchStone === "thorn_sigil" ? 1 : s.battle.catchStone === "relic_sigil" ? 2 : 0;
   const tint = ["#ffa830", "#6cff91", "#77dbff"][kind];
   const [, , palmX, palmY] = sockets[frame];
   const ax = left + scale * palmX,
@@ -236,7 +254,13 @@ export function paintRowanPact(
         }
         filament(c, tint, width * (i ? 0.9 : 2.3));
       }
-      light(c, mix(ax, bx, flight), mix(ay, by, flight) - Math.sin(Math.PI * flight) * size * 0.14, size * 0.17, tint);
+      light(
+        c,
+        mix(ax, bx, flight),
+        mix(ay, by, flight) - Math.sin(Math.PI * flight) * size * 0.14,
+        size * 0.17,
+        tint,
+      );
     }
     if (flight === 1) {
       c.globalAlpha = 1 - settle;
@@ -258,7 +282,9 @@ export function paintRowanPact(
         hoops(true);
         for (let i = 0; i < 24; i++) {
           const a = i * 2.4 + spin * (kind + 1);
-          const r = radius * ((1 - close) * (0.84 + 0.32 * Math.sin(7 * i)) + 0.22 + (broken ? settle * 2 : 0));
+          const r =
+            radius *
+            ((1 - close) * (0.84 + 0.32 * Math.sin(7 * i)) + 0.22 + (broken ? settle * 2 : 0));
           const dx = bx + Math.cos(a) * r,
             dy = by + Math.sin(a) * r * 0.69;
           const d = width * ((i % 3) + 1);
@@ -272,7 +298,13 @@ export function paintRowanPact(
         c.lineWidth = width * 2;
         for (let i = 0; i < 2; ++i) {
           c.beginPath();
-          c.arc(bx + (i ? 1 : -1) * radius * 0.18, by, radius * 0.22, i ? -1 : Math.PI - 1, i ? 1 : Math.PI + 1);
+          c.arc(
+            bx + (i ? 1 : -1) * radius * 0.18,
+            by,
+            radius * 0.22,
+            i ? -1 : Math.PI - 1,
+            i ? 1 : Math.PI + 1,
+          );
           c.stroke();
         }
       } else if (reduce || close > 0) {
@@ -281,4 +313,73 @@ export function paintRowanPact(
       c.restore();
     },
   };
+}
+
+// Shoulder cut-in. Match the wrist and the plant on the six painted master poses.
+export function drawSignal(c: Canvas, s: Scene, p: FramePlan) {
+  const t = p.time - 1100,
+    { w, h, portrait } = s.gate;
+  const commands = s.images.cinema_rowan_commands,
+    pact = s.images.cinema_rowan_pact;
+  const sheet = t < 142 ? commands : pact;
+  if (!sheet?.naturalWidth) {
+    paintRowanPact(c, s, p, { pose: "watch", lift: 0, dx: 0, opacity: 1 }, {
+      w: 0,
+      h: 0,
+    } as ReturnType<typeof battleArt>);
+    return;
+  }
+  const frame = t < 300 ? 0 : t < 530 ? 1 : t < 705 ? 2 : t < 815 ? 3 : 4;
+  const [foot, sole, hand, v] = sockets[frame]!;
+  const k =
+    (Math.min(w * (portrait ? 1.04 : 0.68), h * (portrait ? 1.01 : 1.29)) *
+      (1 + 0.075 * unit(t / 1050))) /
+    512;
+  const cx = w * (portrait ? 0.42 : 0.39),
+    floor = h * (portrait ? 0.47 : 0.56) + k * 260;
+  const l = cx - k * foot,
+    top = floor - k * sole;
+  c.save();
+  c.drawImage(
+    sheet,
+    (frame % 3) * 512,
+    Math.floor(frame / 3) * 512,
+    512,
+    512,
+    l,
+    top,
+    512 * k,
+    512 * k,
+  );
+  if (t >= 300) {
+    const x = l + hand * k,
+      y = top + v * k,
+      glow = unit((t - 300) / 420);
+    c.globalCompositeOperation = "screen";
+    light(c, x, y, k * (36 + 65 * glow), "#fa9415");
+    c.translate(x, y);
+    c.rotate(t * 0.0027);
+    rune(c, 0, 0, k * (13 + glow * 14), "#ffd275", 0);
+    for (let i = 0; i < 21; i++) {
+      const a = i * 2.4,
+        r = k * (29 + ((i * 73 - t * 0.16 + 310) % 117));
+      c.fillStyle = "#ffdb78";
+      c.beginPath();
+      c.arc(Math.cos(a) * r, Math.sin(a) * r, k * (1 + (i % 3)), 0, TAU);
+      c.fill();
+    }
+    if (t > 850) {
+      c.rotate(-t * 0.0027);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(
+        0.11 * w,
+        0.08 * h,
+        0.62 * w * unit((t - 850) / 180),
+        0.6 * h * unit((t - 850) / 180),
+      );
+      filament(c, "#ffab34", k * 4);
+    }
+  }
+  c.restore();
 }

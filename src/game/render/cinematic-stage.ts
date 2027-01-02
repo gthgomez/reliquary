@@ -1,5 +1,6 @@
+import { opening } from "./road-opening.ts";
 import { paintRowanPact } from "./rowan-pact.ts";
-import { paintDuelGround } from "./duel-ground.ts";
+import { paintDuelGround, impactWake } from "./duel-ground.ts";
 import { drawRoad, nearVerge } from "./road-stage.ts";
 import type { BattleState, Beast } from "../types.ts";
 import type { BattlePresentationState } from "./battle-presentation.ts";
@@ -58,7 +59,7 @@ function backdrop(ctx: Canvas, s: Scene, plan: FramePlan) {
     shade.addColorStop(.74, "#14162300");
     shade.addColorStop(1, visible < h ? "#0d100d" : "#12091f57");
     ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, w, visible);
+    ctx.fillRect(0, 0, w, h);
   }
 
   if (g.trial && !plan.hero) {
@@ -138,9 +139,21 @@ function binder(ctx: Canvas, s: Scene, plan: FramePlan) {
 }
 
 export function paintCinematicStage(ctx: Canvas, scene: Scene) {
+  // The introduction exposes only Skip. Ignore layout readings from the
+  // previous encounter until the command panel actually exists.
+  if (scene.battle.phase === "intro" && scene.map === "briar_road") {
+    const gate = scene.gate;
+    scene = { ...scene, gate: { ...gate, status: 0, dock: gate.h, dockLeft: 1 } };
+  }
   const { state, battle: b, base, player, foe, gate: g, clock, images } = scene;
   const { w, h } = g;
-  const plan = directBattle(g, state);
+  let plan = directBattle(g, state);
+  if (plan.id === "entry" && plan.end === 5200 && !g.reduce && !g.fast) {
+    if (plan.time < 4500 && opening(ctx,scene,plan)) {
+      return {player:{cx:plan.player.x,cy:plan.player.y},foe:{cx:plan.foe.x,cy:plan.foe.y}};
+    }
+    plan = directBattle(g);
+  }
   const joined = b.phase === "win" && b.reward?.outcome === "bound";
   const greet = joined && scene.map === "briar_road" && foe.speciesId === "gutterrat"
     && images.cinema_rowan_commands?.naturalWidth === 1536;
@@ -178,6 +191,7 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
     ? [drawPlayer(), drawFoe()] : [drawFoe(), drawPlayer()].reverse();
   const center = (a: typeof playerAnchor) => ({ cx: a.x + a.w / 2, cy: a.y });
   const centers = { player: center(playerAnchor), foe: center(foeAnchor) };
+  impactWake(ctx, scene, plan, plan.actor === "player" ? foeAnchor : playerAnchor);
   pact?.foreground();
   if (b.animCue && !(pact && plan.binding)) {
     const cue = b.animCue;

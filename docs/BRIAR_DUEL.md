@@ -1,15 +1,17 @@
 # Emberkit and Gutterrat on Briar Road
 
+See [the 3.1 implementation and qualification record](31-production.md) for the opening, controls, effects and test boundaries.
+
 The revision 5 web candidate uses two skinned 3D actors in the [illustrated battle stage](BRIAR_ROAD_BATTLES.md). Two calibrated Blender sets carry the road paintings. Rowan uses hand-registered painted cels. The release approval and separate Godot port are unchanged.
 
 | Actor | Vertices | Blended across joints | Triangles | Bones | Runtime bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Emberkit | 14,573 | 7,376 | 24,686 | 38 | 625,592 |
-| Gutterrat | 10,369 | 1,662 | 18,186 | 33 | 478,512 |
+| Emberkit | 13,187 | 5,995 | 23,346 | 38 | 961,832 |
+| Gutterrat | 10,636 | 1,571 | 19,396 | 34 | 829,512 |
 
 ## Edit the characters
 
-Open either file in `assets/duel` with Blender 4.3.2. Each contains one armature, a weighted mesh, a linear vertex paint attribute and eight actions. Use the Action Editor to select idle, cast, strike, recoil, defeat, victory, run or bind. The animals face +X with Z up. The ground is Z=0. The last key in each 24 fps loop closes the seam.
+Open either file in `assets/duel` with Blender 4.3.2. Each contains one armature, a weighted mesh, a linear vertex paint attribute and 24 actions. Use the Action Editor to choose a performance from the [3.1 action catalog](31-actors.md). The animals face +X with Z up. The ground is Z=0. The last key in each 24 fps loop closes the seam.
 
 The corresponding scripts in `tools/art-lab/duel` are the procedural sources. To reproduce the editable files and the portable glTF binaries separately from any hand edits, use a scratch directory.
 
@@ -30,7 +32,7 @@ for id in emberkit gutterrat; do
 done
 ```
 
-The RD01 pack is little-endian. The four magic bytes are followed by three unsigned 32-bit counts for vertices, triangles and joints. Each 20-byte vertex has three signed 16-bit coordinates, three signed byte normals, three sRGB bytes, four joint bytes and four weight bytes totaling 255. Unsigned 16-bit triangle indices precede the clips in the order above. Each of 25 frames per action stores 3×4 skin matrices followed by the mouth, chest and tail markers. Signed 16-bit positions and transform coefficients use units of 1/4096. The exporter rejects excessive influences and overflowing values. Regenerate both packs if the format changes.
+The RD02 pack is little-endian. RD01 packs contain the original eight actions and remain readable through compatible cues. The four magic bytes are followed by three unsigned 32-bit counts for vertices, triangles and joints. Each 20-byte vertex has three signed 16-bit coordinates, three signed byte normals, three sRGB bytes, four joint bytes and four weight bytes totaling 255. Unsigned 16-bit triangle indices precede the clips in the order in `tools/art-lab/duel/actions.py`. Each of 25 frames per action stores 3×4 skin matrices followed by the mouth, chest and tail markers. Signed 16-bit positions and transform coefficients use units of 1/4096. The exporter rejects excessive influences and overflowing values. Regenerate both packs if the format changes.
 
 ## Playback and verification
 
@@ -65,7 +67,7 @@ git diff -- src/game/render/road-mesh.generated.ts
 
 The WebGL road pass projects the two paintings onto separate Blender meshes for the valley, track, banks, wall and arch. Keep the camera near the original projections. A free orbit would expose missing rear faces. A direct painting is cheaper at rest. Software fallback uses a projected road strip and a cached distant focus layer. Foreground grass, petals and insects run on the scene clock. Actor rigs composite separately. Check foot contact, the tail against Rowan's face, the arch edge, and the camera return after a pounce.
 
-The new AGES acting check measures joint motion relative to its parent. Run it against the actual saved idle loop, then compare the exported RD01 at the gameplay angles. A passing side view can still hide an eye. Use a new output path each run.
+The new AGES acting check measures joint motion relative to its parent. Run it against the actual saved idle loop, then compare the exported RD02 at the gameplay angles. A passing side view can still hide an eye. Use a new output path each run.
 
 ```sh
 out=$(mktemp -d)

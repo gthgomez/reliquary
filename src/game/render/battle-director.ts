@@ -93,7 +93,8 @@ export function directBattle(g: BattleGate, state?: BattlePresentationState) {
     if (g.reduce) return m;
     if (entering && side === "foe") {
       // A scurry from the hedge, with a short braking skid at the pad.
-      m.dx = g.w * (g.portrait ? .12 : .29) * (1 - progress) ** 1.35;
+      const approach = end === 1200 ? ease(Math.min(1, t / 390)) : progress;
+      m.dx = g.w * (g.portrait ? .12 : .29) * (1 - approach) ** 1.35;
     } else if (id === "knockout" && actor === side) {
       m.pose = "recoil";
       m.opacity = 1 - recovery * recovery;
@@ -134,7 +135,7 @@ export function directBattle(g: BattleGate, state?: BattlePresentationState) {
     }
     return m;
   }
-  return { shot, hero, binding, active, player, foe, moveActor, progress, id, safeTop,
+  return { shot, hero, binding, bindResult: !binding ? undefined : action?.result === "success" ? "accepted" as const : "rejected" as const, active, player, foe, moveActor, progress, id, safeTop,
     entering, tracking, track, travel, pair,
     actor, striking, casting: !!move && !striking && move.family !== "aura", recovery,
     hit, end, release, time: t, hurt, miss: action?.result === "miss" };

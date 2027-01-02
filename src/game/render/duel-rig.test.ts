@@ -64,3 +64,19 @@ test("a broken pack cannot reach the rasterizer", () => {
   changed.fill(0, 16 + 16, 16 + 20);
   assert.throws(() => decodeRig(b), /skin/);
 });
+
+test("legacy cached rig packs play new cues through compatible clips", () => {
+  const modern = asset("emberkit");
+  const rig = decodeRig(modern);
+  const legacy = modern.slice(0, modern.byteLength - (clips.length - 8) * 25 * rig.frameSize * 2);
+  new DataView(legacy).setUint32(0, 0x52443031);
+  const cached = decodeRig(legacy);
+  const a = new Float32Array(rig.frameSize);
+  const b = new Float32Array(rig.frameSize);
+  samplePose(cached, "landing", .43, a);
+  samplePose(cached, "run", .43, b);
+  assert.deepEqual(a, b);
+  samplePose(cached, "accept", .67, a);
+  samplePose(cached, "bind", .67, b);
+  assert.deepEqual(a, b);
+});
