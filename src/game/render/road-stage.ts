@@ -1,4 +1,6 @@
 import { roadPass } from "./road-gl.ts";
+import { drawRoadVegetation } from "./opening-stage.ts";
+import { stillPlants, type PlantPulse } from "./road-plants.ts";
 import type { BattleGate, FramePlan } from "./battle-director.ts";
 
 type Canvas = CanvasRenderingContext2D;
@@ -31,7 +33,8 @@ export function drawRoad(
     seam = p.active ? 0.645 : 0.56;
   const iw = plate.naturalWidth,
     ih = plate.naturalHeight;
-  const scene = (truck || p.hero) && roadPass(plate, p.active, !!p.hero, g.w, g.h, farX, y, w, h, truck);
+  const scene =
+    (truck || p.hero) && roadPass(plate, p.active, !!p.hero, g.w, g.h, farX, y, w, h, truck);
   if (scene) {
     c.drawImage(scene, 0, 0, g.w, g.h);
   } else if (p.hero && typeof document !== "undefined") {
@@ -63,6 +66,9 @@ export function drawRoad(
       c.drawImage(plate, 0, ((row - y) * ih) / h, iw, (rows * ih) / h, sx, row, w, rows);
     }
   }
+  if (!g.reduce) paintCanopyShade(c, t, p.active, farX, y, w, h);
+  const pulse = g.reduce ? stillPlants : stagePulse(g, p);
+  drawRoadVegetation(c, g.w, g.h, t, p.active, farX, y, w, h, truck, pulse);
   if (g.reduce) return true;
   c.save();
   // Dappled shafts, drifting petals and two small insects. Never sample
@@ -106,12 +112,69 @@ export function drawRoad(
     for (const sign of [-1, 1]) {
       c.fillStyle = i ? "#ffb847" : "#fff6bf";
       c.beginPath();
-      c.ellipse(u + sign * r * 0.58, v, r * 0.65, r * (0.62 + 0.38 * sin(27 * t)), sign * 0.55, 0, 2 * PI);
+      c.ellipse(
+        u + sign * r * 0.58,
+        v,
+        r * 0.65,
+        r * (0.62 + 0.38 * sin(27 * t)),
+        sign * 0.55,
+        0,
+        2 * PI,
+      );
       c.fill();
     }
   }
   c.restore();
   return true;
+}
+
+// Study the shade on the road as a receiver under the existing painted oak.
+// Paint only low-contrast, feathered patches so it adds to the dapple in art.
+function paintCanopyShade(
+  c: Canvas,
+  clock: number,
+  side: boolean,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  c.save();
+  c.globalCompositeOperation = "multiply";
+  for (let index = 0; index < 6; index++) {
+    const u = side ? 0.085 + index * 0.137 : 0.445 + index * 0.06;
+    const v = (side ? 0.71 : 0.52) + index * 0.038;
+    c.save();
+    c.translate(
+      x + w * (u + 0.013 * sin(1.27 * clock + index)),
+      y + h * (v + 0.012 * cos(0.83 * clock + index * 0.5)),
+    );
+    c.rotate(-0.18 - index * 0.08);
+    c.scale(w * (0.055 + 0.012 * index), h * (0.021 + 0.0043 * index));
+    const shade = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    shade.addColorStop(0, "#3f4e4290");
+    shade.addColorStop(0.36, "#40594657");
+    shade.addColorStop(1, "#48594900");
+    c.globalAlpha = 0.18 + 0.047 * sin(clock * 1.8 + index * 0.93);
+    c.fillStyle = shade;
+    c.fillRect(-1, -1, 2, 2);
+    c.restore();
+  }
+  c.restore();
+}
+
+/** Wind follows the existing battle clock. Interaction comes from the directed
+ * contact pose, never from hit flashes, wall time or combat randomness. */
+export function stagePulse(g: BattleGate, p: FramePlan): PlantPulse {
+  const target = p.actor === "player" ? p.foe : p.player;
+  if (p.binding || p.hurt) {
+    const raised = p.binding
+      ? Math.sin(Math.PI * p.progress) * 0.73
+      : Math.max(0, 1 - p.recovery) ** 2;
+    return [target.x / g.w, target.y / g.h, 0.39, raised];
+  }
+  if (p.entering) return [p.foe.x / g.w, p.foe.y / g.h, 0.32, Math.sin(Math.PI * p.progress) * 0.4];
+  return stillPlants;
 }
 
 // A small 3D verge on either side of the camera. Reuse the same geometry
@@ -128,13 +191,24 @@ export function nearVerge(c: Canvas, g: BattleGate, p: FramePlan, clock: number)
   if (g.portrait || (!p.active && g.dockLeft <= 0.5)) return;
   c.save();
   const offset = p.track * 1.24;
+  const [pulseX, pulseY, radius, force] = g.reduce ? stillPlants : stagePulse(g, p);
   for (const blade of verge) {
     const { x, z, h: size, lean, i } = blade;
     const u = w * (0.5 + (x + offset) / z),
       v = h * (0.29 + 0.686 / z);
-    if (u < -0.04 * w || u > 1.04 * w || v - (h * size) / z > h || (w < 850 && i % 3 === 0)) continue;
+    if (u < -0.04 * w || u > 1.04 * w || v - (h * size) / z > h || (w < 850 && i % 3 === 0))
+      continue;
     const r = (h * size) / z;
-    const a = u + r * (lean + 0.15 * sin(t * 2 + 8 * x) + 0.055 * sin(37 * x + 3 * t));
+    const dx = u / w - pulseX,
+      dy = v / h - pulseY;
+    const impulse = Math.max(0, 1 - Math.hypot(dx, dy) / radius) * force;
+    const a =
+      u +
+      r *
+        (lean +
+          0.15 * sin(t * 2 + 8 * x) +
+          0.055 * sin(37 * x + 3 * t) +
+          impulse * 1.6 * Math.sign(dx));
     c.fillStyle = ["#222e1c", "#344319", "#5d621e", "#7c802c", "#465024"][i % 5];
     c.beginPath();
     c.moveTo(u - 0.055 * r, v);

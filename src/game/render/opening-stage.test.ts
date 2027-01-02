@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openingIndexData, openingVertexData } from "./opening-stage.generated.ts";
+import {
+  openingIndexData,
+  openingVertexData,
+  briarPlantData,
+  crossingPlantData,
+} from "./opening-stage.generated.ts";
 import { drawOpeningStage, openingView } from "./opening-stage.ts";
+import { stagePulse } from "./road-stage.ts";
+import type { BattleGate, FramePlan } from "./battle-director.ts";
 
 test("the opening moves through 35 degrees and lands on the reference camera", () => {
   const start = openingView(915, 412, 0);
@@ -49,4 +56,34 @@ test("Blender exports valid ground, stone front and rear/return geometry", () =>
 
 test("SSR politely defers to the existing painted stage", () => {
   assert.equal(drawOpeningStage({} as CanvasRenderingContext2D, 915, 412, 0, 0), false);
+});
+
+test("authored verge sets use finite, rooted geometry and bounded batch sizes", () => {
+  for (const packed of [briarPlantData, crossingPlantData]) {
+    const bytes = Buffer.from(packed, "base64");
+    assert.equal(bytes.length % 72, 0);
+    assert.ok(bytes.length >= 3600 && bytes.length / 72 < 2600);
+    const weights = new Set<number>();
+    for (let offset = 0; offset < bytes.length; offset += 24) {
+      for (let j = 0; j < 5; j++) assert.ok(Number.isFinite(bytes.readFloatLE(offset + j * 4)));
+      assert.ok(
+        bytes.readFloatLE(offset + 4) >= 2.1,
+        "all plants occupy the near shot before the horizon",
+      );
+      weights.add(bytes[offset + 23]!);
+    }
+    assert.ok(weights.has(0) && weights.has(255) && weights.size > 2);
+  }
+});
+
+test("wind pulses follow contact and binding while quiet turns have no impulse", () => {
+  const gate = { w: 915, h: 412 } as BattleGate;
+  const base = { actor: "player", foe: { x: 695, y: 263 }, recovery: 0.25 } as FramePlan;
+  assert.equal(stagePulse(gate, base)[3], 0);
+  const hit = stagePulse(gate, { ...base, hurt: true });
+  assert.equal(hit[0], 695 / 915);
+  assert.equal(hit[1], 263 / 412);
+  assert.equal(hit[3], 0.5625);
+  assert.equal(stagePulse(gate, { ...base, hurt: true, recovery: 1 })[3], 0);
+  assert.equal(stagePulse(gate, { ...base, binding: true, progress: 0.5 })[3], 0.73);
 });

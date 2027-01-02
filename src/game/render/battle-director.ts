@@ -141,7 +141,7 @@ export function directBattle(g: BattleGate, state?: BattlePresentationState) {
     hit, end, release, time: t, hurt, miss: action?.result === "miss" };
 }
 
-export type FramePlan = ReturnType<typeof directBattle>;
+export type FramePlan = ReturnType<typeof directBattle> & { sigil?: string };
 
 /** Keep DOM clearance probes in the same camera space as the drawing code. */
 export function shotLayout(base: BattleLayout, plan: FramePlan, g: BattleGate,

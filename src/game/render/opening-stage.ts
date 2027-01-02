@@ -1,4 +1,12 @@
 import { openingIndexData, openingVertexData } from "./opening-stage.generated.ts";
+import {
+  createPlantPass,
+  decodeStageBuffer,
+  fixedPlantCamera,
+  fullPlantFrame,
+  stillPlants,
+  type PlantPulse,
+} from "./road-plants.ts";
 
 const referenceAspect = 16 / 9;
 const orbitRadius = 4.8;
@@ -74,16 +82,9 @@ void main() {
   color = vec4(base * (shade + warm * vec3(1.0,.75,.42)),1.0);
 }`;
 
-function binary(value: string) {
-  const expanded = atob(value);
-  const bytes = new Uint8Array(expanded.length);
-  for (let index = 0; index < expanded.length; index++) bytes[index] = expanded.charCodeAt(index);
-  return bytes;
-}
-
 function createPass() {
   const canvas = document.createElement("canvas");
-  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: true });
+  const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: true });
   if (!gl) return;
   const program = gl.createProgram();
   if (!program) return;
@@ -106,17 +107,24 @@ function createPass() {
   gl.useProgram(program);
   gl.enable(gl.DEPTH_TEST);
 
-  const vertices = binary(openingVertexData);
-  const indices = binary(openingIndexData);
+  const vertices = decodeStageBuffer(openingVertexData);
+  const indices = decodeStageBuffer(openingIndexData);
   const mesh = gl.createBuffer();
   const triangles = gl.createBuffer();
   const paint = gl.createTexture();
   if (!mesh || !triangles || !paint) return;
+  const set = gl.createVertexArray();
+  if (!set) return;
+  gl.bindVertexArray(set);
   gl.bindBuffer(gl.ARRAY_BUFFER, mesh);
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
-  for (const [location, size, offset] of [[0, 3, 0], [1, 2, 12], [2, 1, 20]]) {
+  for (const [location, size, offset] of [
+    [0, 3, 0],
+    [1, 2, 12],
+    [2, 1, 20],
+  ]) {
     gl.enableVertexAttribArray(location);
     gl.vertexAttribPointer(location, size, gl.FLOAT, false, 24, offset);
   }
@@ -128,35 +136,81 @@ function createPass() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
-  gl.clearColor(0.067, 0.097, 0.073, 1);
+  const drawPlants = createPlantPass(gl);
   let loaded: string | undefined;
   canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
   canvas.addEventListener("webglcontextrestored", () => {
     pass = undefined;
   });
-  return (image: HTMLImageElement, w: number, h: number, t: number, clock: number) => {
-    if (gl.isContextLost()) return;
-    if (loaded !== image.src) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      if (gl.getError() !== gl.NO_ERROR) return;
-      loaded = image.src;
-    }
-    const scale = Math.min(1, 1280 / w, 800 / h);
+  function fit(w: number, h: number, capWidth: number, capHeight: number) {
+    const scale = Math.min(1, capWidth / w, capHeight / h);
     const cw = Math.max(1, Math.round(w * scale));
     const ch = Math.max(1, Math.round(h * scale));
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw;
       canvas.height = ch;
     }
-    gl.viewport(0, 0, cw, ch);
-    const view = openingView(w, h, t);
-    gl.uniform4f(cameraUniform, view.x, view.y, view.sine, view.cosine);
-    gl.uniform3f(framingUniform, view.cropX, view.cropY, view.center);
-    gl.uniform1f(breezeUniform, clock / 1000);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.drawElements(gl.TRIANGLES, indices.byteLength / 2, gl.UNSIGNED_SHORT, 0);
-    if (!gl.isContextLost()) return canvas;
+    gl!.viewport(0, 0, cw, ch);
+  }
+  function loadPaint(image: HTMLImageElement) {
+    if (gl!.isContextLost()) return false;
+    if (loaded === image.src) return true;
+    gl!.bindTexture(gl!.TEXTURE_2D, paint);
+    gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, gl!.RGBA, gl!.UNSIGNED_BYTE, image);
+    gl!.generateMipmap(gl!.TEXTURE_2D);
+    if (gl!.getError() !== gl!.NO_ERROR) return false;
+    loaded = image.src;
+    return true;
+  }
+  return {
+    loadPaint,
+    opening(image: HTMLImageElement, w: number, h: number, t: number, clock: number) {
+      if (!loadPaint(image)) return;
+      fit(w, h, 1120, 800);
+      const view = openingView(w, h, t);
+      gl.useProgram(program);
+      gl.bindVertexArray(set);
+      gl.uniform4f(cameraUniform, view.x, view.y, view.sine, view.cosine);
+      gl.uniform3f(framingUniform, view.cropX, view.cropY, view.center);
+      gl.uniform1f(breezeUniform, clock / 1000);
+      gl.clearColor(0.067, 0.097, 0.073, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.drawElements(gl.TRIANGLES, indices.byteLength / 2, gl.UNSIGNED_SHORT, 0);
+      drawPlants?.(false, view, fullPlantFrame, clock / 1000, 0, [
+        0.57,
+        0.51,
+        0.35,
+        0.19 * Math.sin(Math.PI * t),
+      ]);
+      if (!gl.isContextLost()) return canvas;
+    },
+    plants(
+      w: number,
+      h: number,
+      clock: number,
+      crossing: boolean,
+      x: number,
+      y: number,
+      imageW: number,
+      imageH: number,
+      travel: number,
+      pulse: PlantPulse,
+    ) {
+      if (gl.isContextLost() || !drawPlants || imageW <= 0 || imageH <= 0) return;
+      fit(w, h, 864, 760);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const projection = [
+        (2 * x + imageW) / w - 1,
+        1 - (2 * y + imageH) / h,
+        imageW / w,
+        imageH / h,
+      ] as const;
+      if (
+        drawPlants(crossing, fixedPlantCamera, projection, clock, (travel / imageW) * 2.15, pulse)
+      )
+        return canvas;
+    },
   };
 }
 let pass: ReturnType<typeof createPass> | null;
@@ -180,10 +234,48 @@ export function drawOpeningStage(
   if (!plate.complete || !plate.naturalWidth) return false;
   try {
     if (pass === undefined) pass = createPass() ?? null;
-    const canvas = pass?.(plate, w, h, t, clock);
+    const canvas = pass?.opening(plate, w, h, t, clock);
     if (!canvas) return false;
     ctx.drawImage(canvas, 0, 0, w, h);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Place depth-tested vegetation over the existing tactical painting. */
+export function drawRoadVegetation(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  clock: number,
+  crossing: boolean,
+  x: number,
+  y: number,
+  imageW: number,
+  imageH: number,
+  travel: number,
+  pulse: PlantPulse = stillPlants,
+) {
+  if (typeof document === "undefined" || w <= 0 || h <= 0) return false;
+  try {
+    if (pass === undefined) pass = createPass() ?? null;
+    const layer = pass?.plants(w, h, clock, crossing, x, y, imageW, imageH, travel, pulse);
+    if (!layer) return false;
+    ctx.drawImage(layer, 0, 0, w, h);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Fill the shader and texture caches while exploring Briar Road. */
+export function warmOpeningStage(residentPlate?: HTMLImageElement): boolean {
+  if (typeof document === "undefined" || !residentPlate?.complete || !residentPlate.naturalWidth)
+    return false;
+  try {
+    if (pass === undefined) pass = createPass() ?? null;
+    return pass?.loadPaint(residentPlate) ?? false;
   } catch {
     return false;
   }

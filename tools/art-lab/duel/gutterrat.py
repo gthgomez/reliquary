@@ -9,7 +9,6 @@ contain local transforms so the actions stay editable after baking.
 """
 
 import math
-import random
 import sys
 from functools import lru_cache
 from math import cos, pi, radians, sin, sqrt, tau
@@ -17,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from actions import CLIPS, variant
+from coat_surface import joined_coat, stroke_fields
 
 import bpy
 from mathutils import Euler, Matrix, Vector as V
@@ -24,9 +24,9 @@ from mathutils import Euler, Matrix, Vector as V
 
 X, Y, Z = V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))
 SIDES = [(1, "L"), (-1, "R")]
-rng = random.Random(3301)
 points, faces, colors, weights = [], [], [], []
 bones = {}
+coat_faces = set()
 
 
 @lru_cache(None)
@@ -78,7 +78,7 @@ def axis_frame(axis, u):
     return v.cross(n), v
 
 
-def sweep(stations, n=8, u=Y, paint=None, axis=None):
+def sweep(stations, n=8, u=Y, paint=None, axis=None, relief=None):
     """Loft along a path. Each station holds center, two radii, paint and skin."""
     path = [V(s[0]) for s in stations]
     rings = []
@@ -90,7 +90,8 @@ def sweep(stations, n=8, u=Y, paint=None, axis=None):
             h = tau * j / n
             off = U * (a * cos(h)) + H * (b * sin(h))
             pigment = paint(i, h, off, c) if paint else c
-            ring.append(vert(V(p) + off, pigment, w))
+            shell = relief(i, h) if relief else 1
+            ring.append(vert(V(p) + shell * off, pigment, w))
         rings.append(ring)
     loft(rings)
 
@@ -106,26 +107,6 @@ def oval(p, out, a, b, depth, c, w, u=Y, n=9, lat=5, paint=None):
         center = V(p) + V(out).normalized() * (depth * sin(h))
         rings.append((center, a * cos(h), b * cos(h), c, w))
     sweep(rings, n, u, paint, out)
-
-
-def lock(p, d, outward, width, lift, c, w, highlight=.12):
-    """Bent fur mass, with a high warm ridge and a dark crease under the tip."""
-    p, d = V(p), V(d)
-    out = V(outward).normalized()
-    side, top = axis_frame(d, out.cross(d))
-    c = color(c)
-    rings = []
-    for center, k, h in [(p - out * lift * .54, .76, .48),
-                          (p + d * .48 + out * lift * .38, 1, 1)]:
-        rings.append([vert(center + side * width * k, c * .414, w),
-                      vert(center + top * lift * k, mix(c, "ffb961", highlight * h * 1.36), w),
-                      vert(center - side * width * k, c * .723, w),
-                      vert(center - top * lift * k, c * .25, w)])
-    loft(rings, cap=False)
-    faces.append(tuple(reversed(rings[0])))
-    tip = vert(p + d + out * lift, c * .48, w)
-    for j in range(4):
-        faces.append((rings[-1][j - 1], rings[-1][j], tip))
 
 
 def bone(name, head, tail, parent=None):
@@ -146,90 +127,57 @@ def body_weights(x):
     return blend("hips", "spine", (x + .55) / .87)
 
 
-def shade_coat(i, h, off, c):
-    # Broken, mostly longitudinal marks in the painted outer coat.
-    stroke = sin(h * 12.0 + i * 1.7) * .05 + sin(h * 18.0 - i * .76) * .044
-    return mix("40242a", c, .66 + .28 * cos(h) + stroke)
+def brushed_fur(i, h, off, color):
+    """Broken bands of ochre pigment comb back and down along the coat."""
+    travel = i * .159
+    angle = h + .11 * sin(travel * .4) + .055 * sin(6 * h + travel)
+    fine = sin(angle * 28 + travel * 1.5) * .074
+    coarse = sin(angle * 13 + travel * 1.0) * .123
+    highlight = clip(.5 + off.z * 1.58)
+    base = mix("40272b", color, .60 + highlight * .32 + fine + coarse)
+    return mix(base, "e2a56c", clip(fine * 1.2 + coarse) * (.16 + .36 * highlight))
 
 
-def fur_loft(profile, skin, layers):
-    """Grow the rough guard hairs from a curved, darker undercoat."""
+def soft_relief(i, h):
+    angle = h + i * .018
+    return 1 + .017 * sin(angle * 15 + i * .177) + .013 * sin(angle * 29 + i * .268)
+
+
+def fur_loft(profile, skin):
+    """Cubic sections keep the shoulder, belly and rump in one skin."""
     sections = []
-    for start, stop in zip(profile, profile[1:]):
-        for j in range(3):
-            t = j / 3
-            x, z, a, b = (p + (q - p) * t for p, q in zip(start[:4], stop[:4]))
-            sections.append(((x, 0, z), a, b, mix(start[4], stop[4], t), skin(x)))
+    for i, (start, stop) in enumerate(zip(profile, profile[1:])):
+        first, last = profile[max(0, i-1)], profile[min(len(profile)-1, i+2)]
+        for j in range(5):
+            t = j / 5
+            # Uniform Catmull-Rom in position and radii, clamped at the poles.
+            def cubic(a, b, c, d):
+                return .5 * (2*b + (-a+c)*t + (2*a-5*b+4*c-d)*t*t
+                             + (-a+3*b-3*c+d)*t*t*t)
+            x, z, a, b = map(cubic, first[:4], start[:4], stop[:4], last[:4])
+            sections.append(((x, 0, z), max(.01, a), max(.01, b),
+                             mix(start[4], stop[4], t), skin(x)))
     x, z, a, b, c = profile[-1]
     sections.append(((x, 0, z), a, b, c, skin(x)))
-    sweep(sections, 36, Y, shade_coat, X)
-    for row, (j, count, bottom, top, length, size, tint) in enumerate(layers):
-        x, z, a, b, _ = profile[j]
-        for i in range(count):
-            if (i + row) % 3 == 0:
-                continue
-            h = bottom + (top - bottom) * (i + rng.uniform(.05, .95)) / count
-            p = V((x + rng.uniform(-.037, .037), (a - .051) * sin(h), z + (b - .061) * cos(h)))
-            out = V((0, sin(h), cos(h)))
-            # Crest leans back, side fur falls towards the brisket.
-            d = V((-1, .26 * sin(h), .75 * cos(h) - .36 + rng.uniform(-.2, .15)))
-            if j < 3:
-                d.z -= .35
-            k = rng.uniform(.73, 1.13) * (.17 + .83 * clip(1.023 + cos(h)))
-            w = skin(x - .1)
-            coat = mix(profile[j][4], tint, .35 + .2 * cos(h)) * rng.uniform(.88, 1.10)
-            lock(p, d * (length * k * .88), out, size * k * .62, size * .16 * k, coat, w,
-                 .027 + .057 * clip(cos(h)))
-            if i % 4 == row % 4:
-                lock(p + out * .015, d * (length * k * .68) + Z * .046,
-                     out, size * .48 * k, size * .22 * k, coat, w, .09 * clip(cos(h)))
+    sweep(sections, 56, Y, brushed_fur, X, soft_relief)
 
 
 def coat():
     fur_loft([
-        (-1.18, .93, .15, .23, "784332"), (-1.08, .97, .36, .46, "884430"),
-        (-.89, .99, .48, .55, "985233"), (-.66, 1.01, .54, .61, "aa5731"),
-        (-.4, .994, .54, .621, "854029"), (-.165, .97, .53, .603, "9a512f"),
-        (.05, .952, .57, .588, "ab592d"), (.27, .982, .61, .638, "ad6032"),
-        (.48, 1, .555, .609, "a65a34"), (.67, 1.05, .45, .54, "a34e31"),
-        (.817, 1.07, .23, .33, "884022")
-    ], body_weights, [
-        (1, 12, -2.1, 2.1, .255, .116, "bc6941"), (2, 16, -2.4, 2.4, .34, .144, "b05c30"),
-        (3, 16, -2.5, 2.5, .357, .16, "bd633b"), (4, 17, -2.7, 2.7, .35, .13, "ab4e29"),
-        (5, 18, -2.87, 2.87, .40, .165, "be6a36"), (6, 18, -2.94, 2.94, .41, .157, "bd6a31"),
-        (7, 18, -2.91, 2.91, .403, .143, "c87535"), (8, 20, -pi, pi, .38, .157, "c26728"),
-        (9, 18, -pi, pi, .39, .119, "cb7743")
-    ])
+        (-1.25, .943, .075, .14, "6e3c2f"), (-1.17, .965, .34, .41, "8d5233"),
+        (-.93, .974, .51, .57, "975b37"), (-.66, .99, .562, .634, "ac6a3d"),
+        (-.41, .972, .548, .642, "935735"), (-.165, .952, .542, .606, "8a5536"),
+        (.05, .955, .56, .592, "ac683e"), (.27, .972, .61, .624, "b17140"),
+        (.48, .987, .569, .596, "a6643c"), (.67, 1.013, .45, .538, "945237"),
+        (.817, 1.07, .232, .33, "743b2e")
+    ], body_weights)
     fur_loft([
-        (.275, 1.34, .222, .321, "5f2b26"), (.446, 1.341, .451, .46, "9f492a"),
-        (.638, 1.338, .567, .494, "ab582b"), (.802, 1.296, .586, .511, "bb6932"),
-        (.958, 1.289, .56, .475, "bb642f"), (1.124, 1.26, .50, .41, "c27839"),
-        (1.278, 1.239, .417, .294, "b15b2f"), (1.42, 1.223, .328, .22, "be753f"),
-        (1.543, 1.201, .255, .154, "d89253"), (1.665, 1.187, .131, .105, "dd9768")
-    ], lambda x: "head", [
-        (2, 15, -2.88, 2.88, .39, .138, "c57437"), (3, 16, -2.93, 2.93, .394, .137, "cc7736"),
-        (4, 18, -2.8, 2.8, .363, .125, "e28f42"), (5, 18, -2.86, 2.86, .375, .117, "e58c3d"),
-        (6, 7, -.95, .95, .347, .09, "f49b36"), (7, 5, -.67, .67, .289, .071, "ef973a")
-    ])
-    for s, _ in SIDES:
-        for j in range(3):
-            for i in range(4):
-                p = (1.43 - j * .115, s * (.33 + .08 * j - .006 * i * i),
-                     1.24 - i * .079 + j * .032)
-                d = (-.27 - rng.random() * .15, s * (.065 + rng.random() * .074), .081 - i * .085)
-                c = mix("cb844b", "7d4638", i * .28) * rng.uniform(.86, 1.09)
-                lock(p, d, (0, s, -.12 * i), .069, .029, c, "head", .075 - i * .014)
-
-
-    for i in range(5):
-        for j in range(4):
-            p = (-1.167 + .044 * (j - 1) ** 2, .112 * (i - 2), 1.193 - .144 * j)
-            d = (-.084, (i - 2) * .041, -.275 - rng.random() * .09)
-            tint = mix("994825", "4a2430", j / 3) * rng.uniform(.65, 1.09)
-            lock(p, d, (-1, .2 * (i - 2), -.11), .114, .056, tint, "hips")
-        p = (.727, (i - 2) * .112, .914 + .032 * abs(i - 2))
-        lock(p, (.021, .037 * (i - 2), -.301), (1, .15 * (i - 2), .04),
-             .101, .063, "9d573b", "spine")
+        (.275, 1.326, .22, .315, "633426"), (.446, 1.306, .465, .468, "925936"),
+        (.638, 1.308, .57, .491, "a2603a"), (.802, 1.284, .606, .504, "ac6c40"),
+        (.958, 1.275, .575, .477, "ae6b3e"), (1.124, 1.245, .501, .414, "bc7947"),
+        (1.278, 1.231, .415, .293, "b57443"), (1.42, 1.217, .33, .218, "bf8051"),
+        (1.543, 1.20, .252, .15, "d89d65"), (1.665, 1.185, .13, .105, "e5ab78")
+    ], lambda x: "head")
 
 
 def ears():
@@ -256,19 +204,14 @@ def ears():
             for j in range(17):
                 h = tau * j / 17
                 # Pinch and curl the stem, turn the rim forward at the crown.
-                breadth = .311 * r * cos(h) * (1 + .3 * sin(h))
-                height = .534 * r * sin(h) - .139 * (1 - r) * (i > 7)
+                breadth = .294 * r * cos(h) * (1 + .3 * sin(h))
+                height = .493 * r * sin(h) - .139 * (1 - r) * (i > 7)
                 p = center + direction * height + tangent * breadth
                 p += normal * (deep + .116 * sin(h) ** 2 * r + .13 * s * breadth)
                 tint = mix("591423", c, .69 + .73 * height + .3 * s * cos(h))
                 ring.append(vert(p, tint, w))
             rings.append(ring)
         loft(rings)
-        for j in range(6):
-            p = root.lerp(tip, .11 + j * .045) + normal * .112
-            p += tangent * (s * (.112 - j * .046))
-            lock(p, (-.214, s * .08, .144 + j * .013), normal,
-                 .046, .035, "723535" if j % 2 else "9b4938", w)
 
 
 def eyes():
@@ -301,10 +244,6 @@ def eyes():
                ((1.084, s * .467, 1.598), .081, .061, "d67a31", "head"),
                ((.886, s * .521, 1.718), .016, .019, "a84a21", "head")],
               9, paint=lambda i, j, off, c: mix("421620", c, .67 + off.z * 8))
-        for i in range(3):
-            lock((1.407 - .109 * i, s * (.325 + .046 * i), 1.442 + .067 * i),
-                 (-.276, s * .084, .196), (.18, s * .79, .48), .054, .044,
-                 "db8238", "head", .34)
 
 
 def snout():
@@ -368,9 +307,6 @@ def maw():
         tube([((1.426, s * .197, 1.098), .058, "d07242"),
               ((1.44, s * .197, 1.033), .036, "ffdc94"),
               ((1.421, s * .197, .955), .004, "ffe7a7")], "head")
-        for i in range(4):
-            lock((1.49 - .077 * i, s * .118, .911), (-.163, s * .079, -.112),
-                 (.04, s * .56, -.89), .048, .031, "b26542", "jaw")
 
 
 def tail():
@@ -387,8 +323,8 @@ def tail():
              names[j - 1] if j else "hips")
     rings = []
     for i, (a, b) in enumerate(zip(path, path[1:])):
-        for t, k, c in [(.0, .93, "8b2f43"), (.22, 1.0, "bd6b66"),
-                        (.658, 1.017, "da8a71"), (.884, .99, "c74d54")]:
+        for t, k, c in [(.0, .96, "a54b50"), (.22, 1.0, "bb7468"),
+                        (.658, 1.011, "d89882"), (.884, .99, "c4776e")]:
             u = (i + t) / (len(path) - 1)
             r = (.12 - .058 * u ** 1.84) * k
             j = min(6, i // 3)
@@ -415,7 +351,6 @@ def limbs():
             bone(knee, b, c, shoulder)
             bone(paw, c, c + X * .26 - Z * .069, knee)
             # The furred upper leg flows into the naked pink wrist.
-            outward = V((0, s, 0))
             size = 1 if front else 1.191
             rings = []
             for factor, radius, tint in [
@@ -431,25 +366,11 @@ def limbs():
                     w = blend(knee, paw, (factor - 1.72) / .35)
                 r = radius * (size if factor < 1.3 else 1)
                 rings.append((p, r * .91, r, tint, w))
-            sweep(rings, 10, paint=lambda i, h, off, col:
-                  mix("48202d", col, .69 + (off.z + off.y * s) * 2.5))
-            for j in range(3):
-                for i in range(7):
-                    az = .246 + .506 * i - .185 * j
-                    n = outward * sin(az) + X * cos(az)
-                    p = a.lerp(b, -.149 + .307 * j) + n * size * .236
-                    d = V((-.141, .013 * s, -.289)) * rng.uniform(.83, 1.35)
-                    coat_color = mix("ca7135", "723334", j * .33) * rng.uniform(.47, 1.11)
-                    lock(p, d, n, .102, .044, coat_color, shoulder)
-            # Overlap the guard hairs at the outer haunch even at full extension.
-            if not front:
-                for j in range(2):
-                    for i in range(5):
-                        az = .41 + i * .533 + .08 * j
-                        n = outward * sin(az) + X * cos(az)
-                        p = a.lerp(b, .238 + .307 * j) + n * (.306 - j * .017)
-                        d = V((-.039 - .021 * i, .051 * s, -.372 + .078 * j))
-                        lock(p, d, n, .119, .055, "964a30" if i % 2 else "80402b", shoulder)
+            coat_start = len(faces)
+            sweep(rings, 20, paint=lambda i, h, off, col:
+                  mix("48252b", brushed_fur(i, h, off, col) if i < 6 else col,
+                      .71 + (off.z + off.y * s) * 1.92))
+            coat_faces.update(range(coat_start, len(faces)))
             oval(c + V((.056, 0, -.036)), X, .157, .101, .186, "b96a61", paw,
                  paint=lambda i, h, off, col: mix("732238", col, .56 + .47 * sin(h)))
             for i in (-1, 0, 1):
@@ -468,14 +389,30 @@ def limbs():
                       (end + X * .097 - Z * .051, .003, "e7aa77")], paw, n=7)
 
 
+def finish_coat(p, n, pigment):
+    # Rat fur is denser and rougher, with amber tips breaking an umber base.
+    head = clip((p.x-.52)*2.6)
+    across = p.z + .82*abs(p.y) + p.x*(.46 + .38*head)
+    marks, recesses, grain = stroke_fields(p, across)
+    strength = clip((p.z-.33)*2.49) * (1-.72*clip((p.x-1.17)*2.7))
+    shade = 1 + strength*(.47*marks - .62*recesses + .10*grain)
+    applied = mix(V(pigment[:3])*shade, "f2a762", strength*marks*(.17+.093*max(0,n.z)))
+    applied = mix(applied, "542e32", strength*recesses*.17)
+    return (*applied, 1), .036*strength*(marks-.38*recesses)
+
+
 def model(scene):
+    global points, faces, colors, weights
     coat()
+    coat_faces.update(range(len(faces)))
     ears()
     eyes()
     snout()
     maw()
     tail()
     limbs()
+    points, faces, colors, weights = joined_coat(points, faces, colors, weights,
+                                                  coat_faces, .04, 10100, finish_coat)
     mesh = bpy.data.meshes.new("Gutterrat")
     mesh.from_pydata(points, [], faces)
     assert not mesh.validate(), "Bad topology"

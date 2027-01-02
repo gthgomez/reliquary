@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
+import { openingIndexData } from "../../src/game/render/opening-stage.generated.ts";
 import { makeBeast } from "../../src/game/content.ts";
 import { SAVE_KEY, SAVE_VERSION, WORLD_REVISION } from "../../src/game/save.ts";
 import { startStaticServer, withBrowser } from "./helpers.mjs";
@@ -38,7 +39,7 @@ try {
       const phase = (name) => page.locator('.battle-controls[data-battle-phase="' + name + '"]');
       const skip = button("Skip introduction");
       await page.addInitScript(
-        ({ key, value }) => {
+        ({ key, value, stageIndices }) => {
           if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value));
           window.roll = 0.01;
           Math.random = () => window.roll;
@@ -55,11 +56,13 @@ try {
           const proto = WebGL2RenderingContext.prototype,
             original = proto.drawElements;
           proto.drawElements = function (...args) {
-            if (args[1] > 100) window.indexedPaints++;
+            // Rowan and the creatures also submit indexed meshes. Only
+            // the terrain batch demonstrates that the orbit actually ran.
+            if (args[1] === stageIndices && args[2] === this.UNSIGNED_SHORT) window.indexedPaints++;
             return original.apply(this, args);
           };
         },
-        { key: SAVE_KEY, value: save },
+        { key: SAVE_KEY, value: save, stageIndices: Buffer.from(openingIndexData, "base64").length / 2 },
       );
       await page.clock.install({ time: new Date("2027-01-02T00:00:00Z") });
       await page.goto(baseUrl, { waitUntil: "networkidle" });
@@ -84,6 +87,8 @@ try {
       ]) {
         await page.clock.runFor(ms);
         await snap(label);
+        if (label === "orbit" && process.env.RELIQUARY_STAGE_WEBGL)
+          assert.ok(await page.evaluate(() => window.indexedPaints > 0));
       }
       try {
         await snap("pre-handoff");
@@ -103,8 +108,6 @@ try {
 
       await snap("01-command");
       assert.deepEqual(errors, []);
-      if (process.env.RELIQUARY_STAGE_WEBGL)
-        assert.ok(await page.evaluate(() => window.indexedPaints > 0));
     },
     {
       context: {

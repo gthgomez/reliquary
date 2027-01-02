@@ -1,3 +1,4 @@
+import { castLight, track, transition } from "./duel-blend.ts";
 import type { BattleAnimSide as Side } from "./battle-creature-anim.ts";
 import type { FramePlan, BattleGate, Movement } from "./battle-director.ts";
 import { battleRig, type Rig, type Clip } from "./duel-rig.ts";
@@ -46,7 +47,7 @@ export function performancePose(plan: FramePlan, side: Side, ms: number, reduce:
 function newLayer(rig: Rig) {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
-  return { surface: createSurface(rig), canvas, context, gl: createDuelGL(rig), key: "", image: undefined as ImageData | undefined,
+  return { track:track(rig.frameSize), framing:undefined as ReturnType<typeof frameRig>|undefined, viewKey:"", surface: createSurface(rig), canvas, context, gl: createDuelGL(rig), key: "", image: undefined as ImageData | undefined,
     projection: undefined as ReturnType<typeof rasterize> | undefined };
 }
 
@@ -72,10 +73,19 @@ export function duelActor(id: string, side: Side, gate: BattleGate, plan: FrameP
   if (layer?.surface.rig !== rig) layers[side] = layer = newLayer(rig);
   const { surface, canvas, context } = layer;
   if (!context) return;
-  const key = [clip, phase, yaw, pitch, mark.maxW, size].join("/");
+  const contact = clip==="strike" ? plan.hit-plan.time : clip==="cast" ? plan.release-plan.time : Infinity;
+  const mix=transition(layer.track,surface.pose,clip,ms,gate.fast||gate.reduce,contact);
+  const glow=gate.reduce?0:castLight(plan,ally);
+  const tint=plan.binding ? (plan.sigil==="thorn_sigil"?[16,100,49]:plan.sigil==="relic_sigil"?[30,72,118]:[108,76,18]) : undefined;
+  const viewKey=[yaw,pitch,mark.maxW,size].join("/");
+  const key=[clip,phase,viewKey,mix?.weight,glow,plan.sigil].join("/");
   if (key !== layer.key || !layer.projection) {
-    const view = frameRig(rig, yaw, pitch, mark.maxW * .955, size);
-    layer.projection = rasterize(surface, view, clip, phase, layer.gl?.draw);
+    if (!layer.framing || layer.viewKey!==viewKey) {
+      layer.framing=frameRig(rig,yaw,pitch,mark.maxW*.955,size);
+      layer.viewKey=viewKey;
+    }
+    const view=layer.framing;
+    layer.projection = rasterize(surface, view, clip, phase, layer.gl?.draw,mix,glow,tint);
     if (!layer.projection.gpu) {
       layer.gl = undefined;
       if (layer.image?.data !== surface.pixels) {

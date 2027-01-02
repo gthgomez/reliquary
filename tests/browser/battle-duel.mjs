@@ -33,7 +33,7 @@ try {
       // Follow the very same blob so fetching the sheet as a backup doesn't
       // get counted as a draw.
       const sheets = new WeakSet();
-      const rowan = window.rowanFrames = { command: 0, pact: 0 };
+      const rowan = window.rowanFrames = { command: 0, pact: 0, skinned: 0 };
       const cast = new WeakMap(), castUrls = new Map();
       const urls = new Set();
       const blob = Response.prototype.blob;
@@ -67,6 +67,11 @@ try {
             sides.add(this.getTransform().a < 0 ? "foe" : "player");
           }
           if (castUrls.has(source.src)) rowan[castUrls.get(source.src)]++;
+          const rowanClip = source.dataset?.rowanMotion;
+          if (rowanClip) {
+            rowan.skinned++;
+            rowan[rowanClip === "pact" ? "pact" : "command"]++;
+          }
           if (urls.has(source.src)) stats.painted++;
         }
         return draw.call(this, source, ...args);
@@ -81,6 +86,8 @@ try {
     await page.waitForFunction(mode => mode === "painted" ? window.duelDraws.painted >= 2
       : window.duelSides.size === 2 && (!mode || window.duelDraws[mode] >= 2), expected);
     await page.waitForFunction(() => window.rowanFrames.command > 0);
+    if (expected === "cpu") assert.equal(await page.evaluate(() => window.rowanFrames.skinned), 0);
+    if (process.env.RELIQUARY_ROWAN_WEBGL === "1") await page.waitForFunction(() => window.rowanFrames.skinned > 0);
     await page.screenshot({path: join(dir, "command.png")});
     if (process.env.RELIQUARY_PACT === "1") {
       for (const [sigil, roll] of [["Common", .99], ["Thorn", .01]]) {

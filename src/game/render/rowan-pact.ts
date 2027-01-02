@@ -2,6 +2,7 @@ import type { BattleState } from "../types.ts";
 import type { BattleGate, FramePlan, Movement } from "./battle-director.ts";
 import type { BattlePresentationState } from "./battle-presentation.ts";
 import { paintShadow, type battleArt } from "./battle-art.ts";
+import { paintRowanMotion, type RowanClip } from "./rowan-motion.ts";
 
 type Scene = {
   gate: BattleGate;
@@ -147,7 +148,10 @@ export function paintRowanPact(
     ? portrait
       ? plan.player.y - plan.player.height * 0.48
       : 0.825 * h
-    : plan.player.y - (bind ? h * 0.066 : plan.player.height * (plan.active ? 0.3 : 0.42));
+    : !plan.active && !portrait
+      ? // Put both boots on the raised verge, clear of the fox's sweeping tail.
+        Math.min(plan.player.y - plan.player.height * 0.42, h * 0.524)
+      : plan.player.y - (bind ? h * 0.066 : plan.player.height * (plan.active ? 0.3 : 0.42));
   const size = kneel
     ? Math.min(floor - plan.safeTop, h * 0.52, w * (portrait ? 0.5 : 0.3))
     : Math.max(
@@ -161,7 +165,17 @@ export function paintRowanPact(
   if (size < 5) return;
   const x =
     w *
-    ((kneel ? (portrait ? 0.275 : 0.15) : bind ? 0.158 : portrait ? 0.132 : 0.116) +
+    ((kneel
+      ? portrait
+        ? 0.275
+        : 0.15
+      : bind
+        ? 0.158
+        : portrait
+          ? 0.132
+          : plan.active
+            ? 0.116
+            : 0.166) +
       plan.track * 0.46);
   const [soleX, soleY] = bind ? sockets[frame] : command[frame];
   const scale = size / 470;
@@ -169,17 +183,46 @@ export function paintRowanPact(
     top = floor - soleY * scale;
   c.save();
   paintShadow(c, x, floor, size * (bind && frame === 4 ? 0.84 : 0.54), size * 0.6);
-  c.drawImage(
-    sheet,
-    512 * (frame % 3),
-    512 * Math.floor(frame / 3),
-    512,
-    512,
-    left,
-    top,
-    512 * scale,
-    512 * scale,
-  );
+  const motionClip: RowanClip = bind ? "pact" : kneel ? "greet" : call ? "command" : "idle";
+  const sample = bind
+    ? elapsed < release
+      ? 1 + 28 * unit(elapsed / release)
+      : landed
+        ? 38 + 7 * settle
+        : 29 + 9 * unit((elapsed - release) / (1 - release))
+    : kneel
+      ? 1 + 41 * unit((s.boundMs ?? 1100) / 1100)
+      : call
+        ? 1 + 41 * plan.progress
+        : 1 + 36 * ((s.clock % 1.2) / 1.2);
+  const rendered =
+    !reduce &&
+    !s.gate.fast &&
+    paintRowanMotion(
+      c,
+      {
+        c: s.images.cinema_rowan_commands,
+        p: s.images.cinema_rowan_pact,
+      },
+      motionClip,
+      sample,
+      x,
+      floor,
+      scale,
+      bind ? -0.09 * unit((elapsed - 0.2) / 0.25) * (1 - settle) : 0,
+    );
+  if (!rendered)
+    c.drawImage(
+      sheet,
+      512 * (frame % 3),
+      512 * Math.floor(frame / 3),
+      512,
+      512,
+      left,
+      top,
+      512 * scale,
+      512 * scale,
+    );
   c.restore();
   if (!bind) return;
 
@@ -187,8 +230,8 @@ export function paintRowanPact(
     s.battle.catchStone === "thorn_sigil" ? 1 : s.battle.catchStone === "relic_sigil" ? 2 : 0;
   const tint = ["#ffa830", "#6cff91", "#77dbff"][kind];
   const [, , palmX, palmY] = sockets[frame];
-  const ax = left + scale * palmX,
-    ay = top + scale * palmY;
+  const ax = rendered ? rendered.x : left + scale * palmX,
+    ay = rendered ? rendered.y : top + scale * palmY;
   const fx = plan.foe.x + motion.dx,
     fy = plan.foe.y - motion.lift;
   const bx = fx - (foe.mesh?.chest.x ?? 0);
@@ -340,20 +383,34 @@ export function drawSignal(c: Canvas, s: Scene, p: FramePlan) {
   const l = cx - k * foot,
     top = floor - k * sole;
   c.save();
-  c.drawImage(
-    sheet,
-    (frame % 3) * 512,
-    Math.floor(frame / 3) * 512,
-    512,
-    512,
-    l,
-    top,
-    512 * k,
-    512 * k,
-  );
+  const rendered =
+    !s.gate.reduce &&
+    !s.gate.fast &&
+    paintRowanMotion(
+      c,
+      { c: commands, p: pact },
+      "signal",
+      1 + 30 * unit(t / 1050),
+      cx,
+      floor,
+      k,
+      0.2 * Math.sin((Math.PI * t) / 1050),
+    );
+  if (!rendered)
+    c.drawImage(
+      sheet,
+      (frame % 3) * 512,
+      Math.floor(frame / 3) * 512,
+      512,
+      512,
+      l,
+      top,
+      512 * k,
+      512 * k,
+    );
   if (t >= 300) {
-    const x = l + hand * k,
-      y = top + v * k,
+    const x = rendered ? rendered.x : l + hand * k,
+      y = rendered ? rendered.y : top + v * k,
       glow = unit((t - 300) / 420);
     c.globalCompositeOperation = "screen";
     light(c, x, y, k * (36 + 65 * glow), "#fa9415");

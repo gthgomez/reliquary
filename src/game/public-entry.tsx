@@ -1,3 +1,4 @@
+import { measureRoad } from "./road-timing.ts";
 import { createRoot } from "react-dom/client";
 import { GameApp } from "./GameApp.tsx";
 import "../styles.css";
@@ -16,3 +17,16 @@ if (__RELIQUARY_BROWSER_TEST__ && ["localhost", "127.0.0.1"].includes(location.h
 
 const root = document.getElementById("root");
 if (root) createRoot(root).render(<GameApp />);
+
+// Opt-in only. The field trial never collects data from ordinary players.
+function enableTiming() {
+  if (
+    new URLSearchParams(location.search).get("roadTiming") === "1" ||
+    location.hash === "#road-timing"
+  ) {
+    window.removeEventListener("hashchange", enableTiming);
+    measureRoad();
+  }
+}
+window.addEventListener("hashchange", enableTiming);
+enableTiming();

@@ -5,6 +5,11 @@ From Reliquary:
 """
 from math import cos, pi, radians, sin
 from pathlib import Path
+import sys
+from array import array
+import base64
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from briar_vegetation import build_vegetation
 
 import bpy
 
@@ -143,9 +148,44 @@ def author_camera():
         angle = radians(35) * (1 - shape(0, 1, t))
         actor.location = (-RADIUS * sin(angle), RADIUS * (1 - cos(angle)), 0)
         actor.rotation_euler = (pi / 2, 0, -angle)
+        camera.lens = 36 * (1 + .19 * angle / radians(35))
+        camera.keyframe_insert("lens", frame=frame)
         actor.keyframe_insert("location", frame=frame)
         actor.keyframe_insert("rotation_euler", frame=frame)
 
+
+
+def folded_paint_uv(graph, texture):
+    """Mirror the outer verges without sampling the central arch a second time."""
+    def wire(value, socket):
+        if isinstance(value, (float, int)):
+            socket.default_value = value
+        else:
+            graph.links.new(value, socket)
+
+    def math(operation, a, b=0.0):
+        node = graph.nodes.new("ShaderNodeMath")
+        node.operation = operation
+        wire(a, node.inputs[0])
+        wire(b, node.inputs[1])
+        return node.outputs[0]
+
+    separate = graph.nodes.new("ShaderNodeSeparateXYZ")
+    graph.links.new(graph.nodes.new("ShaderNodeTexCoord").outputs["UV"], separate.inputs[0])
+    u = separate.outputs["X"]
+    right = math("SUBTRACT", 1, math("ABSOLUTE", math("SUBTRACT",
+        math("FLOORED_MODULO", math("SUBTRACT", u, .82), .36), .18)))
+    left = math("ABSOLUTE", math("SUBTRACT",
+        math("FLOORED_MODULO", math("SUBTRACT", .23, u), .46), .23))
+    middle = math("MINIMUM", math("MAXIMUM", u, 0), 1)
+    lower = math("MULTIPLY", math("LESS_THAN", u, 0), left)
+    upper = math("MULTIPLY", math("GREATER_THAN", u, 1), math("SUBTRACT", right, 1))
+    uv = graph.nodes.new("ShaderNodeCombineXYZ")
+    graph.links.new(math("ADD", math("ADD", lower, upper), middle), uv.inputs["X"])
+    mirrored_v = math("SUBTRACT", 1, math("ABSOLUTE", math("SUBTRACT",
+        math("FLOORED_MODULO", separate.outputs["Y"], 2), 1)))
+    graph.links.new(mirrored_v, uv.inputs["Y"])
+    graph.links.new(uv.outputs[0], texture.inputs["Vector"])
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.scene.render.resolution_x = 1600
@@ -163,7 +203,8 @@ for title, gain in (("Painted ground and vista", 1), ("Arch front", 1), ("Deep s
     nodes = material.node_tree.nodes
     texture = nodes.new("ShaderNodeTexImage")
     texture.image = plate
-    texture.extension = "MIRROR"
+    texture.extension = "EXTEND"
+    folded_paint_uv(material.node_tree, texture)
     emission = nodes.new("ShaderNodeEmission")
     emission.inputs["Strength"].default_value = gain
     material.node_tree.links.new(texture.outputs["Color"], emission.inputs["Color"])
@@ -173,6 +214,8 @@ for title, gain in (("Painted ground and vista", 1), ("Arch front", 1), ("Deep s
 
 terrain()
 stone_arch()
+briar_plants = build_vegetation(False, depth_at)
+crossing_plants = build_vegetation(True, depth_at)
 author_camera()
 bpy.context.scene.frame_set(30)
 bpy.context.preferences.filepaths.save_version = 0
@@ -180,15 +223,13 @@ bpy.ops.wm.save_as_mainfile(filepath=str(SCENE.resolve()), compress=True)
 
 # Keep the bulk asset compact. Two-sided terrain and the arch are exported
 # from Blender's own triangulation. UVs are explicit only for return stones.
-from array import array
-import base64
-import sys
-
 vertices = array("f")
 indices = array("H")
 offset = 0
 for actor in bpy.context.scene.objects:
-    if actor.type != "MESH":
+    if actor.type != "MESH" or actor.get("stage_vegetation"):
+        continue
+    if actor.get("texture_projection") is None:
         continue
     data = actor.data
     slot = actor["texture_projection"]
@@ -217,7 +258,9 @@ EXPORT.write_text(
     "// Generated with tools/art-lab/duel/opening_stage.py.\n"
     "// Interleaved XYZ, UV and material slot. Little-endian f32 and u16.\n"
     f'export const openingVertexData = "{encode(vertices)}";\n'
-    f'export const openingIndexData = "{encode(indices)}";\n',
+    f'export const openingIndexData = "{encode(indices)}";\n'
+    f'export const briarPlantData = "{briar_plants}";\n'
+    f'export const crossingPlantData = "{crossing_plants}";\n',
     encoding="utf-8",
 )
 print(f"Opening stage exported {len(vertices) // 6} vertices, {len(indices) // 3} triangles")

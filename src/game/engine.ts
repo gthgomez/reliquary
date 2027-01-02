@@ -47,6 +47,8 @@ import { FieldDetail } from "./render/field-detail.ts";
 import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
 import { paintCinematicStage } from "./render/cinematic-stage.ts";
+import { warmRowan } from "./render/rowan-motion.ts";
+import { warmOpeningStage } from "./render/opening-stage.ts";
 import { warmBattleRigs } from "./render/duel-rig.ts";
 import { ROAD_CAMERAS, adjacentScenes, battleArtKeys, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
@@ -721,7 +723,9 @@ export class ReliquaryGame {
 			// Warm the opening camera before an immediate step from a road save.
 			if (save?.mapId === "briar_road") optional.unshift(...ROAD_CAMERAS);
 			art.retainSpeculation(optional);
-			void art.prepare(optional, AssetPriority.Encounter, retry);
+			void art.prepare(optional, AssetPriority.Encounter, retry).then(() => {
+				if (save?.mapId === "briar_road") this.scheduleRoadWarmup();
+			});
 		}
 		this.emit();
 		return ready;
@@ -733,6 +737,23 @@ export class ReliquaryGame {
 		void this.prepareTitle(loadSave(this.saveSource));
 	}
 	refreshPactArt(): void { this.prepareNearby(); }
+	// An immediate step after Continue may leave no idle world frames. Use
+	// the title's speculative load too, without holding up the Continue button.
+	private scheduleRoadWarmup(): void {
+		if (this.reducedMotion || typeof requestIdleCallback !== "function") return;
+		const idle = () => !this.reducedMotion && (
+			(this.mode === "title" && this.titleArt?.mapId === "briar_road") ||
+			(this.mode === "world" && this.mapId === "briar_road" && !this.moving)
+		);
+		requestIdleCallback((deadline) => {
+			if (deadline.timeRemaining() <= 4 || !idle()) return;
+			warmOpeningStage(this.images["cinema_briar-road"]);
+			requestIdleCallback((next) => {
+				if (next.timeRemaining() > 4 && idle())
+					warmRowan({ c: this.images.cinema_rowan_commands, p: this.images.cinema_rowan_pact });
+			});
+		});
+	}
 	private prepareNearby(): void {
 		if (!this.art || this.mode !== "world" || this.transition) return;
 		const map = this.map();
@@ -746,7 +767,9 @@ export class ReliquaryGame {
 		const encounters = encounterAssetKeys(map, this.flags, this.party, this.worldMinutes);
 		if (isElderhallCandidateBuild() && map.id === "briar_road" && this.party.length) {
 			warmBattleRigs([...this.party.map(b => b.speciesId), "gutterrat"]);
-			void this.art.prepare(ROAD_CAMERAS, AssetPriority.Encounter);
+			void this.art.prepare(ROAD_CAMERAS, AssetPriority.Encounter).then((ready) => {
+				if (ready) this.scheduleRoadWarmup();
+			});
 		}
 		const optional = sceneOptionalArtKeys(map, this.reducedMotion);
 		// Keep the current map ready for sunset. On a daylight trip,

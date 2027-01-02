@@ -147,7 +147,8 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
   }
   const { state, battle: b, base, player, foe, gate: g, clock, images } = scene;
   const { w, h } = g;
-  let plan = directBattle(g, state);
+  let plan: FramePlan = directBattle(g, state);
+  if (plan.binding) plan.sigil = b.catchStone ?? undefined;
   if (plan.id === "entry" && plan.end === 5200 && !g.reduce && !g.fast) {
     if (plan.time < 4500 && opening(ctx,scene,plan)) {
       return {player:{cx:plan.player.x,cy:plan.player.y},foe:{cx:plan.foe.x,cy:plan.foe.y}};
@@ -157,6 +158,13 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
   const joined = b.phase === "win" && b.reward?.outcome === "bound";
   const greet = joined && scene.map === "briar_road" && foe.speciesId === "gutterrat"
     && images.cinema_rowan_commands?.naturalWidth === 1536;
+  // Move the far mark down the road on wide command shots. Respect the
+  // measured status band and dock in small landscape windows.
+  if (!plan.active && !g.portrait && g.dockLeft > .5 && !joined &&
+      scene.map === "briar_road" && foe.speciesId === "gutterrat") {
+    const y = Math.min(.59 * h, g.dock - .024 * h);
+    plan.foe = { ...plan.foe, x: .704 * w, y, height: Math.max(1, Math.min(y - plan.safeTop, .304 * h)) };
+  }
   if (greet) {
     // A two-shot at the new companion's eye level. Use the original
     // opponent's rig so palette, markings and breathing all survive.

@@ -30,6 +30,40 @@ function light(ctx: Canvas, x: number, y: number, r: number, power: number) {
   ctx.restore();
 }
 
+// A single wind field drives rising flakes and the downwind trail. Track age
+// in encounter time so hiding the tab or changing cameras cannot restart it.
+function aftermath(ctx: Canvas, x: number, y: number, r: number, age: number) {
+  if (age >= 9) return;
+  const heat = Math.max(0, 1 - age / 9);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(r, r);
+  ctx.globalCompositeOperation = "screen";
+  for (let i = 0; i < 23; i++) {
+    const angle = i * 2.39996,
+      seed = (i * 0.397) % 1;
+    const u = Math.cos(angle) * (0.38 + 0.58 * seed),
+      v = Math.sin(angle) * 0.19;
+    ctx.globalAlpha = heat * (0.55 + 0.36 * Math.sin(age * (5 + seed) + i));
+    ctx.fillStyle = i % 3 ? "#ff821e" : "#ffcf70";
+    ctx.beginPath();
+    ctx.ellipse(u, v, 0.034 + seed * 0.04, 0.011, 0.07, 0, 2 * Math.PI);
+    ctx.fill();
+    const q = (age * (0.66 + seed * 0.51) + i * 0.71) % 1;
+    ctx.globalAlpha = heat * (1 - q) * 0.8;
+    ctx.beginPath();
+    ctx.arc(
+      u + 0.34 * q + 0.047 * Math.sin(age * 5 + i),
+      v - q * (0.45 + seed),
+      0.012 * (1 - q * 0.8),
+      0,
+      2 * Math.PI,
+    );
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function scorch(ctx: Canvas, x: number, y: number, r: number, age: number) {
   ctx.save();
   ctx.translate(x, y);
@@ -103,6 +137,7 @@ export function paintDuelGround(
     const age = Math.max(0, clock - then);
     const radius = Math.max(1, Math.min(gate.w * 0.19, foe.height * 0.71));
     scorch(ctx, foe.x, foe.y, radius, age);
+    aftermath(ctx, foe.x, foe.y, radius, age);
     if (age < 1) light(ctx, foe.x, foe.y, radius * 1.6, (1 - age) ** 3 * 0.94);
   }
   if (fire && !plan.hurt && time < plan.hit) {

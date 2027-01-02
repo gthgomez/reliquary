@@ -1,3 +1,4 @@
+import { blendPose, type Mix } from "./duel-blend.ts";
 import { samplePose, skin, type Rig, type Clip } from "./duel-rig.ts";
 
 export type View = { yaw: number; pitch: number; scale: number; center: number; ground: number };
@@ -41,9 +42,11 @@ type Surface = ReturnType<typeof createSurface>;
 /** Portrait-sized software z-buffer, also used when Canvas2D has no WebGL
  * context. The battle backdrop, particles and HUD stay at full resolution. */
 export function rasterize(surface: Surface, view: View, clip: Clip, phase: number,
-  accelerated?: (vertices: Float32Array, width: number, height: number) => boolean) {
+  accelerated?: (vertices: Float32Array, width: number, height: number) => boolean,
+  mix?: Mix, glow=0, tint:readonly number[]=[108,48,6]) {
   const { rig, vertices: v, pose } = surface;
   samplePose(rig, clip, phase, pose);
+  if (mix) blendPose(pose,mix);
   skin(rig, pose, v);
   const { yaw, pitch, scale, center, ground } = view;
   const co = Math.cos(yaw), si = Math.sin(yaw), up = Math.cos(pitch), tilt = Math.sin(pitch);
@@ -64,11 +67,12 @@ export function rasterize(surface: Surface, view: View, clip: Clip, phase: numbe
     const ny = si*v[i+3] + co*v[i+4], nz = v[i+5];
     const day = Math.max(0, -.48*nx - .42*ny + .77*nz);
     const edge = Math.max(0, -.55*nx + .76*ny + .49*nz);
-    const light = .55 + .64*day + .19*nz;
-    const rim = edge * edge * 159 + 30 * Math.max(0, nz * (1+ny));
-    v[i+3] = albedo[k] * light + rim + 6;
-    v[i+4] = albedo[k+1] * light + rim * .56 + 3;
-    v[i+5] = albedo[k+2] * (.66 + .34*day) + rim * .19 + 10;
+    const light = .62 + .55*day + .13*nz;
+    const spill = glow * Math.max(0,.48+.46*nx+.24*nz);
+    const rim = edge * edge * 103 + 21 * Math.max(0, nz * (1+ny));
+    v[i+3] = albedo[k] * light + rim + 6 + spill*tint[0];
+    v[i+4] = albedo[k+1] * light + rim * .61 + 4 + spill*tint[1];
+    v[i+5] = albedo[k+2] * (.66 + .34*day) + rim * .22 + 11 + spill*tint[2];
   }
 
   const px = Math.min(scale * (accelerated ? 1.38 : 1.12),
