@@ -124,6 +124,8 @@ test("real Workbox output rejects a stale bundle and accepts the cleaned build",
   try {
     mkdirSync(join(scratch, "assets"));
     cpSync(manifestPath, join(scratch, "manifest.webmanifest"));
+    mkdirSync(join(scratch, "game/music"), { recursive: true });
+    writeFileSync(join(scratch, "game/music/grove.mp3"), "audio fixture");
     writeFileSync(join(scratch, "index.html"), '<script src="/assets/index-current.js"></script>');
     writeFileSync(join(scratch, "assets/index-current.js"), 'console.log("current");');
     writeFileSync(join(scratch, "assets/index-STALE-test.js"), 'console.log("stale test bundle");');
@@ -131,6 +133,8 @@ test("real Workbox output rejects a stale bundle and accepts the cleaned build",
     rmSync(join(scratch, "assets/index-STALE-test.js"));
     await buildPwa({ staticDir: scratch });
     assert.deepEqual(assertNoStaleClientChunks(scratch), ["assets/index-current.js"]);
+    assert.ok(readFileSync(join(scratch, "sw.js"), "utf8").includes("game/music/grove.mp3"),
+      "music belongs to the offline manifest");
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

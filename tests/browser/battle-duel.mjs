@@ -18,7 +18,7 @@ try {
     const lead = makeBeast("emberkit", 5, {random: () => .5});
     const save = { version: SAVE_VERSION, worldRevision: WORLD_REVISION, playerName: "Rowan",
       mapId: "briar_road", x: 4, y: 22, dir: 2, party: [lead], box: [], gold: 230, playTime: 0,
-      inventory: {tonic: 3, common_sigil: 3}, flags: {starter: true}, seen: {emberkit: true}, caught: {emberkit: true} };
+      inventory: {tonic: 3, common_sigil: 3, thorn_sigil: 2, relic_sigil: 2}, flags: {starter: true}, seen: {emberkit: true}, caught: {emberkit: true} };
     if (expected === "painted") await page.route("**/*.rig", route => route.fulfill({status: 200, body: "truncated"}));
     await observeDuelSurfaces(page);
     await page.addInitScript(({key, save, software}) => {
@@ -33,17 +33,22 @@ try {
       // Follow the very same blob so fetching the sheet as a backup doesn't
       // get counted as a draw.
       const sheets = new WeakSet();
+      const rowan = window.rowanFrames = { command: 0, pact: 0 };
+      const cast = new WeakMap(), castUrls = new Map();
       const urls = new Set();
       const blob = Response.prototype.blob;
       Response.prototype.blob = async function() {
         const data = await blob.call(this);
         if (/cinema\/(emberkit|gutterrat)\.webp$/.test(this.url)) sheets.add(data);
+        if (this.url.endsWith("/rowan_commands.webp")) cast.set(data, "command");
+        if (this.url.endsWith("/rowan_pact.webp")) cast.set(data, "pact");
         return data;
       };
       const create = URL.createObjectURL;
       URL.createObjectURL = function(data) {
         const url = create.call(this, data);
         if (sheets.has(data)) urls.add(url);
+        if (cast.has(data)) castUrls.set(url, cast.get(data));
         return url;
       };
       const stats = window.duelDraws = { cpu: 0, gpu: 0, painted: 0 };
@@ -61,6 +66,7 @@ try {
             stats[mode]++;
             sides.add(this.getTransform().a < 0 ? "foe" : "player");
           }
+          if (castUrls.has(source.src)) rowan[castUrls.get(source.src)]++;
           if (urls.has(source.src)) stats.painted++;
         }
         return draw.call(this, source, ...args);
@@ -74,7 +80,29 @@ try {
     await command.waitFor();
     await page.waitForFunction(mode => mode === "painted" ? window.duelDraws.painted >= 2
       : window.duelSides.size === 2 && (!mode || window.duelDraws[mode] >= 2), expected);
+    await page.waitForFunction(() => window.rowanFrames.command > 0);
     await page.screenshot({path: join(dir, "command.png")});
+    if (process.env.RELIQUARY_PACT === "1") {
+      for (const [sigil, roll] of [["Common", .99], ["Thorn", .01]]) {
+        const poses = await page.evaluate(r => { window.roll = r; return window.rowanFrames.pact; }, roll);
+        await button("Bind").click();
+        await page.locator(".battle-controls-body ul.cmd button", { hasText: sigil + " Sigil" }).first().click();
+        const confirm = page.locator(".battle-submenu-apply");
+        if (await confirm.isVisible()) await confirm.click();
+        await page.waitForFunction(n => window.rowanFrames.pact > n, poses);
+        await page.screenshot({path: join(dir, sigil + "-draw.png")});
+        if (sigil === "Common") {
+          await command.waitFor();
+          assert.match(await page.locator(".battle-ui").innerText(), /23\s*\/\s*26/);
+        }
+      }
+      await page.locator('.battle-controls[data-outcome="bound"]').waitFor();
+      assert.match(await page.locator(".battle-ui").innerText(), /Gutterrat joined you/);
+      await page.screenshot({path: join(dir, "joined.png")});
+      assert.deepEqual(errors, []);
+      console.log("[duel] Two casts, one counter, one new companion", await page.evaluate(() => window.rowanFrames));
+      return;
+    }
     await button("Skills").click();
     await page.evaluate(() => {
       window.roll = .5;

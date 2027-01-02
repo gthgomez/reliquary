@@ -432,7 +432,7 @@ for s in (-1, 1):
             for j in range(20):
                 a = tau*j/20
                 u = cos(a)
-                h = .081*(1-.35*u*u)*sin(a)
+                h = .089*(1-.35*u*u)*sin(a)
                 p = relief(size*scale*u*.145, size*scale*h, depth)
                 tone = "190c1c" if not r else palette(.48+.5*sin(a)*scale, "ffe584", "ffb117", "dc3d08")
                 points.append(vertex(p, tone, eye_bone))
@@ -441,7 +441,7 @@ for s in (-1, 1):
         skin(rings, centers)
     pupil = relief(.024, 0, .025)
     oval(pupil, .029, .009, .061, "20101c", eye_bone, 9, 6, dims)
-    oval(relief(.046,.027,.033), .017, .005, .017, "fff9da", eye_bone, 7, 4, dims)
+    oval(relief(.046,.027,.033), .023, .006, .022, "fff9da", eye_bone, 7, 4, dims)
     oval(relief(-.036,-.028,.029), .008, .005, .007, "fff4bf", eye_bone, 6, 3, dims)
     stroke([relief(.137,0,.006), relief(.064,.067,.009), relief(-.04,.083,.012),
             relief(-.214,.047,.005)], [.009, .017, .019, .002],
@@ -665,8 +665,8 @@ def tail_section(t):
 def brush_color(t, a, p):
     phase = t+.108*cos(a)+.04*sin(5*a-4*t)+.027*sin(14*a+3*t)
     coal = palette(.5+.5*cos(a), "ad3019", "581831", "301633", "452543")
-    fire = palette((phase-.436)/.534, "3e1936", "7d201e", "bd270a",
-                   "f6420c","ff7b0e","ffb018","ffcc48")
+    fire = palette((phase-.39)/.565, "3e1936", "7d201e", "d0360d",
+                   "ff570f","ff8a12","ffbb25","ffe888")
     return mix(coal, fire, smooth((phase-.32)*6))
 
 
@@ -848,14 +848,16 @@ def pose(name, t):
         sz = .037*breath-.012*(1-cos(phase))
         twist = .03*breath
         stretch = .05*breath
-        yaw = .058*breath
-        tilt = .028*(cos(phase-.4)-cos(.4))
-        nod = .035*(sin(phase-.9)+sin(.9))
+        # Listen toward the command bank, then refocus on the opponent.
+        listen = arc(t, .145, .428, .734)
+        yaw = .058*breath - .51*listen
+        tilt = .028*(cos(phase-.4)-cos(.4)) + .106*listen
+        nod = .035*(sin(phase-.9)+sin(.9)) + .103*listen
         flick = arc(t, .35, .425, .55)-.44*arc(t, .45, .561, .68)
-        ears_back = .061*breath
+        ears_back = .061*breath - .166*arc(t, .105, .312, .644)
         eyelid = arc(t, .672, .741, .809)
         tail_wave = .225
-        tail_flick = .111
+        tail_flick = .161
     elif name == "run":
         # In-place diagonal gait with a suspension phase at each exchange.
         beat = cos(2*phase+.76)
@@ -1043,6 +1045,9 @@ def pose(name, t):
         # The tail waves have a common neutral pose at clip transitions.
         side = tail_wave*(sin(phase-.49*i)+sin(.49*i))
         up = tail_up + tail_flick*(sin(wave+.3-.53*i)-sin(.3-.53*i))
+        if name in ("idle", "cast"):
+            # A second wave travels from the brush to the flame tips.
+            up += .145*(i/6)**2*(sin(phase*3-.95*i)+sin(.95*i))
         d[key] = turn(key, Quaternion(Z, side) @ Quaternion(Y, up), origin)
     for key, (points, names, parent) in limbs.items():
         posed = solve_leg(points, d[parent] @ points[0], *paws[key])

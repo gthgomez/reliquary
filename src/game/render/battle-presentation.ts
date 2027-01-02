@@ -152,6 +152,7 @@ function classifyPhase(localMs: number, timing: ScaledActionTiming, impactFired:
 export class BattlePresentationController {
   private readonly hooks: BattlePresentationHooks;
   private readonly cinematic: boolean;
+  private readonly road: boolean;
   private speed: BattleSpeed;
   private reducedMotion: boolean;
   private visible = true;
@@ -172,10 +173,11 @@ export class BattlePresentationController {
 
   constructor(
     hooks: BattlePresentationHooks,
-    options: { speed?: BattleSpeed; reducedMotion?: boolean; cinematic?: boolean } = {},
+    options: { speed?: BattleSpeed; reducedMotion?: boolean; cinematic?: boolean; road?: boolean } = {},
   ) {
     this.hooks = hooks;
     this.cinematic = options.cinematic ?? false;
+    this.road = options.road ?? false;
     this.speed = options.speed ?? "normal";
     this.reducedMotion = options.reducedMotion ?? false;
   }
@@ -366,6 +368,14 @@ export class BattlePresentationController {
     if (gen !== this.generation || !this.batch) return;
     const action = this.batch.actions[index]!;
     let timing = computeScaledTiming(action.profileId, this.speed, this.reducedMotion);
+    if (this.cinematic && this.road && this.speed === "normal" && !this.reducedMotion) {
+      if (action.profileId === "bind") {
+        timing = { ...timing, releaseMs: 1010, impactMs: 2200, recoveryStartMs: 2200, endMs: 2750,
+          pulseTimesMs: [1280, 1610, 1940] };
+      } else if (action.profileId === "entry") {
+        timing = { ...timing, impactMs: 390, recoveryStartMs: 390, endMs: 930 };
+      }
+    }
     // Give the rig time to compress, launch and land. Choose the markers
     // once, before announce. Asset availability never changes a running turn.
     const actor = action.actor?.speciesId;

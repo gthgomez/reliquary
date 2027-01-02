@@ -50,6 +50,19 @@ export function directBattle(g: BattleGate, state?: BattlePresentationState) {
   const room = Math.max(1, near - safeTop);
   const view = CINE_RIG[shot];
 
+  // Track a pounce in the *same* coordinate system as the foot marks,
+  // shadows, backdrop and hit sockets. At the apex the launch pad can
+  // leave the shot, but both creatures must stay within the gate.
+  const pair = actor === "player"
+    ? action?.actor?.speciesId === "emberkit" && action.target?.speciesId === "gutterrat"
+    : action?.actor?.speciesId === "gutterrat" && action.target?.speciesId === "emberkit";
+  const tracking = pair && striking && shot === "side" && !g.fast && !g.portrait && !g.trial;
+  const approach = Math.max(0, Math.min(1, (t - release) / Math.max(1, hit - release)));
+  const retreat = Math.max(0, Math.min(1, (recovery - .15) / .85));
+  const ease = (u: number) => u * u * (3 - 2 * u);
+  const travel = ease(approach) * (1 - ease(retreat));
+  const track = tracking ? (actor === "player" ? -.085 : .085) * travel : 0;
+  const entering = id === "entry" && action?.actor?.speciesId === "gutterrat" && !g.reduce && !g.fast;
   function mark(side: Side) {
     const ally = side === "player";
     const src = view[side];
@@ -57,7 +70,7 @@ export function directBattle(g: BattleGate, state?: BattlePresentationState) {
       height: Math.min(src.h * g.h, .86 * g.h - safeTop), maxW: g.w * (g.portrait ? .94 : .66) };
     if (active) {
       const floor = g.portrait ? g.h * .686 : src.y * g.h;
-      return { x: (binding && ally ? .35 : g.portrait ? (ally ? .25 : .75) : src.x) * g.w,
+      return { x: (binding && ally ? .35 : g.portrait ? (ally ? .25 : pair && striking ? .715 : .75) : src.x + track) * g.w,
         y: floor, height: Math.min(floor - safeTop, src.h * g.h * (binding && ally ? .54 : 1)),
         maxW: g.w * (binding && ally ? .275 : g.portrait ? .46 : .398) };
     }
@@ -78,7 +91,10 @@ export function directBattle(g: BattleGate, state?: BattlePresentationState) {
     const m: Movement = { pose: "watch", dx: 0, lift: 0, opacity: 1 };
     const facing = side === "player" ? 1 : -1;
     if (g.reduce) return m;
-    if (id === "knockout" && actor === side) {
+    if (entering && side === "foe") {
+      // A scurry from the hedge, with a short braking skid at the pad.
+      m.dx = g.w * (g.portrait ? .12 : .29) * (1 - progress) ** 1.35;
+    } else if (id === "knockout" && actor === side) {
       m.pose = "recoil";
       m.opacity = 1 - recovery * recovery;
       m.lift = -recovery * .045 * g.h;
@@ -106,12 +122,20 @@ export function directBattle(g: BattleGate, state?: BattlePresentationState) {
       }
     } else if (side === target && hurt) {
       m.pose = recovery < .88 ? "recoil" : "watch";
-      m.dx = -facing * Math.sin(Math.PI * recovery) * (hero ? .054 : .014) * g.w;
-      m.lift = Math.sin(Math.PI * recovery) * .022 * g.h;
+      // Rapid displacement then a longer planted recovery. Keep the target
+      // inside the image even with a large near-side tail in portrait.
+      const kick = Math.sin(Math.PI * (1 - (1 - recovery) ** 2));
+      const x = side === "player" ? player.x : foe.x;
+      const margin = (side === "player" ? x : g.w - x) - selfWidth * (pair ? .625 : .5);
+      const reach = pair ? (action?.critical ? .067 : .043) : .014;
+      m.dx = -facing * kick * Math.min(Math.max(0, margin - 2), (hero ? .054 : reach) * g.w);
+      m.lift = Math.min(g.h * .022, Math.max(0, (side === "player" ? player : foe).y - safeTop
+        - (side === "player" ? player : foe).height)) * Math.sin(Math.PI * Math.min(1, recovery * 1.8));
     }
     return m;
   }
   return { shot, hero, binding, active, player, foe, moveActor, progress, id, safeTop,
+    entering, tracking, track, travel, pair,
     actor, striking, casting: !!move && !striking && move.family !== "aura", recovery,
     hit, end, release, time: t, hurt, miss: action?.result === "miss" };
 }

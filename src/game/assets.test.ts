@@ -43,11 +43,11 @@ test("the Grove can load live art without making it a condition of entry", () =>
   };
   if (isElderhallCandidateBuild()) {
     const day = sceneEntranceArtKeys(MAPS.elderhall!, false);
-    assert.deepEqual(day, ["art_elderhall", "art_elderhall-layers", "pose_castFaces", "pose_rowanJ", "pose_elderMaren", "pose_rowan", "pose_township"]);
+    assert.deepEqual(day, ["art_elderhall", "art_elderhall-layers", "pose_castFaces", "pose_rowanJ", "pose_elderMaren", "pose_rowan", "art_binding_oak", "pose_township"]);
     assert.ok(sceneEntranceArtKeys(MAPS.elderhall!).includes("art_elderhall-lights"));
     assert.deepEqual(sceneEntranceArtKeys(MAPS.grove!, false), sceneEntranceArtKeys(MAPS.grove!));
   }
-  optional("elderhall", ["pose_township"], ["plate_elderhall"], ["elderhall_live_ground"]);
+  optional("elderhall", ["art_binding_oak", "pose_township"], ["plate_elderhall"], ["elderhall_live_ground"]);
   optional("crownpool", [], ["plate_crownpool"], ["crownpool_live_ground"], ["pose_ripples", "pose_seasons", "pose_currents"]);
   optional("home", [], [], []);
   optional("grove", ["pose_grovekin"], [], ["grove_live_ground", "prop_grove-live-oak"], ["pose_seasons"]);

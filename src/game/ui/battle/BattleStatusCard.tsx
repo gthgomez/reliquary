@@ -14,6 +14,7 @@ export type BattleStatusCardProps = {
   intent?: string;
   trialPosition?: string;
   sanctuary?: boolean;
+  bound?: boolean;
 };
 
 function PercentBar({
@@ -44,7 +45,7 @@ function PercentBar({
   );
 }
 
-export function BattleStatusCard({ side, beast, stats, showExperience = side === "player", trainerName, intent, trialPosition, sanctuary }: BattleStatusCardProps) {
+export function BattleStatusCard({ side, beast, stats, showExperience = side === "player", trainerName, intent, trialPosition, sanctuary, bound }: BattleStatusCardProps) {
   const showMana = stats.mp > 0;
   const species = SPECIES[beast.speciesId];
   const displayName = side === "foe" ? species?.name ?? beast.nickname : beast.nickname;
@@ -53,8 +54,8 @@ export function BattleStatusCard({ side, beast, stats, showExperience = side ===
   const low = stats.hp > 0 && beast.hp / stats.hp <= 0.25;
   const nextExp = expToNext(beast.level);
   const percent = Math.max(0, Math.min(100, (beast.exp / Math.max(1, nextExp)) * 100));
-  const ownership = side === "player" ? "Your companion" : sanctuary ? "Sanctuary guardian" : trainerName ? `${trainerName}’s companion` : "Wild enemy";
-  const shortOwnership = side === "player" ? "Ally" : sanctuary ? "Guardian" : trainerName ? "Foe" : "Wild";
+  const ownership = bound || side === "player" ? "Your companion" : sanctuary ? "Sanctuary guardian" : trainerName ? `${trainerName}’s companion` : "Wild enemy";
+  const shortOwnership = bound || side === "player" ? "Ally" : sanctuary ? "Guardian" : trainerName ? "Foe" : "Wild";
   const label = [
     ownership,
     trialPosition ? `Trial ${trialPosition}` : null,

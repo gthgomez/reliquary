@@ -377,11 +377,11 @@ export function BattleHud({ game, snap }: { game: ReliquaryGame; snap: Snapshot 
     <div className={`battle-ui battle-hud${touchInput ? " is-touch" : ""}`} ref={rootRef} data-speed={snap.battleSpeed} onKeyDown={onKeyDown}>
       <div className="battle-status-zone" ref={statusRef}>
         {me && meStats ? <BattleStatusCard key={me.uid} side="player" beast={me} stats={meStats} /> : null}
-        {foe && foeStats ? <BattleStatusCard key={foe.uid} side="foe" beast={foe} stats={foeStats} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={intent?.name} trialPosition={b.kind === "trial" ? `${b.foeIndex + 1}/${b.foes.length}` : undefined} /> : null}
+        {foe && foeStats ? <BattleStatusCard key={foe.uid} side="foe" bound={terminalReward?.outcome === "bound"} beast={foe} stats={foeStats} trainerName={b.trainerName} sanctuary={Boolean(b.encounterId && FIXED_ENCOUNTERS[b.encounterId]?.uniqueBinding)} intent={intent?.name} trialPosition={b.kind === "trial" ? `${b.foeIndex + 1}/${b.foes.length}` : undefined} /> : null}
         <BattleActivityStatus snap={snap} />
       </div>
 
-      <div className="battle-controls" ref={controlsRef} data-battle-phase={b.phase} inert={expandedReading || fleeConfirm}
+      <div className="battle-controls" ref={controlsRef} data-battle-phase={b.phase} data-outcome={terminalReward?.outcome} inert={expandedReading || fleeConfirm}
         data-resolving={resolving || undefined}
         data-routine-reward={routineReward ? "true" : undefined}>
         <div hidden={resolving} className={`battle-dock-main${terminalReward ? " is-terminal" : ""}`}>

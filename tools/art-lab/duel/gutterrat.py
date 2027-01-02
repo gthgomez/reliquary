@@ -310,6 +310,8 @@ def snout():
                ((x - .044, s * .081, .722), .005, .003, "d08652", "head")], 8,
               paint=lambda i, h, off, c: mix("642a20", c, .70 + .43 * sin(h)))
         # A fan of three tapered whiskers per pad, curved down and back in space.
+        vibrissae = "whiskers." + side
+        bone(vibrissae, (1.61, s * .235, 1.141), (1.52, s * .83, 1.086), "head")
         for i in range(3):
             path = []
             for j in range(7):
@@ -317,8 +319,10 @@ def snout():
                 p = (1.618 + .066 * t - .33 * t * t - i * .009,
                      s * (.235 + (.793 - .119 * i) * t),
                      1.187 - .046 * i + (.29 - .135 * i) * t - .45 * t * t)
-                path.append((p, .013 * (1 - .93 * t), mix("f8e3ce", "ffe2bc", t)))
-            tube(path, "head", n=5, u=X)
+                r = .017 * (1 - .91 * t)
+                path.append((p, r, r, mix("f8e3ce", "ffe2bc", t),
+                             blend("head", vibrissae, t * 2)))
+            sweep(path, n=5, u=X)
     # Snub triangular nose, sculpted vertically to pinch the philtrum.
     sweep([((1.715, 0, 1.152), .013, .023, "77202c", "head"),
            ((1.73, 0, 1.184), .07, .054, "ac3546", "head"),
@@ -599,9 +603,12 @@ def sample(keys, f):
 def cues(action, f):
     t = f / 24 * tau
     if action == "idle":
-        return (.012 * sin(t), .02 * (1 - cos(t)), .9 * sin(t),
-                1.7 * (sin(t - .3) + sin(.3)), 1.8 * (1 - cos(t)), 5.5 * sin(t),
-                3 * (sin(t - .2) + sin(.2)), .16 * clip(1 - abs(16 - f) / 1.6))
+        # Two quick sniffs followed by a wary lean away. Feet stay planted.
+        sniff = sample([(0, 0), (3, 1), (5, 0), (8, .84), (11, 0), (24, 0)], f)[0]
+        lean = sample([(0, 0), (10, 0), (15, 1), (24, 0)], f)[0]
+        return (.036 * sniff - .062 * lean, .025 * (1 - cos(t)), 1.6 * sin(t),
+                4.8 * sniff - 3 * lean, 4 * sniff, 8.5 * sin(t),
+                4 * (sin(t - .2) + sin(.2)), .88 * clip(1 - abs(16 - f) / 1.6))
     if action == "run":
         return (.045 * sin(2 * t), .055 - .103 * cos(2 * t - 1.9),
                 -5.4 * cos(t - .97), 2.8 * sin(2 * t), 5.1 - 4.9 * cos(2 * t),
@@ -713,6 +720,10 @@ def pose(action, f):
         if action == "idle":
             flick = sample([(0, 0), (8, 0), (10, -12), (12, 5), (15, 0)], f + s * 2)[0]
         M[ear] = M["head"] @ hinge(ear, rotation(sweep_back + flick, s * (sway * 4 - flick), 0))
+        whiskers = "whiskers." + side
+        fan = 12 * sin(f / 24 * tau * 3) if action == "idle" else 0
+        M[whiskers] = M["head"] @ hinge(
+            whiskers, rotation(roll=s * (fan - shut * 17), yaw=s * (.48 * gape - fan)))
         M[eye] = M["head"] @ hinge(eye, Matrix.Diagonal((1, 1, 1 - .881 * shut, 1)))
         for front in (True, False):
             pose_limb(M, action, f, front, s, side)

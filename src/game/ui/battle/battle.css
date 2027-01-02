@@ -2063,3 +2063,35 @@
   padding-inline-end: 8px;
 }
 .battle-skip { border: 0; background: none; }
+
+/* Leave the left half of the road clear for the new companion. */
+@media (orientation: landscape) and (min-width: 660px) {
+  .battle-hud .battle-controls[data-outcome="bound"] {
+    inset: auto 2% 2% auto;
+    height: min(57%, 19rem);
+    width: 46%;
+    margin: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .battle-hud .battle-affinity { vertical-align: middle; line-height: 1.2; }
+  .battle-hud .battle-status-elements { line-height: 1.25; }
+  .battle-hud .battle-controls .battle-footer .battle-speed-control select {
+    min-width: 6.4em;
+    max-width: none;
+    padding-inline: 4px;
+  }
+  .battle-hud .battle-footer-message .battle-log-text { padding-block: 1px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .battle-hud .battle-affinity span,
+  .battle-hud .battle-log-text,
+  .battle-hud .battle-controls .battle-footer .battle-speed-control select {
+    font-family: Arial, sans-serif;
+    line-height: 1.2;
+    padding-block: 0;
+  }
+}
+@media (orientation: landscape) and (min-height: 391px) and (max-height: 520px) {
+  .battle-hud .battle-affinity { padding-block: 2px; line-height: 1.45; }
+}

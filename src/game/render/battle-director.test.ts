@@ -90,7 +90,7 @@ test("all starter silhouettes clear the HUD and each other, including large text
 
 test("optional casts stay local to each encounter", () => {
   const road = battleArtKeys("briar_road", "grass", ["emberkit", "gutterrat"]);
-  for (const name of ["emberkit", "gutterrat", "briar-road", "crossing", "heralds"])
+  for (const name of ["emberkit", "gutterrat", "briar-road", "crossing", "heralds", "rowan_commands", "rowan_pact"])
     assert.ok(road.includes("cinema_" + name));
   assert.ok(!road.includes("cinema_thornkeep") && !road.includes("cinema_briarling"));
   const keep = battleArtKeys("thornkeep", "keep", ["ironnewt"]);

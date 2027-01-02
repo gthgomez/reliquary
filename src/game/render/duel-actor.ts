@@ -14,6 +14,7 @@ export function performancePose(plan: FramePlan, side: Side, ms: number, reduce:
   if (reduce) return { clip: "idle", phase: 0 };
   if (side === "player" && victoryMs != null && victoryMs < 1080)
     return { clip: "victory", phase: unit(victoryMs / 1080) };
+  if (plan.entering && side === "foe") return { clip: "run", phase: progress };
   if (id === "knockout" && actor === side) return { clip: "defeat", phase: unit(progress * 1.19) };
   if (plan.binding && side === "foe") return { clip: "bind", phase: progress };
   if (actor === side) {
@@ -45,7 +46,9 @@ export function duelActor(id: string, side: Side, gate: BattleGate, plan: FrameP
   const { clip, phase } = performancePose(plan, side, ms, gate.reduce, victoryMs);
   const mark = plan[side];
   const close = !!plan.hero;
-  const yaw = close ? -.31 - .32*plan.progress : plan.active ? (ally ? -.16 : -.28) : (ally ? .715 : -.65);
+  const yaw = close ? -.31 - .32*plan.progress : plan.active
+    ? (ally ? -.16 + plan.track : -.28 - plan.track)
+    : (ally ? .715 : -.65);
   const pitch = close ? .058 : plan.active ? .096 : .168;
   // Leave room for the raised forepaws and swept ears in reaction close-ups.
   const accent = !plan.active && !ally && !gate.portrait && gate.dockLeft > .5 ? 1.14 : 1;
@@ -70,7 +73,11 @@ export function duelActor(id: string, side: Side, gate: BattleGate, plan: FrameP
     layer.key = key;
   }
   const { chest, mouth } = layer.projection;
-  const guard = { x: chest.x * .34 + mouth.x * .66, y: chest.y * .76 + mouth.y * .24 };
+  // Emberkit strikes high. Register against the upper shoulder instead
+  // of lifting the rat or burying the attacker in the dirt to align jaws.
+  const high = plan.pair && plan.actor === "player" && plan.striking && !ally;
+  const guard = { x: chest.x * .34 + mouth.x * .66,
+    y: chest.y * .76 + mouth.y * .24 - (high ? .23 * layer.projection.h : 0) };
   return { ...layer.projection, guard, canvas: layer.gl?.canvas ?? canvas, clip, phase };
 }
 export type DuelActor = NonNullable<ReturnType<typeof duelActor>>;
@@ -86,12 +93,19 @@ export function registerDuel(plan: FramePlan, gate: BattleGate, motion: Movement
   }
   if (attacker.clip !== "strike" || !defender) return;
   const dir = plan.actor === "player" ? 1 : -1;
-  const amount = plan.time < plan.hit
-    ? unit((plan.time - plan.release * .78) / Math.max(1, plan.hit - plan.release * .78))
-    : 1 - unit((plan.recovery - .12) / .88);
-  const ease = amount * amount * (3 - 2*amount);
   const distance = plan.foe.x - plan.player.x - attacker.mouth.x - defender.guard.x;
   const extra = plan.miss ? gate.w * .135 : 0;
-  motion.dx = dir * ease * Math.max(0, distance - extra);
-  motion.lift = ease * Math.max(0, attacker.mouth.y - defender.guard.y) + motion.lift * .42;
+  // The backwards tail sweep extends beyond half of the posed width.
+  // Use the raster's signed left bound to keep the windup inside the gate.
+  const edge = dir === 1 ? plan.player.x : gate.w - plan.foe.x;
+  const inset = Math.max(0, 2 - edge - attacker.x);
+  motion.dx = dir * Math.max(inset, plan.travel * Math.max(0, distance - extra));
+  // Apply the approach arc *only* between launch and contact. The strike
+  // pose already contains a jump. A smaller, quicker bound on the way back
+  // avoids skating backwards over the dirt once the jaw opens again.
+  const reach = Math.max(0, attacker.mouth.y - defender.guard.y);
+  const bound = plan.time < plan.hit ? .085 : .119;
+  const arc = plan.travel * (1 - plan.travel) * 4;
+  const clearance = Math.max(0, plan[plan.actor].y + attacker.y - plan.safeTop);
+  motion.lift = Math.min(clearance, plan.travel * reach + arc * bound * attacker.h);
 }

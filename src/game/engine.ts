@@ -47,7 +47,7 @@ import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
 import { paintCinematicStage } from "./render/cinematic-stage.ts";
 import { warmBattleRigs } from "./render/duel-rig.ts";
-import { adjacentScenes, battleArtKeys, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
+import { ROAD_CAMERAS, adjacentScenes, battleArtKeys, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
 import { AssetPriority, AssetScheduler, type LoadImage } from "./asset-scheduler.ts";
 import type { BattlePreview } from "./preview/battle-preview.ts";
 import { mathRandom, type RandomSource } from "./rng.ts";
@@ -523,6 +523,7 @@ export class ReliquaryGame {
 	}
 	getSnapshot = (): Snapshot => this.snap;
 	private emit(): void {
+		if (this.started && this.mode !== "title" && this.mode !== "boot") startMusic(this.mapId, this.battle?.kind);
 		if (!this.canMoveInWorld()) this.releaseMovement();
 		this.snap = this.buildSnap();
 		this.listeners.forEach((f) => f());
@@ -716,6 +717,8 @@ export class ReliquaryGame {
 		const ready = art.prepare(keys, AssetPriority.Startup, retry);
 		if (isElderhallCandidateBuild()) {
 			const optional = sceneEntranceArtKeys(this.savedMap(save));
+			// Warm the opening camera before an immediate step from a road save.
+			if (save?.mapId === "briar_road") optional.unshift(...ROAD_CAMERAS);
 			art.retainSpeculation(optional);
 			void art.prepare(optional, AssetPriority.Encounter, retry);
 		}
@@ -740,6 +743,10 @@ export class ReliquaryGame {
 		}
 		const nearby = adjacentScenes(map, this.flags, this.tx, this.ty).slice(0, 2);
 		const encounters = encounterAssetKeys(map, this.flags, this.party, this.worldMinutes);
+		if (isElderhallCandidateBuild() && map.id === "briar_road" && this.party.length) {
+			warmBattleRigs([...this.party.map(b => b.speciesId), "gutterrat"]);
+			void this.art.prepare(ROAD_CAMERAS, AssetPriority.Encounter);
+		}
 		const optional = sceneOptionalArtKeys(map, this.reducedMotion);
 		// Keep the current map ready for sunset. On a daylight trip,
 		// warm only the parts of nearby scenes that can already show.
@@ -1238,7 +1245,6 @@ export class ReliquaryGame {
 			this.art.prefetchNow(sceneEntranceArtKeys(MAPS[exit]!, false));
 		}
 		unlockAudio();
-		startMusic();
 		sfxPlay.confirm();
 		this.playerName = "Rowan";
 		this.playTime = 0;
@@ -1325,7 +1331,6 @@ export class ReliquaryGame {
 		}
 		this.titleArt = null;
 		unlockAudio();
-		startMusic();
 		this.applySave(s, primary);
 		this.mode = "world";
 		if (!this.progressionReward && !this.evolutionPresentation) this.restoreNamePrompt(true);
@@ -3070,7 +3075,7 @@ export class ReliquaryGame {
 			},
 			onStopVoices: stopBattleVoices,
 		}, { speed: this.battleSpeed, reducedMotion: this.reducedMotion,
-			cinematic: isElderhallCandidateBuild() && !this.battlePreview });
+			cinematic: isElderhallCandidateBuild() && !this.battlePreview, road: this.mapId === "briar_road" });
 		this.syncBattleFromSession();
 		if (this.battle) {
 			this.battle.phase = "command";
@@ -3366,7 +3371,7 @@ export class ReliquaryGame {
 		const ids = [...opponents, ...this.party].map(beast => beast.speciesId);
 		if (isElderhallCandidateBuild() && !this.battlePreview) warmBattleRigs(ids);
 		const keys = battleAssetKeys(this.map(), bg, ids);
-		const optional = isElderhallCandidateBuild() ? [...landscapeKeys(this.mapId, bg), ...familyKeys("battle", ids), ...battleArtKeys(this.mapId, bg, ids)] : [];
+		const optional = isElderhallCandidateBuild() ? [...battleArtKeys(this.mapId, bg, ids), ...landscapeKeys(this.mapId, bg), ...familyKeys("battle", ids)] : [];
 		return this.enterWhenReady(keys, "encounter", enter, true, optional);
 	}
 	private startWildFrom(speciesId: string, level: number, random = this.random): void {
@@ -5432,6 +5437,8 @@ export class ReliquaryGame {
 			const centers = paintCinematicStage(ctx, {
 				battle: b, gate, state, base: layout, player, foe: opponent, images: this.images,
 				map: this.mapId, clock: this.battleIdlePhase,
+				boundMs: b.phase === "win" && b.reward?.outcome === "bound" && this.battleSpeed !== "instant"
+					? performance.now() - this.battleVictoryAt : undefined,
 				victoryMs: b.phase === "win" && b.reward?.outcome === "victory" && this.battleSpeed !== "instant"
 					? performance.now() - this.battleVictoryAt : undefined,
 				playerAlpha: this.battleSpriteOpacity(player, "player"),

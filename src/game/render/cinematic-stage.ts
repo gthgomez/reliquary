@@ -1,3 +1,6 @@
+import { paintRowanPact } from "./rowan-pact.ts";
+import { paintDuelGround } from "./duel-ground.ts";
+import { drawRoad, nearVerge } from "./road-stage.ts";
 import type { BattleState, Beast } from "../types.ts";
 import type { BattlePresentationState } from "./battle-presentation.ts";
 import { directBattle, shotLayout, type BattleGate, type FramePlan } from "./battle-director.ts";
@@ -16,7 +19,7 @@ type Images = Readonly<Record<string, HTMLImageElement>>;
 type Scene = {
   battle: BattleState; gate: BattleGate; state?: BattlePresentationState; base: BattleLayout;
   player: Beast; foe: Beast; images: Images; map: string; clock: number;
-  victoryMs?: number; playerAlpha: number; foeAlpha: number;
+  boundMs?: number; victoryMs?: number; playerAlpha: number; foeAlpha: number;
 };
 
 function backdrop(ctx: Canvas, s: Scene, plan: FramePlan) {
@@ -35,18 +38,20 @@ function backdrop(ctx: Canvas, s: Scene, plan: FramePlan) {
   }
 
   const entry = plan.id === "entry" || plan.id === "switch-in";
-  const push = g.reduce ? 1 : plan.hero ? 1.64 + .09 * plan.progress : 1 + (entry ? .096 * (1 - plan.progress) ** 2 : 0);
+  const push = g.reduce ? 1 : road && plan.tracking ? 1.20 : plan.hero ? 1.64 + .09 * plan.progress : 1 + (entry ? .096 * (1 - plan.progress) ** 2 : 0);
   // A tall handset can crop the lower part of the painting behind the dock.
   // Keep the crown of the arch and a continuous road under both actors.
   const visible = plan.active || g.dockLeft > .5 ? h : Math.min(h, g.dock + h * .14);
   const scale = Math.max(w / plate.naturalWidth, visible / plate.naturalHeight) * push;
   const dw = plate.naturalWidth * scale, dh = plate.naturalHeight * scale;
   const aimX = plan.hero ? plan.hero === "player" ? .31 : .71 : road && !plan.active ? .565 : .5;
-  const x = (w - dw) * aimX;
+  const x = (w - dw) * aimX + (road ? plan.track * w : 0);
   const y = (visible - dh) * (plan.hero ? .73 : .52);
   ctx.fillStyle = "#0d100d";
   ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(plate, x, y, dw, dh);
+  if (!road || g.trial || !drawRoad(ctx, plate, g, plan, s.clock, x, y, dw, dh)) {
+    ctx.drawImage(plate, x, y, dw, dh);
+  }
   if (visible < h || plan.hero) {
     const shade = ctx.createLinearGradient(0, 0, 0, visible);
     shade.addColorStop(0, "#11152b33");
@@ -136,6 +141,17 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
   const { state, battle: b, base, player, foe, gate: g, clock, images } = scene;
   const { w, h } = g;
   const plan = directBattle(g, state);
+  const joined = b.phase === "win" && b.reward?.outcome === "bound";
+  const greet = joined && scene.map === "briar_road" && foe.speciesId === "gutterrat"
+    && images.cinema_rowan_commands?.naturalWidth === 1536;
+  if (greet) {
+    // A two-shot at the new companion's eye level. Use the original
+    // opponent's rig so palette, markings and breathing all survive.
+    const approach = g.reduce ? 0 : Math.max(0, 1 - (scene.boundMs ?? 900) / 720) ** 2;
+    plan.foe = { x: w * ((g.portrait ? .655 : .371) + .07 * approach),
+      y: g.portrait ? plan.player.y - plan.player.height*.48 : .825*h,
+      height: Math.min(.232*h, .21*w), maxW: (g.portrait ? .38 : .215)*w };
+  }
   const p = battleArt(images, player, "player", g, plan, clock * 1000, b.animElapsedMs, scene.victoryMs);
   const f = battleArt(images, foe, "foe", g, plan, clock * 1000, b.animElapsedMs);
   const layout = shotLayout(base, plan, g, p, f);
@@ -151,17 +167,19 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   backdrop(ctx, scene, plan);
-  const pactOrigin = binder(ctx, scene, plan);
-  const joined = b.phase === "win" && b.reward?.outcome === "bound";
+  paintDuelGround(ctx, scene, plan, pm, fm);
+  const pact = scene.map === "briar_road" ? paintRowanPact(ctx, scene, plan, fm, f) : undefined;
+  const pactOrigin = pact ? undefined : binder(ctx, scene, plan);
   // Cross the depth order on the cut to the side camera, before silhouettes
   // overlap. A bite should never disappear behind the companion's neck.
-  const drawFoe = () => drawActor(ctx, f, plan, fm, joined ? 0 : scene.foeAlpha, clock, g.reduce);
-  const drawPlayer = () => drawActor(ctx, p, plan, pm, scene.playerAlpha, clock, g.reduce);
+  const drawFoe = () => drawActor(ctx, f, plan, fm, greet ? 1 : joined ? 0 : scene.foeAlpha, clock, g.reduce);
+  const drawPlayer = () => drawActor(ctx, p, plan, pm, greet ? 0 : scene.playerAlpha, clock, g.reduce);
   const [playerAnchor, foeAnchor] = plan.striking && plan.actor === "foe" && plan.active
     ? [drawPlayer(), drawFoe()] : [drawFoe(), drawPlayer()].reverse();
   const center = (a: typeof playerAnchor) => ({ cx: a.x + a.w / 2, cy: a.y });
   const centers = { player: center(playerAnchor), foe: center(foeAnchor) };
-  if (b.animCue) {
+  pact?.foreground();
+  if (b.animCue && !(pact && plan.binding)) {
     const cue = b.animCue;
     const durationMs = battleAnimDurationMs(cue, g.reduce);
     const motion = sampleBattleAnim(cue, b.animElapsedMs, corridor, centers, { reducedMotion: g.reduce });
@@ -170,6 +188,7 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
       playerAnchor, foeAnchor, reducedMotion: g.reduce, presentation: state, pactOrigin,
       environment: scene.map === "briar_road" ? "briar-road" : undefined });
   }
+  if (scene.map === "briar_road" && !g.trial && !plan.hero) nearVerge(ctx, g, plan, clock);
   if (scene.victoryMs != null) paintVictory(ctx, playerAnchor, scene.victoryMs, g.reduce);
   if (plan.active && !g.reduce) {
     ctx.fillStyle = "#100f14";
