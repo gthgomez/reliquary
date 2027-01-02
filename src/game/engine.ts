@@ -48,6 +48,8 @@ import { ShoreRipples } from "./render/shore-ripples.ts";
 import { paintAtmosphere } from "./render/atmosphere.ts";
 import { paintCinematicStage } from "./render/cinematic-stage.ts";
 import { warmRowan } from "./render/rowan-motion.ts";
+import { loadRoad33 } from "./render/road-pack33.ts";
+import { warmBriar33 } from "./render/stage33.ts";
 import { warmOpeningStage } from "./render/opening-stage.ts";
 import { warmBattleRigs } from "./render/duel-rig.ts";
 import { ROAD_CAMERAS, adjacentScenes, battleArtKeys, battleAssetKeys, collectGameAssets, encounterAssetKeys, isElderhallCandidateBuild, sceneAssetKeys, sceneEntranceArtKeys, sceneGroundArt, sceneNpcDetailKeys, sceneOptionalArtKeys } from "./assets.ts";
@@ -721,7 +723,11 @@ export class ReliquaryGame {
 		if (isElderhallCandidateBuild()) {
 			const optional = sceneEntranceArtKeys(this.savedMap(save));
 			// Warm the opening camera before an immediate step from a road save.
-			if (save?.mapId === "briar_road") optional.unshift(...ROAD_CAMERAS);
+			if (save?.mapId === "briar_road") {
+				optional.unshift(...ROAD_CAMERAS);
+				void loadRoad33();
+				warmBattleRigs(["emberkit", "gutterrat"]);
+			}
 			art.retainSpeculation(optional);
 			void art.prepare(optional, AssetPriority.Encounter, retry).then(() => {
 				if (save?.mapId === "briar_road") this.scheduleRoadWarmup();
@@ -747,6 +753,10 @@ export class ReliquaryGame {
 		);
 		requestIdleCallback((deadline) => {
 			if (deadline.timeRemaining() <= 4 || !idle()) return;
+			if (this.party.some(beast=>beast.speciesId==="emberkit") || this.mode==="title") {
+				warmBattleRigs(["emberkit","gutterrat"]);
+				if (warmBriar33(this.images)) return;
+			}
 			warmOpeningStage(this.images["cinema_briar-road"]);
 			requestIdleCallback((next) => {
 				if (next.timeRemaining() > 4 && idle())
@@ -767,7 +777,7 @@ export class ReliquaryGame {
 		const encounters = encounterAssetKeys(map, this.flags, this.party, this.worldMinutes);
 		if (isElderhallCandidateBuild() && map.id === "briar_road" && this.party.length) {
 			warmBattleRigs([...this.party.map(b => b.speciesId), "gutterrat"]);
-			void this.art.prepare(ROAD_CAMERAS, AssetPriority.Encounter).then((ready) => {
+			void Promise.all([this.art.prepare(ROAD_CAMERAS, AssetPriority.Encounter), loadRoad33()]).then(([ready]) => {
 				if (ready) this.scheduleRoadWarmup();
 			});
 		}

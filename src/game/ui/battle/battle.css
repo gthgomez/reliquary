@@ -2068,9 +2068,13 @@
 @media (orientation: landscape) and (min-width: 660px) {
   .battle-hud .battle-controls[data-outcome="bound"] {
     inset: auto 2% 2% auto;
-    height: min(57%, 19rem);
-    width: 46%;
+    height: auto;
+    max-height: min(68%, 19rem);
+    width: min(42%, 30rem);
     margin: 0;
+  }
+  .battle-hud .battle-controls[data-outcome="bound"] .battle-dock-main.is-terminal {
+    max-block-size: 100%;
   }
 }
 @media (orientation: landscape) and (max-height: 520px) {

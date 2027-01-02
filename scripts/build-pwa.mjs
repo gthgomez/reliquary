@@ -25,7 +25,7 @@ export async function buildPwa(options = {}) {
   }
   const { count, size, manifestEntries, warnings } = await getManifest({
     globDirectory: outDir,
-    globPatterns: ["**/*.{js,css,html,png,jpg,jpeg,webp,avif,svg,woff2,webmanifest,json}", "game/cinema/*.rig", "game/music/*.mp3"],
+    globPatterns: ["**/*.{js,css,html,png,jpg,jpeg,webp,avif,svg,woff2,webmanifest,json}", "game/cinema/*.rig", "game/cinema/*.mesh", "game/music/*.mp3"],
     globIgnores: ["**/sw.js", "**/workbox-*.js", "**/node_modules/**", "**/__grok/**"],
   });
   const entries = manifestEntries.sort((a, b) => a.url < b.url ? -1 : a.url > b.url ? 1 : 0).map((entry) => {

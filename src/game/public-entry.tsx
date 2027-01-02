@@ -1,3 +1,4 @@
+import { walkRoad33 } from "./render/walk33.ts";
 import { measureRoad } from "./road-timing.ts";
 import { createRoot } from "react-dom/client";
 import { GameApp } from "./GameApp.tsx";
@@ -30,3 +31,8 @@ function enableTiming() {
 }
 window.addEventListener("hashchange", enableTiming);
 enableTiming();
+
+if (location.hash === "#briar-walk") void walkRoad33();
+document.getElementById("walk-road")?.addEventListener("click", () => {
+  void walkRoad33(() => document.getElementById("go")?.click());
+});

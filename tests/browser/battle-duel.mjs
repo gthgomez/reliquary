@@ -57,10 +57,33 @@ try {
         if (software && kind === "webgl2") return null;
         return get.call(this, kind, ...args);
       };
+      const batches = new WeakMap();
+      const webgl = WebGL2RenderingContext.prototype;
+      const elements = webgl.drawElements;
+      webgl.drawElements = function (...args) {
+        const result = elements.apply(this, args);
+        if (this.canvas.dataset.briarStage === "3.3" && args[0] === this.TRIANGLES && args[2] === this.UNSIGNED_SHORT) {
+          const counts = batches.get(this.canvas) ?? new Set();
+          counts.add(args[1]);
+          batches.set(this.canvas, counts);
+        }
+        return result;
+      };
       const ctx = CanvasRenderingContext2D.prototype;
       const draw = ctx.drawImage;
       ctx.drawImage = function(source, ...args) {
         if (this.canvas.classList.contains("game-canvas") && this.globalAlpha > 0) {
+          const counts = batches.get(source);
+          if (counts) {
+            // Require the two original rig index counts in the visible pass.
+            if (counts.has(17994 * 3)) { stats.gpu++; sides.add("player"); }
+            if (counts.has(19076 * 3)) { stats.gpu++; sides.add("foe"); }
+            if (counts.has(40 * 40 * 6)) {
+              rowan.skinned++;
+              rowan[source.dataset.briarShot === "pact" ? "pact" : "command"]++;
+            }
+            batches.delete(source);
+          }
           const mode = window.duelSurfaces.get(source);
           if (mode && args.length === 8) {
             stats[mode]++;

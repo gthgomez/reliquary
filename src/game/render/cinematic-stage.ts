@@ -1,3 +1,6 @@
+import {battle33} from "./stage33.ts";
+import {trailLight} from "./magic33.ts";
+import type { BattleActorAnchors } from "./battle-creature-anim.ts";
 import { opening } from "./road-opening.ts";
 import { paintRowanPact } from "./rowan-pact.ts";
 import { paintDuelGround, impactWake } from "./duel-ground.ts";
@@ -17,7 +20,7 @@ import { battleAnimDurationMs, paintBattleProfileVisual, paintGustProjectile, sa
 
 type Canvas = CanvasRenderingContext2D;
 type Images = Readonly<Record<string, HTMLImageElement>>;
-type Scene = {
+export type Scene = {
   battle: BattleState; gate: BattleGate; state?: BattlePresentationState; base: BattleLayout;
   player: Beast; foe: Beast; images: Images; map: string; clock: number;
   boundMs?: number; victoryMs?: number; playerAlpha: number; foeAlpha: number;
@@ -149,6 +152,20 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
   const { w, h } = g;
   let plan: FramePlan = directBattle(g, state);
   if (plan.binding) plan.sigil = b.catchStone ?? undefined;
+  const stage=battle33(scene,plan);
+  if(stage){
+    const {a,d}=stage;
+    const place=(actor:BattleActorAnchors)=>({x:actor.x+actor.w*.5,y:actor.y+actor.h,height:actor.h,maxW:actor.w});
+    const layout=shotLayout(base,{...plan,player:place(a),foe:place(d)},g,a,d);
+    reportBattleStageGeometry(w,h,computeBattleStageGeometry(w,h,layout,b.phase));
+    ctx.save();
+    ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(stage.surface,0,0,w,h);
+    trailLight(ctx,scene,plan,stage);
+    const pact=plan.binding&&d.chest ? paintRowanPact(ctx,scene,plan,{dx:0,lift:0,pose:"watch",opacity:1},d,
+       {palm:stage.palm,chest:d.chest,projectedHeight:stage.height}) : undefined;
+    return finishShot(ctx,scene,plan,a,d,pact,undefined,true);
+  }
   if (plan.id === "entry" && plan.end === 5200 && !g.reduce && !g.fast) {
     if (plan.time < 4500 && opening(ctx,scene,plan)) {
       return {player:{cx:plan.player.x,cy:plan.player.y},foe:{cx:plan.foe.x,cy:plan.foe.y}};
@@ -197,7 +214,15 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
   const drawPlayer = () => drawActor(ctx, p, plan, pm, greet ? 0 : scene.playerAlpha, clock, g.reduce);
   const [playerAnchor, foeAnchor] = plan.striking && plan.actor === "foe" && plan.active
     ? [drawPlayer(), drawFoe()] : [drawFoe(), drawPlayer()].reverse();
-  const center = (a: typeof playerAnchor) => ({ cx: a.x + a.w / 2, cy: a.y });
+  return finishShot(ctx,scene,plan,playerAnchor,foeAnchor,pact,pactOrigin,false);
+}
+
+function finishShot(ctx:Canvas,scene:Scene,plan:FramePlan,playerAnchor:BattleActorAnchors,foeAnchor:BattleActorAnchors,
+  pact:ReturnType<typeof paintRowanPact>,pactOrigin:ReturnType<typeof binder>,shared:boolean) {
+  const {gate:g,battle:b,state,clock}=scene;
+  const {w,h}=g;
+  const corridor = { x: 0, y: g.status, w, h: Math.max(1, h - g.status) };
+  const center = (a: BattleActorAnchors) => ({ cx: a.x + a.w / 2, cy: a.y });
   const centers = { player: center(playerAnchor), foe: center(foeAnchor) };
   impactWake(ctx, scene, plan, plan.actor === "player" ? foeAnchor : playerAnchor);
   pact?.foreground();
@@ -210,7 +235,7 @@ export function paintCinematicStage(ctx: Canvas, scene: Scene) {
       playerAnchor, foeAnchor, reducedMotion: g.reduce, presentation: state, pactOrigin,
       environment: scene.map === "briar_road" ? "briar-road" : undefined });
   }
-  if (scene.map === "briar_road" && !g.trial && !plan.hero) nearVerge(ctx, g, plan, clock);
+  if (!shared && scene.map === "briar_road" && !g.trial && !plan.hero) nearVerge(ctx, g, plan, clock);
   if (scene.victoryMs != null) paintVictory(ctx, playerAnchor, scene.victoryMs, g.reduce);
   if (plan.active && !g.reduce) {
     ctx.fillStyle = "#100f14";

@@ -91,12 +91,38 @@ function rune(c: Canvas, x: number, y: number, radius: number, tint: string, kin
 
 /** A single sampled performance split around the creature pass. No timer,
  * simulation writes or retained pose state, even on a skipped or paused bind. */
+export function rowanPerformance(s: Scene,plan:FramePlan) {
+  const bind=plan.binding;
+  const time = plan.time,
+    hit = Math.max(plan.hit, 1);
+  const elapsed = time / hit;
+  const landed = time >= hit;
+  const settle = unit(plan.recovery);
+  const call = plan.actor === "player" && (plan.striking || plan.casting || plan.id === "entry");
+  const kneel = s.battle.phase === "win" && s.battle.reward?.outcome === "bound";
+  const release = plan.release > 0 ? plan.release / hit : 0.43;
+  const motionClip: RowanClip = bind ? "pact" : kneel ? "greet" : call ? "command" : "idle";
+  const sample = bind
+    ? elapsed < release
+      ? 1 + 28 * unit(elapsed / release)
+      : landed
+        ? 38 + 7 * settle
+        : 29 + 9 * unit((elapsed - release) / (1 - release))
+    : kneel
+      ? 1 + 41 * unit((s.boundMs ?? 1100) / 1100)
+      : call
+        ? 1 + 41 * plan.progress
+        : 1 + 36 * ((s.clock % 1.2) / 1.2);
+  return {motionClip,sample};
+}
+
 export function paintRowanPact(
   c: Canvas,
   s: Scene,
   plan: FramePlan,
   motion: Movement,
-  foe: ReturnType<typeof battleArt>,
+  foe: Pick<ReturnType<typeof battleArt>,"w"|"h"|"mesh">,
+  world?: {palm:{x:number;y:number}; chest:{x:number;y:number}; projectedHeight:number},
 ) {
   if (plan.hero || s.gate.trial) return;
   const { w, h, reduce, portrait } = s.gate;
@@ -152,7 +178,7 @@ export function paintRowanPact(
       ? // Put both boots on the raised verge, clear of the fox's sweeping tail.
         Math.min(plan.player.y - plan.player.height * 0.42, h * 0.524)
       : plan.player.y - (bind ? h * 0.066 : plan.player.height * (plan.active ? 0.3 : 0.42));
-  const size = kneel
+  const size = world ? world.projectedHeight : kneel
     ? Math.min(floor - plan.safeTop, h * 0.52, w * (portrait ? 0.5 : 0.3))
     : Math.max(
         0,
@@ -182,20 +208,9 @@ export function paintRowanPact(
   const left = x - soleX * scale,
     top = floor - soleY * scale;
   c.save();
-  paintShadow(c, x, floor, size * (bind && frame === 4 ? 0.84 : 0.54), size * 0.6);
-  const motionClip: RowanClip = bind ? "pact" : kneel ? "greet" : call ? "command" : "idle";
-  const sample = bind
-    ? elapsed < release
-      ? 1 + 28 * unit(elapsed / release)
-      : landed
-        ? 38 + 7 * settle
-        : 29 + 9 * unit((elapsed - release) / (1 - release))
-    : kneel
-      ? 1 + 41 * unit((s.boundMs ?? 1100) / 1100)
-      : call
-        ? 1 + 41 * plan.progress
-        : 1 + 36 * ((s.clock % 1.2) / 1.2);
-  const rendered =
+  if(!world) paintShadow(c, x, floor, size * (bind && frame === 4 ? 0.84 : 0.54), size * 0.6);
+  const {motionClip, sample}=rowanPerformance(s,plan);
+  const rendered = world ? world.palm :
     !reduce &&
     !s.gate.fast &&
     paintRowanMotion(
@@ -234,8 +249,8 @@ export function paintRowanPact(
     ay = rendered ? rendered.y : top + scale * palmY;
   const fx = plan.foe.x + motion.dx,
     fy = plan.foe.y - motion.lift;
-  const bx = fx - (foe.mesh?.chest.x ?? 0);
-  const by = fy + (foe.mesh?.chest.y ?? -foe.h * 0.44);
+  const bx = world?.chest.x ?? fx - (foe.mesh?.chest.x ?? 0);
+  const by = world?.chest.y ?? fy + (foe.mesh?.chest.y ?? -foe.h * 0.44);
   const power = unit((elapsed - 0.145) / 0.26);
   const flight = unit((elapsed - release) / Math.max(0.01, 0.58 - release));
   const close = unit((elapsed - 0.78) / 0.22);
